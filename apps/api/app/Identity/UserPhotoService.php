@@ -157,11 +157,12 @@ class UserPhotoService
 
     /**
      * Rodada periódica: usuários ativos vistos recentemente e com a verificação vencida. Para ao primeiro erro
-     * de limite/permissão/credencial.
+     * de limite/permissão/credencial. Com $force, ignora o filtro de atividade recente e o de verificação
+     * vencida, revisitando todos os usuários Entra ativos do locatário (uso manual, fora do agendamento).
      *
      * @return array<string,int>
      */
-    public function refreshBatch(?int $limit = null): array
+    public function refreshBatch(?int $limit = null, bool $force = false): array
     {
         $totals = ['checked' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0, 'skipped' => 0, 'errors' => 0];
         $cfg = $this->sync->config();
@@ -172,8 +173,9 @@ class UserPhotoService
         $users = User::query()->leftJoin('user_photo', 'user_photo.user_id', '=', 'users.id')
             ->where('users.auth_source', User::SOURCE_ENTRA)->where('users.is_active', true)->whereNotNull('users.entra_oid')
             ->where('users.entra_tid', $this->sync->tenant($cfg))
-            ->where('users.last_seen_at', '>=', now()->subDays((int) config('bpm.directory.photos.active_within_days', 30)))
-            ->where(fn ($w) => $w->whereNull('user_photo.checked_at')->orWhere('user_photo.checked_at', '<', now()->subHours((int) config('bpm.directory.photos.max_age_hours', 24))))
+            ->when(! $force, fn ($q) => $q
+                ->where('users.last_seen_at', '>=', now()->subDays((int) config('bpm.directory.photos.active_within_days', 30)))
+                ->where(fn ($w) => $w->whereNull('user_photo.checked_at')->orWhere('user_photo.checked_at', '<', now()->subHours((int) config('bpm.directory.photos.max_age_hours', 24)))))
             ->orderByDesc('users.last_seen_at')->limit($limit ?? (int) config('bpm.directory.photos.batch', 200))->select('users.*')->get();
         foreach ($users as $user) {
             try {
