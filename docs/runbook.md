@@ -161,7 +161,7 @@ Sem a chave, os segredos do cofre ficam ilegíveis: inclua o arquivo da chave no
 
 ## Backup e recuperação
 
-Decisões em ADR-0021; uso pela tela em `docs/integracoes/guia-backup-e-recuperacao.md`.
+Decisões em ADR-0021; uso pela tela em `docs/integracoes/guia-backup-e-recuperacao.md`; como foi construído e testado em `docs/backup/processo-de-implementacao.md`.
 
 - **Serviços:** `backup-agent` executa os pedidos de `backup_job`, um por vez. `docker-gate` é o único com o socket do Docker e libera só o que está em `nginx/docker-gate.conf.template`. Mudou esse arquivo, rode `deploy/docker/tests/docker-gate-test.sh`.
 - **Onde ficam:** `BPM_BACKUP_PATH` no `.env` (de preferência outro disco; vazio usa o volume `backupdata`) e, com o envio ligado, a pasta configurada no contêiner do destino ativo de anexos. O layout é o mesmo: `<org>/AAAA/MM/<id>/` e `<org>/images/`.
@@ -169,7 +169,7 @@ Decisões em ADR-0021; uso pela tela em `docs/integracoes/guia-backup-e-recupera
 - **Estado:** `docker compose exec backup-agent cat /state/runtime.json` mostra o modo (`normal`, `pause`, `maintenance`, `safe`), a etapa e o diário da restauração. Agente fora do ar: `docker compose logs backup-agent`.
 - **Restauração presa em manutenção:** o agente retoma pelo diário ao reiniciar (`docker compose restart backup-agent`): antes da troca ele limpa, depois da troca ele volta aos bancos antigos. Para forçar: `docker compose exec backup-agent php artisan bpm:backup-recover`. Se `failed` aparecer no estado, confira os bancos com `\l` no `psql`: os antigos ficam como `bpm_app_pre_<id>` e `flowable_pre_<id>`. Só edite `runtime.json` à mão depois de confirmar qual banco está em uso.
 - **Recuperação de desastre:** `deploy/docker/LEIA-ME-RECUPERACAO.md`, com cópia na pasta de backups do Azure. O roteiro é `dr-restore.sh`.
-- **Ensaio:** `node deploy/docker/tests/backup-e2e.mjs` sobe uma stack descartável (`bpm-drtest`), restaura, desfaz, apaga volumes e recupera do zero. Nunca aponte para homologação ou produção.
+- **Ensaio:** `node deploy/docker/tests/backup-e2e.mjs` sobe uma stack descartável (`bpm-drtest`), restaura, desfaz, apaga volumes e recupera do zero. Com `--keep` e `BPM_E2E_DIR=<pasta>`, `node deploy/docker/tests/dr-linux-test.mjs <pasta> 28` repete a recuperação num Docker vazio de Linux, onde dono e modo de arquivo valem de verdade. Nunca aponte para homologação ou produção.
 - **Sem a tela:** `./orgs.sh backup [org]` continua gerando dumps abertos em `backups/<org>/<data>/`, para uso manual. Eles não entram no catálogo e não são criptografados.
 
 ## Armazenamento de anexos (Azure Blob)

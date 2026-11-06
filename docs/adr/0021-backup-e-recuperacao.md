@@ -39,6 +39,12 @@ Restaurar um sistema com dois bancos, um engine e integrações externas não é
 
 14. **A retomada lê o banco, não só o diário.** Se o agente cair entre a troca e o registro da fase, os nomes dos bancos mostram se a troca aconteceu. Voltar aos bancos antigos pode rodar mais de uma vez. A cópia de segurança feita antes de restaurar não dispara a retenção, que poderia apagar o backup em uso, e ela própria fica guardada por 30 dias, fora da retenção dos agendamentos.
 
+15. **A imagem é marcada pelo ID que o Docker do servidor novo informar.** O ID muda com o armazenamento de imagens (overlay2 ou containerd), então o `dr-restore.sh` usa o que o `docker load` devolve, não o do manifesto. Depois de recuperar num armazenamento diferente, o primeiro backup completo exporta as imagens de novo.
+
+16. **A chave do cofre fica legível para a API.** O Compose fora do Swarm monta o arquivo com o dono e o modo do servidor, e a API roda como `www-data`. O roteiro grava a chave com 644 dentro de uma pasta 700, a mesma regra do `generate.sh` desde o PR 716.
+
+17. **A limpeza de imagens lê os manifestos.** Uma imagem só sai quando nenhum manifesto a cita, no disco ou no Azure. O catálogo sozinho não basta: depois de uma restauração ele não conhece os backups mais novos.
+
 ## Consequências
 
 - **Perder a chave de recuperação perde todos os backups feitos com ela.** A confirmação ao gerar e o "Testar restauração" existem por isso.
@@ -52,4 +58,6 @@ Restaurar um sistema com dois bancos, um engine e integrações externas não é
 
 ## Validação
 
-`deploy/docker/tests/backup-e2e.mjs` sobe uma stack descartável com PostgreSQL, Flowable e Azurite reais: backup, recusas, teste de restauração, restauração, modo seguro, desfazer, liberação e o ensaio de desastre, que apaga volumes e disco de backups e sobe tudo de novo. Nenhum teste usa Azure real, homologação ou produção.
+`deploy/docker/tests/backup-e2e.mjs` sobe uma stack descartável com PostgreSQL, Flowable e Azurite reais: backup, recusas, teste de restauração, restauração, modo seguro, desfazer, liberação e o ensaio de desastre, que apaga volumes e disco de backups e sobe tudo de novo. `deploy/docker/tests/dr-linux-test.mjs` repete a recuperação num Docker vazio de Linux (`docker:dind`, overlay2 e containerd), com um operador sem root, e depois faz backup e restauração pelo `docker-gate` no socket do Linux. Nenhum teste usa Azure real, homologação ou produção.
+
+O processo de implementação e os problemas encontrados no caminho estão em `docs/backup/processo-de-implementacao.md`.

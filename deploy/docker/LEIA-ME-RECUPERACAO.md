@@ -8,7 +8,7 @@ Este arquivo e o `dr-restore.sh` ficam na pasta de backups do Azure e não têm 
 
 - **Chave de recuperação** da organização (`AGE-SECRET-KEY-1...`), guardada fora do servidor. Sem ela, nenhum backup abre.
 - **Acesso ao portal do Azure**, para pegar a chave da conta de armazenamento.
-- **Um servidor Linux com Docker e Docker Compose**, com acesso à internet e espaço para o backup e as imagens.
+- **Um servidor Linux com Docker e Docker Compose**, com acesso à internet e espaço para o backup e as imagens. Basta um usuário do grupo `docker`; não precisa ser root.
 - Um backup de nível **Aplicação inteira**. Os níveis Banco e Dados não trazem configuração nem imagens.
 
 ## Passo a passo
@@ -34,6 +34,10 @@ Este arquivo e o `dr-restore.sh` ficam na pasta de backups do Azure e não têm 
 ## O que o roteiro faz
 
 Baixa o backup, confere o SHA-256 de cada arquivo, abre a configuração, carrega as imagens, sobe banco e armazenamento, importa os dados e sobe o resto da stack. Nada é baixado de registros de imagem além do contêiner auxiliar usado no download.
+
+- Os arquivos criados ficam com o usuário que rodou o roteiro, que pode apagar `dr-work` sem `sudo`.
+- A chave do cofre vai para `deploy/secrets/` com permissão 644, numa pasta 700: a API roda como `www-data` e precisa ler o arquivo.
+- Cada imagem é marcada pelo ID que o `docker load` informar. Ele muda conforme o armazenamento do Docker, então pode não ser o do servidor antigo.
 
 ## Depois de recuperar
 
