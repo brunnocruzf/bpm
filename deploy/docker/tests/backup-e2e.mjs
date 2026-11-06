@@ -60,7 +60,7 @@ function prepare() {
     `COMPOSE_PROJECT_NAME=${PROJECT}`, `APP_KEY=base64:${randomBytes(32).toString('base64')}`, 'APP_ENV=local', `PUBLIC_URL=http://localhost:${PORT}`,
     'BPM_HTTP_BIND=127.0.0.1', `BPM_HTTP_PORT=${PORT}`, `POSTGRES_SUPERUSER_PASSWORD=${hex()}`, `BPM_APP_DB_PASSWORD=${hex()}`, `FLOWABLE_DB_PASSWORD=${hex()}`,
     'FLOWABLE_REST_USER=bpm-engine-client', `FLOWABLE_REST_PASSWORD=${hex()}`, 'STORAGE_ACCESS_KEY=bpmstorage', `STORAGE_SECRET_KEY=${hex()}`,
-    'BPM_AUTH_DRIVER=dev', 'BPM_SUPERADMIN_LOGIN_ENABLED=false', 'WEB_BUILD_MODE=docker-dev', 'SEED_ON_START=true', 'COMPOSE_PROFILES=dev', 'MAILPIT_UI_PORT=18026',
+    'BPM_AUTH_DRIVER=dev', 'BPM_SUPERADMIN_LOGIN_ENABLED=false', 'WEB_BUILD_MODE=docker-dev', 'RUN_MIGRATIONS=true', 'SEED_ON_START=true', 'COMPOSE_PROFILES=dev', 'MAILPIT_UI_PORT=18026',
     'BPM_AZURITE_BLOB_ENDPOINT=http://azurite:10000/devstoreaccount1', `BPM_SECRETS_KEY_PATH=${join(work, 'bpm_secrets_key').replaceAll('\\', '/')}`,
     `BPM_ENV_FILE=${envFile.replaceAll('\\', '/')}`, 'BPM_BACKUP_PATH=', '',
   ].join('\n'))
