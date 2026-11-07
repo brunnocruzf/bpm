@@ -168,6 +168,22 @@ class UserPhotoTest extends TestCase
         $this->assertSame(0, app(UserPhotoService::class)->refreshBatch()['checked'], 'nunca acessou o BPM: não busca foto');
     }
 
+    public function test_force_batch_ignores_recent_activity_and_last_check_filters(): void
+    {
+        [$user, $oid] = $this->importedUser();
+        $this->graph->photos[$oid] = ['bytes' => $this->jpeg(), 'etag' => '"v1"'];
+        $this->assertSame(0, app(UserPhotoService::class)->refreshBatch()['checked'], 'nunca acessou o BPM: fora da rodada normal');
+
+        $totals = app(UserPhotoService::class)->refreshBatch(force: true);
+        $this->assertSame(1, $totals['checked']);
+        $this->assertSame(1, $totals['updated']);
+
+        $this->assertSame(0, app(UserPhotoService::class)->refreshBatch()['checked'], 'rodada normal segue sem revisitar');
+        $totals = app(UserPhotoService::class)->refreshBatch(force: true);
+        $this->assertSame(1, $totals['checked'], 'com force, revisita mesmo recém-verificado');
+        $this->assertSame(1, $totals['unchanged']);
+    }
+
     public function test_login_refresh_is_only_queued_for_entra_users_when_enabled_and_stale(): void
     {
         Queue::fake();

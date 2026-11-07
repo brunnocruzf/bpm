@@ -167,6 +167,18 @@ class EmailSettingsTest extends TestCase
         $this->assertStringContainsString('/invite/preview-token', $invite);
     }
 
+    public function test_empty_optional_body_intro_is_accepted(): void
+    {
+        // a tela envia '' e o ConvertEmptyStringsToNull entrega null à validação
+        $saved = $this->as('admin')->putJson('/api/v1/admin/settings/email', [
+            'layout' => ['texts' => ['task.assigned' => [
+                'eyebrow' => 'Ação necessária', 'headline' => 'Uma tarefa aguarda sua atenção',
+                'actionLabel' => 'Acessar tarefa', 'bodyIntro' => '',
+            ]]],
+        ])->assertOk();
+        $this->assertSame('', $saved->json('value.layout.texts')['task.assigned']['bodyIntro']);
+    }
+
     public function test_notification_delivery_uses_the_shared_professional_email_layout(): void
     {
         $this->saveSmtp(['password' => 'x1'])->assertOk();

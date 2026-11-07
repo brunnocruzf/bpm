@@ -102,11 +102,12 @@ Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delt
     }
 })->purpose('Dispara a sincronização do diretório quando a periodicidade vence e alerta inconsistências');
 
-Artisan::command('bpm:directory-photos', function (UserPhotoService $photos) {
+Artisan::command('bpm:directory-photos {--force : Ignora os filtros de atividade recente e de verificação vencida, revisitando todos os usuários Entra ativos} {--limit= : Máximo de usuários verificados nesta execução}', function (UserPhotoService $photos) {
     $purged = $photos->purgeUnneeded();
-    $t = $photos->refreshBatch();
+    $limit = $this->option('limit') !== null ? (int) $this->option('limit') : ($this->option('force') ? 100000 : null);
+    $t = $photos->refreshBatch($limit, force: (bool) $this->option('force'));
     $this->info("Fotos: {$t['checked']} verificada(s), {$t['updated']} atualizada(s), {$t['unchanged']} sem mudança, {$t['skipped']} ignorada(s), {$t['errors']} erro(s); {$purged} removida(s) por política.");
-})->purpose('Atualiza as fotos do Entra ID (por etag) dos usuários ativos e apaga as de quem não precisa mais');
+})->purpose('Atualiza as fotos do Entra ID (por etag) dos usuários ativos e apaga as de quem não precisa mais (--force para revisitar todos, ignorando atividade recente)');
 
 Artisan::command('bpm:reports-expire', function (ReportService $reports) {
     $n = $reports->expire();

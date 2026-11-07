@@ -85,6 +85,10 @@ final class EmailLayout
 
                         continue;
                     }
+                    // ConvertEmptyStringsToNull transforma o '' do campo opcional em null antes de chegar aqui
+                    if ($raw === null && $field === 'bodyIntro') {
+                        $raw = '';
+                    }
                     if (! is_string($raw)) {
                         $errors["layout.texts.$event.$field"][] = 'Informe um texto válido.';
 
