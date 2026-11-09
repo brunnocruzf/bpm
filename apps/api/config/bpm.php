@@ -108,6 +108,13 @@ return [
     ],
 
     /*
+    | Versão da release (Versionamento Semântico 2.0.0; ADR-0023). O build da imagem grava a tag vX.Y.Z publicada
+    | (ARG APP_VERSION); fora de um build de release vale "dev". Sai em /api/v1/health e no info.version do
+    | openapi.yaml servido.
+    */
+    'version' => env('BPM_APP_VERSION', 'dev'),
+
+    /*
     | Cofre de segredos da aplicação. Chave dedicada (32 bytes base64), separada da APP_KEY.
     | Em Compose/produção use BPM_SECRETS_KEY_FILE (Docker secret / secret manager montado).
     | Referências aceitas no domínio: db:<uuid> (criptografado) | file:<nome> (em secrets_dir).

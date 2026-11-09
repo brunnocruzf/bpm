@@ -109,7 +109,7 @@ Os papéis efetivos são os App Roles do token somados aos mapeamentos explícit
 
 `/` catálogo · `/flows/:flowKey/edit` editor (Etapas · Formulários · Diagrama · Configurações) · `/flows/:flowKey/start` · `/flows/:flowKey/results` · `/tasks` e `/tasks/:id` · `/instances/:id` · `/monitor` · `/admin/*` (grupos, integrações e entregas) · `/login` (só Entra e usuário local), `/login/local`, `/demo` (visitante) e `/superadmin` (emergência) — os dois últimos sem link na tela de login; `/login/visitante` e `/login/superadmin` redirecionam (ADR-0022) · portal de documentação embutido (`apps/web/src/docs`, sincronizado de `docs/` por `apps/web/scripts/sync-docs.mjs`).
 
-Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENV_LABEL`.
+Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENV_LABEL` e `VITE_APP_VERSION` (gravada pelo build da imagem; ADR-0023).
 
 ## Operação: filas, agendador e comandos
 
@@ -119,7 +119,7 @@ Agendador: `bpm:outbox` (10 s) · `bpm:external-jobs` (15 s) · `bpm:reconcile` 
 
 Outros comandos: `bpm:superadmin {set-password|status|unlock|revoke-sessions|disable}`, `bpm:secrets-rotate`, `bpm:storage-init`, `bpm:storage-azure-init`, `bpm:backup-agent` (serviço), `bpm:backup-recover`, `bpm:backup-import` (recuperação de desastre).
 
-Saúde: `GET /api/v1/health` (liveness) e `GET /api/v1/ready` (banco e engine; 503 se degradado).
+Saúde: `GET /api/v1/health` (liveness e `version` da release) e `GET /api/v1/ready` (banco e engine; 503 se degradado).
 
 ## Códigos de erro recorrentes
 
@@ -183,6 +183,7 @@ Contratos AX reais, autenticação de fornecedores externos (no MVP o grupo `FOR
 
 - Branch de trabalho: `hmg`; branch principal: `prod`.
 - Mensagens no padrão `feat:`, `fix:`, `docs:`, `chore:`, em português.
+- Versões: Versionamento Semântico 2.0.0 (ADR-0023). Use `feat:` para funcionalidade, `fix:` para correção, e `!` (`feat!:`) ou o rodapé `BREAKING CHANGE:` para mudança incompatível na API pública (`apps/api/openapi.yaml`). O agente de publicação calcula a versão a partir disso e cria a tag `vX.Y.Z`. Nunca mova nem apague uma tag de versão.
 - Faça commit só dos arquivos da sua tarefa. **Faça push apenas quando o usuário pedir.**
 - Nunca versione `.env`, `deploy/docker/secrets/*` nem `.github/copilot/references/`.
 

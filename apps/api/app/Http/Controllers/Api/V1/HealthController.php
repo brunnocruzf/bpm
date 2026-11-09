@@ -11,7 +11,7 @@ class HealthController extends ApiController
 {
     public function live(): JsonResponse
     {
-        return response()->json(['status' => 'UP']);
+        return response()->json(['status' => 'UP', 'version' => config('bpm.version')]);
     }
 
     public function ready(FlowableRestClient $engine): JsonResponse

@@ -212,9 +212,9 @@ components:
         canReassign: { type: boolean, description: Exige processes.manage }
 paths:
   /health:
-    get: { summary: "Liveness, security: []", responses: { '200': { description: OK } } }
+    get: { security: [], summary: "Liveness e versão da release (version: X.Y.Z do SemVer, ou dev fora de um build de release; ADR-0023)", responses: { '200': { description: OK } } }
   /ready:
-    get: { summary: "Readiness (banco + engine), security: []", responses: { '200': { description: OK }, '503': { description: Degradado } } }
+    get: { security: [], summary: "Readiness (banco + engine)", responses: { '200': { description: OK }, '503': { description: Degradado } } }
   /dev/users:
     get: { security: [], summary: "Perfis fictícios do acesso de visitante (404 com a demonstração desabilitada e sempre em produção)", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
   /me:

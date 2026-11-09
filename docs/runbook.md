@@ -16,7 +16,7 @@ O container `api` executa migrations, cria o bucket de anexos e (com `SEED_ON_ST
 
 ## Saúde
 
-- `GET /api/v1/health` — liveness da API.
+- `GET /api/v1/health` — liveness da API e versão da release (`version`; `dev` fora de um build de release, ADR-0023).
 - `GET /api/v1/ready` — banco + Flowable (503 se degradado).
 - *Administração → Integrações e entregas*: engine, outbox, execuções AX e entregas de e-mail (dead-letter).
 - *Configurações*: estado de cada integração (configurada, incompleta, teste pendente, erro, desabilitada) e última validação.
@@ -211,6 +211,8 @@ sh secrets/generate.sh ims          # chave do cofre em secrets/ims/ (BPM_SECRET
 - **Desligar:** `./orgs.sh down <org>` mantém os volumes. **Nunca** use `down -v` sem backup aprovado.
 
 ## Rollback de versão da aplicação
+
+As versões são tags `vX.Y.Z` na `hmg` (ADR-0023). A versão em uso aparece em `/api/v1/health`, no menu lateral e no rótulo `org.opencontainers.image.version` das imagens, e volta junto quando a imagem anterior volta.
 
 As migrations novas são aditivas (colunas anuláveis e tabelas novas). Para voltar a imagem anterior: `docker compose up -d` com a tag anterior; as tabelas novas são ignoradas. `php artisan migrate:rollback` remove os triggers de auditoria e as tabelas da fase 2 — use apenas com backup e aprovação (apaga configurações, execuções e relatórios).
 
