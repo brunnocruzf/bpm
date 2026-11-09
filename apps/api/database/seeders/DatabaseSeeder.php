@@ -31,10 +31,12 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        // Raias, PO 159 e fluxos de demonstração são da TMSA; outra organização começa vazia (ADR-0019).
-        $tmsa = config('bpm.organization.key') === 'tmsa';
-        // FOR-784 (Ocorrência de Ponto) roda na TMSA e no IMS.
-        $for784 = in_array(config('bpm.organization.key'), ['tmsa', 'ims'], true);
+        // Raias, PO 159 e fluxos de demonstração são da TMSA e da instância de demonstração ("demo", só dados
+        // fictícios; ADR-0022); outra organização começa vazia (ADR-0019).
+        $org = (string) config('bpm.organization.key');
+        $tmsa = in_array($org, ['tmsa', 'demo'], true);
+        // FOR-784 (Ocorrência de Ponto) roda na TMSA, no IMS e na demonstração.
+        $for784 = in_array($org, ['tmsa', 'ims', 'demo'], true);
         if ($tmsa) {
             foreach (self::GROUPS as $key => [$name, $description]) {
                 BpmGroup::updateOrCreate(['key' => $key], ['name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local']);

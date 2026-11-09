@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Tela de acesso (protótipo .github/copilot/references/login): login corporativo Microsoft Entra ID e dois acessos
- * alternativos — visitante (ambiente de demonstração, usuários fictícios) e SuperAdmin (usuário e senha,
- * emergência). Quais métodos aparecem é decisão do servidor (/public/auth-config); cores, logo e links
- * vêm da identidade visual configurada.
+ * Tela de acesso (protótipo .github/copilot/references/login). Em /login só há o login corporativo Microsoft Entra ID
+ * e a conta local. O visitante (ambiente de demonstração, usuários fictícios) fica em /demo e o SuperAdmin (usuário e
+ * senha, emergência) em /superadmin: endereços próprios, sem link nesta tela (ADR-0022). Quais métodos funcionam é
+ * decisão do servidor (/public/auth-config); cores, logo e links vêm da identidade visual configurada.
  */
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
@@ -29,16 +29,15 @@ const error = ref('')
 const loading = ref(false)
 const year = new Date().getFullYear()
 
-// somente caminhos internos (evita redirecionamento aberto)
+// somente caminhos internos (evita redirecionamento aberto) e nunca de volta a uma tela de entrada
+const ENTRY_PATH = /^\/(login|demo|superadmin)(\/|\?|#|$)/
 const redirect = computed(() => {
   const r = route.query.redirect
-  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/login') ? r : '/'
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !ENTRY_PATH.test(r) ? r : '/'
 })
 const keepQuery = computed(() => (redirect.value !== '/' ? { redirect: redirect.value } : {}))
 
 const methods = computed(() => authState.methods)
-const showDemo = computed(() => methods.value.demo || !!methods.value.demoUrl)
-const hasAlternatives = computed(() => showDemo.value || methods.value.superadmin || methods.value.local)
 const links = computed(() => brand.branding.links ?? { support: null, privacy: null, help: null })
 
 /** Destaque do título sobre a foto: tom claro da marca com contraste garantido (fallback: pêssego do protótipo). */
@@ -69,7 +68,7 @@ async function enterEntra() {
   }
 }
 
-// ---------------------------------------------------------------- Visitante (demonstração)
+// ---------------------------------------------------------------- Visitante (demonstração, em /demo)
 const demoUsers = ref<DevUser[]>([])
 const demoGroups = computed(() => [
   { title: 'Administração e gestão', users: demoUsers.value.filter((u) => !u.groups.length) },
@@ -86,6 +85,12 @@ async function loadDemoUsers() {
   }
 }
 
+/** Esta instância é a demonstração (lista os perfis) ou aponta para a instância separada, de dados isolados. */
+async function prepareDemo() {
+  if (methods.value.demo) await loadDemoUsers()
+  else auth.openDemo()
+}
+
 async function enterDemo(username: string) {
   error.value = ''
   loading.value = true
@@ -100,7 +105,7 @@ async function enterDemo(username: string) {
   }
 }
 
-// ---------------------------------------------------------------- SuperAdmin (emergência)
+// ---------------------------------------------------------------- SuperAdmin (emergência, em /superadmin)
 const saUser = ref('')
 const saPassword = ref('')
 const showPassword = ref(false)
@@ -170,7 +175,7 @@ async function submitLocalCredentialLink() {
 
 watch(() => props.mode, async (mode) => {
   error.value = ''
-  if (mode === 'demo') await loadDemoUsers()
+  if (mode === 'demo') await prepareDemo()
   if (mode === 'superadmin') {
     await nextTick()
     userInput.value?.focus()
@@ -187,7 +192,7 @@ onMounted(async () => {
       await auth.reset()
     }
   }
-  if (props.mode === 'demo') await loadDemoUsers()
+  if (props.mode === 'demo') await prepareDemo()
   if (props.mode === 'superadmin') userInput.value?.focus()
 })
 </script>
@@ -239,7 +244,7 @@ onMounted(async () => {
             </button>
             <p v-if="!authState.entraReady" class="lg-unavailable" role="note">
               <i class="pi pi-info-circle" aria-hidden="true" />
-              <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}<template v-if="methods.superadmin"> Um administrador pode configurá-lo pelo acesso SuperAdmin.</template></span>
+              <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}</span>
             </p>
             <p id="lg-secure" class="lg-secure">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -249,37 +254,26 @@ onMounted(async () => {
               <span>Acesso protegido pela conta corporativa da sua organização. Sua senha é validada pela Microsoft.</span>
             </p>
 
-            <nav v-if="hasAlternatives" class="lg-alt" aria-label="Outras formas de acesso">
-              <div class="lg-divider"><span>Outras formas de acesso</span></div>
-              <RouterLink v-if="methods.demo" class="lg-alt-link" :to="{ name: 'login-demo', query: keepQuery }">
-                <i class="pi pi-users" aria-hidden="true" />
-                <span><strong>Acessar como visitante</strong><small>Ambiente de demonstração com usuários e dados fictícios</small></span>
+            <!-- somente conta Microsoft ou usuário local: demonstração (/demo) e SuperAdmin (/superadmin) não têm link aqui -->
+            <nav v-if="methods.local" class="lg-alt" aria-label="Outra forma de acesso">
+              <div class="lg-divider"><span>ou</span></div>
+              <RouterLink class="lg-alt-link" :to="{ name: 'login-local', query: keepQuery }">
+                <i class="pi pi-user" aria-hidden="true" />
+                <span><strong>Entrar com usuário local</strong><small>Use uma conta fornecida pelo administrador</small></span>
                 <i class="pi pi-angle-right lg-alt-go" aria-hidden="true" />
               </RouterLink>
-              <a v-else-if="methods.demoUrl" class="lg-alt-link" :href="methods.demoUrl" rel="noopener">
-                <i class="pi pi-users" aria-hidden="true" />
-                <span><strong>Acessar como visitante</strong><small>Abre o ambiente de demonstração (dados fictícios)</small></span>
-                <i class="pi pi-external-link lg-alt-go" aria-hidden="true" />
-              </a>
-              <RouterLink v-if="methods.superadmin" class="lg-alt-link" :to="{ name: 'login-superadmin', query: keepQuery }">
-                <i class="pi pi-key" aria-hidden="true" />
-                <span><strong>Acesso SuperAdmin</strong><small>Usuário e senha — somente para emergências</small></span>
-                <i class="pi pi-angle-right lg-alt-go" aria-hidden="true" />
-              </RouterLink>
-              <RouterLink v-if="methods.local" class="lg-alt-link" :to="{ name: 'login-local', query: keepQuery }"><i class="pi pi-user" aria-hidden="true" /><span><strong>Entrar com usuário local</strong><small>Use uma conta fornecida pelo administrador</small></span><i class="pi pi-angle-right lg-alt-go" aria-hidden="true" /></RouterLink>
             </nav>
 
             <p v-if="links.support" class="lg-help">Não consegue entrar? <a :href="links.support" rel="noopener" target="_blank">Fale com o suporte</a></p>
           </template>
 
-          <!-- ======================== Visitante (ambiente de demonstração) ======================== -->
+          <!-- ======================== Visitante (ambiente de demonstração, /demo) ======================== -->
           <template v-else-if="mode === 'demo'">
-            <RouterLink class="lg-back" :to="{ name: 'login', query: keepQuery }"><i class="pi pi-arrow-left" aria-hidden="true" /> Voltar ao login</RouterLink>
             <p class="lg-eyebrow">Ambiente de demonstração</p>
             <h1 id="lg-title">Acesso de visitante</h1>
             <template v-if="methods.demo">
               <p class="lg-intro">Escolha um perfil fictício. Cada raia do PO 159 tem um usuário próprio para executar as etapas do fluxo.</p>
-              <p class="lg-warn" role="note"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><strong>Usuários e dados fictícios.</strong> Não insira informações reais. Em produção o acesso é exclusivamente pelo Microsoft Entra ID.</span></p>
+              <p class="lg-warn" role="note"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><strong>Usuários e dados fictícios.</strong> Não insira informações reais.</span></p>
               <div v-for="g in demoGroups" :key="g.title" class="lg-demo-group">
                 <h2>{{ g.title }}</h2>
                 <ul class="lg-demo-list">
@@ -296,10 +290,16 @@ onMounted(async () => {
                 </ul>
               </div>
               <p v-if="!demoUsers.length && !error" class="lg-intro">Carregando perfis…</p>
+              <p class="lg-help">Tem uma conta neste ambiente? <RouterLink :to="{ name: 'login', query: keepQuery }">Entrar com Microsoft ou usuário local</RouterLink></p>
+            </template>
+            <!-- base oficial: a demonstração é outra instância (banco e anexos próprios); /demo leva até ela -->
+            <template v-else-if="methods.demoUrl">
+              <p class="lg-intro" role="status">Abrindo o ambiente de demonstração, separado da base oficial…</p>
+              <a class="lg-ms-btn" :href="methods.demoUrl" rel="noopener"><i class="pi pi-external-link" aria-hidden="true" /> Abrir o ambiente de demonstração</a>
             </template>
             <template v-else>
-              <p class="lg-intro">O acesso de visitante não está habilitado neste ambiente.</p>
-              <a v-if="methods.demoUrl" class="lg-ms-btn" :href="methods.demoUrl" rel="noopener"><i class="pi pi-external-link" aria-hidden="true" /> Abrir o ambiente de demonstração</a>
+              <p class="lg-intro">O ambiente de demonstração não está disponível neste endereço.</p>
+              <RouterLink class="lg-back" :to="{ name: 'login' }"><i class="pi pi-arrow-left" aria-hidden="true" /> Ir para o login</RouterLink>
             </template>
           </template>
 

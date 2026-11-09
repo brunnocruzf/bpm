@@ -60,10 +60,17 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | §8.1 Teste integrado com o container do Carbone | Verificação manual (perfil `carbone`, "Testar serviço Carbone") | 🟡 manual |
 | §11 E2E no navegador (configurações, marca, e-mail, diretório mock, notificação no editor, relatório PDF, auditoria) | Executado com Playwright (MCP) contra o Compose; não há suíte Playwright automatizada no repositório | 🟡 manual |
 
-## Tela de login (`.github/copilot/references/login`) — Entra ID, visitante e SuperAdmin (ADR-0015)
+## Tela de login — Entra ID, usuário local, visitante e SuperAdmin (ADR-0015/0022; guia `docs/acesso/README.md`)
 
 | Requisito | Evidência | Status |
 |---|---|---|
+| `/login` mostra só Microsoft e usuário local, mesmo com visitante, demonstração externa e SuperAdmin habilitados | `apps/web/src/views/LoginView.spec.ts` | ✅ |
+| Visitante em `/demo`: perfis fictícios na instância de demonstração; numa base oficial abre a demonstração separada (só http/https); sem configuração, explica | `LoginView.spec.ts`, `apps/web/src/auth/auth.spec.ts` | ✅ |
+| SuperAdmin em `/superadmin` com formulário só quando habilitado para a rede; endereços antigos redirecionam | `LoginView.spec.ts`, `apps/web/src/router.ts` | ✅ |
+| Cada método volta à própria tela ao sair ou expirar; só a instância `demo` abre em `/demo` | `auth.spec.ts`, `LoginMethodsTest::test_only_the_dedicated_demo_instance_opens_on_the_visitor_page` | ✅ |
+| Base que aponta para a demonstração (`BPM_DEMO_URL`) recusa o visitante mesmo com `BPM_AUTH_DRIVER=dev` (valor inválido também) | `LoginMethodsTest::test_instance_pointing_to_the_demo_never_accepts_visitors` | ✅ |
+| Instância `demo` recebe perfis, raias, PO 159 e fluxos fictícios, com auditoria própria; outra organização começa vazia | `DemoEnvironmentTest` | ✅ |
+| Demonstração sem agente de backup nem `docker-gate`; `reset` só para a demonstração | `docker compose config` com `.env.demo.example` (`replicas: 0`); `orgs.sh reset` recusa outra instância | 🟡 manual |
 | Métodos simultâneos refletidos em `/public/auth-config`; `demoUrl` só http(s); visitante 404 quando desabilitado | `LoginMethodsTest::test_public_config_reflects_enabled_methods`, `apps/web/src/auth/auth.spec.ts` | ✅ |
 | SuperAdmin: senha só por comando (hash), sessão opaca (só hash), `/me` com método, logout revoga, auditoria sem senha/token | `LoginMethodsTest::test_superadmin_login_session_and_logout_are_audited_without_secrets` | ✅ |
 | Resposta genérica, bloqueio por falhas consecutivas, desbloqueio; tentativa atribuída a ator não autenticado | `LoginMethodsTest::test_wrong_password_is_generic_and_locks_the_account` | ✅ |

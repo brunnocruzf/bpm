@@ -69,6 +69,7 @@ class PublicController extends Controller
             'driver' => config('bpm.auth.driver'),
             'source' => $config->source(),
             'entra' => $config->spaConfig(),
+            'demoInstance' => AuthMethods::demoInstance(),
             'methods' => [
                 'entra' => AuthMethods::entraEnabled($config),
                 'demo' => AuthMethods::demoEnabled(),

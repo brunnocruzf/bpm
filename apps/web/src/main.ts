@@ -40,10 +40,11 @@ async function bootstrap() {
     if (router.currentRoute.value.name !== 'maintenance') router.replace({ name: 'maintenance' })
   })
   setUnauthorizedHandler(() => {
-    // sessão de visitante/SuperAdmin expirada ou revogada no servidor
+    // sessão de visitante/SuperAdmin expirada ou revogada no servidor: volta à tela de entrada do mesmo método
+    const entry = auth.loginRoute()
     auth.expireLocal()
     if (!router.currentRoute.value.meta.public) {
-      router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+      router.push({ name: entry, query: { redirect: router.currentRoute.value.fullPath } })
     }
   })
 

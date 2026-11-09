@@ -9,6 +9,8 @@
 #
 # Outra organização = outra instância isolada (banco, engine, anexos, cofre e volumes próprios; ADR-0019):
 #   docker compose -p bpm-ims --env-file .env.ims up -d     # modelo: .env.ims.example · ./orgs.sh
+# A demonstração (visitante em /demo, só dados fictícios) também é uma instância separada (ADR-0022):
+#   ./orgs.sh up demo                                       # modelo: .env.demo.example
 #
 # Perfis: dev/test → Mailpit (captura e-mails, sem entrega externa) · carbone → Carbone (somente após
 # aprovação da licença; ver ADR-0011). Imagens de terceiros fixadas por tag + digest.
@@ -319,6 +321,8 @@ services:
       docker-gate: { condition: service_started }
     stop_grace_period: 2m
     deploy:
+      # 0 desliga o backup nesta instância (demonstração: qualquer visitante é administrador)
+      replicas: ${BPM_BACKUP_AGENT_REPLICAS:-1}
       resources:
         limits: { memory: 512m }
     networks: [backend, edge, dockergate]
@@ -335,6 +339,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./nginx/docker-gate.conf.template:/etc/nginx/templates/nginx.conf.template:ro
     deploy:
+      # acompanha o agente de backup: sem agente, ninguém nesta instância alcança o Docker
+      replicas: ${BPM_BACKUP_AGENT_REPLICAS:-1}
       resources:
         limits: { memory: 32m }
     networks: [dockergate]
