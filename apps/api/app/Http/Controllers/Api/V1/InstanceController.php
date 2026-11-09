@@ -20,7 +20,7 @@ class InstanceController extends ApiController
 {
     public function __construct(private readonly RuntimePresenter $presenter) {}
 
-    /** Formulário de abertura ("Novo") da versão publicada. */
+    /** Formulário de abertura ("Iniciar") da versão publicada. */
     public function startForm(string $key, SubmissionProcessor $processor): JsonResponse
     {
         $catalog = $this->findCatalog($key);

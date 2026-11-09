@@ -99,7 +99,7 @@ function versionStatus(f: CatalogItem) {
           <td>{{ fmtDateTime(f.updatedAt) }}</td>
           <td>
             <div class="tm-actions">
-              <RouterLink v-if="f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-plus" /> Novo</RouterLink>
+              <RouterLink v-if="f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> Iniciar</RouterLink>
               <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
               <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
               <RouterLink v-if="session.can('design') || session.can('publish')" class="tm-btn small icon" :to="{ name: 'flow-editor', params: { flowKey: f.key } }" v-tooltip.top="'Editar fluxo'" aria-label="Editar fluxo"><i class="pi pi-pencil" /></RouterLink>
@@ -112,7 +112,7 @@ function versionStatus(f: CatalogItem) {
   </div>
   <div class="tm-note">
     <i class="pi pi-info-circle" />
-    <span><strong>Como funciona:</strong> um fluxo organiza as etapas; cada etapa humana tem seu próprio formulário. Ao criar um novo fluxo, a primeira etapa e o formulário já aparecem associados no editor. Use <b>Novo</b> para abrir uma solicitação.</span>
+    <span><strong>Como funciona:</strong> um fluxo organiza as etapas; cada etapa humana tem seu próprio formulário. Ao criar um novo fluxo, a primeira etapa e o formulário já aparecem associados no editor. Use <b>Iniciar</b> para abrir uma solicitação.</span>
   </div>
 
   <NewFlowDialog v-model:visible="showNew" />

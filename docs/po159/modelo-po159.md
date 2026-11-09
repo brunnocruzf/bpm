@@ -13,7 +13,7 @@ Associação aos grupos do Entra ID é feita por ambiente em *Administração �
 
 | Atividade(s) | Etapa no sistema | Raia | Formulário / regra |
 |---|---|---|---|
-| 01 | `a01_abertura` — Item reprovado no recebimento | CQ | Nº CAN, TPR (consulta AX → Cliente), código do item (AX → descrição), NF (número), OC (AX → fornecedor). É o formulário de **abertura** (botão Novo). |
+| 01 | `a01_abertura` — Item reprovado no recebimento | CQ | Nº CAN, TPR (consulta AX → Cliente), código do item (AX → descrição), NF (número), OC (AX → fornecedor). É o formulário de **abertura** (botão Iniciar). |
 | 05, 06, 07, 08 | `a05_analise_previa` | PPCPM | Tipo 01/03/09 (obrigatório); Urgente? Sim/Não; data prazo e justificativa obrigatórias quando Sim. SENF por tipo **não** é executada automaticamente. |
 | 06 (gateway) | `g06_urgente` | PPCPM | Sim → 09; caso contrário → 11. |
 | 09 | `a09_comite_urgencia` | Comitê | Avaliação, avaliador (usuário logado), data (automática). Notifica CQ e PPCPM. Segue para 11. **[VALIDAR]** se é aprovação, parecer ou registro. |

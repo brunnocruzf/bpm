@@ -61,7 +61,7 @@ No acesso de visitante, escolha um perfil:
 |---|---|---|
 | Diego Designer | Bpm.Designer | cria/edita fluxos, etapas, formulários e rotas |
 | Paula Publicadora | Bpm.Publisher | valida e publica versões |
-| Carla — CQ | CQ | abre "Item reprovado no recebimento" (botão **Novo**) |
+| Carla — CQ | CQ | abre "Item reprovado no recebimento" (botão **Iniciar**) |
 | Pedro — PPCPM, Clara — Comitê, Gabriel — GEF, Fernanda — Fornecedor, Sérgio — SUP, Fábio — Fiscal, Quésia — Qualidade, Eduardo — Expedição, Fátima — Faturamento | raias do PO 159 | executam as etapas |
 | Ana Administradora | Bpm.Admin (+ ProcessAdmin, Reporter) | **Configurações**, grupos/Entra, integrações, reconciliação |
 | Gisele — Gestão de processos | Bpm.ProcessAdmin, Bpm.Reporter | reatribuição, reprocessamento de e-mails/comandos, relatórios operacionais |

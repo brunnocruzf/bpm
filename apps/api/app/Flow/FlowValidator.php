@@ -113,7 +113,7 @@ class FlowValidator
         $this->validateReachability($g);
 
         if ($opening = $g->openingStage()) {
-            $this->info('opening_form', "O formulário de \"{$opening->name}\" será usado na abertura da solicitação (botão Novo).", $opening);
+            $this->info('opening_form', "O formulário de \"{$opening->name}\" será usado na abertura da solicitação (botão Iniciar).", $opening);
         }
 
         return $this->problems;

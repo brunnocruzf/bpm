@@ -439,7 +439,7 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
           <div class="tm-field"><label>Descrição</label><textarea v-model="settings.description" :disabled="!session.can('design')" maxlength="240" /></div>
           <div class="tm-field"><label>Prefixo do número da solicitação</label><input v-model="settings.instancePrefix" :disabled="!session.can('design')" maxlength="6" /><div class="tm-hint">Ex.: {{ settings.instancePrefix || 'IRR' }}-000001/26 (sequência anual transacional).</div></div>
           <div class="tm-field">
-            <label>Quem pode abrir solicitações (botão Novo)</label>
+            <label>Quem pode abrir solicitações (botão Iniciar)</label>
             <MultiSelect v-model="settings.initiatorGroups" :options="session.meta?.groups ?? []" option-label="name" option-value="key" placeholder="Qualquer usuário com papel Iniciador" display="chip" style="width:100%" :disabled="!session.can('design')" />
           </div>
           <div class="tm-hint" style="margin-bottom:10px">Chave técnica: <code>{{ flowKey }}</code> (id do processo no BPMN)</div>
