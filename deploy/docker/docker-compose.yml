@@ -50,7 +50,7 @@ x-api-env: &api-env
   BPM_DEMO_URL: ${BPM_DEMO_URL:-}
   BPM_SUPERADMIN_LOGIN_ENABLED: ${BPM_SUPERADMIN_LOGIN_ENABLED:-false}
   BPM_SUPERADMIN_ALLOWED_IPS: ${BPM_SUPERADMIN_ALLOWED_IPS:-}
-  # Catálogo de integrações REST (ADR-0016): hosts internos/produção que o servidor pode chamar (não editável pela tela)
+  # Catálogo de integrações REST (ADR-0016): exceções declaradas pela plataforma (o host de cada conexão já é liberado por ela)
   BPM_INTEGRATION_ALLOWED_HOSTS: ${BPM_INTEGRATION_ALLOWED_HOSTS:-}
   # Emulador de Azure Blob (somente dev/test; a API recusa em produção). Formato: http://host:10000/{conta}
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}

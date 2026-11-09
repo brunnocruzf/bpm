@@ -11,7 +11,8 @@ export interface Connection {
   lastTest: { ok: boolean; verified?: boolean; code: string; message: string; durationMs: number; checks: { name: string; ok: boolean; code?: string | null; message?: string | null; detail?: string | null }[]; by?: string } | null
   lastTestedAt: string | null; lastTestExplain: Explain | null
   endpointsCount: number; enabledEndpointsCount: number; changedEndpoints: number
-  policy: { ok: boolean; message: string | null }; hostDeclared: boolean; updatedAt: string | null
+  // via: declarado no ambiente (platform), liberado pela própria conexão na rede interna (connection) ou público
+  policy: { ok: boolean; message: string | null; via?: 'platform' | 'connection' | 'public' | null }; hostDeclared: boolean; updatedAt: string | null
 }
 
 export type AuthType = 'none' | 'bearer_token' | 'basic' | 'api_key_header' | 'login' | 'oauth2_client_credentials'

@@ -81,8 +81,8 @@ Em **Configurações → E-mail e notificações** e **Configurações → Entra
 
 Guia: `docs/integracoes/README.md` (ADR-0016).
 
-- Host interno da API do AX (`apidax.tmsa.ind.br` → 10.x) precisa estar em `BPM_INTEGRATION_ALLOWED_HOSTS` (plataforma); em produção, todos os hosts.
-- Erros de chamada: aba **Execuções** (explicação de cada código + correlation ID). `target_blocked` = host não declarado; `credential_invalid` = senha/token do usuário de serviço; `write_not_allowed` = escrita não liberada na conexão.
+- O host das URLs de cada conexão (ex.: `apidax.tmsa.ind.br` → 10.x) é liberado pela própria conexão, inclusive em produção: https, nome com domínio, nunca loopback/metadata nem as redes Docker da stack. `BPM_INTEGRATION_ALLOWED_HOSTS` só para http, IP, nome sem domínio, `.internal`/`.local` e instâncias com visitante ligado (`BPM_AUTH_DRIVER=dev` sem `BPM_DEMO_URL`, ou a demonstração), onde a conexão não libera a rede interna (ADR-0016, Atualização).
+- Erros de chamada: aba **Execuções** (explicação de cada código + correlation ID). `target_blocked` = destino fora da política (a mensagem diz qual regra); `credential_invalid` = senha/token do usuário de serviço; `write_not_allowed` = escrita não liberada na conexão.
 - **Escrita com resultado incerto** (`unknown`, tempo esgotado após o envio): confira no AX e use **Reconciliar** ("foi feita" com as saídas ou "não foi feita"). Não há repetição automática antes disso.
 - Mudança no Swagger: `docker compose exec api php artisan bpm:openapi-check` (também diário) marca endpoints alterados; reimporte pela conexão e revise.
 - Rollback: desative o **vínculo** (a operação volta ao transporte configurado, MOCK) ou o endpoint/conexão.
@@ -91,7 +91,7 @@ Os guias de `docs/integracoes` são escritos para usuários. Referência técnic
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `BPM_INTEGRATION_ALLOWED_HOSTS` | — | hosts liberados (lista por vírgula); obrigatório para IP privado e, em produção, para todos |
+| `BPM_INTEGRATION_ALLOWED_HOSTS` | — | hosts liberados pela plataforma (lista por vírgula), além dos que cada conexão libera: http, IP, nome sem domínio, `.internal`/`.local`, instância com visitante e destinos fora das conexões (Azure Blob; em produção, obrigatório para eles) |
 | `BPM_INTEGRATION_MAX_RESPONSE_BYTES` | 2 MB | resposta máxima de uma chamada (`response_too_large`) |
 | `BPM_INTEGRATION_MAX_OPENAPI_BYTES` | 5 MB | documento OpenAPI máximo |
 | `BPM_INTEGRATION_TIMEOUT` | 15 s | tempo limite padrão (2–120 na conexão) |

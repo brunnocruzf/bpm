@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Flow\StageCatalog;
 use App\Integrations\Ax\AxGateway;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\Rest\HostResolver;
+use App\Integrations\Rest\TargetPolicy;
 use App\Models\AuditEvent;
 use App\Models\IntegrationConnection;
 use App\Models\IntegrationEndpoint;
@@ -15,6 +17,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeDns;
 use Tests\TestCase;
 
 /** Catálogo de integrações REST (ADR-0016): conexões, importação OpenAPI, endpoints, vínculos, execuções. */
@@ -353,6 +356,78 @@ class IntegrationCatalogTest extends TestCase
         $this->as('auditor')->putJson("/api/v1/admin/integrations/endpoints/{$e->id}", ['enabled' => true])->assertForbidden();
         $this->as('auditor')->getJson('/api/v1/admin/integrations/executions')->assertOk()->assertJsonPath('data.0.endpoint', 'GetEnderecoAsync');
         $this->as('cq')->getJson('/api/v1/admin/integrations/executions')->assertForbidden();
+    }
+
+    public function test_connection_declares_its_own_host_but_never_the_stack_or_loopback(): void
+    {
+        // como na homologação: apidaxhmg e n8n resolvem para a rede interna; o servidor está nas redes do Docker
+        $this->app->instance(HostResolver::class, new FakeDns([
+            'apidaxhmg.tmsa.ind.br' => ['10.0.2.20'], 'n8n.tmsa.ind.br' => ['10.0.2.20'], 'publica.exemplo.com.br' => ['200.160.2.3'],
+            'stack.exemplo.com.br' => ['172.22.0.5'], 'loop.exemplo.com.br' => ['127.0.0.1'], 'mapeado.exemplo.com.br' => ['::ffff:169.254.169.254'],
+        ], ['172.22.0.0/16', '172.24.0.0/16']));
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'entra']);
+
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda', connection: true));
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://n8n.tmsa.ind.br/webhook/hmg/ims', connection: true));
+        $this->assertSame('public', TargetPolicy::assertAllowed('https://publica.exemplo.com.br/api', connection: true));
+        $blocked = function (string $url, string $reason, bool $connection = true): void {
+            try {
+                TargetPolicy::assertAllowed($url, connection: $connection);
+                $this->fail("$url deveria ser bloqueado");
+            } catch (IntegrationUnavailable $e) {
+                $this->assertSame('target_blocked', $e->reason, $url);
+                $this->assertStringContainsString($reason, $e->getMessage(), $url);
+            }
+        };
+        $blocked('http://apidaxhmg.tmsa.ind.br', 'Somente https');
+        $blocked('https://10.0.2.20', 'em vez do IP da rede interna');
+        $blocked('https://flowable-rest:8080/flowable-rest', 'nome completo do host');
+        $blocked('https://flowable-rest.:8080/flowable-rest', 'nome completo do host');
+        $blocked('https://stack.exemplo.com.br', 'rede do próprio servidor');
+        $blocked('https://loop.exemplo.com.br', 'loopback');
+        $blocked('https://mapeado.exemplo.com.br', 'loopback');
+        $blocked('https://host.docker.internal', 'Host interno');
+        $blocked('https://metadata.google.internal./computeMetadata', 'Destino não permitido');
+        // fora das conexões (ex.: Azure Blob) nada muda
+        $blocked('https://apidaxhmg.tmsa.ind.br', 'precisa ser declarado pela plataforma', false);
+        try {
+            TargetPolicy::assertAllowed('https://nada.exemplo.com.br', connection: true);
+            $this->fail('host sem DNS deveria falhar');
+        } catch (IntegrationUnavailable $e) {
+            $this->assertSame('connection_failed', $e->reason);
+        }
+
+        // a plataforma ainda pode declarar o que a conexão não libera
+        config(['bpm.integrations.allowed_hosts' => ['flowable-rest']]);
+        $this->assertSame('platform', TargetPolicy::assertAllowed('http://flowable-rest:8080', connection: true));
+
+        // onde o visitante entra, qualquer pessoa é administradora: a conexão não libera a rede interna
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'dev']);
+        $this->assertFalse(TargetPolicy::connectionHostsEnabled());
+        $blocked('https://apidaxhmg.tmsa.ind.br', 'acesso de visitante está ligado');
+        config(['bpm.auth.demo.url' => 'https://demo.exemplo.com.br']);
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br', connection: true));
+
+        // em produção a conexão também dispensa a lista; os demais destinos continuam exigindo a declaração
+        $this->app['env'] = 'production';
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br', connection: true));
+        $blocked('https://publica.exemplo.com.br', 'não está declarado', false);
+    }
+
+    public function test_connection_card_and_test_use_the_host_declared_by_the_connection(): void
+    {
+        $this->app->instance(HostResolver::class, new FakeDns(['apidaxhmg.tmsa.ind.br' => ['10.0.2.20']], ['172.22.0.0/16']));
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'entra']);
+        Http::fake(['https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda' => Http::response([['codigo' => 'BRL']])]);
+        $this->actingAs($this->dev('admin'), 'api');
+
+        $conn = $this->postJson('/api/v1/admin/integrations/connections', ['key' => 'apidaxhmg', 'name' => 'API AX (homologação)', 'system' => 'AX2012',
+            'baseUrl' => 'https://apidaxhmg.tmsa.ind.br', 'authType' => 'none', 'authConfig' => ['testPath' => '/v1/Financeiro/Moeda']])
+            ->assertCreated()->assertJsonPath('policy.ok', true)->assertJsonPath('policy.via', 'connection')->assertJsonPath('hostDeclared', false)->json();
+        $this->getJson('/api/v1/admin/integrations/connections')->assertOk()->assertJsonPath('connectionHosts', true)->assertJsonPath('allowedHosts', []);
+        $this->postJson("/api/v1/admin/integrations/connections/{$conn['id']}/test")->assertOk()
+            ->assertJsonPath('lastTest.ok', true)->assertJsonPath('lastTest.code', 'connection_ok');
+        Http::assertSent(fn (Request $r) => $r->url() === 'https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda');
     }
 
     public function test_custom_mappings_become_form_lookups_and_flow_integrations_and_fail_when_inactive(): void

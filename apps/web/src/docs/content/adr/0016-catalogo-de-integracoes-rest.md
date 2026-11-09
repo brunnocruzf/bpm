@@ -62,6 +62,24 @@ exposto na configuração, em URLs e em logs.
 7. **Permissões**: configuração `settings.manage`; execuções também `processes.manage` e `audit.read`;
    reconciliação `processes.manage`. Tudo auditado (`integration.*`).
 
+## Atualização (host declarado pela conexão)
+
+Declarar cada host em `BPM_INTEGRATION_ALLOWED_HOSTS` virou um passo de deploy a cada conexão nova (em homologação,
+`apidaxhmg.tmsa.ind.br` e `n8n.tmsa.ind.br` resolvem para 10.0.2.20 e eram bloqueados). O item 4 passa a valer assim:
+
+- **O host das URLs de uma conexão** (base, OpenAPI e token OAuth2) é declarado pelo próprio cadastro (`settings.manage`,
+  auditado em `integration.connection_saved`): pode resolver para a rede interna e dispensa a lista também em produção.
+- Continua bloqueado para o host da conexão: http, IP digitado, nome sem domínio (`postgres`, `flowable-rest`...),
+  `.internal`/`.local` e nomes que resolvem para loopback, link-local/metadata, IPv4 mapeado em IPv6 ou **a rede do próprio
+  servidor** (redes ligadas diretamente, lidas de `/proc/net/route`: as redes Docker da stack, que também respondem por
+  `nome.rede` ou por um DNS externo que aponte para elas).
+- **Instância com visitante** (`AuthMethods::demoEnabled()`: a demonstração ou uma base com `BPM_AUTH_DRIVER=dev` sem
+  `BPM_DEMO_URL`): qualquer pessoa entra como administradora, então a conexão não declara nada e vale a regra anterior.
+- `BPM_INTEGRATION_ALLOWED_HOSTS` fica para essas exceções e para destinos fora das conexões (Azure Blob, ADR-0018), que não
+  mudam. A tela mostra em **Política de rede** se o host foi declarado pela plataforma ou liberado pela conexão.
+- Em produção, a governança da saída passa a ser do firewall/proxy de egress. Limitação conhecida: a política resolve o nome
+  antes da chamada e o cliente HTTP resolve de novo (rebinding de DNS não é coberto).
+
 ## Alternativas consideradas para usar o Swagger
 
 | Alternativa | Avaliação |
@@ -76,5 +94,6 @@ exposto na configuração, em URLs e em logs.
 
 - O PO 159 pode trocar MOCK por chamadas reais operação a operação, sem deploy.
 - Endpoints do AX passam a ser reutilizáveis como consultas nos formulários.
-- Conexões novas exigem decisão de plataforma (host permitido) e de negócio (aprovação de escritas).
+- Conexões novas exigem decisão de negócio (aprovação de escritas); a plataforma só declara hosts fora da regra da conexão
+  (ver Atualização).
 - O mapeamento de saída depende de exemplo/teste até o Swagger do AX documentar as respostas.

@@ -626,7 +626,7 @@ paths:
     post: { summary: "Verifica o serviço Carbone interno (somente se habilitado pela plataforma)", responses: { '200': { description: OK } } }
   # ---------------------------------------------------------------- Catálogo de integrações REST (ADR-0016; settings.manage)
   /admin/integrations/connections:
-    get: { summary: "Conexões (credencial só como metadados; política de rede; último teste)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Conexões (credencial só como metadados; política de rede com policy.via platform|connection|public; último teste) + allowedHosts (plataforma) e connectionHosts (a conexão libera o próprio host; false com visitante ligado)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
     post: { summary: "Cria conexão (URL base, ambiente, autenticação, segredo somente escrita, OpenAPI, escritas com aprovação)", responses: { '201': { description: Criada }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/connections/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]

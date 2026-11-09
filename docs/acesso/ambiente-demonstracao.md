@@ -165,9 +165,9 @@ ficar ativos e o conteúdo inicial que faltar é recriado.
   credenciais reais (SMTP, Entra ID, Azure, APIs) nem dados pessoais, e recrie-a periodicamente.
 - **Sem backup e sem Docker:** `BPM_BACKUP_AGENT_REPLICAS=0` não sobe o agente de backup nem o `docker-gate`.
 - **E-mails** ficam no Mailpit (interface publicada só em `127.0.0.1`).
-- **Integrações:** AX em MOCK e nenhum host interno liberado (`BPM_INTEGRATION_ALLOWED_HOSTS` vazio). Fora de produção,
-  as integrações REST ainda aceitam destinos HTTPS públicos: se a demonstração ficar exposta, bloqueie no firewall a saída
-  dela para a internet.
+- **Integrações:** AX em MOCK e nenhum host interno liberado (`BPM_INTEGRATION_ALLOWED_HOSTS` vazio; com o visitante
+  ligado, a conexão não libera o próprio host na rede interna, como faz nas bases). Fora de produção, as integrações REST
+  ainda aceitam destinos HTTPS públicos: se a demonstração ficar exposta, bloqueie no firewall a saída dela para a internet.
 - **Disco e memória:** anexos (até 20 MB cada) e relatórios ocupam o disco do servidor. Prefira uma VM separada da base
   oficial; no mesmo servidor, acompanhe o espaço livre.
 - **Produção:** publique a demonstração com HTTPS e nome próprio (ex.: `https://demo.bpm.<empresa>`) e use esse endereço

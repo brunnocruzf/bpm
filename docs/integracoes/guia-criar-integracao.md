@@ -12,9 +12,10 @@ Tudo acontece em **Administração → Integrações e entregas**.
   *Endpoints* e *Mapeamentos* não aparecem.
 - Tenha em mãos o **endereço do sistema** (ex.: `https://apidax.tmsa.ind.br`) e o **usuário e senha de
   serviço** que a equipe do sistema externo forneceu para o BPM.
-- Se o sistema fica na rede interna da empresa, peça à **equipe de TI** que libere o endereço dele no
-  servidor do BPM. Sem isso, o teste mostra "Destino bloqueado" (veja
-  [Acompanhar e resolver problemas](guia-operacao-e-suporte.md)).
+- Use o endereço completo do sistema, com `https://` e o nome com domínio (ex.: `https://apidax.tmsa.ind.br`):
+  o próprio cadastro da conexão libera esse endereço, mesmo na rede interna da empresa. A **equipe de TI** só
+  precisa liberar endereços fora desse padrão (http, IP, nome sem domínio). Sem isso, o teste mostra "Destino
+  bloqueado" (veja [Acompanhar e resolver problemas](guia-operacao-e-suporte.md)).
 
 ## Passo 1 — Cadastrar a conexão
 
@@ -89,8 +90,10 @@ No cartão da conexão, clique em **Testar conexão**. O resultado aparece no pr
 | **Último teste: credencial não verificada** | Não há caminho de verificação: o BPM só conferiu que a senha está preenchida. Preencha o **Caminho de verificação** para um teste real. |
 | **Último teste: falhou** | Algo deu errado. O cartão mostra o motivo e, em **O que fazer:**, a ação recomendada. |
 
-A linha **Política de rede** do cartão mostra se o endereço está liberado. Se aparecer um bloqueio,
-peça à equipe de TI para liberar o endereço do sistema.
+A linha **Política de rede** do cartão mostra se o endereço está liberado: *host declarado pela plataforma*,
+*permitido (rede interna, liberada pela própria conexão)* ou *permitido*. Se aparecer um bloqueio, a mensagem diz o
+motivo; em geral basta usar `https://` e o nome completo do host. Nos demais casos, peça à equipe de TI para liberar
+o endereço do sistema.
 
 ## Passo 2 — Importar os serviços do Swagger
 

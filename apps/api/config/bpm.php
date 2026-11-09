@@ -265,8 +265,10 @@ return [
     /*
     | Catálogo de integrações REST (Administração → Integrações e entregas; ADR-0016): conexões,
     | endpoints importados do OpenAPI/Swagger ou cadastrados à mão, vínculos com as operações do BPM.
-    | Chamadas SOMENTE pelo servidor. Hosts internos (IP privado) e, em produção, todos os hosts
-    | precisam estar declarados pela plataforma (não editável pela tela).
+    | Chamadas SOMENTE pelo servidor. O host das URLs de cada conexão é declarado pela própria conexão
+    | (inclusive rede interna e produção; nunca loopback/metadata nem a rede da stack; desligado onde o
+    | visitante entra). allowed_hosts (não editável pela tela) fica para http, IP, nome sem domínio,
+    | .internal/.local, instâncias com visitante e destinos fora das conexões (ex.: Azure Blob).
     */
     'integrations' => [
         'allowed_hosts' => array_values(array_filter(array_map(fn ($h) => strtolower(trim($h)), explode(',', (string) env('BPM_INTEGRATION_ALLOWED_HOSTS', ''))))),
