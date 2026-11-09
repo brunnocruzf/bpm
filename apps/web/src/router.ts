@@ -9,10 +9,14 @@ const routes: RouteRecordRaw[] = [
   docsRoutes,
   // restauração em andamento: pública, a API responde sem banco
   { path: '/manutencao', name: 'maintenance', component: () => import('./views/MaintenanceView.vue'), meta: { public: true } },
-  // login: Microsoft Entra ID (principal), visitante (ambiente de demonstração) e SuperAdmin (emergência)
+  // login: Microsoft Entra ID e conta local. Visitante (ambiente de demonstração) e SuperAdmin (emergência) têm
+  // endereço próprio e não aparecem na tela de login (ADR-0022)
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'entra' } },
-  { path: '/login/visitante', name: 'login-demo', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'demo' } },
-  { path: '/login/superadmin', name: 'login-superadmin', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'superadmin' } },
+  { path: '/demo', name: 'demo', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'demo' } },
+  { path: '/superadmin', name: 'superadmin', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'superadmin' } },
+  // endereços anteriores (favoritos e guias antigos)
+  { path: '/login/visitante', redirect: (to) => ({ name: 'demo', query: to.query }) },
+  { path: '/login/superadmin', redirect: (to) => ({ name: 'superadmin', query: to.query }) },
   { path: '/login/local', name: 'login-local', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'local' } },
   { path: '/login/local/activate', name: 'login-local-activate', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'activate' } },
   { path: '/login/local/reset', name: 'login-local-reset', component: () => import('./views/LoginView.vue'), meta: { public: true }, props: { mode: 'reset' } },
@@ -62,16 +66,16 @@ export const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (to.meta.public) return true
-  if (!auth.isAuthenticated()) {
-    return { name: 'login', query: { redirect: to.fullPath } }
-  }
+  // tela de entrada do método desta aba, calculada antes que um 401 apague a sessão (SuperAdmin volta a /superadmin)
+  const entry = { name: auth.loginRoute(), query: { redirect: to.fullPath } }
+  if (!auth.isAuthenticated()) return entry
   const session = useSession()
   if (!session.me) {
     try {
       await session.load()
     } catch (e) {
       if (e instanceof ApiError && e.status === 503) return { name: 'maintenance' }
-      return { name: 'login', query: { redirect: to.fullPath } }
+      return entry
     }
   }
   // conveniência de navegação: a autorização real é feita pela API (403/404)

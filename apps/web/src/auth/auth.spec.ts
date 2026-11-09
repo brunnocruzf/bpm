@@ -79,6 +79,49 @@ describe('auth (métodos simultâneos)', () => {
     expect(await auth.getToken()).toBeNull()
   })
 
+  it('cada método volta à própria tela de entrada; só a instância de demonstração abre em /demo', async () => {
+    mockConfig({ demo: true, superadmin: true, local: true }, null)
+    let m = await load(true)
+    await m.auth.init()
+    expect(m.authState.demoInstance).toBe(false)
+    expect(m.auth.loginRoute()).toBe('login') // desenvolvimento com visitante: /login continua sendo a entrada
+
+    await m.auth.startSuperAdmin({ token: 'bpmsa_x', expiresAt: new Date(Date.now() + 60_000).toISOString(), user: { name: 'SA' } })
+    expect(m.auth.loginRoute()).toBe('superadmin')
+    await m.auth.loginDemo('cq')
+    expect(m.auth.loginRoute()).toBe('demo')
+    await m.auth.logout()
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ demoInstance: true, entra: null, methods: { demo: true, local: true } }), { status: 200 })))
+    m = await load(true)
+    await m.auth.init()
+    expect(m.authState.demoInstance).toBe(true)
+    expect(m.auth.loginRoute()).toBe('demo')
+
+    // build sem visitante nunca trata a instância como demonstração
+    m = await load(false)
+    await m.auth.init()
+    expect(m.authState.demoInstance).toBe(false)
+    expect(m.auth.loginRoute()).toBe('login')
+  })
+
+  it('/demo numa base oficial leva só ao endereço http(s) informado pelo servidor', async () => {
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...window.location, replace })
+    mockConfig({ demo: false, demoUrl: 'https://bpm.tmsa.example:8088/demo' })
+    let m = await load(true)
+    await m.auth.init()
+    expect(m.auth.openDemo()).toBe(true)
+    expect(replace).toHaveBeenCalledWith('https://bpm.tmsa.example:8088/demo')
+
+    replace.mockClear()
+    mockConfig({ demo: false, demoUrl: 'javascript:alert(1)' })
+    m = await load(true)
+    await m.auth.init()
+    expect(m.auth.openDemo()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('trocar de método descarta a sessão anterior', async () => {
     mockConfig({ demo: true, superadmin: true })
     const { auth } = await load(true)

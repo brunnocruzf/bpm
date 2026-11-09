@@ -29,7 +29,8 @@ const activeCategory = computed(() => (route.name === 'catalog' ? (route.query.c
 const menuItems = computed(() => [
   { label: session.me?.name ?? '', items: [
     { label: `Área: ${session.me?.area ?? '—'}`, icon: 'pi pi-building', disabled: true },
-    { label: 'Sair', icon: 'pi pi-sign-out', command: async () => { await session.logout(); router.push({ name: 'login' }) } },
+    // cada método volta à própria tela de entrada (visitante → /demo, SuperAdmin → /superadmin)
+    { label: 'Sair', icon: 'pi pi-sign-out', command: async () => { const entry = auth.loginRoute(); await session.logout(); router.push({ name: entry }) } },
   ] },
 ])
 

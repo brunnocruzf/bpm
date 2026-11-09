@@ -22,7 +22,7 @@ Navegador ── HTTP(S) ──> reverse-proxy (Nginx) ──> web (Vue SPA est�
 - **Laravel é a única API pública**; o Flowable REST fica em rede interna e só o backend/worker o acessa (ADR-0001).
 - Abertura/conclusão gravam submissão + auditoria + comando no **outbox** na mesma transação; o worker envia ao Flowable e **reconcilia** antes de repetir (ADR-0005).
 - **Form.io** (builder/renderer) roda no navegador; schemas e submissões são persistidos e **validados no servidor** (ADR-0003).
-- **Login** (ADR-0004/0015): **Microsoft Entra ID** (MSAL no SPA, JWT validado no Laravel) como método principal; **visitante** (ambiente de demonstração com usuários fictícios — nunca em produção) e **SuperAdmin** (usuário e senha de emergência, desabilitado por padrão, IPs restritos em produção). Guia completo: `/login/INSTRUCOES_DE_LOGIN.md`.
+- **Login** (ADR-0004/0015/0022): a tela `/login` oferece só **Microsoft Entra ID** (MSAL no SPA, JWT validado no Laravel) e **usuário local**. O **visitante** fica em `/demo`, numa instância de demonstração separada, só com usuários e dados fictícios (nunca na base oficial nem em produção), e o **SuperAdmin** (usuário e senha de emergência, desabilitado por padrão, IPs restritos em produção) fica em `/superadmin` — endereços próprios, sem link na tela de login. Guia: `docs/acesso/README.md`.
 - **AX 2012 R3**: adaptador com transporte por operação; nesta entrega só **mock** (nenhum contrato inventado) (ADR-0006).
 - **Configurações** (menu exclusivo de `settings.manage`): identidade visual, login Entra, importação de usuários/grupos via Graph, e-mail, auditoria/retenção, relatórios e armazenamento de anexos (plataforma ou Azure Blob) — valores versionados, segredos somente escrita no cofre criptografado (ADR-0013/0014).
 - **Auditoria** funcional append-only, tipada e correlacionada (ADR-0010); **notificação por etapa** e outbox de e-mail (ADR-0012); **relatórios** assíncronos com PDF/CSV/XLSX nativos e Carbone opcional (ADR-0011).
@@ -53,9 +53,11 @@ docker compose up --build -d   # COMPOSE_PROFILES=dev inclui o Mailpit
 - E-mails capturados (dev): <http://localhost:8025>
 - OpenAPI: <http://localhost:8080/api/v1/openapi.yaml>
 
-A tela de login (`/login`) oferece **Entrar com Microsoft** (quando o Entra estiver configurado) e, abaixo, **Acessar como visitante** e **Acesso SuperAdmin**. O SuperAdmin local é criado com `docker compose exec api php artisan bpm:superadmin set-password` (a senha nunca vai para o `.env`). Todas as formas de login estão em `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md`.
+A tela de login (`/login`) oferece somente **Entrar com Microsoft** (quando o Entra estiver configurado) e **Entrar com usuário local**. O acesso de visitante fica em <http://localhost:8080/demo> e o SuperAdmin em <http://localhost:8080/superadmin>, sem link na tela. O SuperAdmin local é criado com `docker compose exec api php artisan bpm:superadmin set-password` (a senha nunca vai para o `.env`). Todas as formas de acesso estão em `docs/acesso/README.md`.
 
-No acesso de visitante, escolha um perfil:
+No Compose local (`BPM_AUTH_DRIVER=dev`) a própria stack faz o papel de demonstração. Em homologação e produção a demonstração é uma **instância separada** (`.env.demo.example`, `./orgs.sh up demo`), e o `/demo` da base oficial apenas a abre: ver `docs/acesso/ambiente-demonstracao.md`.
+
+No acesso de visitante (`/demo`), escolha um perfil:
 
 | Usuário | Papel | Uso |
 |---|---|---|
@@ -133,7 +135,7 @@ No PowerShell, o comando equivalente é `Set-Location .\deploy\docker`.
 
 3. Abra `.env` em um editor de texto e substitua **todos** os valores de senha de exemplo por senhas fortes, únicas e não reutilizadas: `POSTGRES_SUPERUSER_PASSWORD`, `BPM_APP_DB_PASSWORD`, `FLOWABLE_DB_PASSWORD`, `FLOWABLE_REST_PASSWORD` e `STORAGE_SECRET_KEY`. Não coloque senhas reais neste README, no Git ou em chamados/logs.
 
-4. Para a demonstração local, mantenha os valores compatíveis com o perfil de desenvolvimento, em particular `APP_ENV=local`, `BPM_AUTH_DRIVER=dev`, `WEB_BUILD_MODE=docker-dev`, `SEED_ON_START=true` e `COMPOSE_PROFILES=dev`. Mantenha `BPM_HTTP_BIND=127.0.0.1` se o acesso for somente pelo próprio computador. O modelo usa a porta `8080` para a aplicação e `8025` para o Mailpit.
+4. Para a demonstração local, mantenha os valores compatíveis com o perfil de desenvolvimento, em particular `APP_ENV=local`, `BPM_AUTH_DRIVER=dev`, `WEB_BUILD_MODE=docker-dev`, `SEED_ON_START=true` e `COMPOSE_PROFILES=dev`. Numa instalação com dados reais (homologação/produção), use `BPM_AUTH_DRIVER=entra` e uma instância de demonstração separada (`docs/acesso/ambiente-demonstracao.md`). Mantenha `BPM_HTTP_BIND=127.0.0.1` se o acesso for somente pelo próprio computador. O modelo usa a porta `8080` para a aplicação e `8025` para o Mailpit.
 
 5. Gere o arquivo local do cofre de segredos. Execute a partir de `deploy/docker` usando Git Bash, WSL ou outro shell POSIX:
 
@@ -197,7 +199,7 @@ No Linux/macOS/Git Bash, use `curl -i` com as mesmas URLs. Resultados esperados:
 
 ### 6. Validar o ambiente funcionalmente
 
-1. Abra <http://localhost:8080/login> ou <http://localhost:8080/login/visitante> e escolha **Acessar como visitante**. Entre com **Ana Administradora** para verificar áreas administrativas. Os perfis fictícios e seus usos estão descritos na tabela de demonstração acima.
+1. Abra <http://localhost:8080/login> e confira que a tela mostra só **Entrar com Microsoft** e **Entrar com usuário local**. Em seguida abra <http://localhost:8080/demo> e entre com **Ana Administradora** para verificar áreas administrativas. Os perfis fictícios e seus usos estão descritos na tabela de demonstração acima.
 2. Acesse **Administração → Usuários e grupos** e confirme que a página carrega. Verifique as abas de usuários, grupos/raias e papéis. A aba de usuários tem filtros à esquerda, a lista no centro e, ao selecionar alguém, o painel com origem, integração (Entra ID ou conta local), acesso efetivo e atividade. Os dados iniciais aparecem quando `SEED_ON_START=true`.
 3. Para validar o engine e o worker, entre como **Carla — CQ** (ou outro perfil de operação), inicie o fluxo de demonstração **PO 159 — Item Reprovado no Recebimento**, envie uma solicitação fictícia e confirme que a tarefa aparece na caixa de tarefas da raia responsável. Use somente valores de teste; as consultas ao AX neste ambiente são simuladas.
 4. Para validar e-mail local, entre como administradora, use a opção de teste de e-mail nas configurações e confira a mensagem em <http://localhost:8025>. O Mailpit captura mensagens e não as envia para destinatários externos.
@@ -217,7 +219,7 @@ No modelo local, o método SuperAdmin está habilitado. Defina uma senha interat
 docker compose exec api php artisan bpm:superadmin set-password
 ```
 
-Depois, entre em <http://localhost:8080/login/superadmin>. Consulte o guia de login (`.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md`, local) para políticas, operações e uso seguro. O visitante é apenas para demonstração; não o habilite em produção.
+Depois, entre em <http://localhost:8080/superadmin> (o endereço não aparece na tela de login). O procedimento completo — habilitação, lista de IPs, senha, operação, emergência e auditoria — está em `docs/acesso/superadmin.md`. O visitante é apenas para demonstração; não o habilite numa base com dados reais nem em produção.
 
 ### 8. Atualizar, parar e preservar dados
 
@@ -244,7 +246,7 @@ docker compose down
 
 ### 9. Nota sobre produção
 
-Este Compose é um ambiente de desenvolvimento/POC em servidor único. Antes de qualquer produção, a equipe de plataforma deve definir HTTPS e proxy confiável, domínio e URLs públicas, credenciais em secret manager, login Entra, `APP_ENV=production`, `WEB_BUILD_MODE=production`, visitante desativado, restrições de IP do SuperAdmin, backup/restauração testados, observabilidade, firewall/egress e estratégia de alta disponibilidade. Não exponha diretamente as portas internas nem reutilize senhas, dados fictícios ou chaves do ambiente local. Os requisitos e procedimentos operacionais estão no [runbook](docs/runbook.md) e em Instruções de login (`.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md`, local).
+Este Compose é um ambiente de desenvolvimento/POC em servidor único. Antes de qualquer produção, a equipe de plataforma deve definir HTTPS e proxy confiável, domínio e URLs públicas, credenciais em secret manager, login Entra, `APP_ENV=production`, `WEB_BUILD_MODE=production`, visitante desativado (a demonstração é outra instância, apontada por `BPM_DEMO_URL`), restrições de IP do SuperAdmin, backup/restauração testados, observabilidade, firewall/egress e estratégia de alta disponibilidade. Não exponha diretamente as portas internas nem reutilize senhas, dados fictícios ou chaves do ambiente local. Os requisitos e procedimentos operacionais estão no [runbook](docs/runbook.md) e em [docs/acesso](docs/acesso/README.md).
 
 ## Desenvolvimento local (sem containers para API/SPA)
 
@@ -289,7 +291,7 @@ docker run --rm --network bpm-tmsa_backend --entrypoint php -v "$PWD/apps/api:/a
 
 | Integração | Local (mock) | Homologação | Produção | Depende de admin do tenant? |
 |---|---|---|---|---|
-| Login Entra | `BPM_AUTH_DRIVER=dev` (visitante com usuários fictícios; o botão Microsoft funciona se o Entra estiver configurado) + SuperAdmin local | Configurações → Entra ID — login: parâmetros da SPA/API, **Validar descoberta**, **Testar login**, **Ativar**; build `WEB_BUILD_MODE=production` com `BPM_AUTH_DRIVER=entra` | idem, com Redirect URIs de produção | Sim: App Registrations SPA + API, scope exposto, consentimento, App Roles |
+| Login Entra | `BPM_AUTH_DRIVER=dev` (visitante com usuários fictícios em `/demo`; o botão Microsoft funciona se o Entra estiver configurado) + SuperAdmin local em `/superadmin` | Configurações → Entra ID — login: parâmetros da SPA/API, **Validar descoberta**, **Testar login**, **Ativar**; build `WEB_BUILD_MODE=production` com `BPM_AUTH_DRIVER=entra` | idem, com Redirect URIs de produção | Sim: App Registrations SPA + API, scope exposto, consentimento, App Roles |
 | Usuários e grupos (Graph) | Transporte "Diretório fictício" + "Usar grupos do diretório fictício" → Prévia → Sincronizar | App de sincronização separado, certificado montado (`file:<nome>`), grupos de teste, prévia antes da 1ª carga; fotos de perfil importadas por padrão (desligável) com a mesma permissão `User.Read.All` | idem com grupos reais; periodicidade; mapeamentos revisados | Sim: `User.Read.All` + `Group.Read.All` (Application) com **admin consent** |
 | E-mail | Mailpit (perfil `dev`) | SMTP corporativo/relay ou M365 (Graph `Mail.Send` / SMTP OAuth) com caixa de teste | idem; Mailpit bloqueado; egress allowlist | M365: sim (permissão + restrição de caixa no Exchange) |
 | Anexos (storage) | Disco da plataforma (RustFS); para testar Azure: serviço `azurite` (perfil `dev`) + endpoint "Emulador" em Configurações → Armazenamento de anexos | Azure Blob (conta dedicada, contêiner privado, Shared Key aprovada): Salvar → Testar → Ativar | idem; host em `BPM_INTEGRATION_ALLOWED_HOSTS`; chave por `file:<nome>` | Sim (plataforma/Azure: conta, contêiner, firewall e política de Shared Key) |
@@ -300,14 +302,16 @@ docker run --rm --network bpm-tmsa_backend --entrypoint php -v "$PWD/apps/api:/a
 
 ## Documentação
 
-- `docs/adr/` — decisões (engine, versões, formulários, identidade, outbox, AX, storage, licenças, subset BPMN, auditoria, relatórios/Carbone, e-mail/notificações, Entra login × Graph, configurações/segredos/identidade visual, métodos de login)
+- `docs/adr/` — decisões (engine, versões, formulários, identidade, outbox, AX, storage, licenças, subset BPMN, auditoria, relatórios/Carbone, e-mail/notificações, Entra login × Graph, configurações/segredos/identidade visual, métodos de login, demonstração isolada e endereços de acesso)
 - `docs/integracoes/README.md` — portal de integrações REST (estilo SoftExpert): guia rápido e trilhas por perfil
 - `docs/integracoes/guia-criar-integracao.md` — criar uma integração: conexão, importar o Swagger, endpoints e publicar consulta `api:<id>`
 - `docs/integracoes/guia-mapeamentos-e-mock.md` — aba Mapeamentos: vínculos das operações do BPM e o transporte MOCK
 - `docs/integracoes/guia-consumir-formulario.md` — componente "Consulta AX" nos formulários Form.io (fontes fixas do PO 159 e `api:<id>`)
 - `docs/integracoes/guia-etapa-integracao.md` — etapa do tipo Integração no workflow: configuração, execução, tentativas e reconciliação
 - `docs/integracoes/guia-operacao-e-suporte.md` — operação e suporte: Visão geral, Execuções, solução de problemas, auditoria e cuidados
-- `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md` — todas as formas de login (Entra, visitante, SuperAdmin, API) e operação do acesso de emergência
+- `docs/acesso/README.md` — todas as formas de acesso (Entra, usuário local, visitante, SuperAdmin, API) e a configuração de cada instância
+- `docs/acesso/superadmin.md` — procedimento completo do SuperAdmin (habilitar, senha, entrar, emergência, operação, auditoria)
+- `docs/acesso/ambiente-demonstracao.md` — instância de demonstração isolada: implantar, ligar à base oficial, verificar o isolamento e recriar
 - `docs/po159/modelo-po159.md` — mapeamento das atividades do PO 159 e premissas **[VALIDAR]**
 - `docs/po159/matriz-requisitos-testes.md` — rastreabilidade requisito → teste
 - `docs/pendencias-validacao.md` — o que precisa de decisão antes do aceite
@@ -328,7 +332,7 @@ Contratos AX reais, autenticação de fornecedores externos, registro no tenant 
 - **Form.io client-side**, sem Form.io API Server, sem JavaScript livre do designer. Todo schema passa pelo `FormioSchemaSanitizer`; toda submissão pelo `SubmissionProcessor` (validação no servidor).
 - **Condições de gateway** só pela DSL (`ConditionCompiler`). Nada de JUEL/SpEL/JS digitado pelo designer.
 - **Autorização no servidor** (`App\Runtime\Access`), negar por padrão; o frontend não é fonte de verdade.
-- Modo de autenticação `dev` / visitante é proibido em produção (a aplicação recusa iniciar). Login: Entra ID + visitante + SuperAdmin de emergência (ADR-0015); a senha do SuperAdmin só é definida por `php artisan bpm:superadmin` (nunca por API, tela, `.env` ou argumento) e cada método só autentica contas da sua origem (`users.auth_source`).
+- Modo de autenticação `dev` / visitante é proibido em produção (a aplicação recusa iniciar) e não pode ficar ligado numa base com dados reais: a demonstração é uma instância separada (ADR-0022). Login: a tela `/login` tem só Entra ID e usuário local; visitante em `/demo` e SuperAdmin de emergência em `/superadmin` (ADR-0015/0022); a senha do SuperAdmin só é definida por `php artisan bpm:superadmin` (nunca por API, tela, `.env` ou argumento) e cada método só autentica contas da sua origem (`users.auth_source`).
 - Sem segredos no frontend ou no Git (`.env` fora do versionamento). Sem PII/tokens em logs (usar `Masker`).
 - Versões publicadas são imutáveis; alterar = nova versão.
 - Dependências: verificar licença antes de adicionar/atualizar (ADR-0008 — PrimeVue fixado na 4.x MIT; Carbone liberado pelo responsável do projeto sem revisão de licença — ADR-0011).
@@ -349,10 +353,10 @@ Contratos AX reais, autenticação de fornecedores externos, registro no tenant 
 - `apps/api/app/Mail` + `app/Notifications` — provedores de e-mail (`HostPolicy` anti-SSRF), outbox (`Notifier`, `NotificationSender`), template fechado e destinatários da notificação por etapa.
 - `apps/api/app/Reports` — `ReportRenderer` (nativo/Carbone), PDF próprio, CSV/XLSX, relatório por instância (snapshots) e operacionais; `ReportService` (jobs, expiração, download auditado).
 - `apps/api/app/Storage` — destino dos anexos (ADR-0018): `AttachmentStorage` (disco atual e por anexo, via registro `storage_target`), `StorageTargetService` (ativar/rotacionar/aposentar), `StorageProbe` (teste real) e `Azure/*` (`SharedKeySigner`, `AzureBlobClient`, `AzureBlobAdapter`). Nunca gravar a chave em log; sem fallback silencioso entre destinos.
-- `apps/api/app/Auth` — `AuthMethods` (métodos e travas), `TokenUserResolver` (token → usuário por formato), `EntraTokenValidator`/`EntraAuthConfig`, `SuperAdminAuth` + `PasswordPolicy` (acesso de emergência, sessões opacas). Guia: `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md`.
+- `apps/api/app/Auth` — `AuthMethods` (métodos e travas), `TokenUserResolver` (token → usuário por formato), `EntraTokenValidator`/`EntraAuthConfig`, `SuperAdminAuth` + `PasswordPolicy` (acesso de emergência, sessões opacas). Guia: `docs/acesso/README.md`.
 - `apps/api/app/Authorization` + `app/Policies` — permissões (Gates) por papel e policies de auditoria/relatório.
 - `apps/api/database/seeders/Blueprints/Po159.php` — PO 159.
-- `apps/web/src` — views (login com Entra/visitante/SuperAdmin em `LoginView.vue` + `auth/index.ts`, catálogo, editor, abertura, tarefa, instância, acompanhar, respostas, admin), `components/forms/formio.ts` (provider de storage, componente `axlookup`, opções do builder), `components/editor/*`.
+- `apps/web/src` — views (`LoginView.vue` + `auth/index.ts`: `/login` com Entra e usuário local, `/demo` visitante e `/superadmin` emergência; catálogo, editor, abertura, tarefa, instância, acompanhar, respostas, admin), `components/forms/formio.ts` (provider de storage, componente `axlookup`, opções do builder), `components/editor/*`.
 
 ## Fluxo de trabalho para agentes e contribuidores
 

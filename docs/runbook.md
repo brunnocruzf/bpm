@@ -47,9 +47,13 @@ docker compose exec api php artisan bpm:reports-expire    # remove artefatos de 
 docker compose logs -f queue-worker scheduler
 ```
 
-## Login e acesso de emergência (SuperAdmin)
+## Login, demonstração e acesso de emergência (SuperAdmin)
 
-Guia completo: `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md` (ADR-0015).
+Guias: `docs/acesso/README.md` (todas as formas de acesso), `docs/acesso/superadmin.md` (procedimento completo do
+SuperAdmin) e `docs/acesso/ambiente-demonstracao.md` (ADR-0015 e ADR-0022).
+
+A tela `/login` mostra só **Entrar com Microsoft** e **Entrar com usuário local**. O SuperAdmin fica em `/superadmin` e o
+visitante em `/demo`, sem link na tela de login.
 
 ```bash
 docker compose exec api php artisan bpm:superadmin set-password         # cria/troca a senha (interativo; --generate | --stdin | --password-file)
@@ -59,9 +63,10 @@ docker compose exec api php artisan bpm:superadmin revoke-sessions      # derrub
 docker compose exec api php artisan bpm:superadmin disable              # desativa (reative com set-password)
 ```
 
-- Habilitar: `BPM_SUPERADMIN_LOGIN_ENABLED=true` (+ `BPM_SUPERADMIN_ALLOWED_IPS` obrigatório em produção) e `docker compose up -d`.
+- Habilitar: `BPM_SUPERADMIN_LOGIN_ENABLED=true` (+ `BPM_SUPERADMIN_ALLOWED_IPS` obrigatório em produção), `docker compose up -d api queue-worker scheduler` e `docker compose restart api-web reverse-proxy`; entrar em `<endereço>/superadmin`.
 - Após o uso em produção: trocar a senha ou desativar, voltar `BPM_SUPERADMIN_LOGIN_ENABLED=false` e revisar a Auditoria (Identidade e acesso).
-- Visitante (demonstração): `BPM_AUTH_DRIVER=dev` ou `BPM_DEMO_LOGIN_ENABLED=true` + build `WEB_BUILD_MODE=docker-dev`; a API recusa iniciar assim em `APP_ENV=production` (use `BPM_DEMO_URL` para apontar a um ambiente de demonstração separado).
+- Outra organização: `./orgs.sh exec <org> api php artisan bpm:superadmin <ação>` (sem `-p`/`--env-file`, `docker compose exec` age sobre a TMSA).
+- Demonstração (visitante em `/demo`): instância separada, só com dados fictícios — `cp .env.demo.example .env.demo`, `sh secrets/generate.sh demo`, `./orgs.sh up demo`; recriar do zero com `./orgs.sh reset demo` (recusa outras instâncias). Na base oficial: `BPM_AUTH_DRIVER=entra`, `BPM_DEMO_LOGIN_ENABLED=false` e `BPM_DEMO_URL=<endereço da demonstração>/demo` (o `/demo` de lá abre a demonstração; com `BPM_DEMO_URL` definido o visitante nunca vale na base oficial). A API recusa iniciar com o visitante em `APP_ENV=production`.
 
 ## Logs das integrações (E-mail e Entra ID)
 

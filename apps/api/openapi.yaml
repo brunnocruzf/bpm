@@ -51,13 +51,16 @@ components:
         driver: { type: string, description: Legado (dev habilita o visitante) }
         source: { type: string, enum: [settings, environment] }
         entra: { type: [object, 'null'], description: "Parâmetros públicos do MSAL da configuração ATIVADA (null = variáveis do build)" }
+        demoInstance: { type: boolean, description: "Instância dedicada à demonstração (organização demo, ADR-0022): quem está sem sessão entra por /demo" }
         methods:
           type: object
+          description: "A tela /login mostra só entra e local; o visitante fica em /demo e o SuperAdmin em /superadmin (ADR-0022)"
           properties:
             entra: { type: boolean }
-            demo: { type: boolean, description: Visitante com usuários fictícios (nunca em produção) }
-            demoUrl: { type: [string, 'null'], description: Ambiente de demonstração separado }
+            demo: { type: boolean, description: "Visitante com usuários fictícios (nunca em produção; sempre false quando demoUrl está configurado)" }
+            demoUrl: { type: [string, 'null'], description: "Instância de demonstração separada (http/https): /demo desta instância redireciona para ela" }
             superadmin: { type: boolean, description: Habilitado e permitido para o IP desta requisição }
+            local: { type: boolean, description: Contas locais provisionadas por administradores }
     SuperAdminLogin:
       type: object
       required: [username, password]

@@ -11,18 +11,20 @@
 return [
 
     /*
-    | Autenticação da API (métodos simultâneos; ver ADR-0015 e App\Auth\AuthMethods).
+    | Autenticação da API (métodos simultâneos; ver ADR-0015/0022 e App\Auth\AuthMethods).
     | - Entra ID: access token JWT validado por JWKS (sempre que houver configuração Entra).
-    | - Visitante (demonstração): "Bearer dev:<username>" só para usuários fictícios. PROIBIDO em produção.
-    |   BPM_AUTH_DRIVER=dev (legado) ou BPM_DEMO_LOGIN_ENABLED=true habilitam.
-    | - SuperAdmin: usuário e senha locais (acesso de emergência), desabilitado por padrão.
+    | - Visitante (demonstração, em /demo): "Bearer dev:<username>" só para usuários fictícios. PROIBIDO em
+    |   produção e desligado quando BPM_DEMO_URL está definido. BPM_AUTH_DRIVER=dev (legado) ou
+    |   BPM_DEMO_LOGIN_ENABLED=true habilitam.
+    | - SuperAdmin (em /superadmin): usuário e senha locais (acesso de emergência), desabilitado por padrão.
     */
     'auth' => [
         'driver' => env('BPM_AUTH_DRIVER', 'entra'),
 
         'demo' => [
             'enabled' => (bool) env('BPM_DEMO_LOGIN_ENABLED', false),
-            // Link "visitante" para um ambiente de demonstração SEPARADO (ex.: produção aponta para a demo).
+            // Endereço da instância de demonstração SEPARADA (dados fictícios; ADR-0022). Numa base com dados reais,
+            // /demo redireciona para lá e o visitante deixa de valer nesta instância.
             'url' => env('BPM_DEMO_URL'),
         ],
 
