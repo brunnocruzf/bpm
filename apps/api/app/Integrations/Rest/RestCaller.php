@@ -39,7 +39,7 @@ class RestCaller
             throw new IntegrationUnavailable("Escrita não liberada na conexão {$c->key} (exige aprovação).", 'write_not_allowed');
         }
         [$url, $query, $headers] = $this->build($endpoint, $inputs);
-        TargetPolicy::assertAllowed($url);
+        TargetPolicy::assertAllowed($url, connection: true);
         $timeout = $endpoint->timeout_seconds ?: $c->timeout_seconds ?: (int) config('bpm.integrations.default_timeout', 15);
         $started = microtime(true);
         $response = $this->send($c, $endpoint->method, $url, $query, $headers, $body, $timeout);
@@ -68,7 +68,7 @@ class RestCaller
         $cfg = (array) ($c->auth_config ?? []);
         $verified = false;
         try {
-            TargetPolicy::assertAllowed($c->base_url);
+            TargetPolicy::assertAllowed($c->base_url, connection: true);
             $checks[] = ['name' => $stage, 'ok' => true, 'detail' => parse_url($c->base_url, PHP_URL_HOST)];
             if (in_array($c->auth_type, ['login', 'oauth2_client_credentials'], true)) {
                 $stage = $c->auth_type === 'login' ? 'Login na API e obtenção do token' : 'Token OAuth2 (client credentials)';
@@ -87,7 +87,7 @@ class RestCaller
             if ($testPath !== '') {
                 $stage = 'Chamada de verificação (GET '.$testPath.')';
                 $url = rtrim($c->base_url, '/').'/'.ltrim($testPath, '/');
-                TargetPolicy::assertAllowed($url);
+                TargetPolicy::assertAllowed($url, connection: true);
                 $t = microtime(true);
                 $res = $this->send($c, 'GET', $url, [], [], null, $c->timeout_seconds ?: 15);
                 $status = $res->status();
@@ -270,7 +270,7 @@ class RestCaller
         }
         $password = $this->secret($c) ?? throw new IntegrationUnavailable('Senha do usuário de serviço não configurada.', 'credential_missing');
         $loginUrl = rtrim($c->base_url, '/').'/'.ltrim((string) ($cfg['loginPath'] ?? '/v1/User/login'), '/');
-        TargetPolicy::assertAllowed($loginUrl);
+        TargetPolicy::assertAllowed($loginUrl, connection: true);
         try {
             $res = Http::accept('application/json')->timeout($c->timeout_seconds ?: 15)->connectTimeout(5)->withOptions(['allow_redirects' => false])
                 ->post($loginUrl, [(string) ($cfg['userField'] ?? 'userName') => (string) ($cfg['userName'] ?? ''), (string) ($cfg['passwordField'] ?? 'password') => $password]);
@@ -317,7 +317,7 @@ class RestCaller
     {
         $tokenUrl = (string) ($cfg['tokenUrl'] ?? '');
         $secret = $this->required($c, 'Client secret');
-        TargetPolicy::assertAllowed($tokenUrl);
+        TargetPolicy::assertAllowed($tokenUrl, connection: true);
         try {
             $res = Http::asForm()->accept('application/json')->timeout($c->timeout_seconds ?: 15)->connectTimeout(5)->withOptions(['allow_redirects' => false])
                 ->post($tokenUrl, array_filter(['grant_type' => 'client_credentials', 'client_id' => (string) ($cfg['clientId'] ?? ''), 'client_secret' => $secret, 'scope' => $cfg['scope'] ?? null]));

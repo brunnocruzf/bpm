@@ -53,7 +53,7 @@ class IntegrationCatalogController extends ApiController
 
         return response()->json(['data' => IntegrationConnection::withCount(['endpoints', 'endpoints as enabled_endpoints_count' => fn ($q) => $q->where('enabled', true)])
             ->orderBy('name')->get()->map(fn (IntegrationConnection $c) => $this->presentConnection($c))->all(),
-            'allowedHosts' => (array) config('bpm.integrations.allowed_hosts', [])]);
+            'allowedHosts' => (array) config('bpm.integrations.allowed_hosts', []), 'connectionHosts' => TargetPolicy::connectionHostsEnabled()]);
     }
 
     public function storeConnection(Request $request): JsonResponse
@@ -824,13 +824,11 @@ class IntegrationCatalogController extends ApiController
     /** @return array<string,mixed> */
     private function presentConnection(IntegrationConnection $c): array
     {
-        $policy = Cache::remember('bpm:integration-policy:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
+        $policy = Cache::remember('bpm:integration-policy:v2:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
             try {
-                TargetPolicy::assertAllowed($c->base_url);
-
-                return ['ok' => true, 'message' => null];
+                return ['ok' => true, 'message' => null, 'via' => TargetPolicy::assertAllowed($c->base_url, connection: true)];
             } catch (IntegrationUnavailable $e) {
-                return ['ok' => false, 'message' => $e->getMessage()];
+                return ['ok' => false, 'message' => $e->getMessage(), 'via' => null];
             }
         });
 

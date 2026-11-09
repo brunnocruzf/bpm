@@ -85,7 +85,7 @@ A explicação de cada erro aparece nos detalhes da execução. Os mais comuns:
 
 | O que aparece | Causa provável | O que fazer |
 |---|---|---|
-| **Destino bloqueado pela política de rede** | O endereço do sistema não foi liberado no servidor do BPM. | Peça à equipe de TI para liberar o endereço. |
+| **Destino bloqueado pela política de rede** | O endereço não usa `https://` com o nome completo do host, aponta para o próprio servidor do BPM, ou o acesso de visitante está ligado nesta instância. | Use `https://` e o nome com domínio (ex.: `https://apidax.tmsa.ind.br`). Se não der, peça à equipe de TI para liberar o endereço. |
 | **Credencial recusada pela API** | Senha, token ou chave inválidos ou vencidos. | Na conexão, informe a nova senha e teste de novo. |
 | **Acesso negado pela API** | O usuário de serviço não tem permissão naquele serviço. | Peça à equipe do sistema externo para liberar o acesso. |
 | **Credencial não verificada** | A conexão não tem caminho de verificação. | Preencha o **Caminho de verificação** e teste a conexão. |

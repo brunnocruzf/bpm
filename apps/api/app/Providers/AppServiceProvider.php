@@ -6,6 +6,7 @@ use App\Audit\AuditService;
 use App\Auth\TokenUserResolver;
 use App\Authorization\Permissions;
 use App\Identity\EntraAppTokenProvider;
+use App\Integrations\Rest\HostResolver;
 use App\Models\AuditEvent;
 use App\Models\ReportJob;
 use App\Policies\AuditEventPolicy;
@@ -29,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(AuditService::class);
         // tokens app-only ficam somente em memória do processo
         $this->app->singleton(EntraAppTokenProvider::class);
+        // rotas do servidor (redes da stack) lidas uma vez por processo
+        $this->app->singleton(HostResolver::class);
     }
 
     public function boot(): void
