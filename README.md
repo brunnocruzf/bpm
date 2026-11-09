@@ -26,6 +26,7 @@ Navegador ── HTTP(S) ──> reverse-proxy (Nginx) ──> web (Vue SPA est�
 - **AX 2012 R3**: adaptador com transporte por operação; nesta entrega só **mock** (nenhum contrato inventado) (ADR-0006).
 - **Configurações** (menu exclusivo de `settings.manage`): identidade visual, login Entra, importação de usuários/grupos via Graph, e-mail, auditoria/retenção, relatórios e armazenamento de anexos (plataforma ou Azure Blob) — valores versionados, segredos somente escrita no cofre criptografado (ADR-0013/0014).
 - **Auditoria** funcional append-only, tipada e correlacionada (ADR-0010); **notificação por etapa** e outbox de e-mail (ADR-0012); **relatórios** assíncronos com PDF/CSV/XLSX nativos e Carbone opcional (ADR-0011).
+- **Versões** (ADR-0023): [Versionamento Semântico 2.0.0](https://semver.org/lang/pt-BR/). Cada publicação com mudança de código vira uma tag `vX.Y.Z` na `hmg`, com o nível tirado das mensagens dos commits (`feat:`, `fix:`, `!` ou `BREAKING CHANGE:`). A versão aparece em `GET /api/v1/health`, no `openapi.yaml` servido e no menu lateral.
 
 ## Estrutura
 
@@ -302,7 +303,7 @@ docker run --rm --network bpm-tmsa_backend --entrypoint php -v "$PWD/apps/api:/a
 
 ## Documentação
 
-- `docs/adr/` — decisões (engine, versões, formulários, identidade, outbox, AX, storage, licenças, subset BPMN, auditoria, relatórios/Carbone, e-mail/notificações, Entra login × Graph, configurações/segredos/identidade visual, métodos de login, demonstração isolada e endereços de acesso)
+- `docs/adr/` — decisões (engine, versões, formulários, identidade, outbox, AX, storage, licenças, subset BPMN, auditoria, relatórios/Carbone, e-mail/notificações, Entra login × Graph, configurações/segredos/identidade visual, métodos de login, demonstração isolada e endereços de acesso, versionamento semântico)
 - `docs/integracoes/README.md` — portal de integrações REST (estilo SoftExpert): guia rápido e trilhas por perfil
 - `docs/integracoes/guia-criar-integracao.md` — criar uma integração: conexão, importar o Swagger, endpoints e publicar consulta `api:<id>`
 - `docs/integracoes/guia-mapeamentos-e-mock.md` — aba Mapeamentos: vínculos das operações do BPM e o transporte MOCK
@@ -364,3 +365,4 @@ Contratos AX reais, autenticação de fornecedores externos, registro no tenant 
 2. Antes de concluir: `php artisan test`, `composer analyse`, `composer lint` (apps/api); `npm test`, `npm run build` (apps/web).
 3. Mudança em comunicação com o engine: rodar também o teste de integração contra um Flowable **dedicado** (`--testsuite=Integration`).
 4. Reportar alterações, comandos executados, riscos e pendências.
+5. Mensagens de commit no padrão `feat:`/`fix:`, com `!` (`feat!:`) ou o rodapé `BREAKING CHANGE:` para mudança incompatível na API pública (`apps/api/openapi.yaml`): é daí que sai o número da próxima versão (ADR-0023). Tag de versão lançada não é movida nem apagada.

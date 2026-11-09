@@ -39,7 +39,16 @@ Route::prefix('v1')->group(function () {
     // Progresso da restauração: sem login, sem limite (o limitador usa o banco) e sem tocar no banco
     Route::get('maintenance', [MaintenanceController::class, 'show']);
     Route::get('dev/users', [SessionController::class, 'devUsers'])->middleware('throttle:30,1');
-    Route::get('openapi.yaml', fn () => response()->file(base_path('openapi.yaml'), ['Content-Type' => 'application/yaml; charset=UTF-8']));
+    // Contrato público com a versão da release em info.version (ADR-0023); fora de um build de release, a do arquivo
+    Route::get('openapi.yaml', function () {
+        $yaml = (string) file_get_contents(base_path('openapi.yaml'));
+        $version = (string) config('bpm.version');
+        if ($version !== 'dev') {
+            $yaml = (string) preg_replace('/^(info:\R(?:[ \t]+.*\R)*?[ \t]+version:[ \t]*).*$/m', '${1}'.$version, $yaml, 1);
+        }
+
+        return response($yaml, 200, ['Content-Type' => 'application/yaml; charset=UTF-8']);
+    });
 
     // Público (antes do login): identidade visual aplicada e parâmetros públicos do login. Sem segredos.
     Route::middleware('throttle:120,1')->group(function () {

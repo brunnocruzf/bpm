@@ -211,6 +211,9 @@ services:
     build:
       context: ../../apps/api
       target: runtime
+      # versão da release gravada na imagem (ADR-0023): o agente de publicação define BPM_APP_VERSION no build
+      args:
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
     image: bpm-tmsa/api:dev
     environment:
       <<: *api-env
@@ -287,6 +290,8 @@ services:
     build:
       context: ../../apps/api
       target: backup-agent
+      args:
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
     image: bpm-tmsa/backup-agent:dev
     user: "0:0"
     environment:
@@ -351,6 +356,7 @@ services:
       context: ../../apps/web
       args:
         BUILD_MODE: ${WEB_BUILD_MODE:-docker-dev}
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
     image: bpm-tmsa/web:dev
     deploy:
       resources:

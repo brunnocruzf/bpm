@@ -5,6 +5,7 @@ import Menu from 'primevue/menu'
 import { useSession } from '@/stores/session'
 import { useBranding } from '@/stores/branding'
 import { auth } from '@/auth'
+import { releaseVersion } from '@/release'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
 
 const session = useSession()
@@ -17,6 +18,7 @@ const userMenu = ref()
 const search = ref('')
 const newCategoryOpen = ref(false)
 const envLabel = computed(() => import.meta.env.VITE_ENV_LABEL || brand.branding.appName)
+const version = releaseVersion()
 const method = auth.method()
 const methodLabel = { entra: 'Login: Microsoft Entra ID', demo: 'Visitante — ambiente de demonstração', superadmin: 'SuperAdmin — acesso de emergência', local: 'Login: conta local' }[method ?? 'entra']
 // sessão SuperAdmin: aviso permanente com a expiração absoluta (o servidor também expira por inatividade)
@@ -126,6 +128,7 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       </nav>
       <div class="tm-side-footer">
         {{ brand.branding.orgName }} · {{ envLabel }}<br />
+        <template v-if="version">Versão {{ version }}<br /></template>
         <strong style="color:#627384;font-weight:650">{{ methodLabel }}</strong>
       </div>
     </aside>

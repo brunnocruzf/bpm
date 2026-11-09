@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_ENTRA_TENANT_ID?: string
   readonly VITE_ENTRA_API_SCOPE?: string
   readonly VITE_ENV_LABEL?: string
+  /** Versão da release (SemVer), gravada pelo build da imagem; ver src/release.ts. */
+  readonly VITE_APP_VERSION?: string
 }
 
 interface ImportMeta {

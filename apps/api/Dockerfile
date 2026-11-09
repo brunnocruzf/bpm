@@ -29,6 +29,11 @@ RUN rm -f .env .env.* \
  && tr -d '\r' < docker/entrypoint.sh > /tmp/entrypoint.sh && mv /tmp/entrypoint.sh docker/entrypoint.sh \
  && chmod +x docker/entrypoint.sh
 USER www-data
+# Versão da release (SemVer; ADR-0023): o agente de publicação passa a da tag vX.Y.Z (BPM_APP_VERSION no compose).
+# No fim do estágio para não invalidar o cache das camadas acima.
+ARG APP_VERSION=dev
+ENV BPM_APP_VERSION=$APP_VERSION
+LABEL org.opencontainers.image.version=$APP_VERSION
 ENTRYPOINT ["/var/www/html/docker/entrypoint.sh"]
 CMD ["php-fpm"]
 
