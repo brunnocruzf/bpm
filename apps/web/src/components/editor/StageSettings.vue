@@ -100,7 +100,7 @@ function userFieldLabel(key: string) {
           <template v-else-if="stage.type === 'parallel_gateway'">Divide em trilhas simultâneas ou sincroniza trilhas (várias entradas).</template>
           <template v-else-if="stage.type === 'service_task'">Executada automaticamente pelo worker de integrações (AX).</template>
           <template v-else-if="stage.type === 'timer'">Aguarda um prazo ou uma data informada em formulário.</template>
-          <template v-else-if="stage.type === 'start'">Ponto de partida. A primeira tarefa humana após o início é o formulário de abertura (botão "Novo").</template>
+          <template v-else-if="stage.type === 'start'">Ponto de partida. A primeira tarefa humana após o início é o formulário de abertura (botão "Iniciar").</template>
           <template v-else>Encerra o caminho com um resultado de negócio.</template>
         </div>
       </div>
@@ -183,7 +183,7 @@ function userFieldLabel(key: string) {
         <div class="assoc">
           <div class="assoc-title">Formulário associado</div>
           <div class="assoc-form"><span class="assoc-icon"><i class="pi pi-file" /></span><span>{{ stage.form?.title ?? 'Formulário da etapa' }}</span></div>
-          <div class="tm-hint">{{ stage.form?.fieldCount ?? 0 }} campo(s) · chave técnica <code>{{ stage.form?.formKey }}</code><template v-if="isOpening"> · usado na abertura (Novo)</template></div>
+          <div class="tm-hint">{{ stage.form?.fieldCount ?? 0 }} campo(s) · chave técnica <code>{{ stage.form?.formKey }}</code><template v-if="isOpening"> · usado na abertura (Iniciar)</template></div>
           <button class="tm-link-btn" style="margin-top:6px" @click="emit('openForm')">Editar formulário em tela cheia →</button>
         </div>
       </template>

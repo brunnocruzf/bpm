@@ -4,7 +4,7 @@ Vue 3 + TypeScript + Vite + PrimeVue 4 (MIT) + Pinia + Vue Router + Form.io (bui
 
 | Tela | Rota |
 |---|---|
-| Catálogo de fluxos (Novo, Acompanhar, Respostas, Editar) | `/` |
+| Catálogo de fluxos (Iniciar, Acompanhar, Respostas, Editar) | `/` |
 | Editor do fluxo (Etapas · Formulários · Diagrama BPMN · Configurações) | `/flows/:flowKey/edit` |
 | Nova solicitação (formulário de abertura) | `/flows/:flowKey/start` |
 | Minhas tarefas / do grupo / abertas por mim / concluídas | `/tasks` |
