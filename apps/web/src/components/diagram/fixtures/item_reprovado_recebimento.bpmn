@@ -1,0 +1,765 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:flowable="http://flowable.org/bpmn" xmlns:tmsa="https://tmsa.com.br/bpm/schema/1.0" id="Definitions_item_reprovado_recebimento" targetNamespace="https://tmsa.com.br/bpm/item_reprovado_recebimento" exporter="BPM TMSA" exporterVersion="2">
+  <collaboration id="Collaboration_item_reprovado_recebimento">
+    <participant id="Participant_item_reprovado_recebimento" name="Item Reprovado no Recebimento" processRef="item_reprovado_recebimento"/>
+  </collaboration>
+  <process id="item_reprovado_recebimento" name="Item Reprovado no Recebimento" isExecutable="true">
+    <documentation>PO 159 — tratativa de itens não conformes detectados no recebimento: análise, RACF, plano de ação do fornecedor e devolução/garantia.</documentation>
+    <laneSet id="LaneSet_item_reprovado_recebimento">
+      <lane id="Lane_CQ" name="CQ / Recebimento">
+        <flowNodeRef>inicio</flowNodeRef>
+        <flowNodeRef>a01_abertura</flowNodeRef>
+      </lane>
+      <lane id="Lane_PPCPM" name="PPCPM">
+        <flowNodeRef>a05_analise_previa</flowNodeRef>
+        <flowNodeRef>g06_urgente</flowNodeRef>
+        <flowNodeRef>a37_ppcpm_senf</flowNodeRef>
+      </lane>
+      <lane id="Lane_COMITE" name="Comitê">
+        <flowNodeRef>a09_comite_urgencia</flowNodeRef>
+        <flowNodeRef>a10_comite_np</flowNodeRef>
+      </lane>
+      <lane id="Lane_GEF" name="GEF">
+        <flowNodeRef>a11_gerar_racf</flowNodeRef>
+        <flowNodeRef>a26_gef_np</flowNodeRef>
+        <flowNodeRef>g26_concorda</flowNodeRef>
+        <flowNodeRef>a31_valida_racf</flowNodeRef>
+        <flowNodeRef>end_np</flowNodeRef>
+        <flowNodeRef>g31_valida</flowNodeRef>
+        <flowNodeRef>a32_revisa_racf</flowNodeRef>
+        <flowNodeRef>a302_eficacia</flowNodeRef>
+        <flowNodeRef>g302_eficaz</flowNodeRef>
+        <flowNodeRef>a303_monitora</flowNodeRef>
+        <flowNodeRef>g303_monitora</flowNodeRef>
+        <flowNodeRef>m_trilha_a</flowNodeRef>
+        <flowNodeRef>t303_aguarda</flowNodeRef>
+        <flowNodeRef>p_join</flowNodeRef>
+        <flowNodeRef>end_ok</flowNodeRef>
+      </lane>
+      <lane id="Lane_FORNECEDOR" name="Fornecedor">
+        <flowNodeRef>a24_analise_fornecedor</flowNodeRef>
+        <flowNodeRef>g24_procede</flowNodeRef>
+        <flowNodeRef>p_fork</flowNodeRef>
+        <flowNodeRef>a30_analise_racf</flowNodeRef>
+        <flowNodeRef>a33_garantia_devolucao</flowNodeRef>
+        <flowNodeRef>g33_tratativa</flowNodeRef>
+        <flowNodeRef>a301_executa_plano</flowNodeRef>
+      </lane>
+      <lane id="Lane_SUP" name="Suprimentos">
+        <flowNodeRef>a45_sup_ocdev</flowNodeRef>
+        <flowNodeRef>a38_sup_senf</flowNodeRef>
+        <flowNodeRef>g46_nf_espelho</flowNodeRef>
+      </lane>
+      <lane id="Lane_FISCAL" name="Fiscal">
+        <flowNodeRef>a39_fiscal_ocdev</flowNodeRef>
+      </lane>
+      <lane id="Lane_FATURAMENTO" name="Faturamento">
+        <flowNodeRef>a47_nf_espelho</flowNodeRef>
+        <flowNodeRef>a44_faturamento</flowNodeRef>
+        <flowNodeRef>m_trilha_b</flowNodeRef>
+      </lane>
+      <lane id="Lane_QUALIDADE" name="Qualidade">
+        <flowNodeRef>m_qualidade</flowNodeRef>
+        <flowNodeRef>s40_ax</flowNodeRef>
+        <flowNodeRef>a40_separacao</flowNodeRef>
+      </lane>
+      <lane id="Lane_EXPEDICAO" name="Expedição">
+        <flowNodeRef>a41_frete</flowNodeRef>
+        <flowNodeRef>g41_frete</flowNodeRef>
+        <flowNodeRef>t42_fob</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="inicio" name="Início" flowable:initiator="initiator"/>
+    <userTask id="a01_abertura" name="01 — Item reprovado no recebimento" flowable:candidateGroups="CQ" flowable:formKey="f_a01_abertura">
+      <documentation>Registre o item reprovado. Use &quot;Consultar&quot; para trazer dados do AX.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a01_abertura" formKey="f_a01_abertura" formSchemaVersionId="01a13ae0-eeed-73bf-9376-6b4519e51df1"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a05_analise_previa" name="05–08 — Análise prévia" flowable:candidateGroups="PPCPM" flowable:formKey="f_a05_analise_previa" flowable:dueDate="P2D">
+      <documentation>Defina o tipo de item e se o caso é urgente. A integração SENF por tipo não é executada automaticamente nesta versão.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a05_analise_previa" formKey="f_a05_analise_previa" formSchemaVersionId="01a13ae0-eef4-72c4-a0bf-67ebed4760de"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g06_urgente" name="É urgente?" default="flow_g06_urgente__a11_gerar_racf"/>
+    <userTask id="a09_comite_urgencia" name="09 — Avaliação de urgência" flowable:candidateGroups="COMITE" flowable:formKey="f_a09_comite_urgencia" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a09_comite_urgencia" formKey="f_a09_comite_urgencia" formSchemaVersionId="01a13ae0-eefb-7123-8261-ed0ec2b6f840" notifyOnComplete="CQ,PPCPM"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a11_gerar_racf" name="11 — Gerar RACF" flowable:candidateGroups="GEF" flowable:formKey="f_a11_gerar_racf" flowable:dueDate="P3D">
+      <documentation>Complete o Relatório de Ação Corretiva de Fornecedor. Dados da abertura são copiados automaticamente.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a11_gerar_racf" formKey="f_a11_gerar_racf" formSchemaVersionId="01a13ae0-ef01-715e-93db-10bcf26fd046"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a24_analise_fornecedor" name="24/29 — Análise do RACF pelo fornecedor" flowable:candidateGroups="FORNECEDOR" flowable:formKey="f_a24_analise_fornecedor" flowable:dueDate="P5D">
+      <documentation>Fornecedor (ou SUP em seu nome, enquanto o acesso externo não estiver aprovado) informa se o RACF procede.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a24_analise_fornecedor" formKey="f_a24_analise_fornecedor" formSchemaVersionId="01a13ae0-ef0a-72f0-acc4-a90e98e745d4"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g24_procede" name="Procede?" default="flow_g24_procede__p_fork"/>
+    <userTask id="a26_gef_np" name="26–28 — GEF avalia a não procedência" flowable:candidateGroups="GEF" flowable:formKey="f_a26_gef_np" flowable:dueDate="P3D">
+      <extensionElements>
+        <tmsa:stage stageKey="a26_gef_np" formKey="f_a26_gef_np" formSchemaVersionId="01a13ae0-ef11-7366-81d1-93004128c8b0"/>
+      </extensionElements>
+    </userTask>
+    <parallelGateway id="p_fork" name="Abrir trilhas paralelas"/>
+    <userTask id="a30_analise_racf" name="30 — Analisar RACF: causa raiz e plano" flowable:candidateGroups="FORNECEDOR" flowable:formKey="f_a30_analise_racf" flowable:dueDate="P10D">
+      <extensionElements>
+        <tmsa:stage stageKey="a30_analise_racf" formKey="f_a30_analise_racf" formSchemaVersionId="01a13ae0-ef21-71c2-b036-86e7c4ced067" actionPlan="capture" notifyOnComplete="GEF"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a33_garantia_devolucao" name="33–35 — Garantia ou devolução" flowable:candidateGroups="FORNECEDOR" flowable:formKey="f_a33_garantia_devolucao" flowable:dueDate="P5D">
+      <extensionElements>
+        <tmsa:stage stageKey="a33_garantia_devolucao" formKey="f_a33_garantia_devolucao" formSchemaVersionId="01a13ae0-ef42-73b1-a433-3eb63779883d"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g26_concorda" name="GEF concorda com a NP?" default="flow_g26_concorda__a11_gerar_racf"/>
+    <userTask id="a10_comite_np" name="10 — Avaliação de não procedência" flowable:candidateGroups="COMITE" flowable:formKey="f_a10_comite_np" flowable:dueDate="P3D">
+      <extensionElements>
+        <tmsa:stage stageKey="a10_comite_np" formKey="f_a10_comite_np" formSchemaVersionId="01a13ae0-ef1c-7351-8493-ab3de449967f" notifyOnComplete="CQ,PPCPM,GEF"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a31_valida_racf" name="31/32 — GEF valida a análise" flowable:candidateGroups="GEF" flowable:formKey="f_a31_valida_racf" flowable:dueDate="P3D">
+      <extensionElements>
+        <tmsa:stage stageKey="a31_valida_racf" formKey="f_a31_valida_racf" formSchemaVersionId="01a13ae0-ef25-7175-9f48-20bc096ee5be"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g33_tratativa" name="Destino do material" default="flow_g33_tratativa__a37_ppcpm_senf"/>
+    <endEvent id="end_np" name="Encerrado — não procedente">
+      <extensionElements>
+        <tmsa:end result="nao_procedente" notify="CQ,SUP"/>
+      </extensionElements>
+    </endEvent>
+    <userTask id="a45_sup_ocdev" name="45/46 — Suprimentos abre OCDev" flowable:candidateGroups="SUP" flowable:formKey="f_a45_sup_ocdev" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a45_sup_ocdev" formKey="f_a45_sup_ocdev" formSchemaVersionId="01a13ae0-ef53-7006-b13c-ef502f911d8b"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a37_ppcpm_senf" name="37 — PPCPM abre SENF" flowable:candidateGroups="PPCPM" flowable:formKey="f_a37_ppcpm_senf" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a37_ppcpm_senf" formKey="f_a37_ppcpm_senf" formSchemaVersionId="01a13ae0-ef47-7250-91e5-83dcbfa7cfef"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a38_sup_senf" name="38 — Suprimentos abre SENF" flowable:candidateGroups="SUP" flowable:formKey="f_a38_sup_senf" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a38_sup_senf" formKey="f_a38_sup_senf" formSchemaVersionId="01a13ae0-ef4c-7263-8b4e-967606391861"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a39_fiscal_ocdev" name="39 — Fiscal gera OCDev no AX" flowable:candidateGroups="FISCAL" flowable:formKey="f_a39_fiscal_ocdev" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a39_fiscal_ocdev" formKey="f_a39_fiscal_ocdev" formSchemaVersionId="01a13ae0-ef50-7251-8ff5-0b8ba0a74414"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g31_valida" name="Análise validada?" default="flow_g31_valida__a32_revisa_racf"/>
+    <userTask id="a32_revisa_racf" name="32 — GEF revisa o RACF" flowable:candidateGroups="GEF" flowable:formKey="f_a32_revisa_racf" flowable:dueDate="P2D">
+      <documentation>A análise foi reprovada. Ajuste o RACF; a versão anterior permanece no histórico.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a32_revisa_racf" formKey="f_a32_revisa_racf" formSchemaVersionId="01a13ae0-ef2b-70ca-9258-524f43d73841"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a301_executa_plano" name="30.1 — Executar plano de ação" flowable:candidateGroups="FORNECEDOR" flowable:formKey="f_a301_executa_plano" flowable:dueDate="P30D">
+      <documentation>Conclua cada ação do plano individualmente, anexando evidências. A tarefa só pode ser finalizada quando todas estiverem concluídas.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a301_executa_plano" formKey="f_a301_executa_plano" formSchemaVersionId="01a13ae0-ef2f-70de-a260-0a2ea1c3343b" actionPlan="execute" notifyOnComplete="GEF"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g46_nf_espelho" name="NF espelho?" default="flow_g46_nf_espelho__m_qualidade"/>
+    <userTask id="a302_eficacia" name="30.2 — Verificar eficácia do plano" flowable:candidateGroups="GEF" flowable:formKey="f_a302_eficacia" flowable:dueDate="P30D">
+      <extensionElements>
+        <tmsa:stage stageKey="a302_eficacia" formKey="f_a302_eficacia" formSchemaVersionId="01a13ae0-ef35-72ee-b382-1594f8b37ded"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a47_nf_espelho" name="47 — Faturamento emite NF espelho" flowable:candidateGroups="FATURAMENTO" flowable:formKey="f_a47_nf_espelho" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a47_nf_espelho" formKey="f_a47_nf_espelho" formSchemaVersionId="01a13ae0-ef58-7252-9c31-ce305245e687" notifyOnComplete="FORNECEDOR"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="m_qualidade" name="Preparar separação"/>
+    <serviceTask id="s40_ax" name="AX: diário, marcação OCDev e bloqueio" flowable:type="external-worker" flowable:topic="tmsa-integration">
+      <extensionElements>
+        <tmsa:integration operation="ax.transferAndBlock"/>
+      </extensionElements>
+    </serviceTask>
+    <exclusiveGateway id="g302_eficaz" name="Plano eficaz?" default="flow_g302_eficaz__a303_monitora"/>
+    <userTask id="a303_monitora" name="30.3 — Monitorar fornecimentos" flowable:candidateGroups="GEF" flowable:formKey="f_a303_monitora" flowable:dueDate="P5D">
+      <documentation>Registre a avaliação deste ciclo. O monitoramento é encerrado quando os fornecimentos estiverem conformes ou após 6 ciclos (limite provisório).</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a303_monitora" formKey="f_a303_monitora" formSchemaVersionId="01a13ae0-ef3b-71ce-a59d-5bfc36be6a76"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a40_separacao" name="40 — Separação, entrega e transferência" flowable:candidateGroups="QUALIDADE" flowable:formKey="f_a40_separacao" flowable:dueDate="P2D">
+      <documentation>O diário de transferência, a marcação da OCDev e o bloqueio do item são automáticos no AX; confirme apenas a separação física.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="a40_separacao" formKey="f_a40_separacao" formSchemaVersionId="01a13ae0-ef5e-7289-b30c-a52ca4691e6d"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="a41_frete" name="41–43 — Expedição define o frete" flowable:candidateGroups="EXPEDICAO" flowable:formKey="f_a41_frete" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a41_frete" formKey="f_a41_frete" formSchemaVersionId="01a13ae0-ef62-731d-b30e-88fea9c2253c"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g303_monitora" name="Encerrar monitoramento?" default="flow_g303_monitora__t303_aguarda"/>
+    <exclusiveGateway id="m_trilha_a" name="Causa raiz concluída"/>
+    <exclusiveGateway id="g41_frete" name="Tipo de frete" default="flow_g41_frete__a44_faturamento"/>
+    <intermediateCatchEvent id="t303_aguarda" name="Aguardar próximo ciclo (30 dias)">
+      <timerEventDefinition>
+        <timeDuration>P30D</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="t42_fob" name="Aguardar data de coleta FOB">
+      <timerEventDefinition>
+        <timeDate>${dataColetaFob}</timeDate>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <userTask id="a44_faturamento" name="44 — Faturamento emite a NF" flowable:candidateGroups="FATURAMENTO" flowable:formKey="f_a44_faturamento" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="a44_faturamento" formKey="f_a44_faturamento" formSchemaVersionId="01a13ae0-ef68-70bd-b72a-cc4f46747bab" notifyOnComplete="PPCPM,EXPEDICAO"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="m_trilha_b" name="Destino do material concluído"/>
+    <parallelGateway id="p_join" name="Sincronizar trilhas"/>
+    <endEvent id="end_ok" name="Concluído">
+      <extensionElements>
+        <tmsa:end result="concluido" notify="CQ"/>
+      </extensionElements>
+    </endEvent>
+    <sequenceFlow id="flow_inicio__a01_abertura" sourceRef="inicio" targetRef="a01_abertura"/>
+    <sequenceFlow id="flow_a01_abertura__a05_analise_previa" sourceRef="a01_abertura" targetRef="a05_analise_previa"/>
+    <sequenceFlow id="flow_a05_analise_previa__g06_urgente" sourceRef="a05_analise_previa" targetRef="g06_urgente"/>
+    <sequenceFlow id="flow_g06_urgente__a09_comite_urgencia" name="Urgente" sourceRef="g06_urgente" targetRef="a09_comite_urgencia">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"urgente","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(urgente, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g06_urgente__a11_gerar_racf" name="Não urgente" sourceRef="g06_urgente" targetRef="a11_gerar_racf"/>
+    <sequenceFlow id="flow_a09_comite_urgencia__a11_gerar_racf" sourceRef="a09_comite_urgencia" targetRef="a11_gerar_racf"/>
+    <sequenceFlow id="flow_a11_gerar_racf__a24_analise_fornecedor" sourceRef="a11_gerar_racf" targetRef="a24_analise_fornecedor"/>
+    <sequenceFlow id="flow_a24_analise_fornecedor__g24_procede" sourceRef="a24_analise_fornecedor" targetRef="g24_procede"/>
+    <sequenceFlow id="flow_g24_procede__a26_gef_np" name="Não procede" sourceRef="g24_procede" targetRef="a26_gef_np">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"procede","value":"nao","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(procede, 'nao')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g24_procede__p_fork" name="Procede" sourceRef="g24_procede" targetRef="p_fork"/>
+    <sequenceFlow id="flow_a26_gef_np__g26_concorda" sourceRef="a26_gef_np" targetRef="g26_concorda"/>
+    <sequenceFlow id="flow_p_fork__a30_analise_racf" sourceRef="p_fork" targetRef="a30_analise_racf"/>
+    <sequenceFlow id="flow_p_fork__a33_garantia_devolucao" sourceRef="p_fork" targetRef="a33_garantia_devolucao"/>
+    <sequenceFlow id="flow_a30_analise_racf__a31_valida_racf" sourceRef="a30_analise_racf" targetRef="a31_valida_racf"/>
+    <sequenceFlow id="flow_a33_garantia_devolucao__g33_tratativa" sourceRef="a33_garantia_devolucao" targetRef="g33_tratativa"/>
+    <sequenceFlow id="flow_g26_concorda__end_np" name="Concorda" sourceRef="g26_concorda" targetRef="end_np">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"gefConcordaNp","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(gefConcordaNp, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g26_concorda__a10_comite_np" name="Comitê" sourceRef="g26_concorda" targetRef="a10_comite_np">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"gefConcordaNp","value":"nao","operator":"eq"},{"field":"necessitaComite","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(gefConcordaNp, 'nao') && vars:equals(necessitaComite, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g26_concorda__a11_gerar_racf" name="Revisar RACF" sourceRef="g26_concorda" targetRef="a11_gerar_racf"/>
+    <sequenceFlow id="flow_a10_comite_np__a11_gerar_racf" sourceRef="a10_comite_np" targetRef="a11_gerar_racf"/>
+    <sequenceFlow id="flow_a31_valida_racf__g31_valida" sourceRef="a31_valida_racf" targetRef="g31_valida"/>
+    <sequenceFlow id="flow_g33_tratativa__a45_sup_ocdev" name="Devolução" sourceRef="g33_tratativa" targetRef="a45_sup_ocdev">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"tratativa","value":"devolucao","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(tratativa, 'devolucao')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g33_tratativa__a39_fiscal_ocdev" name="Garantia — fornecedor envia" sourceRef="g33_tratativa" targetRef="a39_fiscal_ocdev">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"tratativa","value":"garantia","operator":"eq"},{"field":"quemEnviaPrimeiro","value":"fornecedor","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(tratativa, 'garantia') && vars:equals(quemEnviaPrimeiro, 'fornecedor')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g33_tratativa__a38_sup_senf" name="Garantia TMSA — tipo 01" sourceRef="g33_tratativa" targetRef="a38_sup_senf">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"tratativa","value":"garantia","operator":"eq"},{"field":"quemEnviaPrimeiro","value":"tmsa","operator":"eq"},{"field":"tipoItem","value":"01","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(tratativa, 'garantia') && vars:equals(quemEnviaPrimeiro, 'tmsa') && vars:equals(tipoItem, '01')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g33_tratativa__a37_ppcpm_senf" name="Garantia TMSA — tipos 03/09" sourceRef="g33_tratativa" targetRef="a37_ppcpm_senf"/>
+    <sequenceFlow id="flow_a45_sup_ocdev__g46_nf_espelho" sourceRef="a45_sup_ocdev" targetRef="g46_nf_espelho"/>
+    <sequenceFlow id="flow_a37_ppcpm_senf__m_trilha_b" sourceRef="a37_ppcpm_senf" targetRef="m_trilha_b"/>
+    <sequenceFlow id="flow_a38_sup_senf__m_trilha_b" sourceRef="a38_sup_senf" targetRef="m_trilha_b"/>
+    <sequenceFlow id="flow_a39_fiscal_ocdev__m_qualidade" sourceRef="a39_fiscal_ocdev" targetRef="m_qualidade"/>
+    <sequenceFlow id="flow_g31_valida__a301_executa_plano" name="Validada" sourceRef="g31_valida" targetRef="a301_executa_plano">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"validaAnalise","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(validaAnalise, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g31_valida__a32_revisa_racf" name="Reprovada" sourceRef="g31_valida" targetRef="a32_revisa_racf"/>
+    <sequenceFlow id="flow_a32_revisa_racf__a30_analise_racf" sourceRef="a32_revisa_racf" targetRef="a30_analise_racf"/>
+    <sequenceFlow id="flow_a301_executa_plano__a302_eficacia" sourceRef="a301_executa_plano" targetRef="a302_eficacia"/>
+    <sequenceFlow id="flow_g46_nf_espelho__a47_nf_espelho" name="Sim" sourceRef="g46_nf_espelho" targetRef="a47_nf_espelho">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"necessitaNfEspelho","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(necessitaNfEspelho, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g46_nf_espelho__m_qualidade" name="Não" sourceRef="g46_nf_espelho" targetRef="m_qualidade"/>
+    <sequenceFlow id="flow_a302_eficacia__g302_eficaz" sourceRef="a302_eficacia" targetRef="g302_eficaz"/>
+    <sequenceFlow id="flow_a47_nf_espelho__m_trilha_b" sourceRef="a47_nf_espelho" targetRef="m_trilha_b"/>
+    <sequenceFlow id="flow_m_qualidade__s40_ax" sourceRef="m_qualidade" targetRef="s40_ax"/>
+    <sequenceFlow id="flow_s40_ax__a40_separacao" sourceRef="s40_ax" targetRef="a40_separacao"/>
+    <sequenceFlow id="flow_g302_eficaz__m_trilha_a" name="Eficaz" sourceRef="g302_eficaz" targetRef="m_trilha_a">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"planoEficaz","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(planoEficaz, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g302_eficaz__a303_monitora" name="Não eficaz" sourceRef="g302_eficaz" targetRef="a303_monitora"/>
+    <sequenceFlow id="flow_a303_monitora__g303_monitora" sourceRef="a303_monitora" targetRef="g303_monitora"/>
+    <sequenceFlow id="flow_a40_separacao__a41_frete" sourceRef="a40_separacao" targetRef="a41_frete"/>
+    <sequenceFlow id="flow_a41_frete__g41_frete" sourceRef="a41_frete" targetRef="g41_frete"/>
+    <sequenceFlow id="flow_g303_monitora__m_trilha_a" name="Conforme ou limite de ciclos" sourceRef="g303_monitora" targetRef="m_trilha_a">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"any","rules":[{"field":"fornecimentosConformes","value":"sim","operator":"eq"},{"field":"ciclosMonitoramento","value":6,"operator":"gte"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(fornecimentosConformes, 'sim') || vars:greaterThanOrEquals(ciclosMonitoramento, 6)}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g303_monitora__t303_aguarda" name="Continuar monitorando" sourceRef="g303_monitora" targetRef="t303_aguarda"/>
+    <sequenceFlow id="flow_m_trilha_a__p_join" sourceRef="m_trilha_a" targetRef="p_join"/>
+    <sequenceFlow id="flow_g41_frete__t42_fob" name="FOB" sourceRef="g41_frete" targetRef="t42_fob">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"tipoFrete","value":"fob","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(tipoFrete, 'fob')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g41_frete__a44_faturamento" name="CIF" sourceRef="g41_frete" targetRef="a44_faturamento"/>
+    <sequenceFlow id="flow_t303_aguarda__a303_monitora" sourceRef="t303_aguarda" targetRef="a303_monitora"/>
+    <sequenceFlow id="flow_t42_fob__a44_faturamento" sourceRef="t42_fob" targetRef="a44_faturamento"/>
+    <sequenceFlow id="flow_a44_faturamento__m_trilha_b" sourceRef="a44_faturamento" targetRef="m_trilha_b"/>
+    <sequenceFlow id="flow_m_trilha_b__p_join" sourceRef="m_trilha_b" targetRef="p_join"/>
+    <sequenceFlow id="flow_p_join__end_ok" sourceRef="p_join" targetRef="end_ok"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram_item_reprovado_recebimento">
+    <bpmndi:BPMNPlane id="Plane_item_reprovado_recebimento" bpmnElement="Collaboration_item_reprovado_recebimento">
+      <bpmndi:BPMNShape id="Participant_item_reprovado_recebimento_di" bpmnElement="Participant_item_reprovado_recebimento" isHorizontal="true">
+        <dc:Bounds x="120" y="80" width="4040" height="1630"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CQ_di" bpmnElement="Lane_CQ" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_PPCPM_di" bpmnElement="Lane_PPCPM" isHorizontal="true">
+        <dc:Bounds x="150" y="210" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_COMITE_di" bpmnElement="Lane_COMITE" isHorizontal="true">
+        <dc:Bounds x="150" y="340" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_GEF_di" bpmnElement="Lane_GEF" isHorizontal="true">
+        <dc:Bounds x="150" y="470" width="4010" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_FORNECEDOR_di" bpmnElement="Lane_FORNECEDOR" isHorizontal="true">
+        <dc:Bounds x="150" y="710" width="4010" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SUP_di" bpmnElement="Lane_SUP" isHorizontal="true">
+        <dc:Bounds x="150" y="950" width="4010" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_FISCAL_di" bpmnElement="Lane_FISCAL" isHorizontal="true">
+        <dc:Bounds x="150" y="1190" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_FATURAMENTO_di" bpmnElement="Lane_FATURAMENTO" isHorizontal="true">
+        <dc:Bounds x="150" y="1320" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_QUALIDADE_di" bpmnElement="Lane_QUALIDADE" isHorizontal="true">
+        <dc:Bounds x="150" y="1450" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_EXPEDICAO_di" bpmnElement="Lane_EXPEDICAO" isHorizontal="true">
+        <dc:Bounds x="150" y="1580" width="4010" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inicio_di" bpmnElement="inicio">
+        <dc:Bounds x="242" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a01_abertura_di" bpmnElement="a01_abertura">
+        <dc:Bounds x="380" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a05_analise_previa_di" bpmnElement="a05_analise_previa">
+        <dc:Bounds x="550" y="235" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g06_urgente_di" bpmnElement="g06_urgente" isMarkerVisible="true">
+        <dc:Bounds x="745" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a09_comite_urgencia_di" bpmnElement="a09_comite_urgencia">
+        <dc:Bounds x="890" y="365" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a11_gerar_racf_di" bpmnElement="a11_gerar_racf">
+        <dc:Bounds x="1060" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a24_analise_fornecedor_di" bpmnElement="a24_analise_fornecedor">
+        <dc:Bounds x="1230" y="735" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g24_procede_di" bpmnElement="g24_procede" isMarkerVisible="true">
+        <dc:Bounds x="1425" y="750" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a26_gef_np_di" bpmnElement="a26_gef_np">
+        <dc:Bounds x="1570" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="p_fork_di" bpmnElement="p_fork">
+        <dc:Bounds x="1595" y="750" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a30_analise_racf_di" bpmnElement="a30_analise_racf">
+        <dc:Bounds x="1740" y="735" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a33_garantia_devolucao_di" bpmnElement="a33_garantia_devolucao">
+        <dc:Bounds x="1740" y="845" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g26_concorda_di" bpmnElement="g26_concorda" isMarkerVisible="true">
+        <dc:Bounds x="1765" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a10_comite_np_di" bpmnElement="a10_comite_np">
+        <dc:Bounds x="1910" y="365" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a31_valida_racf_di" bpmnElement="a31_valida_racf">
+        <dc:Bounds x="1910" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g33_tratativa_di" bpmnElement="g33_tratativa" isMarkerVisible="true">
+        <dc:Bounds x="1935" y="750" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_np_di" bpmnElement="end_np">
+        <dc:Bounds x="1942" y="627" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a45_sup_ocdev_di" bpmnElement="a45_sup_ocdev">
+        <dc:Bounds x="2080" y="975" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a37_ppcpm_senf_di" bpmnElement="a37_ppcpm_senf">
+        <dc:Bounds x="2080" y="235" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a38_sup_senf_di" bpmnElement="a38_sup_senf">
+        <dc:Bounds x="2080" y="1085" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a39_fiscal_ocdev_di" bpmnElement="a39_fiscal_ocdev">
+        <dc:Bounds x="2080" y="1215" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g31_valida_di" bpmnElement="g31_valida" isMarkerVisible="true">
+        <dc:Bounds x="2105" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a32_revisa_racf_di" bpmnElement="a32_revisa_racf">
+        <dc:Bounds x="2250" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a301_executa_plano_di" bpmnElement="a301_executa_plano">
+        <dc:Bounds x="2250" y="735" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g46_nf_espelho_di" bpmnElement="g46_nf_espelho" isMarkerVisible="true">
+        <dc:Bounds x="2275" y="990" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a302_eficacia_di" bpmnElement="a302_eficacia">
+        <dc:Bounds x="2420" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a47_nf_espelho_di" bpmnElement="a47_nf_espelho">
+        <dc:Bounds x="2420" y="1345" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="m_qualidade_di" bpmnElement="m_qualidade" isMarkerVisible="true">
+        <dc:Bounds x="2445" y="1490" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s40_ax_di" bpmnElement="s40_ax">
+        <dc:Bounds x="2590" y="1475" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g302_eficaz_di" bpmnElement="g302_eficaz" isMarkerVisible="true">
+        <dc:Bounds x="2615" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a303_monitora_di" bpmnElement="a303_monitora">
+        <dc:Bounds x="2760" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a40_separacao_di" bpmnElement="a40_separacao">
+        <dc:Bounds x="2760" y="1475" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a41_frete_di" bpmnElement="a41_frete">
+        <dc:Bounds x="2930" y="1605" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g303_monitora_di" bpmnElement="g303_monitora" isMarkerVisible="true">
+        <dc:Bounds x="2955" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="m_trilha_a_di" bpmnElement="m_trilha_a" isMarkerVisible="true">
+        <dc:Bounds x="3125" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g41_frete_di" bpmnElement="g41_frete" isMarkerVisible="true">
+        <dc:Bounds x="3125" y="1620" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t303_aguarda_di" bpmnElement="t303_aguarda">
+        <dc:Bounds x="3132" y="627" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t42_fob_di" bpmnElement="t42_fob">
+        <dc:Bounds x="3302" y="1627" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="a44_faturamento_di" bpmnElement="a44_faturamento">
+        <dc:Bounds x="3440" y="1345" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="m_trilha_b_di" bpmnElement="m_trilha_b" isMarkerVisible="true">
+        <dc:Bounds x="3635" y="1360" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="p_join_di" bpmnElement="p_join">
+        <dc:Bounds x="3805" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_ok_di" bpmnElement="end_ok">
+        <dc:Bounds x="3982" y="517" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inicio__a01_abertura_di" bpmnElement="flow_inicio__a01_abertura">
+        <di:waypoint x="278" y="145"/>
+        <di:waypoint x="380" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a01_abertura__a05_analise_previa_di" bpmnElement="flow_a01_abertura__a05_analise_previa">
+        <di:waypoint x="480" y="145"/>
+        <di:waypoint x="505" y="145"/>
+        <di:waypoint x="505" y="275"/>
+        <di:waypoint x="550" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a05_analise_previa__g06_urgente_di" bpmnElement="flow_a05_analise_previa__g06_urgente">
+        <di:waypoint x="650" y="275"/>
+        <di:waypoint x="745" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g06_urgente__a09_comite_urgencia_di" bpmnElement="flow_g06_urgente__a09_comite_urgencia">
+        <di:waypoint x="770" y="300"/>
+        <di:waypoint x="770" y="405"/>
+        <di:waypoint x="890" y="405"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g06_urgente__a11_gerar_racf_di" bpmnElement="flow_g06_urgente__a11_gerar_racf">
+        <di:waypoint x="770" y="300"/>
+        <di:waypoint x="770" y="535"/>
+        <di:waypoint x="1060" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a09_comite_urgencia__a11_gerar_racf_di" bpmnElement="flow_a09_comite_urgencia__a11_gerar_racf">
+        <di:waypoint x="990" y="405"/>
+        <di:waypoint x="1015" y="405"/>
+        <di:waypoint x="1015" y="535"/>
+        <di:waypoint x="1060" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a11_gerar_racf__a24_analise_fornecedor_di" bpmnElement="flow_a11_gerar_racf__a24_analise_fornecedor">
+        <di:waypoint x="1160" y="535"/>
+        <di:waypoint x="1185" y="535"/>
+        <di:waypoint x="1185" y="775"/>
+        <di:waypoint x="1230" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a24_analise_fornecedor__g24_procede_di" bpmnElement="flow_a24_analise_fornecedor__g24_procede">
+        <di:waypoint x="1330" y="775"/>
+        <di:waypoint x="1425" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g24_procede__a26_gef_np_di" bpmnElement="flow_g24_procede__a26_gef_np">
+        <di:waypoint x="1450" y="750"/>
+        <di:waypoint x="1450" y="535"/>
+        <di:waypoint x="1570" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g24_procede__p_fork_di" bpmnElement="flow_g24_procede__p_fork">
+        <di:waypoint x="1475" y="775"/>
+        <di:waypoint x="1595" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a26_gef_np__g26_concorda_di" bpmnElement="flow_a26_gef_np__g26_concorda">
+        <di:waypoint x="1670" y="535"/>
+        <di:waypoint x="1765" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g26_concorda__end_np_di" bpmnElement="flow_g26_concorda__end_np">
+        <di:waypoint x="1790" y="560"/>
+        <di:waypoint x="1790" y="645"/>
+        <di:waypoint x="1942" y="645"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g26_concorda__a10_comite_np_di" bpmnElement="flow_g26_concorda__a10_comite_np">
+        <di:waypoint x="1790" y="510"/>
+        <di:waypoint x="1790" y="405"/>
+        <di:waypoint x="1910" y="405"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g26_concorda__a11_gerar_racf_di" bpmnElement="flow_g26_concorda__a11_gerar_racf">
+        <di:waypoint x="1790" y="560"/>
+        <di:waypoint x="1790" y="593"/>
+        <di:waypoint x="1110" y="593"/>
+        <di:waypoint x="1110" y="575"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a10_comite_np__a11_gerar_racf_di" bpmnElement="flow_a10_comite_np__a11_gerar_racf">
+        <di:waypoint x="1960" y="445"/>
+        <di:waypoint x="1960" y="600"/>
+        <di:waypoint x="1110" y="600"/>
+        <di:waypoint x="1110" y="575"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_p_fork__a30_analise_racf_di" bpmnElement="flow_p_fork__a30_analise_racf">
+        <di:waypoint x="1645" y="775"/>
+        <di:waypoint x="1740" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_p_fork__a33_garantia_devolucao_di" bpmnElement="flow_p_fork__a33_garantia_devolucao">
+        <di:waypoint x="1620" y="800"/>
+        <di:waypoint x="1620" y="885"/>
+        <di:waypoint x="1740" y="885"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a30_analise_racf__a31_valida_racf_di" bpmnElement="flow_a30_analise_racf__a31_valida_racf">
+        <di:waypoint x="1840" y="775"/>
+        <di:waypoint x="1865" y="775"/>
+        <di:waypoint x="1865" y="535"/>
+        <di:waypoint x="1910" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a31_valida_racf__g31_valida_di" bpmnElement="flow_a31_valida_racf__g31_valida">
+        <di:waypoint x="2010" y="535"/>
+        <di:waypoint x="2105" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g31_valida__a301_executa_plano_di" bpmnElement="flow_g31_valida__a301_executa_plano">
+        <di:waypoint x="2130" y="560"/>
+        <di:waypoint x="2130" y="775"/>
+        <di:waypoint x="2250" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g31_valida__a32_revisa_racf_di" bpmnElement="flow_g31_valida__a32_revisa_racf">
+        <di:waypoint x="2155" y="535"/>
+        <di:waypoint x="2250" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a32_revisa_racf__a30_analise_racf_di" bpmnElement="flow_a32_revisa_racf__a30_analise_racf">
+        <di:waypoint x="2300" y="575"/>
+        <di:waypoint x="2300" y="847"/>
+        <di:waypoint x="1790" y="847"/>
+        <di:waypoint x="1790" y="815"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a301_executa_plano__a302_eficacia_di" bpmnElement="flow_a301_executa_plano__a302_eficacia">
+        <di:waypoint x="2350" y="775"/>
+        <di:waypoint x="2375" y="775"/>
+        <di:waypoint x="2375" y="535"/>
+        <di:waypoint x="2420" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a302_eficacia__g302_eficaz_di" bpmnElement="flow_a302_eficacia__g302_eficaz">
+        <di:waypoint x="2520" y="535"/>
+        <di:waypoint x="2615" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g302_eficaz__m_trilha_a_di" bpmnElement="flow_g302_eficaz__m_trilha_a">
+        <di:waypoint x="2665" y="535"/>
+        <di:waypoint x="3125" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g302_eficaz__a303_monitora_di" bpmnElement="flow_g302_eficaz__a303_monitora">
+        <di:waypoint x="2665" y="535"/>
+        <di:waypoint x="2760" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a303_monitora__g303_monitora_di" bpmnElement="flow_a303_monitora__g303_monitora">
+        <di:waypoint x="2860" y="535"/>
+        <di:waypoint x="2955" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g303_monitora__m_trilha_a_di" bpmnElement="flow_g303_monitora__m_trilha_a">
+        <di:waypoint x="3005" y="535"/>
+        <di:waypoint x="3125" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g303_monitora__t303_aguarda_di" bpmnElement="flow_g303_monitora__t303_aguarda">
+        <di:waypoint x="2980" y="560"/>
+        <di:waypoint x="2980" y="645"/>
+        <di:waypoint x="3132" y="645"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_t303_aguarda__a303_monitora_di" bpmnElement="flow_t303_aguarda__a303_monitora">
+        <di:waypoint x="3150" y="663"/>
+        <di:waypoint x="3150" y="702"/>
+        <di:waypoint x="2810" y="702"/>
+        <di:waypoint x="2810" y="575"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_m_trilha_a__p_join_di" bpmnElement="flow_m_trilha_a__p_join">
+        <di:waypoint x="3175" y="535"/>
+        <di:waypoint x="3805" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a33_garantia_devolucao__g33_tratativa_di" bpmnElement="flow_a33_garantia_devolucao__g33_tratativa">
+        <di:waypoint x="1840" y="885"/>
+        <di:waypoint x="1865" y="885"/>
+        <di:waypoint x="1865" y="775"/>
+        <di:waypoint x="1935" y="775"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g33_tratativa__a45_sup_ocdev_di" bpmnElement="flow_g33_tratativa__a45_sup_ocdev">
+        <di:waypoint x="1960" y="800"/>
+        <di:waypoint x="1960" y="1015"/>
+        <di:waypoint x="2080" y="1015"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g33_tratativa__a39_fiscal_ocdev_di" bpmnElement="flow_g33_tratativa__a39_fiscal_ocdev">
+        <di:waypoint x="1960" y="800"/>
+        <di:waypoint x="1960" y="1255"/>
+        <di:waypoint x="2080" y="1255"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g33_tratativa__a38_sup_senf_di" bpmnElement="flow_g33_tratativa__a38_sup_senf">
+        <di:waypoint x="1960" y="800"/>
+        <di:waypoint x="1960" y="1125"/>
+        <di:waypoint x="2080" y="1125"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g33_tratativa__a37_ppcpm_senf_di" bpmnElement="flow_g33_tratativa__a37_ppcpm_senf">
+        <di:waypoint x="1960" y="750"/>
+        <di:waypoint x="1960" y="275"/>
+        <di:waypoint x="2080" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a37_ppcpm_senf__m_trilha_b_di" bpmnElement="flow_a37_ppcpm_senf__m_trilha_b">
+        <di:waypoint x="2180" y="275"/>
+        <di:waypoint x="2205" y="275"/>
+        <di:waypoint x="2205" y="1385"/>
+        <di:waypoint x="3635" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a38_sup_senf__m_trilha_b_di" bpmnElement="flow_a38_sup_senf__m_trilha_b">
+        <di:waypoint x="2180" y="1125"/>
+        <di:waypoint x="2205" y="1125"/>
+        <di:waypoint x="2205" y="1385"/>
+        <di:waypoint x="3635" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a39_fiscal_ocdev__m_qualidade_di" bpmnElement="flow_a39_fiscal_ocdev__m_qualidade">
+        <di:waypoint x="2180" y="1255"/>
+        <di:waypoint x="2205" y="1255"/>
+        <di:waypoint x="2205" y="1515"/>
+        <di:waypoint x="2445" y="1515"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a45_sup_ocdev__g46_nf_espelho_di" bpmnElement="flow_a45_sup_ocdev__g46_nf_espelho">
+        <di:waypoint x="2180" y="1015"/>
+        <di:waypoint x="2275" y="1015"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g46_nf_espelho__a47_nf_espelho_di" bpmnElement="flow_g46_nf_espelho__a47_nf_espelho">
+        <di:waypoint x="2300" y="1040"/>
+        <di:waypoint x="2300" y="1385"/>
+        <di:waypoint x="2420" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g46_nf_espelho__m_qualidade_di" bpmnElement="flow_g46_nf_espelho__m_qualidade">
+        <di:waypoint x="2300" y="1040"/>
+        <di:waypoint x="2300" y="1515"/>
+        <di:waypoint x="2445" y="1515"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a47_nf_espelho__m_trilha_b_di" bpmnElement="flow_a47_nf_espelho__m_trilha_b">
+        <di:waypoint x="2520" y="1385"/>
+        <di:waypoint x="3635" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_m_qualidade__s40_ax_di" bpmnElement="flow_m_qualidade__s40_ax">
+        <di:waypoint x="2495" y="1515"/>
+        <di:waypoint x="2590" y="1515"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_s40_ax__a40_separacao_di" bpmnElement="flow_s40_ax__a40_separacao">
+        <di:waypoint x="2690" y="1515"/>
+        <di:waypoint x="2760" y="1515"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a40_separacao__a41_frete_di" bpmnElement="flow_a40_separacao__a41_frete">
+        <di:waypoint x="2860" y="1515"/>
+        <di:waypoint x="2885" y="1515"/>
+        <di:waypoint x="2885" y="1645"/>
+        <di:waypoint x="2930" y="1645"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a41_frete__g41_frete_di" bpmnElement="flow_a41_frete__g41_frete">
+        <di:waypoint x="3030" y="1645"/>
+        <di:waypoint x="3125" y="1645"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g41_frete__t42_fob_di" bpmnElement="flow_g41_frete__t42_fob">
+        <di:waypoint x="3175" y="1645"/>
+        <di:waypoint x="3302" y="1645"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g41_frete__a44_faturamento_di" bpmnElement="flow_g41_frete__a44_faturamento">
+        <di:waypoint x="3150" y="1620"/>
+        <di:waypoint x="3150" y="1385"/>
+        <di:waypoint x="3440" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_t42_fob__a44_faturamento_di" bpmnElement="flow_t42_fob__a44_faturamento">
+        <di:waypoint x="3338" y="1645"/>
+        <di:waypoint x="3363" y="1645"/>
+        <di:waypoint x="3363" y="1385"/>
+        <di:waypoint x="3440" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_a44_faturamento__m_trilha_b_di" bpmnElement="flow_a44_faturamento__m_trilha_b">
+        <di:waypoint x="3540" y="1385"/>
+        <di:waypoint x="3635" y="1385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_m_trilha_b__p_join_di" bpmnElement="flow_m_trilha_b__p_join">
+        <di:waypoint x="3660" y="1360"/>
+        <di:waypoint x="3660" y="535"/>
+        <di:waypoint x="3805" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_p_join__end_ok_di" bpmnElement="flow_p_join__end_ok">
+        <di:waypoint x="3855" y="535"/>
+        <di:waypoint x="3982" y="535"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

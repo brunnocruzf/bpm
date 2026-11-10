@@ -28,6 +28,28 @@ Componentes Form.io fora do subset (assinatura, endereço, editgrid, etc.) são 
 
 O Form.io compila templates (lodash `template`) em runtime; com `script-src 'self'` o builder falha (`EvalError`). A CSP do SPA permite `'unsafe-eval'`, mas **não** `'unsafe-inline'` nem origens externas para scripts. Mitigações: propriedades de código do designer são removidas no servidor antes de persistir; o renderer de execução usa `Evaluator.noeval`; schemas só vêm da API TMSA. Reavaliar se o Form.io oferecer templates pré-compilados para o builder.
 
+## Atualização (2026-11-10): edição de JSON no construtor
+
+O construtor passou a ter "Editar JSON" em cada componente e importação/exportação do formulário inteiro. Ele roda com eval ligado, e várias propriedades do Form.io viram JavaScript ali, mesmo sem aparecer nos painéis. A CSP não impede isso: `'unsafe-eval'` libera o template, e o código roda na origem do SPA, com a sessão de quem abriu o construtor. O `FormioSchemaSanitizer` passou a tratar também:
+
+- **Removidas:** `shortcutButtons` e `datePicker.disableFunction` (calendário); `widget`, que põe o calendário num campo de texto (o select continua com `choicesjs`); `addons`; `attributes`; no texto longo, `editor`, `wysiwyg`, `as`, `isUploadEnabled`, `uploadUrl`, `uploadDir` e `uploadStorage`; e `serverOverride`, `kickbox`, `errors` e `fileNameTemplate`.
+- **Datas:** `datePicker.minDate`, `datePicker.maxDate` e `defaultDate` só como data literal (`AAAA-MM-DD`, hora opcional). Uma expressão como `moment()` é descartada, porque o Form.io executa como JavaScript o que não for data. No renderer de execução (`noeval`) ela já não funcionava.
+- **Templates:** `{{ }}` e `{% %}` saem dos textos (rótulo, descrição, dica, placeholder, título, legenda, prefixo, sufixo, rótulo de erro, botão do repetidor e rótulos das opções) e do HTML de `content` e `htmlelement`, inclusive quando vêm como entidade (`&#123;`). A dica (`tooltip`) é interpolada em toda renderização, inclusive no construtor.
+- **Forçadas:**
+  - `inputFormat: 'plain'` no texto curto e no longo. Com outro formato, a tela de leitura mostra como HTML o que a pessoa digitou; o padrão do texto longo é `html`.
+  - `dataSrc: 'values'`, sem `data`, no rádio e na múltipla escolha. Com fonte por URL, o Form.io interpola a URL como template.
+  - `fileMaxSize` e `fileMinSize` só como tamanho (ex.: `20MB`), porque também são interpolados.
+- **Vários valores:** `multiple` sai do campo simples (texto, número, moeda, e-mail, telefone, data, hora, consulta AX, caixa de seleção e rádio). O `SubmissionProcessor` não aceita lista nesses tipos: o formulário salvava e a etapa não concluía. A remoção é silenciosa, e não um 422, porque o construtor deixa de mostrar a opção nesses tipos: um rascunho antigo com ela ligada não teria onde desligá-la. Para repetir um campo, usa-se o Repetidor. Lista e anexo continuam aceitando vários valores.
+
+Schemas já gravados só passam pelas regras novas quando são salvos de novo. Uma versão nova copia o schema publicado como está.
+
+**No construtor (front):**
+
+- **Editor Ace local.** O editor de código Ace (`ace-builds` 1.45.2, BSD-3-Clause, ver [ADR-0008](0008-licencas-de-dependencias.md)) vai empacotado no SPA e só é carregado quando um editor de código abre. Antes, o Form.io o baixava de `cdn.form.io`, a CSP bloqueava, e "Editar JSON" e o HTML do conteúdo ficavam vazios. O Ace roda sem worker, porque a CSP não libera `blob:` para scripts. Descrição e Dica viraram caixas de texto comuns, já que o servidor grava as duas como texto puro.
+- **Diálogo "JSON do formulário".** Fica na aba Formulários e no rodapé do construtor. "Importar arquivo" só troca o conteúdo do editor, e "Exportar JSON" gera `{chave}-v{n}.json`. "Salvar formulário" usa o mesmo PUT e lista no próprio diálogo os erros do 422, por campo.
+- **Mesmas regras no front.** Como os schemas antigos só passam pelo servidor quando são salvos de novo, o front aplica as regras desta seção (`formJson.ts`) antes de o schema entrar no construtor, na pré-visualização ou na importação. O renderer de execução força `inputFormat: 'plain'` no texto curto e no longo, o que cobre as versões publicadas.
+- **Opções ocultas e tradução.** As opções correspondentes ficam ocultas nos formulários de edição (lista em `formio.ts`). A interface do Form.io está em pt-BR, sem traduzir o que o designer digita (`formio-pt.ts`).
+
 ## Campos sensíveis (relatórios)
 
 `properties.tmsaSensitive` (checkbox "Campo sensível" na aba API do builder) marca o campo como sensível: em relatórios e exportações ele aparece como "•••• restrito" para quem não tem a permissão `data.sensitive` (o autor da submissão vê o próprio dado). Chaves/tipos típicos de PII (CPF, CNPJ, RG, telefone, senha) são tratados como sensíveis automaticamente. Ver [ADR-0011](0011-relatorios-e-carbone.md).

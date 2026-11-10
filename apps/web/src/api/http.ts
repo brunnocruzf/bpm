@@ -126,8 +126,11 @@ export function saveBlob(blob: Blob, fileName: string) {
 /** Mensagem amigável a partir de qualquer erro. */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
-    const first = Object.values(e.errors)[0]?.[0]
-    return first && e.status === 422 && Object.keys(e.errors).length === 1 ? first : (e.problem.detail || e.problem.title)
+    // validação: as três primeiras mensagens do servidor (e quantas faltam), no lugar do resumo genérico
+    const messages = e.status === 422 ? Object.values(e.errors).flat().filter((m) => typeof m === 'string' && m) : []
+    if (!messages.length) return e.problem.detail || e.problem.title
+    const rest = messages.length - 3
+    return `${messages.slice(0, 3).join(' ')}${rest > 0 ? ` E mais ${rest} ${rest === 1 ? 'erro' : 'erros'}.` : ''}`
   }
   return e instanceof Error ? e.message : 'Erro inesperado.'
 }

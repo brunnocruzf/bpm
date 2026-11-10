@@ -109,9 +109,9 @@ onBeforeUnmount(() => window.clearTimeout(poll))
 
     <section class="tm-panel" style="margin-bottom:14px">
       <div class="tm-panel-head">
-        <div><div class="tm-panel-title">Diagrama da execução</div><div class="tm-panel-caption">Azul: etapas atuais · verde: concluídas</div></div>
+        <div><div class="tm-panel-title">Diagrama da execução</div><div class="tm-panel-caption">Azul: etapas atuais · verde: concluídas · apagadas: ainda não alcançadas</div></div>
       </div>
-      <div style="padding:10px"><BpmnViewer :xml="inst.diagram.bpmnXml" :active="inst.diagram.activeElements" :completed="inst.diagram.completedElements" :end-element="inst.diagram.endElement" height="420px" /></div>
+      <div style="padding:10px"><BpmnViewer :flow-key="inst.flow.key" :version="inst.version" :xml="inst.diagram.bpmnXml" :active="inst.diagram.activeElements" :completed="inst.diagram.completedElements" :end-element="inst.diagram.endElement" height="420px" /></div>
     </section>
 
     <div class="tm-tabbar">

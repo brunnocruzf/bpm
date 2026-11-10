@@ -6,7 +6,7 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 |---|---|---|
 | §4.3 Novo fluxo cria fluxo + versão draft + Etapa 1 + formulário + Início→Etapa 1→Fim em uma transação | `FlowAuthoringTest::test_new_flow_creates_draft_first_human_stage_linked_form_and_initial_path_atomically`, `::test_flow_creation_rolls_back_completely_on_failure` | ✅ |
 | §4.3 Adicionar etapa humana cria form; gateway/timer/integração não cria form órfão; manter ≥1 tarefa humana | `FlowAuthoringTest::test_adding_stages_links_forms_only_to_human_tasks` | ✅ |
-| §4.2/§10 Builder sem JavaScript livre; HTML/URLs perigosos; fontes externas; keys válidas | `FormioSchemaSanitizerTest` (5 testes) | ✅ |
+| §4.2/§10 Builder sem JavaScript livre; HTML/URLs perigosos; fontes externas; keys válidas | `FormioSchemaSanitizerTest` (11 testes) | ✅ |
 | §4.2 Condições em lista branca (sem JUEL/SpEL livre) e escape de literais | `ConditionCompilerTest` (9 casos) + validado no Flowable real | ✅ |
 | §4.3 item 6 Validação: form válido, responsável, rotas, campos referenciados, caminho até o fim | `FlowAuthoringTest::test_validation_reports_actionable_problems_and_blocks_publication`, `::test_gateway_conditions_must_reference_existing_fields` | ✅ |
 | §4.4 Publicação congela versão; artefatos imutáveis; nova versão por clone | `FlowAuthoringTest::test_form_is_sanitized_and_published_versions_are_immutable` | ✅ |

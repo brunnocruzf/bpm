@@ -34,6 +34,9 @@
 // Ajustes de tema TMSA no Form.io
 .formio-component {
   font-size: 13px;
+  // sem o reboot do Bootstrap, a caixa de texto ficaria com a fonte monoespaçada do navegador;
+  // manter Arial, que o navegador usa nos demais controles do formulário
+  textarea.form-control { font-family: Arial, sans-serif; }
   .col-form-label, label {
     font-size: 12px;
     font-weight: 650;

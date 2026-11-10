@@ -29,3 +29,16 @@ declare module 'bpmn-js/lib/NavigatedViewer' {
   const Viewer: any
   export default Viewer
 }
+// Ace (build "noconflict"): o script define o global `ace`; os modos e temas se registram nele
+declare module 'ace-builds/src-noconflict/ace' {
+  const ace: any
+  export default ace
+}
+declare module 'ace-builds/src-noconflict/mode-json'
+declare module 'ace-builds/src-noconflict/mode-html'
+declare module 'ace-builds/src-noconflict/theme-xcode'
+
+declare module 'diagram-js-minimap' {
+  const minimapModule: any
+  export default minimapModule
+}

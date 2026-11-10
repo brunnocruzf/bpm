@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:flowable="http://flowable.org/bpmn" xmlns:tmsa="https://tmsa.com.br/bpm/schema/1.0" id="Definitions_for784_ocorrencia_ponto" targetNamespace="https://tmsa.com.br/bpm/for784_ocorrencia_ponto" exporter="BPM TMSA" exporterVersion="6">
+  <collaboration id="Collaboration_for784_ocorrencia_ponto">
+    <participant id="Participant_for784_ocorrencia_ponto" name="FOR-784 - Ocorrência de Ponto" processRef="for784_ocorrencia_ponto"/>
+  </collaboration>
+  <process id="for784_ocorrencia_ponto" name="FOR-784 - Ocorrência de Ponto" isExecutable="true">
+    <documentation>Registro de ocorrências (ajustes) de ponto do colaborador, com aprovação do gestor imediato e do RH e integração com o sistema de ponto.</documentation>
+    <laneSet id="LaneSet_for784_ocorrencia_ponto">
+      <lane id="Lane_PONTO_SOLICITANTE" name="Iniciador — Ponto">
+        <flowNodeRef>inicio</flowNodeRef>
+        <flowNodeRef>registrar_marcacoes</flowNodeRef>
+        <flowNodeRef>g_solicitante_gestor</flowNodeRef>
+        <flowNodeRef>corrigir_marcacoes</flowNodeRef>
+        <flowNodeRef>g_retorno_correcao</flowNodeRef>
+        <flowNodeRef>fim_cancelado</flowNodeRef>
+      </lane>
+      <lane id="Lane_PONTO_GESTOR" name="Gestor — Ponto">
+        <flowNodeRef>p_gestor</flowNodeRef>
+        <flowNodeRef>aprovar_gestor</flowNodeRef>
+        <flowNodeRef>g_decisao_gestor</flowNodeRef>
+        <flowNodeRef>t_prazo_gestor</flowNodeRef>
+        <flowNodeRef>g_acao_gestor</flowNodeRef>
+        <flowNodeRef>fim_prazo_gestor</flowNodeRef>
+        <flowNodeRef>fim_reprovado</flowNodeRef>
+      </lane>
+      <lane id="Lane_RH" name="RH">
+        <flowNodeRef>aprovar_rh</flowNodeRef>
+        <flowNodeRef>g_decisao_rh</flowNodeRef>
+        <flowNodeRef>verificar_erro_integracao</flowNodeRef>
+      </lane>
+      <lane id="Lane_PONTO_INTEGRACAO" name="Integração — Ponto">
+        <flowNodeRef>integracao_ponto</flowNodeRef>
+        <flowNodeRef>g_resultado_integracao</flowNodeRef>
+        <flowNodeRef>fim_concluido</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="inicio" name="Início" flowable:initiator="initiator"/>
+    <userTask id="registrar_marcacoes" name="Registrar Marcações" flowable:candidateGroups="PONTO_SOLICITANTE" flowable:formKey="f_registrar_marcacoes">
+      <documentation>Informe o colaborador e lance somente as datas pendentes.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="registrar_marcacoes" formKey="f_registrar_marcacoes" formSchemaVersionId="01a1ad93-2388-720a-a8f0-f3d62e8a7c99"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g_solicitante_gestor" name="O solicitante é gestor?" default="flow_g_solicitante_gestor__p_gestor"/>
+    <parallelGateway id="p_gestor" name="Aprovação do gestor com prazo"/>
+    <userTask id="aprovar_gestor" name="Aprovar Registro de Ponto — Gestor" flowable:candidateGroups="PONTO_GESTOR" flowable:formKey="f_aprovar_gestor" flowable:dueDate="P1D">
+      <documentation>Aprove, devolva para correção ou reprove. Sem decisão em 2 dias, a solicitação é reprovada automaticamente.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="aprovar_gestor" formKey="f_aprovar_gestor" formSchemaVersionId="01a1ad93-2398-703b-9e84-ee8755094975" notifyAssignee="true" notifyPolicy="members" notifyOnReassign="true">
+          <tmsa:mailSubject></tmsa:mailSubject>
+          <tmsa:mailBody></tmsa:mailBody>
+        </tmsa:stage>
+        <tmsa:assignment><![CDATA[{"mode":"field","fallbackGroup":"PONTO_GESTOR","fields":["gestorSubstitutoId","gestorImediatoId"],"requiredUnless":{"solicitanteGestor":"sim"},"excludeRequester":true,"excludeFields":["colaboradorUserId"]}]]></tmsa:assignment>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g_decisao_gestor" name="Decisão do gestor" default="flow_g_decisao_gestor__fim_reprovado"/>
+    <intermediateCatchEvent id="t_prazo_gestor" name="Prazo do gestor (2 dias)">
+      <timerEventDefinition>
+        <timeDuration>P2D</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <exclusiveGateway id="g_acao_gestor" name="Ação do gestor" default="flow_g_acao_gestor__fim_reprovado"/>
+    <endEvent id="fim_prazo_gestor" name="Fim">
+      <extensionElements>
+        <tmsa:end result="concluido"/>
+      </extensionElements>
+    </endEvent>
+    <userTask id="aprovar_rh" name="Aprovar Registro de Ponto — RH" flowable:candidateGroups="RH" flowable:formKey="f_aprovar_rh" flowable:dueDate="P2D">
+      <extensionElements>
+        <tmsa:stage stageKey="aprovar_rh" formKey="f_aprovar_rh" formSchemaVersionId="01a1ad93-23a6-7191-82e1-2ee9805a27f1" notifyAssignee="true" notifyPolicy="members" notifyOnReassign="true">
+          <tmsa:mailSubject></tmsa:mailSubject>
+          <tmsa:mailBody></tmsa:mailBody>
+        </tmsa:stage>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g_decisao_rh" name="Decisão do RH" default="flow_g_decisao_rh__fim_reprovado"/>
+    <userTask id="corrigir_marcacoes" name="Corrigir Marcações" flowable:candidateGroups="PONTO_SOLICITANTE" flowable:formKey="f_corrigir_marcacoes" flowable:dueDate="P1D">
+      <documentation>Ajuste as ocorrências conforme a orientação e reenvie, ou cancele a solicitação.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="corrigir_marcacoes" formKey="f_corrigir_marcacoes" formSchemaVersionId="01a1ad93-23ab-72a3-9b38-0168ea5b4900" notifyAssignee="true" notifyPolicy="members" notifyOnReassign="true">
+          <tmsa:mailSubject></tmsa:mailSubject>
+          <tmsa:mailBody></tmsa:mailBody>
+        </tmsa:stage>
+        <tmsa:assignment><![CDATA[{"mode":"requester","fallbackGroup":"PONTO_SOLICITANTE"}]]></tmsa:assignment>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g_retorno_correcao" name="Reenviar ou cancelar?" default="flow_g_retorno_correcao__aprovar_gestor"/>
+    <endEvent id="fim_cancelado" name="Cancelado">
+      <extensionElements>
+        <tmsa:end result="cancelado"/>
+      </extensionElements>
+      <terminateEventDefinition/>
+    </endEvent>
+    <serviceTask id="integracao_ponto" name="Integração do Ponto" flowable:type="external-worker" flowable:topic="tmsa-integration">
+      <extensionElements>
+        <tmsa:integration operation="map:integracaoPonto"/>
+      </extensionElements>
+    </serviceTask>
+    <exclusiveGateway id="g_resultado_integracao" name="Integração concluída?" default="flow_g_resultado_integracao__verificar_erro_integracao"/>
+    <userTask id="verificar_erro_integracao" name="Verificar Erro de Integração" flowable:candidateGroups="RH" flowable:formKey="f_verificar_erro_integracao" flowable:dueDate="P1D">
+      <documentation>O sistema de ponto recusou o lançamento. Corrija a causa e envie novamente.</documentation>
+      <extensionElements>
+        <tmsa:stage stageKey="verificar_erro_integracao" formKey="f_verificar_erro_integracao" formSchemaVersionId="01a1ad93-23b2-7158-9356-1daef7d7d8fb" notifyAssignee="true" notifyPolicy="members" notifyOnReassign="true">
+          <tmsa:mailSubject></tmsa:mailSubject>
+          <tmsa:mailBody></tmsa:mailBody>
+        </tmsa:stage>
+      </extensionElements>
+    </userTask>
+    <endEvent id="fim_concluido" name="Fim">
+      <extensionElements>
+        <tmsa:end result="concluido"/>
+      </extensionElements>
+      <terminateEventDefinition/>
+    </endEvent>
+    <endEvent id="fim_reprovado" name="Reprovado">
+      <extensionElements>
+        <tmsa:end result="reprovado"/>
+      </extensionElements>
+      <terminateEventDefinition/>
+    </endEvent>
+    <sequenceFlow id="flow_inicio__registrar_marcacoes" sourceRef="inicio" targetRef="registrar_marcacoes"/>
+    <sequenceFlow id="flow_registrar_marcacoes__g_solicitante_gestor" sourceRef="registrar_marcacoes" targetRef="g_solicitante_gestor"/>
+    <sequenceFlow id="flow_g_solicitante_gestor__aprovar_rh" name="Sim" sourceRef="g_solicitante_gestor" targetRef="aprovar_rh">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"solicitanteGestor","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(solicitanteGestor, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_solicitante_gestor__p_gestor" name="Não" sourceRef="g_solicitante_gestor" targetRef="p_gestor"/>
+    <sequenceFlow id="flow_p_gestor__aprovar_gestor" sourceRef="p_gestor" targetRef="aprovar_gestor"/>
+    <sequenceFlow id="flow_p_gestor__t_prazo_gestor" sourceRef="p_gestor" targetRef="t_prazo_gestor"/>
+    <sequenceFlow id="flow_aprovar_gestor__g_decisao_gestor" sourceRef="aprovar_gestor" targetRef="g_decisao_gestor"/>
+    <sequenceFlow id="flow_g_decisao_gestor__aprovar_rh" name="Aprovado" sourceRef="g_decisao_gestor" targetRef="aprovar_rh">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"decisaoGestor","value":"aprovado","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(decisaoGestor, 'aprovado')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_decisao_gestor__corrigir_marcacoes" name="Correção" sourceRef="g_decisao_gestor" targetRef="corrigir_marcacoes">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"decisaoGestor","value":"correcao","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(decisaoGestor, 'correcao')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_decisao_gestor__fim_reprovado" name="Reprovado" sourceRef="g_decisao_gestor" targetRef="fim_reprovado"/>
+    <sequenceFlow id="flow_t_prazo_gestor__g_acao_gestor" sourceRef="t_prazo_gestor" targetRef="g_acao_gestor"/>
+    <sequenceFlow id="flow_g_acao_gestor__fim_prazo_gestor" name="Gestor agiu" sourceRef="g_acao_gestor" targetRef="fim_prazo_gestor">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"decisaoGestor","value":null,"operator":"not_empty"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:isNotEmpty(decisaoGestor)}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_acao_gestor__fim_reprovado" name="Reprovação automática" sourceRef="g_acao_gestor" targetRef="fim_reprovado"/>
+    <sequenceFlow id="flow_aprovar_rh__g_decisao_rh" sourceRef="aprovar_rh" targetRef="g_decisao_rh"/>
+    <sequenceFlow id="flow_g_decisao_rh__integracao_ponto" name="Aprovado" sourceRef="g_decisao_rh" targetRef="integracao_ponto">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"decisaoRh","value":"aprovado","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(decisaoRh, 'aprovado')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_decisao_rh__corrigir_marcacoes" name="Correção" sourceRef="g_decisao_rh" targetRef="corrigir_marcacoes">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"decisaoRh","value":"correcao","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(decisaoRh, 'correcao')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_decisao_rh__fim_reprovado" name="Reprovado" sourceRef="g_decisao_rh" targetRef="fim_reprovado"/>
+    <sequenceFlow id="flow_corrigir_marcacoes__g_retorno_correcao" sourceRef="corrigir_marcacoes" targetRef="g_retorno_correcao"/>
+    <sequenceFlow id="flow_g_retorno_correcao__fim_cancelado" name="Cancelar" sourceRef="g_retorno_correcao" targetRef="fim_cancelado">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"acaoCorrecao","value":"cancelar","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(acaoCorrecao, 'cancelar')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_retorno_correcao__aprovar_rh" name="Solicitante é gestor" sourceRef="g_retorno_correcao" targetRef="aprovar_rh">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"acaoCorrecao","value":"reenviar","operator":"eq"},{"field":"solicitanteGestor","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(acaoCorrecao, 'reenviar') && vars:equals(solicitanteGestor, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_retorno_correcao__aprovar_gestor" name="Reenviar ao gestor" sourceRef="g_retorno_correcao" targetRef="aprovar_gestor"/>
+    <sequenceFlow id="flow_integracao_ponto__g_resultado_integracao" sourceRef="integracao_ponto" targetRef="g_resultado_integracao"/>
+    <sequenceFlow id="flow_g_resultado_integracao__fim_concluido" name="Sucesso" sourceRef="g_resultado_integracao" targetRef="fim_concluido">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"statusIntegracao","value":"sucesso","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(statusIntegracao, 'sucesso')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_resultado_integracao__verificar_erro_integracao" name="Erro" sourceRef="g_resultado_integracao" targetRef="verificar_erro_integracao"/>
+    <sequenceFlow id="flow_verificar_erro_integracao__integracao_ponto" name="Enviar novamente" sourceRef="verificar_erro_integracao" targetRef="integracao_ponto"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram_for784_ocorrencia_ponto">
+    <bpmndi:BPMNPlane id="Plane_for784_ocorrencia_ponto" bpmnElement="Collaboration_for784_ocorrencia_ponto">
+      <bpmndi:BPMNShape id="Participant_for784_ocorrencia_ponto_di" bpmnElement="Participant_for784_ocorrencia_ponto" isHorizontal="true">
+        <dc:Bounds x="120" y="80" width="1830" height="520"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_PONTO_SOLICITANTE_di" bpmnElement="Lane_PONTO_SOLICITANTE" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="1800" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_PONTO_GESTOR_di" bpmnElement="Lane_PONTO_GESTOR" isHorizontal="true">
+        <dc:Bounds x="150" y="210" width="1800" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_RH_di" bpmnElement="Lane_RH" isHorizontal="true">
+        <dc:Bounds x="150" y="340" width="1800" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_PONTO_INTEGRACAO_di" bpmnElement="Lane_PONTO_INTEGRACAO" isHorizontal="true">
+        <dc:Bounds x="150" y="470" width="1800" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inicio_di" bpmnElement="inicio">
+        <dc:Bounds x="242" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="registrar_marcacoes_di" bpmnElement="registrar_marcacoes">
+        <dc:Bounds x="380" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_solicitante_gestor_di" bpmnElement="g_solicitante_gestor" isMarkerVisible="true">
+        <dc:Bounds x="575" y="120" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="p_gestor_di" bpmnElement="p_gestor">
+        <dc:Bounds x="745" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="aprovar_gestor_di" bpmnElement="aprovar_gestor">
+        <dc:Bounds x="1400" y="235" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_decisao_gestor_di" bpmnElement="g_decisao_gestor" isMarkerVisible="true">
+        <dc:Bounds x="1595" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_prazo_gestor_di" bpmnElement="t_prazo_gestor">
+        <dc:Bounds x="922" y="257" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_acao_gestor_di" bpmnElement="g_acao_gestor" isMarkerVisible="true">
+        <dc:Bounds x="1085" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_prazo_gestor_di" bpmnElement="fim_prazo_gestor">
+        <dc:Bounds x="1262" y="257" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="aprovar_rh_di" bpmnElement="aprovar_rh">
+        <dc:Bounds x="720" y="365" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_decisao_rh_di" bpmnElement="g_decisao_rh" isMarkerVisible="true">
+        <dc:Bounds x="915" y="380" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="corrigir_marcacoes_di" bpmnElement="corrigir_marcacoes">
+        <dc:Bounds x="1060" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_retorno_correcao_di" bpmnElement="g_retorno_correcao" isMarkerVisible="true">
+        <dc:Bounds x="1255" y="120" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_cancelado_di" bpmnElement="fim_cancelado">
+        <dc:Bounds x="1432" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="integracao_ponto_di" bpmnElement="integracao_ponto">
+        <dc:Bounds x="1060" y="495" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_resultado_integracao_di" bpmnElement="g_resultado_integracao" isMarkerVisible="true">
+        <dc:Bounds x="1255" y="510" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="verificar_erro_integracao_di" bpmnElement="verificar_erro_integracao">
+        <dc:Bounds x="1400" y="365" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_concluido_di" bpmnElement="fim_concluido">
+        <dc:Bounds x="1432" y="517" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_reprovado_di" bpmnElement="fim_reprovado">
+        <dc:Bounds x="1772" y="257" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inicio__registrar_marcacoes_di" bpmnElement="flow_inicio__registrar_marcacoes">
+        <di:waypoint x="278" y="145"/>
+        <di:waypoint x="380" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_registrar_marcacoes__g_solicitante_gestor_di" bpmnElement="flow_registrar_marcacoes__g_solicitante_gestor">
+        <di:waypoint x="480" y="145"/>
+        <di:waypoint x="575" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_solicitante_gestor__aprovar_rh_di" bpmnElement="flow_g_solicitante_gestor__aprovar_rh">
+        <di:waypoint x="600" y="170"/>
+        <di:waypoint x="600" y="405"/>
+        <di:waypoint x="720" y="405"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_solicitante_gestor__p_gestor_di" bpmnElement="flow_g_solicitante_gestor__p_gestor">
+        <di:waypoint x="600" y="170"/>
+        <di:waypoint x="600" y="275"/>
+        <di:waypoint x="745" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_p_gestor__aprovar_gestor_di" bpmnElement="flow_p_gestor__aprovar_gestor">
+        <di:waypoint x="795" y="275"/>
+        <di:waypoint x="1400" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_p_gestor__t_prazo_gestor_di" bpmnElement="flow_p_gestor__t_prazo_gestor">
+        <di:waypoint x="795" y="275"/>
+        <di:waypoint x="922" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_aprovar_gestor__g_decisao_gestor_di" bpmnElement="flow_aprovar_gestor__g_decisao_gestor">
+        <di:waypoint x="1500" y="275"/>
+        <di:waypoint x="1595" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_gestor__aprovar_rh_di" bpmnElement="flow_g_decisao_gestor__aprovar_rh">
+        <di:waypoint x="1620" y="300"/>
+        <di:waypoint x="1620" y="463"/>
+        <di:waypoint x="770" y="463"/>
+        <di:waypoint x="770" y="445"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_gestor__corrigir_marcacoes_di" bpmnElement="flow_g_decisao_gestor__corrigir_marcacoes">
+        <di:waypoint x="1620" y="300"/>
+        <di:waypoint x="1620" y="325"/>
+        <di:waypoint x="1110" y="325"/>
+        <di:waypoint x="1110" y="185"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_gestor__fim_reprovado_di" bpmnElement="flow_g_decisao_gestor__fim_reprovado">
+        <di:waypoint x="1645" y="275"/>
+        <di:waypoint x="1772" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_t_prazo_gestor__g_acao_gestor_di" bpmnElement="flow_t_prazo_gestor__g_acao_gestor">
+        <di:waypoint x="958" y="275"/>
+        <di:waypoint x="1085" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_acao_gestor__fim_prazo_gestor_di" bpmnElement="flow_g_acao_gestor__fim_prazo_gestor">
+        <di:waypoint x="1135" y="275"/>
+        <di:waypoint x="1262" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_acao_gestor__fim_reprovado_di" bpmnElement="flow_g_acao_gestor__fim_reprovado">
+        <di:waypoint x="1135" y="275"/>
+        <di:waypoint x="1772" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_aprovar_rh__g_decisao_rh_di" bpmnElement="flow_aprovar_rh__g_decisao_rh">
+        <di:waypoint x="820" y="405"/>
+        <di:waypoint x="915" y="405"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_rh__integracao_ponto_di" bpmnElement="flow_g_decisao_rh__integracao_ponto">
+        <di:waypoint x="940" y="430"/>
+        <di:waypoint x="940" y="535"/>
+        <di:waypoint x="1060" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_rh__corrigir_marcacoes_di" bpmnElement="flow_g_decisao_rh__corrigir_marcacoes">
+        <di:waypoint x="940" y="380"/>
+        <di:waypoint x="940" y="145"/>
+        <di:waypoint x="1060" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_decisao_rh__fim_reprovado_di" bpmnElement="flow_g_decisao_rh__fim_reprovado">
+        <di:waypoint x="940" y="380"/>
+        <di:waypoint x="940" y="275"/>
+        <di:waypoint x="1772" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_corrigir_marcacoes__g_retorno_correcao_di" bpmnElement="flow_corrigir_marcacoes__g_retorno_correcao">
+        <di:waypoint x="1160" y="145"/>
+        <di:waypoint x="1255" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_retorno_correcao__fim_cancelado_di" bpmnElement="flow_g_retorno_correcao__fim_cancelado">
+        <di:waypoint x="1305" y="145"/>
+        <di:waypoint x="1432" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_retorno_correcao__aprovar_rh_di" bpmnElement="flow_g_retorno_correcao__aprovar_rh">
+        <di:waypoint x="1280" y="170"/>
+        <di:waypoint x="1280" y="477"/>
+        <di:waypoint x="770" y="477"/>
+        <di:waypoint x="770" y="445"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_retorno_correcao__aprovar_gestor_di" bpmnElement="flow_g_retorno_correcao__aprovar_gestor">
+        <di:waypoint x="1280" y="170"/>
+        <di:waypoint x="1280" y="275"/>
+        <di:waypoint x="1400" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_integracao_ponto__g_resultado_integracao_di" bpmnElement="flow_integracao_ponto__g_resultado_integracao">
+        <di:waypoint x="1160" y="535"/>
+        <di:waypoint x="1255" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_resultado_integracao__fim_concluido_di" bpmnElement="flow_g_resultado_integracao__fim_concluido">
+        <di:waypoint x="1305" y="535"/>
+        <di:waypoint x="1432" y="535"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_resultado_integracao__verificar_erro_integracao_di" bpmnElement="flow_g_resultado_integracao__verificar_erro_integracao">
+        <di:waypoint x="1280" y="510"/>
+        <di:waypoint x="1280" y="405"/>
+        <di:waypoint x="1400" y="405"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_verificar_erro_integracao__integracao_ponto_di" bpmnElement="flow_verificar_erro_integracao__integracao_ponto">
+        <di:waypoint x="1450" y="445"/>
+        <di:waypoint x="1450" y="614"/>
+        <di:waypoint x="1110" y="614"/>
+        <di:waypoint x="1110" y="575"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

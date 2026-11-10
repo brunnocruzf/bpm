@@ -1,41 +1,110 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useConfirm } from 'primevue/useconfirm'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css'
+import '../diagram/diagram.scss'
+import '../diagram/diagram-view.scss'
 import { api } from '@/api/http'
 import type { ValidationProblem, Version } from '@/api/types'
 import { useNotify } from '@/composables/notify'
+import { useSession } from '@/stores/session'
+import StatusPill from '@/components/StatusPill.vue'
+import DiagramLegend from '../diagram/DiagramLegend.vue'
+import DiagramPalette from '../diagram/DiagramPalette.vue'
+import DiagramStage from '../diagram/DiagramStage.vue'
+import DiagramToolbar from '../diagram/DiagramToolbar.vue'
+import StageInspector from '../diagram/StageInspector.vue'
+import { diagramEditModule } from '../diagram/editing'
+import { buildStageDetails, isStructure } from '../diagram/interactions'
+import type { DiagramLayoutResult } from '../diagram/layout'
+import { layoutAndImport } from '../diagram/model'
+import { addDiagramBadges, diagramTextRenderer, diagramThemeModule } from '../diagram/theme'
+import { minimapModule, useDiagramView } from '../diagram/useDiagramView'
 
-const props = defineProps<{ flowKey: string; version: Version; editable: boolean; problems: ValidationProblem[]; selectedKey: string | null }>()
-const emit = defineEmits<{ select: [stageKey: string]; imported: [version: Version] }>()
+const props = defineProps<{
+  flowKey: string
+  version: Version
+  editable: boolean
+  problems: ValidationProblem[]
+  selectedKey: string | null
+  /** Pedido para centralizar e selecionar uma etapa (clique num problema da validação com esta aba aberta). */
+  focusRequest?: { key: string; n: number } | null
+}>()
+const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version] }>()
 const notify = useNotify()
+const session = useSession()
+const confirm = useConfirm()
 
-const el = ref<HTMLElement>()
 const fileInput = ref<HTMLInputElement>()
 const loading = ref(false)
+const organizing = ref(false)
+const layoutWarning = ref(false)
 const modified = ref(false)
+const mode = ref<'view' | 'edit'>('view')
+const detailsKey = ref<string | null>(null)
+const layout = shallowRef<DiagramLayoutResult | null>(null)
 let modeler: any = null
 
+const editing = computed(() => mode.value === 'edit')
+const view = useDiagramView({ layout, editing: () => editing.value })
+const { legendOn, narrow } = view
+// "Editar" só é oferecido a partir de 760 px; se a janela estreitar durante a edição, o modo continua
+const showModes = computed(() => props.editable && (!narrow.value || editing.value))
+
 const base = () => `/definitions/${props.flowKey}/versions/${props.version.version}`
+const stageByElement = (elementId: string) => props.version.stages.find((s) => s.elementId === elementId)
+const stageByKey = (key: string | null) => props.version.stages.find((s) => s.key === key) ?? null
+
+const details = computed(() => {
+  const stage = stageByKey(detailsKey.value)
+  if (!stage) return null
+  return buildStageDetails(stage, {
+    stages: props.version.stages,
+    userFields: props.version.userFields ?? [],
+    layout: layout.value,
+    groupName: session.groupName,
+    serviceOperations: session.meta?.serviceOperations,
+    endResults: session.meta?.endResults,
+    fieldLabel: (key) => props.version.fields.find((f) => f.key === key)?.label ?? key,
+  })
+})
 
 async function load() {
-  if (!el.value) return
+  if (!view.canvasEl.value) return
   loading.value = true
+  detailsKey.value = null
   try {
     const xml = await api<string>(`${base()}/bpmn`, { raw: true })
-    const Ctor = props.editable ? (await import('bpmn-js/lib/Modeler')).default : (await import('bpmn-js/lib/NavigatedViewer')).default
+    const Ctor = editing.value ? (await import('bpmn-js/lib/Modeler')).default : (await import('bpmn-js/lib/NavigatedViewer')).default
     modeler?.destroy()
-    modeler = new Ctor({ container: el.value })
-    await modeler.importXML(xml)
-    modeler.get('canvas').zoom('fit-viewport', 'auto')
-    applyMarkers()
-    const bus = modeler.get('eventBus')
-    bus.on('element.click', (e: any) => {
-      const stage = props.version.stages.find((s) => s.elementId === e.element.id)
-      if (stage) emit('select', stage.key)
+    view.detach()
+    modeler = new Ctor({
+      container: view.canvasEl.value,
+      additionalModules: [diagramThemeModule, minimapModule, ...(editing.value ? [diagramEditModule] : [])],
+      textRenderer: diagramTextRenderer,
+      minimap: { open: false },
     })
-    if (props.editable) bus.on('commandStack.changed', () => { modified.value = true })
+    let result: DiagramLayoutResult | null = null
+    organizing.value = true
+    try {
+      result = await layoutAndImport(modeler, xml, `${props.flowKey}|${props.version.version}|${props.version.lockVersion}`)
+      addDiagramBadges(modeler, result)
+      layoutWarning.value = false
+    } catch {
+      console.warn('[BPMN layout] fallback', props.flowKey, props.version.version)
+      layoutWarning.value = true
+      await modeler.importXML(xml)
+    } finally {
+      organizing.value = false
+    }
+    layout.value = result
+    view.attach(modeler)
+    applyMarkers()
+    const selected = stageByKey(props.selectedKey)
+    if (selected) view.select(selected.elementId, { highlight: false })
+    wireEvents()
     modified.value = false
   } catch (e) {
     notify.error(e, 'Falha ao carregar o diagrama')
@@ -44,21 +113,74 @@ async function load() {
   }
 }
 
+function wireEvents() {
+  const bus = modeler.get('eventBus')
+  // clique: seleciona e abre os detalhes, sem sair da aba; clicar fora fecha
+  bus.on('element.click', (e: any) => {
+    const stage = stageByElement(e.element.id)
+    if (stage) { view.select(e.element.id); openDetails(stage.key) } else if (isStructure(e.element)) { view.select(null); closeDetails() }
+  })
+  // duplo clique abre a etapa; no modo Editar fica o duplo clique do editor (nome do elemento)
+  bus.on('element.dblclick', (e: any) => {
+    const stage = stageByElement(e.element.id)
+    if (stage && !editing.value) emit('select', stage.key)
+  })
+  if (editing.value) {
+    const stack = modeler.get('commandStack')
+    bus.on('commandStack.changed', () => { modified.value = stack.canUndo() })
+  }
+}
+
 function applyMarkers() {
   if (!modeler) return
   const canvas = modeler.get('canvas')
   const registry = modeler.get('elementRegistry')
+  const errors = new Map<string, string[]>()
   for (const s of props.version.stages) {
     if (!registry.get(s.elementId)) continue
     canvas.removeMarker(s.elementId, 'tm-error')
-    canvas.removeMarker(s.elementId, 'tm-selected')
-    if (props.problems.some((p) => p.stageKey === s.key && p.severity === 'error')) canvas.addMarker(s.elementId, 'tm-error')
-    if (s.key === props.selectedKey) canvas.addMarker(s.elementId, 'tm-selected')
+    const messages = props.problems.filter((p) => p.stageKey === s.key && p.severity === 'error').map((p) => p.message)
+    if (messages.length) { canvas.addMarker(s.elementId, 'tm-error'); errors.set(s.elementId, messages) }
   }
+  view.setErrorBadges([...errors].map(([elementId, messages]) => ({ elementId, messages })))
 }
 
+// ---------- detalhes da etapa ----------
+function openDetails(stageKey: string) {
+  const wasOpen = !!detailsKey.value
+  detailsKey.value = stageKey
+  const stage = stageByKey(stageKey)
+  if (!wasOpen) view.relayout(() => view.reveal(stage?.elementId ?? null))
+  else view.reveal(stage?.elementId ?? null)
+}
+function closeDetails() {
+  if (!detailsKey.value) return
+  detailsKey.value = null
+  // fechar o painel também desmarca a etapa e tira o destaque; o destaque do mouse continua
+  view.select(null)
+  view.canvasEl.value?.focus({ preventScroll: true })
+  view.relayout()
+}
+function onFound(elementId: string) {
+  const stage = stageByElement(elementId)
+  if (!stage) return
+  openDetails(stage.key)
+  // a lista de sugestões devolve o foco ao campo ao fechar: o foco vai para o título só depois disso
+  window.setTimeout(() => document.getElementById('dg-ins-title')?.focus({ preventScroll: true }), 60)
+}
+function onEsc() {
+  if (detailsKey.value) closeDetails()
+}
+
+watch(() => props.focusRequest, (request) => {
+  const stage = request ? stageByKey(request.key) : null
+  if (!stage || !modeler) return
+  if (view.goTo(stage.elementId)) openDetails(stage.key)
+})
+
+// ---------- exportar, importar, aplicar ----------
 async function exportXml() {
-  const xml = modeler && modified.value ? (await modeler.saveXML({ format: true })).xml : await api<string>(`${base()}/bpmn`, { raw: true })
+  const xml = (await modeler.saveXML({ format: true })).xml
   const blob = new Blob([xml], { type: 'application/xml' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -90,42 +212,98 @@ async function onFile(ev: Event) {
   ;(ev.target as HTMLInputElement).value = ''
 }
 
+// ---------- modo Editar ----------
+// A confirmação é um diálogo na página: fora da tela cheia ela ficaria escondida.
+async function confirmDiscard(): Promise<boolean> {
+  if (document.fullscreenElement) await document.exitFullscreen()
+  return new Promise((resolve) => {
+    confirm.require({
+      header: 'Descartar alterações',
+      message: 'As mudanças feitas no desenho serão perdidas.',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Descartar', rejectLabel: 'Continuar editando', acceptClass: 'p-button-danger',
+      accept: () => resolve(true),
+      reject: () => resolve(false),
+      onHide: () => resolve(false),
+    })
+  })
+}
+
+async function setMode(next: 'view' | 'edit') {
+  if (next === mode.value) return
+  if (editing.value && modified.value && !(await confirmDiscard())) return
+  mode.value = next
+  await load()
+}
+
+async function discard() {
+  if (modified.value && !(await confirmDiscard())) return
+  await load()
+}
+
 onMounted(load)
-watch(() => [props.version.lockVersion, props.version.version, props.editable], load)
-watch(() => [props.problems, props.selectedKey], applyMarkers, { deep: true })
+watch(() => [props.version.lockVersion, props.version.version], load)
+watch(() => props.editable, (can) => { if (!can) mode.value = 'view'; void load() })
+watch(() => [props.problems, props.version.stages], applyMarkers, { deep: true })
+watch(() => props.selectedKey, (key) => { const s = stageByKey(key); if (s && modeler && !detailsKey.value) view.select(s.elementId, { highlight: false }) })
 onBeforeUnmount(() => modeler?.destroy())
 </script>
 
 <template>
-  <section class="tm-panel">
+  <section :ref="(el) => (view.rootEl.value = el as HTMLElement)" class="tm-panel dg-root" @keydown.esc="onEsc">
     <div class="tm-panel-head">
       <div>
-        <div class="tm-panel-title">Diagrama BPMN 2.0 · v{{ version.version }} {{ version.status === 'draft' ? '(rascunho)' : '' }}</div>
+        <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }} · </span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>
         <div class="tm-panel-caption">
-          Gerado a partir das etapas, com raias por grupo. Clique numa tarefa para abrir a etapa e o formulário vinculados.
-          <template v-if="editable"> Analistas podem editar aqui e aplicar ao rascunho (somente o subconjunto suportado).</template>
+          <template v-if="editing">Arraste etapas, ligue caminhos e aplique ao rascunho. Só entram os elementos que o BPM executa.</template>
+          <template v-else>Desenhado automaticamente a partir das etapas, com uma raia por grupo. Passe o mouse numa etapa para destacar os caminhos; clique para ver os detalhes.</template>
         </div>
       </div>
       <div class="tm-actions">
-        <button class="tm-btn small" @click="exportXml"><i class="pi pi-download" /> Exportar XML</button>
-        <template v-if="editable">
-          <button class="tm-btn small" @click="fileInput?.click()"><i class="pi pi-upload" /> Importar arquivo</button>
-          <button class="tm-btn small primary" :disabled="!modified" @click="applyEdits"><i class="pi pi-check" /> Aplicar edições ao rascunho</button>
-          <input ref="fileInput" type="file" accept=".bpmn,.xml" hidden @change="onFile" />
-        </template>
-        <button class="tm-btn small icon" v-tooltip="'Recarregar'" aria-label="Recarregar" @click="load"><i class="pi pi-refresh" /></button>
+        <div v-if="showModes" class="dg-modes" role="group" aria-label="Modo do diagrama">
+          <button type="button" :aria-pressed="!editing" @click="setMode('view')"><i class="pi pi-eye" aria-hidden="true" /> Visualizar</button>
+          <button type="button" :aria-pressed="editing" @click="setMode('edit')"><i class="pi pi-pencil" aria-hidden="true" /> Editar</button>
+        </div>
+        <button class="tm-btn small dg-export" type="button" aria-label="Exportar XML" title="Exportar XML" @click="exportXml"><i class="pi pi-download" aria-hidden="true" /><span class="lbl">Exportar XML</span></button>
       </div>
     </div>
-    <div ref="el" class="bpmn-canvas" />
-    <div class="tm-note" style="margin:0 14px 14px">
-      <i class="pi pi-link" />
-      <span><strong>Vínculo visual:</strong> cada tarefa humana abre sua etapa e formulário. Elementos fora do subconjunto (scripts, subprocessos, listeners, condições livres) são recusados na importação com mensagem explicativa.</span>
+    <div v-if="editing" class="dg-editbar" role="status">
+      <i class="pi pi-pencil" aria-hidden="true" />
+      <span><strong>Editando o desenho do rascunho v{{ version.version }}.</strong> Nada muda no fluxo até você aplicar. Ao aplicar, o BPM confere os elementos e reorganiza o diagrama.</span>
+      <div class="tm-actions">
+        <button class="tm-btn small" type="button" @click="discard"><i class="pi pi-undo" aria-hidden="true" /> Descartar alterações</button>
+        <button class="tm-btn small" type="button" @click="fileInput?.click()"><i class="pi pi-upload" aria-hidden="true" /> Importar arquivo</button>
+        <button class="tm-btn small primary" type="button" :disabled="!modified" @click="applyEdits"><i class="pi pi-check" aria-hidden="true" /> Aplicar edições ao rascunho</button>
+        <input ref="fileInput" type="file" accept=".bpmn,.xml" hidden @change="onFile" />
+      </div>
+    </div>
+    <DiagramToolbar :view="view" @found="onFound" />
+    <DiagramStage :view="view">
+      <template #overlay><DiagramPalette v-if="editing" :view="view" /></template>
+      <template #busy>
+        <div v-if="organizing" class="bpmn-organizing" role="status" aria-live="polite">
+          <span class="tm-spinner" aria-hidden="true" />
+          <span>Organizando o diagrama…</span>
+        </div>
+      </template>
+      <template #inspector>
+        <StageInspector v-if="details" :details="details" @close="closeDetails" @open-stage="emit('select', details.key)" @open-form="emit('openForm', details.key)" />
+      </template>
+    </DiagramStage>
+    <div v-if="layoutWarning" class="tm-note warn diagram-warning">
+      Não foi possível organizar o desenho automaticamente. Mostrando o desenho salvo no fluxo.
+    </div>
+    <DiagramLegend v-show="legendOn" />
+    <div class="tm-note dg-narrow-note" style="margin:0 14px 14px">
+      <i class="pi pi-info-circle" aria-hidden="true" />
+      <span>Em telas estreitas o diagrama é só para consulta. A edição do desenho aparece a partir de 760 px.</span>
     </div>
   </section>
 </template>
 
 <style scoped>
-.bpmn-canvas { height: 62vh; min-height: 420px; background-color: #fbfcfd; background-image: radial-gradient(#dfe6eb 0.75px, transparent 0.75px); background-size: 16px 16px; }
+.bpmn-organizing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgb(251 252 253 / 86%); color: #344659; font-size: 13px; font-weight: 600; z-index: 60; }
+.diagram-warning { margin: 0 14px 10px; }
 :deep(.tm-error .djs-visual > :nth-child(1)) { stroke: #b54545 !important; stroke-width: 2.5px !important; }
 :deep(.tm-selected .djs-visual > :nth-child(1)) { stroke: var(--brand) !important; stroke-width: 3px !important; fill: var(--brand-softer) !important; }
 </style>

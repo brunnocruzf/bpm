@@ -256,5 +256,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-link-btn { border: 0; background: none; color: var(--brand-text); padding: 0; cursor: pointer; font-size: inherit; font-weight: 650; font-family: inherit; }
 
 // PrimeVue: Dialog com aparência do protótipo
-.p-dialog .p-dialog-title { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; }
+.p-dialog .p-dialog-header { gap: 12px; }
+// min-width 0: título longo quebra em vez de encostar no botão de fechar
+.p-dialog .p-dialog-title { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; min-width: 0; }
 .p-toast { font-size: 13px; }
