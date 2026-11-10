@@ -14,6 +14,7 @@ import 'flatpickr/dist/flatpickr.min.css'
 import timezonesUrl from 'moment-timezone/data/packed/latest.json?url'
 import { api, errorMessage } from '@/api/http'
 import type { Meta } from '@/api/types'
+import { CONDITIONS_FIELD, registerConditionsField } from './conditionalField'
 import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
 
 let initialized = false
@@ -231,6 +232,7 @@ export function setupFormio(meta: Meta | null) {
   ;(Providers as any).addProvider('storage', 'tmsa', TmsaStorage)
 
   registerAxLookup(meta)
+  registerConditionsField()
   installPtBr()
 }
 
@@ -358,7 +360,8 @@ export const HIDDEN_EDIT_OPTIONS: Record<string, string[]> = {
     'custom-validation-js', 'json-validation-json', 'validate.customMessage', 'unique', 'validateOn', 'validateWhenHidden', 'errors', 'kickbox',
     'enableMinDateInput', 'enableMaxDateInput', 'validate.select',
   ],
-  conditional: ['customConditionalPanel', 'nextPagePanel'],
+  // a opção Simples (uma condição) e a Avançada (JavaScript) dão lugar ao painel de condições (CONDITIONS_FIELD)
+  conditional: ['simple-conditional', 'customConditionalPanel', 'nextPagePanel'],
   api: ['tags'],
 }
 
@@ -402,7 +405,7 @@ export function editFormOverrides(type: string) {
     { key: 'layout', ignore: true },
     ...Object.entries(tabs).map(([key, hidden]) => ({
       key,
-      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD] : [])],
+      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD] : []), ...(key === 'conditional' ? [CONDITIONS_FIELD] : [])],
     })),
   ]
 }

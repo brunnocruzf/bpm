@@ -79,6 +79,20 @@
   .drag-and-drop-alert { font-size: 12px; }
 }
 .formio-dialog { z-index: 2000; }
+// Janela de edição do componente no celular: ocupa a tela toda e os botões do rodapé, a largura
+@media (max-width: 560px) {
+  .formio-dialog.formio-dialog-theme-default {
+    padding: 0;
+    .formio-dialog-content { width: 100%; max-width: none; min-height: 100vh; margin: 0; border-radius: 0; box-shadow: none; }
+    .component-edit-container {
+      // formulário de edição e pré-visualização, um abaixo do outro
+      .row > .col { flex: 0 0 100%; max-width: 100%; }
+      [ref='saveButton'], [ref='cancelButton'], [ref='removeButton'], [ref='previewButton'] {
+        display: block; width: 100%; float: none !important; margin: 0 0 8px !important;
+      }
+    }
+  }
+}
 .tm-axlookup-btn {
   margin-left: 6px;
   white-space: nowrap;

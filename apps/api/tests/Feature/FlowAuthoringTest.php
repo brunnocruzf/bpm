@@ -210,6 +210,30 @@ class FlowAuthoringTest extends TestCase
         $this->as('designer')->postJson("$base/bpmn/import", ['xml' => '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>'])->assertStatus(422);
     }
 
+    public function test_display_conditions_on_keys_outside_the_form_are_warnings(): void
+    {
+        $this->configureValidFlow();
+        $base = '/api/v1/definitions/solicitacao_de_compra/versions/1';
+        $v = $this->as('designer')->postJson("$base/stages", ['type' => 'user_task', 'after' => 'etapa_1'])->assertCreated()->json('version');
+        $second = collect($v['stages'])->where('type', 'user_task')->firstWhere('key', '!=', 'etapa_1');
+        $this->as('designer')->putJson("$base/forms/{$second['form']['formKey']}", ['schema' => ['components' => [
+            F::text('observacao', 'Observação', ['when' => ['aprovado' => 'sim']]), // só existe na etapa 1
+            F::text('motivo', 'Motivo', ['when' => ['inexistente' => 'x']]),
+            F::yesNo('conferido', 'Conferido?'),
+            F::text('detalhe', 'Detalhe', ['when' => ['data.conferido' => 'sim']]),
+            F::datagrid('acoes', 'Ações', [F::yesNo('feita', 'Feita?'), F::text('quando', 'Quando', ['when' => ['acoes.feita' => 'sim']])]),
+            F::text('extra', 'Extra', ['when' => ['acoes.inexistente' => 'x']]), // o repetidor é daqui, o filho não existe
+        ]]])->assertOk();
+
+        $warnings = collect($this->as('designer')->postJson("$base/validate")->json('problems'))->where('code', 'form_condition_field')->values();
+
+        $this->assertSame(['warning', 'warning', 'warning'], $warnings->pluck('severity')->all());
+        $this->assertSame(array_fill(0, 3, $second['key']), $warnings->pluck('stageKey')->all());
+        $this->assertStringEndsWith('a condição do campo "Observação" usa "Aprovado?" (aprovado), que só existe na etapa "Etapa 1". Neste formulário esse campo é lido como vazio, então a condição dá sempre o mesmo resultado. Inclua o campo aqui, como somente leitura, ou escolha outro na aba Condicional.', $warnings[0]['message']);
+        $this->assertStringEndsWith('a condição do campo "Motivo" usa "inexistente", que não existe em nenhum formulário deste fluxo. Ela dá sempre o mesmo resultado, porque o campo é lido como vazio. Escolha outro campo na aba Condicional.', $warnings[1]['message']);
+        $this->assertStringContainsString('a condição do campo "Extra" usa "acoes.inexistente", que não existe em nenhum formulário deste fluxo', $warnings[2]['message']);
+    }
+
     private function configureValidFlow(): void
     {
         $this->createFlow();
