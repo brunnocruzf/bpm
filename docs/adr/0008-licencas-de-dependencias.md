@@ -46,3 +46,8 @@ Toda atualização de dependência passa por verificação de licença (campo `l
 - **DOMPurify não adotado**: a licença é **Apache-2.0 OU MPL-2.0**, não MIT como previsto na tarefa. Com `html: false` e conteúdo estático do repositório, não há HTML bruto a sanitizar.
 - **Mermaid não instalado**: os blocos dos guias são exibidos como código (limitação registrada).
 - O conteúdo vem de cópias versionadas em `apps/web/src/docs/content`, geradas por `npm run docs:sync` a partir de `docs/`.
+
+## Atualização (editor de JSON do Form.io — 2026-11-10)
+
+- **`ace-builds` 1.45.2** (exato, publicado em 21/10/2026) — licença **BSD-3-Clause** (campo `license` e arquivo LICENSE conferidos), **sem dependências**; `npm audit --omit=dev` sem vulnerabilidades. É o editor de código que o próprio Form.io 5 usa em "Editar JSON" e no HTML de conteúdo, e que ele baixava de `cdn.form.io` (bloqueado pela CSP); o diálogo "JSON do formulário" usa o mesmo. Agora vai empacotado no SPA, em pedaços carregados só quando um editor de código abre (núcleo, modos JSON e HTML e o tema xcode), sem worker (a CSP não libera `blob:`).
+- Avaliados e não adotados: liberar `cdn.form.io` na CSP (script de terceiros na origem do SPA) e trocar o Ace por outro editor (o Form.io chama a API do Ace diretamente).

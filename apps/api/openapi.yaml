@@ -313,7 +313,7 @@ paths:
   /definitions/{key}/versions/{version}/forms/{formKey}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
     get: { summary: "Schema Form.io (sem credenciais/URLs administrativas)", responses: { '200': { description: OK } } }
-    put: { summary: "Salva schema (somente rascunho; sanitizado - sem JS livre, fontes externas ou HTML perigoso)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } } }
+    put: { summary: "Salva schema (somente rascunho; sanitizado - sem JS livre, templates, fontes externas ou HTML perigoso; 422 validation_failed com errors por key do componente, ex.: chave repetida ou componente não suportado)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/forms/{formKey}/copy-from:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
     post: { summary: "Usar outro formulário como modelo (cópia independente)", responses: { '200': { description: OK } } }

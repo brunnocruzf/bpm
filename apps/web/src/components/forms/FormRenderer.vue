@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { FormSchema } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { Formio, PT_BR, fileService, setStrictEvaluation, setUploadContext, setupFormio } from './formio'
+import { plainTextInputs, sanitizeForBuilder } from './formJson'
 
 const props = withDefaults(defineProps<{
   schema: FormSchema
@@ -29,7 +30,11 @@ async function create() {
   setUploadContext({ taskId: props.taskId })
   form?.destroy?.(true)
   el.value.innerHTML = ''
-  form = await (Formio as any).createForm(el.value, clone(props.schema), {
+  // a pré-visualização do designer avalia JavaScript: o schema entra sem o que executaria código. Na execução,
+  // o texto digitado nos campos de texto aparece sempre como texto (versões publicadas não passam de novo pelo servidor)
+  const components = props.preview ? sanitizeForBuilder(props.schema.components ?? []).components : plainTextInputs(props.schema.components ?? [])
+  const schema = clone({ ...props.schema, components })
+  form = await (Formio as any).createForm(el.value, schema, {
     readOnly: props.readOnly,
     language: 'pt',
     i18n: PT_BR,

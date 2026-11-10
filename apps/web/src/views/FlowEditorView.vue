@@ -16,6 +16,7 @@ import DiagramTab from '@/components/editor/DiagramTab.vue'
 import FormBuilderPanel from '@/components/forms/FormBuilderPanel.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
 import FormRenderer from '@/components/forms/FormRenderer.vue'
+import FormJsonDialog from '@/components/forms/FormJsonDialog.vue'
 
 interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; createdAt: string | null; updatedAt: string | null }
 
@@ -42,6 +43,15 @@ const showLibrary = ref(false)
 const library = ref<{ id: string; title: string; formKey: string; flowName: string; version: number; fieldCount: number }[]>([])
 const settings = reactive({ name: '', category: '', description: '', instancePrefix: '', initiatorGroups: [] as string[] })
 let deployPoll: number | undefined
+/** formKey do formulário aberto no diálogo "JSON do formulário" */
+const jsonFormKey = ref<string | null>(null)
+/** recria o construtor quando o schema muda por fora dele (JSON salvo, modelo copiado) */
+const builderRev = ref(0)
+// abaixo de 760 px o botão "JSON do formulário" fica só com o ícone e ganha a dica
+const narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null
+const narrow = ref(narrowQuery?.matches ?? false)
+const onNarrow = (e: MediaQueryListEvent) => (narrow.value = e.matches)
+narrowQuery?.addEventListener('change', onNarrow)
 
 const editable = computed(() => version.value?.status === 'draft' && session.can('design'))
 const stage = computed(() => version.value?.stages.find((s) => s.key === selectedKey.value) ?? null)
@@ -175,6 +185,19 @@ async function savePending() {
   return true
 }
 
+/** Salvar do diálogo "JSON do formulário": os erros do servidor voltam para o diálogo, que os lista por campo. */
+async function saveJson(formKey: string, schema: FormSchema) {
+  const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
+  schemas[formKey] = res.schema
+  delete pending[formKey]
+  builderRev.value++
+  // os ajustes já apareceram na nota do diálogo antes de salvar
+  notify.success('Formulário salvo.')
+  reloadVersion().catch((e) => notify.error(e))
+}
+
+const jsonForm = computed(() => version.value?.stages.find((s) => s.form?.formKey === jsonFormKey.value)?.form ?? null)
+
 async function validate(showToast = true) {
   if (!(await savePending())) return false
   try {
@@ -240,6 +263,7 @@ async function copyFrom(sourceId: string) {
     const res = await api<{ schema: FormSchema }>(`${base.value}/forms/${formKey}/copy-from`, { method: 'POST', body: { sourceFormId: sourceId } })
     schemas[formKey] = res.schema
     delete pending[formKey]
+    builderRev.value++
     showLibrary.value = false
     await reloadVersion()
     notify.success('Modelo copiado: o formulário desta etapa é independente do original.')
@@ -279,7 +303,10 @@ async function selectStage(key: string) {
 }
 
 onMounted(() => load())
-onBeforeUnmount(() => window.clearInterval(deployPoll))
+onBeforeUnmount(() => {
+  window.clearInterval(deployPoll)
+  narrowQuery?.removeEventListener('change', onNarrow)
+})
 </script>
 
 <template>
@@ -368,12 +395,15 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
             <span class="tm-pill brand">Vinculado à {{ stage.name }}</span>
           </div>
           <div class="builder-body">
-            <FormBuilderPanel v-if="schemas[stage.form.formKey]" :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
+            <FormBuilderPanel v-if="schemas[stage.form.formKey]" :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}:${builderRev}`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
             <div v-else class="tm-empty">Carregando formulário...</div>
           </div>
           <div class="builder-foot">
             <span>{{ stage.form.fieldCount }} campo(s) salvos · Schema Form.io · chave <code>{{ stage.form.formKey }}</code></span>
-            <button v-if="editable" class="tm-btn small primary" :disabled="!pending[stage.form.formKey]" @click="saveForm(stage.form.formKey)">Salvar formulário</button>
+            <div class="tm-actions">
+              <button class="tm-btn small" aria-label="JSON do formulário" :disabled="!schemas[stage.form.formKey]" v-tooltip.top="{ value: 'JSON do formulário', disabled: !narrow }" @click="jsonFormKey = stage.form.formKey"><i class="pi pi-code" aria-hidden="true" /><span class="json-label"> JSON do formulário</span></button>
+              <button v-if="editable" class="tm-btn small primary" :disabled="!pending[stage.form.formKey]" @click="saveForm(stage.form.formKey)">Salvar formulário</button>
+            </div>
           </div>
         </template>
         <div v-else class="tm-empty">
@@ -396,10 +426,11 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
         </div>
       </section>
       <section v-if="stage?.form" class="tm-panel builder-panel">
-        <div class="tm-panel-head">
+        <div class="tm-panel-head form-head">
           <div><div class="tm-panel-title">{{ stage.form.title }}</div><div class="tm-panel-caption">Etapa "{{ stage.name }}" · {{ session.groupName(stage.lane) }}</div></div>
           <div class="tm-actions">
             <button class="tm-btn small" @click="preview = !preview"><i class="pi" :class="preview ? 'pi-pencil' : 'pi-eye'" /> {{ preview ? 'Voltar ao editor' : 'Pré-visualizar como usuário' }}</button>
+            <button class="tm-btn small" aria-label="JSON do formulário" :disabled="!schemas[stage.form.formKey]" v-tooltip.bottom="{ value: 'JSON do formulário', disabled: !narrow }" @click="jsonFormKey = stage.form.formKey"><i class="pi pi-code" aria-hidden="true" /><span class="json-label"> JSON do formulário</span></button>
             <button v-if="editable" class="tm-btn small" @click="openLibrary"><i class="pi pi-clone" /> Usar como modelo</button>
             <button v-if="editable" class="tm-btn small primary" :disabled="!pending[stage.form.formKey]" @click="saveForm(stage.form.formKey)">Salvar formulário</button>
           </div>
@@ -410,7 +441,7 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
               <div class="tm-note" style="margin-top:0"><i class="pi pi-eye" /><span>Pré-visualização: campos automáticos e consultas AX são preenchidos pelo servidor na execução real.</span></div>
               <FormRenderer :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" preview />
             </div>
-            <FormBuilderPanel v-else :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}:full`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
+            <FormBuilderPanel v-else :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}:full:${builderRev}`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
           </template>
         </div>
       </section>
@@ -486,6 +517,17 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
   </Dialog>
 
   <DeleteFlowDialog v-if="deleting && flow" :flow="flow" :mode="deleting" :version="version?.version" @close="deleting = null" @deleted="afterDelete" />
+  <FormJsonDialog
+    v-if="jsonForm && version && schemas[jsonForm.formKey]"
+    :title="jsonForm.title"
+    :form-key="jsonForm.formKey"
+    :version="version.version"
+    :schema="pending[jsonForm.formKey] ?? schemas[jsonForm.formKey]"
+    :pending="!!pending[jsonForm.formKey]"
+    :editable="editable"
+    :save="(s) => saveJson(jsonForm!.formKey, s)"
+    @close="jsonFormKey = null"
+  />
 </template>
 
 <style scoped>
@@ -493,7 +535,7 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
 .editor-title { display: flex; align-items: flex-start; gap: 12px; }
 .editor-grid { display: grid; grid-template-columns: 250px minmax(280px, 0.85fr) minmax(440px, 1.65fr); gap: 14px; align-items: start; }
 @media (max-width: 1280px) { .editor-grid { grid-template-columns: 240px minmax(0, 1fr); } .editor-grid .builder-panel { grid-column: 1 / -1; } }
-@media (max-width: 760px) { .editor-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .editor-grid { grid-template-columns: 1fr; } .json-label { display: none; } }
 .forms-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
 @media (max-width: 900px) { .forms-grid { grid-template-columns: 1fr; } }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -501,6 +543,12 @@ onBeforeUnmount(() => window.clearInterval(deployPoll))
 .builder-panel { display: flex; flex-direction: column; min-height: 480px; }
 .builder-body { flex: 1; padding: 14px; background-color: #fcfdfd; background-image: radial-gradient(#dce4e9 0.75px, transparent 0.75px); background-size: 15px 15px; overflow: auto; }
 .builder-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid #edf1f4; color: #8794a0; font-size: 11px; }
+/* o texto quebra antes dos botões, que ficam juntos */
+.builder-foot > span { flex: 1 1 auto; min-width: 0; }
+.builder-foot > .tm-actions { flex: none; flex-wrap: nowrap; }
+/* botões do formulário juntos, à direita; sem espaço ao lado do título, o grupo inteiro desce */
+.form-head { flex-wrap: wrap; }
+.form-head > .tm-actions { margin-left: auto; justify-content: flex-end; }
 .b-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--blue); background: var(--blue-soft); }
 .preview-sheet { max-width: 760px; margin: 0 auto; padding: 18px; background: #fff; border: 1px solid #e2e8ed; border-radius: 9px; box-shadow: 0 5px 16px rgba(36, 57, 79, 0.055); }
 .form-item { display: block; width: 100%; border: 0; border-radius: 7px; padding: 10px; background: transparent; text-align: left; color: #435568; cursor: pointer; font-family: inherit; }

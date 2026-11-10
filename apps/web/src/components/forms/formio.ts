@@ -4,18 +4,21 @@
  *  - schemas e submissões persistidos pela API TMSA;
  *  - upload via provider de storage "tmsa" (API /attachments, URL assinada para download);
  *  - componente customizado "axlookup" (consulta AX sob demanda; o servidor reconsulta ao salvar);
- *  - painéis de JavaScript livre ocultos no builder (o servidor também remove essas propriedades).
+ *  - painéis de JavaScript livre ocultos no builder (o servidor também remove essas propriedades);
+ *  - interface em pt-BR (formio-pt.ts) e editor de código Ace empacotado, sem CDN.
  */
-import { Components, Formio, Providers, Utils } from '@formio/js'
+import { Components, Formio, Providers, Templates, Utils } from '@formio/js'
 import flatpickr from 'flatpickr'
 import { Portuguese } from 'flatpickr/dist/l10n/pt'
 import 'flatpickr/dist/flatpickr.min.css'
 import timezonesUrl from 'moment-timezone/data/packed/latest.json?url'
 import { api, errorMessage } from '@/api/http'
 import type { Meta } from '@/api/types'
+import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
 
 let initialized = false
 let uploadContext: { taskId?: string } = {}
+let aceLoading: Promise<any> | null = null
 
 export function setUploadContext(ctx: { taskId?: string }) {
   uploadContext = ctx
@@ -30,95 +33,168 @@ export function fileService() {
   return new (Formio as any)(window.location.origin)
 }
 
-export const PT_BR = {
-  pt: {
-    required: '{{field}} é obrigatório.',
-    pattern: '{{field}} não está no formato esperado.',
-    maxLength: '{{field}} deve ter no máximo {{length}} caracteres.',
-    minLength: '{{field}} deve ter no mínimo {{length}} caracteres.',
-    min: '{{field}} deve ser maior ou igual a {{min}}.',
-    max: '{{field}} deve ser menor ou igual a {{max}}.',
-    invalid_email: '{{field}} deve ser um e-mail válido.',
-    invalid_date: '{{field}} não é uma data válida.',
-    error: 'Corrija os erros antes de enviar.',
-    complete: 'Enviado com sucesso',
-    submit: 'Enviar',
-    'Add Another': 'Adicionar',
-    'Adicionar ação': 'Adicionar ação',
-    'Drop files to attach,': 'Arraste arquivos para anexar,',
-    or: 'ou',
-    browse: 'procure',
-    browseFiles: 'procure no computador',
-    'File Name': 'Arquivo',
-    Size: 'Tamanho',
-    'Type to search': 'Digite para buscar',
-    'No results found': 'Nenhum resultado',
-    'No choices to choose from': 'Nenhuma opção',
-    'Press Enter to add': 'Enter para adicionar',
-    'Drag and Drop a form component': 'Arraste um componente para o formulário',
-    'Search field(s)': 'Buscar componente',
-    Basic: 'Básicos',
-    Advanced: 'Avançados',
-    Layout: 'Layout',
-    Data: 'Dados',
-    Save: 'Salvar',
-    Cancel: 'Cancelar',
-    Remove: 'Remover',
-    Preview: 'Pré-visualização',
-    Help: 'Ajuda',
-    Display: 'Exibição',
-    Validation: 'Validação',
-    API: 'API',
-    Conditional: 'Condicional',
-    Label: 'Rótulo',
-    Placeholder: 'Texto de exemplo',
-    Description: 'Descrição',
-    Tooltip: 'Dica',
-    'Property Name': 'Chave técnica',
-    Required: 'Obrigatório',
-    Hidden: 'Oculto',
-    Disabled: 'Somente leitura',
-    'Default Value': 'Valor padrão',
-    'Data Source Values': 'Opções',
-    Value: 'Valor',
-    'Text Field': 'Texto curto',
-    'Text Area': 'Texto longo',
-    Number: 'Número',
-    Checkbox: 'Caixa de seleção',
-    'Select Boxes': 'Múltipla escolha',
-    Select: 'Lista',
-    Radio: 'Opções (rádio)',
-    Email: 'E-mail',
-    'Phone Number': 'Telefone',
-    'Date / Time': 'Data / hora',
-    Currency: 'Moeda',
-    File: 'Arquivo',
-    Panel: 'Painel',
-    Columns: 'Colunas',
-    'Field Set': 'Grupo de campos',
-    Well: 'Destaque',
-    Content: 'Conteúdo',
-    'HTML Element': 'Elemento HTML',
-    'Data Grid': 'Repetidor',
-    Edit: 'Editar',
-    Copy: 'Copiar',
-    'Edit JSON': 'Editar JSON',
-    'Move': 'Mover',
-    'Simple Conditional': 'Condição simples',
-    'This component should Display': 'Este componente deve ser exibido',
-    'When the form component': 'Quando o campo',
-    'Has the value': 'Tiver o valor',
-    'Minimum Length': 'Tamanho mínimo',
-    'Maximum Length': 'Tamanho máximo',
-    'Regular Expression Pattern': 'Padrão (regex)',
-    'Custom Properties': 'Propriedades personalizadas',
-    Consultar: 'Consultar',
-  },
+/** Traduções do Form.io (opção `i18n` do builder e do renderer). */
+export const PT_BR = { pt: FORMIO_MESSAGES_PT }
+
+/**
+ * Editor de código Ace (JSON do componente, HTML do conteúdo e diálogo "JSON do formulário"). O Form.io 5
+ * baixaria o Ace de cdn.form.io, bloqueado pela CSP, e guardaria a falha para a sessão inteira; esta é a
+ * cópia empacotada, carregada só quando um editor de código abre.
+ */
+export function loadAce(): Promise<any> {
+  aceLoading ??= (async () => {
+    const { default: ace } = await import('ace-builds/src-noconflict/ace')
+    await Promise.all([
+      import('ace-builds/src-noconflict/mode-json'),
+      import('ace-builds/src-noconflict/mode-html'),
+      import('ace-builds/src-noconflict/theme-xcode'),
+    ])
+    ace.config.setMessages(ACE_MESSAGES_PT, { placeholders: 'dollarSigns' })
+    // sem worker em nenhum editor: o Ace o cria por blob:, que a CSP bloqueia. Precisa ser o padrão da sessão,
+    // porque o Form.io aplica o modo antes do useWorker das opções e o worker já nasceria
+    ace.config.setDefaultValue('session', 'useWorker', false)
+    // o Form.io chama setValue sem posição do cursor, e o Ace seleciona o texto inteiro: com o teclado, a
+    // primeira tecla apagaria o JSON do componente. Sem posição, o cursor vai para o início
+    const { Editor } = ace.require('ace/editor')
+    const setValue = Editor.prototype.setValue
+    Editor.prototype.setValue = function (this: unknown, value: string, cursorPos?: number) {
+      return setValue.call(this, value, cursorPos ?? -1)
+    }
+    return ace
+  })()
+  aceLoading.catch(() => {
+    aceLoading = null
+  })
+  return aceLoading
+}
+
+/** Opções do Ace nos editores do próprio Form.io; sem worker (a CSP não libera blob:) e com teclado acessível (Esc sai do editor). */
+const ACE_SETTINGS = { useWorker: false, enableKeyboardAccessibility: true, textInputAriaLabel: 'Editor de código', showPrintMargin: false }
+
+/**
+ * Editores dos formulários de edição: CKEditor e Quill (o Form.io baixaria de CDN) viram o Ace local, para
+ * HTML. Descrição e Dica, que o servidor grava como texto puro, viram caixas de texto comuns, e não o Ace.
+ */
+function useLocalEditors<T>(form: T): T {
+  const visit = (node: any) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(visit)
+    if (node.type === 'textarea' && (node.key === 'description' || node.key === 'tooltip')) {
+      delete node.editor
+      delete node.as
+      delete node.wysiwyg
+      node.rows = 3
+    } else if (node.type === 'textarea' && (node.editor === 'ckeditor' || node.editor === 'quill')) {
+      node.editor = 'ace'
+      node.wysiwyg = undefined
+    }
+    visit(node.components)
+  }
+  visit(form)
+  return form
+}
+
+/** Janela de edição do componente (template bootstrap5 do Form.io) com o título "Componente: Texto curto". */
+function builderEditFormTemplate(ctx: any): string {
+  const t = (text: string, opts?: object) => ctx.t(text, opts)
+  const buttons = (previewLabel: string | null) => `
+    <div style="margin-top: 10px;">
+      <button class="btn btn-success" style="margin-right: 10px;" ref="saveButton">${t('save')}</button>
+      <button class="btn btn-secondary" style="margin-right: 10px;" ref="cancelButton">${t('cancel')}</button>
+      <button class="btn btn-danger" ref="removeButton">${t('remove')}</button>
+      ${previewLabel ? `<button class="btn btn-primary float-end" ref="previewButton">${t(previewLabel)}</button>` : ''}
+    </div>`
+  const help = ctx.helplinks
+    ? `<div class="col col-sm-6"><div class="float-end" style="margin-right: 20px; margin-top: 10px">
+        <a href="${t(ctx.helplinks + ctx.componentInfo.documentation)}" target="_blank" rel="noopener noreferrer"><i class="${ctx.iconClass('new-window')}"></i> ${t('help')}</a>
+      </div></div>`
+    : ''
+  const showPreview = ctx.showPreview && ctx.preview
+  return `
+<div class="row">
+  <div class="col col-sm-6"><p class="lead">${t('component')}: ${t(ctx.componentInfo.title, { _userInput: true })}</p></div>
+  ${help}
+</div>
+<div class="row">
+  <div class="col component-edit-tabs ${showPreview ? 'col-sm-6' : 'col-sm-12'}">
+    <div ref="editForm">${ctx.editForm}</div>
+    ${ctx.showPreview ? '' : buttons(ctx.preview ? 'showPreview' : null)}
+  </div>
+  ${showPreview ? `
+  <div class="col col-sm-6">
+    <div class="card panel preview-panel">
+      <div class="card-header"><h4 class="card-title mb-0">${t('preview')}</h4></div>
+      <div class="card-body"><div class="component-preview" ref="preview">${ctx.preview}</div></div>
+    </div>
+    ${ctx.componentInfo.help ? `<div class="card card-body bg-light formio-settings-help">${t(ctx.componentInfo.help)}</div>` : ''}
+    ${buttons('hidePreview')}
+  </div>` : ''}
+</div>`
+}
+
+/**
+ * Interface do construtor em pt-BR sem traduzir o que o designer digita: os formulários de edição são
+ * traduzidos no próprio JSON, e os nomes dos componentes vêm de COMPONENT_TITLES_PT.
+ */
+function installPtBr() {
+  const registry = (Components as any).components as Record<string, any>
+  const translated = new WeakSet<object>()
+  const builderInfoGetter = (C: any): (() => any) | undefined => {
+    for (let o = C; o; o = Object.getPrototypeOf(o)) {
+      const getter = Object.getOwnPropertyDescriptor(o, 'builderInfo')?.get
+      if (getter) return getter
+    }
+  }
+  for (const [type, Component] of Object.entries(registry)) {
+    const title = COMPONENT_TITLES_PT[type]
+    const getter = builderInfoGetter(Component)
+    if (title && getter) {
+      // o componente recém-arrastado nasce com o rótulo igual ao nome no menu (o padrão do Form.io é em inglês);
+      // o schema() da classe não muda, então rótulos já salvos ficam como estão
+      Object.defineProperty(Component, 'builderInfo', {
+        configurable: true,
+        get: () => {
+          const info = getter.call(Component)
+          const schema = info.schema ? { ...info.schema, label: title } : info.schema
+          if (schema && type === 'panel') schema.title = title
+          if (schema && type === 'fieldset') schema.legend = title
+          return { ...info, title, schema }
+        },
+      })
+    }
+    const own = Object.getOwnPropertyDescriptor(Component, 'editForm')
+    if (!own || typeof own.value !== 'function') continue
+    const editForm = own.value
+    // AxLookup chama o editForm do Texto curto: o mesmo objeto não é traduzido duas vezes ("Date" → "Data" → "Dados")
+    Object.defineProperty(Component, 'editForm', {
+      ...own,
+      value(this: unknown, ...args: unknown[]) {
+        const form = editForm.apply(this, args)
+        if (form && typeof form === 'object' && !translated.has(form)) {
+          translated.add(form)
+          translateEditForm(useLocalEditors(form))
+        }
+        return form
+      },
+    })
+  }
+  ;(Templates as any).current = { builderEditForm: { form: builderEditFormTemplate } }
+  // listas (Choices.js): o botão de remover o item escolhido tem texto próprio, que o Form.io não traduz
+  const Select = registry.select
+  const choicesOptions = Select?.prototype?.choicesOptions
+  if (typeof choicesOptions === 'function') {
+    Select.prototype.choicesOptions = function (this: unknown, ...args: unknown[]) {
+      return { ...choicesOptions.apply(this, args), removeItemIconText: () => 'Remover item', removeItemLabelText: (value: unknown, _raw: unknown, item?: { label?: string }) => `Remover item: ${item?.label ?? value}` }
+    }
+  }
 }
 
 export function setupFormio(meta: Meta | null) {
   if (initialized) return
   initialized = true
+
+  // Ace sob demanda: o requireLibrary do Form.io devolve este "thenable" e não injeta o script do CDN.
+  ;(Formio as any).libraries.ace ??= { ready: { then: (ok: (v: any) => any, fail?: (e: any) => any) => loadAce().then(ok, fail) } }
 
   // Calendário do componente Data/hora: o Form.io 5 baixa o flatpickr (JS, CSS e locale) de cdn.form.io,
   // bloqueado pela CSP (script-src 'self'). O requireLibrary não baixa nada se o global já existir,
@@ -155,6 +231,7 @@ export function setupFormio(meta: Meta | null) {
   ;(Providers as any).addProvider('storage', 'tmsa', TmsaStorage)
 
   registerAxLookup(meta)
+  installPtBr()
 }
 
 function registerAxLookup(meta: Meta | null) {
@@ -171,8 +248,10 @@ function registerAxLookup(meta: Meta | null) {
       return { title: 'Consulta AX', group: 'tmsa', icon: 'search', weight: 5, schema: AxLookupComponent.schema() }
     }
 
-    static editForm(...extend: any[]) {
-      return TextField.editForm([
+    // `extend` chega como listas de abas (o builder passa as sobreposições numa lista só); elas precisam
+    // ser juntadas às abas daqui, e não aninhadas, para as opções ocultas valerem também na Consulta AX
+    static editForm(...extend: any[][]) {
+      return TextField.editForm(mergeEditTabs([
         {
           key: 'display',
           components: [
@@ -190,8 +269,7 @@ function registerAxLookup(meta: Meta | null) {
             },
           ],
         },
-        ...extend,
-      ])
+      ], ...extend))
     }
 
     get defaultSchema() {
@@ -253,50 +331,81 @@ function registerAxLookup(meta: Meta | null) {
   ;(Components as any).addComponent('axlookup', AxLookupComponent)
 }
 
-const HIDE_CUSTOM_CODE = [
-  { key: 'logic', ignore: true },
-  { key: 'layout', ignore: true },
-  {
-    key: 'data',
-    components: [
-      { key: 'customDefaultValuePanel', ignore: true }, { key: 'calculateValuePanel', ignore: true },
-      { key: 'calculateServer', ignore: true }, { key: 'allowCalculateOverride', ignore: true },
-      { key: 'persistent', ignore: true }, { key: 'protected', ignore: true }, { key: 'dbIndex', ignore: true },
-      { key: 'encrypted', ignore: true }, { key: 'redrawOn', ignore: true }, { key: 'dataSrc', ignore: true },
-      { key: 'data.url', ignore: true }, { key: 'data.custom', ignore: true }, { key: 'template', ignore: true },
-    ],
-  },
-  {
-    key: 'validation',
-    components: [
-      { key: 'custom-validation-js', ignore: true }, { key: 'json-validation-json', ignore: true },
-      { key: 'validate.customMessage', ignore: true }, { key: 'unique', ignore: true }, { key: 'validateOn', ignore: true },
-    ],
-  },
-  { key: 'conditional', components: [{ key: 'customConditionalPanel', ignore: true }] },
-  {
-    key: 'api',
-    components: [
-      { key: 'tags', ignore: true },
-      // marcação de dado sensível: mascarado em relatórios para quem não tem a permissão data.sensitive
-      { type: 'checkbox', input: true, key: 'properties.tmsaSensitive', weight: 1, label: 'Campo sensível (mascarar em relatórios para quem não tem permissão)', tooltip: 'CPF, telefone e campos com dados pessoais já são tratados como sensíveis pelo nome/tipo.' },
-    ],
-  },
-]
+/**
+ * Opções escondidas nos formulários de edição do construtor, por aba (ADR-0003): painéis de JavaScript,
+ * opções que dependem do servidor do Form.io, de CDN ou de URL externa (selects só com valores fixos),
+ * e opções que o servidor recusa na submissão (SubmissionProcessor). Uma entrada por aba: se a mesma aba
+ * se repete, o Form.io desfaz os "ignore" da primeira. Opções aninhadas (as de assistente do Painel) ou
+ * com skipMerge ("Value Property") não podem ser ocultadas assim; só aparecem com assistente ou fonte por
+ * URL, que o produto não usa, e são traduzidas.
+ */
+export const HIDDEN_EDIT_OPTIONS: Record<string, string[]> = {
+  display: [
+    'widget.type', 'widget', 'shortcutButtons', 'tableView', 'conditionalAddButton', 'attrs', 'autoSync',
+    // Texto longo: editores ricos e envio de imagem
+    'editor', 'quillInfo', 'wysiwyg', 'as', 'isUploadEnabled', 'uploadStorage', 'uploadUrl', 'uploadOptions', 'uploadDir', 'fileKey',
+    // Caixa de seleção como rádio e Hora como texto com máscara: o servidor espera booleano e HH:mm
+    'inputType', 'name', 'value',
+  ],
+  data: [
+    'customDefaultValuePanel', 'calculateValuePanel', 'calculateServer', 'allowCalculateOverride', 'persistent', 'protected', 'dbIndex',
+    'encrypted', 'redrawOn', 'dataSrc', 'data.url', 'data.custom', 'template', 'serverOverride', 'inputFormat', 'defaultDate', 'customOptions',
+    'dataType', 'refreshOn', 'refreshOnBlur', 'clearOnRefresh', 'data.json', 'data.resource', 'data.headers', 'authenticate',
+    'ignoreCache', 'lazyLoad', 'selectValues', 'idPath', 'selectFields', 'disableLimit', 'searchField', 'searchDebounce', 'minSearch',
+    'filter', 'sort', 'limit', 'noRefreshOnScroll', 'addResource', 'addResourceLabel', 'reference',
+  ],
+  validation: [
+    'custom-validation-js', 'json-validation-json', 'validate.customMessage', 'unique', 'validateOn', 'validateWhenHidden', 'errors', 'kickbox',
+    'enableMinDateInput', 'enableMaxDateInput', 'validate.select',
+  ],
+  conditional: ['customConditionalPanel', 'nextPagePanel'],
+  api: ['tags'],
+}
 
-const FILE_EDIT = [
-  ...HIDE_CUSTOM_CODE,
-  {
-    key: 'file',
-    components: [
-      { key: 'storage', ignore: true }, { key: 'url', ignore: true }, { key: 'dir', ignore: true }, { key: 'fileKey', ignore: true },
-      { key: 'options', ignore: true }, { key: 'webcam', ignore: true }, { key: 'privateDownload', ignore: true },
-      { key: 'uploadOnly', ignore: true }, { key: 'fileNameTemplate', ignore: true },
-    ],
-  },
-]
+/** Junta listas de sobreposições do formulário de edição numa entrada por aba (ver HIDDEN_EDIT_OPTIONS). */
+function mergeEditTabs(...lists: any[][]): any[] {
+  const tabs = new Map<string, any>()
+  for (const tab of lists.flat()) {
+    if (!tab?.key) continue
+    const current = tabs.get(tab.key)
+    if (!current) {
+      tabs.set(tab.key, { ...tab, components: [...(tab.components ?? [])] })
+    } else {
+      current.components.push(...(tab.components ?? []))
+      if (tab.ignore) current.ignore = true
+    }
+  }
+  return [...tabs.values()]
+}
 
-const EDITABLE_TYPES = ['textfield', 'textarea', 'number', 'checkbox', 'selectboxes', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'currency', 'datagrid', 'panel', 'columns', 'fieldset', 'well', 'content', 'htmlelement', 'axlookup']
+/**
+ * Só a Lista e o Arquivo aceitam vários valores; nos outros tipos, "Valores múltiplos" fica oculto. O servidor
+ * remove a opção desses tipos ao salvar, então um formulário antigo com ela ligada não fica sem saída.
+ */
+const MULTIPLE_VALUE_TYPES = ['select', 'file']
+
+const FILE_HIDDEN = ['storage', 'url', 'dir', 'fileKey', 'options', 'webcam', 'webcamSize', 'privateDownload', 'uploadOnly', 'fileNameTemplate', 'useMultipartUpload', 'multipart', 'urlRequestOptions']
+
+// marcação de dado sensível: mascarado em relatórios para quem não tem a permissão data.sensitive
+const SENSITIVE_FIELD = { type: 'checkbox', input: true, key: 'properties.tmsaSensitive', weight: 1, label: 'Campo sensível (mascarar em relatórios para quem não tem permissão)', tooltip: 'CPF, telefone e campos com dados pessoais já são tratados como sensíveis pelo nome/tipo.' }
+
+export const EDITABLE_TYPES = ['textfield', 'textarea', 'number', 'checkbox', 'selectboxes', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'currency', 'datagrid', 'panel', 'columns', 'fieldset', 'well', 'content', 'htmlelement', 'axlookup', 'file']
+
+/** Sobreposições do formulário de edição de um tipo (opção `editForm` do builder). */
+export function editFormOverrides(type: string) {
+  const tabs: Record<string, string[]> = { ...HIDDEN_EDIT_OPTIONS }
+  if (!MULTIPLE_VALUE_TYPES.includes(type)) tabs.data = [...tabs.data, 'multiple']
+  if (type === 'datetime') tabs.date = ['panel-disable-function']
+  if (type === 'file') tabs.file = FILE_HIDDEN
+  return [
+    { key: 'logic', ignore: true },
+    { key: 'layout', ignore: true },
+    ...Object.entries(tabs).map(([key, hidden]) => ({
+      key,
+      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD] : [])],
+    })),
+  ]
+}
 
 const actionPlanGrid = {
   type: 'datagrid', key: 'acoes', label: 'Plano de ação', input: true, addAnother: 'Adicionar ação', validate: { required: true },
@@ -316,13 +425,16 @@ export function builderOptions() {
     i18n: PT_BR,
     noDefaultSubmitButton: true,
     noNewEdit: false,
+    editors: { ace: { settings: ACE_SETTINGS } },
     builder: {
       premium: false,
       basic: {
+        title: 'Básicos',
         default: false,
         components: { password: false, button: false, textfield: true, textarea: true, number: true, checkbox: true, selectboxes: true, select: true, radio: true },
       },
       advanced: {
+        title: 'Avançados',
         components: {
           email: true, phoneNumber: true, datetime: true, currency: true, url: false, tags: false, address: false, day: false,
           time: { title: 'Hora', key: 'time', icon: 'clock', schema: { type: 'time', label: 'Hora', key: 'hora', input: true, inputType: 'time', format: 'HH:mm', dataFormat: 'HH:mm' } },
@@ -330,8 +442,8 @@ export function builderOptions() {
           file: { title: 'Arquivo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
         },
       },
-      layout: { components: { panel: true, columns: true, fieldset: true, well: true, htmlelement: true, content: true, table: false, tabs: false } },
-      data: { components: { datagrid: true, hidden: false, container: false, datamap: false, editgrid: false, tree: false } },
+      layout: { title: 'Layout', components: { panel: true, columns: true, fieldset: true, well: true, htmlelement: true, content: true, table: false, tabs: false } },
+      data: { title: 'Dados', components: { datagrid: true, hidden: false, container: false, datamap: false, editgrid: false, tree: false } },
       tmsa: {
         title: 'TMSA',
         weight: -10,
@@ -347,7 +459,7 @@ export function builderOptions() {
         },
       },
     },
-    editForm: Object.fromEntries([...EDITABLE_TYPES.map((t) => [t, HIDE_CUSTOM_CODE]), ['file', FILE_EDIT]]),
+    editForm: Object.fromEntries(EDITABLE_TYPES.map((t) => [t, editFormOverrides(t)])),
   }
 }
 

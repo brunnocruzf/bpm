@@ -18,6 +18,7 @@
     "@fontsource-variable/manrope": "5.3.0",
     "@formio/js": "^5.7.0",
     "@primeuix/themes": "2.0.3",
+    "ace-builds": "1.45.2",
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.2",
     "bpmn-js": "^18.31.0",

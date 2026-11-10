@@ -12,7 +12,10 @@ use App\Support\ApiProblem;
  *  - sem fontes de dados externas em selects (somente lista de valores);
  *  - HTML de conteúdo sanitizado por lista branca; rótulos como texto puro;
  *  - upload sempre via storage TMSA;
- *  - keys estáveis, válidas e únicas.
+ *  - keys estáveis, válidas e únicas;
+ *  - sem template do Form.io ({{ }} e {% %}) em textos e HTML: o construtor roda com eval ligado e o
+ *    lodash executa o template como JavaScript (a dica, por exemplo, é interpolada em toda renderização);
+ *  - campo simples sem vários valores (o SubmissionProcessor recusa lista).
  */
 class FormioSchemaSanitizer
 {
@@ -21,9 +24,15 @@ class FormioSchemaSanitizer
         'logic', 'custom', 'onChange', 'redrawOn', 'refreshOn', 'dataSrcUrl', 'url', 'fileKey', 'dir', 'uploadOptions',
         'customOptions', 'template', 'selectValues', 'authenticate', 'headers', 'filter', 'searchField', 'valueProperty',
         'lazyLoad', 'encrypted', 'dbIndex', 'persistent_', 'protected', 'action', 'event', 'theme_',
+        // JavaScript avaliado pelo Form.io: atalhos do calendário, widget (põe calendário em campo de texto) e addons
+        'shortcutButtons', 'widget', 'addons',
+        // atributos HTML livres no input; no texto longo, editores ricos (vêm de CDN) e upload de imagem para URL livre
+        'attributes', 'editor', 'wysiwyg', 'as', 'isUploadEnabled', 'uploadUrl', 'uploadDir', 'uploadStorage',
+        // dependem do servidor Form.io; mensagens de erro e nome de arquivo são templates
+        'serverOverride', 'kickbox', 'errors', 'fileNameTemplate',
     ];
 
-    private const TEXT_KEYS = ['label', 'description', 'tooltip', 'placeholder', 'legend', 'title', 'prefix', 'suffix', 'errorLabel'];
+    private const TEXT_KEYS = ['label', 'description', 'tooltip', 'placeholder', 'legend', 'title', 'prefix', 'suffix', 'errorLabel', 'addAnother'];
 
     private const CONDITION_OPERATORS = [
         'isEqual', 'isNotEqual', 'isEmpty', 'isNotEmpty', 'includes', 'notIncludes',
@@ -56,7 +65,7 @@ class FormioSchemaSanitizer
             $this->errors['schema'][] = "O formulário excede {$limits['max_components']} componentes.";
         }
         if ($this->errors) {
-            throw ApiProblem::validation($this->errors, 'O formulário contém componentes ou propriedades não suportados.');
+            throw ApiProblem::validation($this->errors, 'Alguns campos do formulário têm configurações que o BPM não aceita. Corrija os itens apontados e salve de novo.');
         }
 
         return ['display' => 'form', 'components' => $components];
@@ -93,7 +102,9 @@ class FormioSchemaSanitizer
         $this->count++;
         $type = (string) ($c['type'] ?? '');
         $key = (string) ($c['key'] ?? '');
-        $label = (string) ($c['label'] ?? $key);
+        // rótulo das mensagens: texto puro; sem rótulo, a chave técnica
+        $label = is_string($c['label'] ?? null) ? self::plainText($c['label'], 500) : '';
+        $label = $label === '' ? $key : (mb_strlen($label) > 120 ? mb_substr($label, 0, 119).'…' : $label);
         $ref = $key !== '' ? $key : $path;
 
         if ($type === 'button') {
@@ -115,8 +126,31 @@ class FormioSchemaSanitizer
         }
         foreach (self::TEXT_KEYS as $textKey) {
             if (isset($c[$textKey])) {
-                $c[$textKey] = is_string($c[$textKey]) ? mb_substr(trim(strip_tags($c[$textKey])), 0, 500) : '';
+                $c[$textKey] = is_string($c[$textKey]) ? self::plainText($c[$textKey], 500) : '';
             }
+        }
+
+        // Data/hora: o Form.io executa a função de datas bloqueadas e toda data que não seja literal (ex.: "moment()").
+        if (isset($c['datePicker'])) {
+            $picker = is_array($c['datePicker']) ? $c['datePicker'] : [];
+            unset($picker['disableFunction']);
+            foreach (['minDate', 'maxDate'] as $limit) {
+                if (array_key_exists($limit, $picker)) {
+                    $picker[$limit] = self::dateLiteral($picker[$limit]);
+                }
+            }
+            $c['datePicker'] = $picker;
+        }
+        if (array_key_exists('defaultDate', $c)) {
+            $c['defaultDate'] = self::dateLiteral($c['defaultDate']) ?? '';
+        }
+
+        // Campo simples com vários valores: o SubmissionProcessor recusa lista e a etapa não conclui. Para repetir um
+        // campo, o designer usa o Repetidor. Sai em silêncio, como as demais propriedades, para o rascunho antigo
+        // com a opção ligada voltar a salvar.
+        if ($type !== 'select' && in_array($type, FormioSchema::SCALAR_INPUTS, true)
+            && ! in_array($c['multiple'] ?? false, [false, null, 0, 0.0, ''], true)) {
+            unset($c['multiple']);
         }
 
         if (isset($c['validate']) && is_array($c['validate'])) {
@@ -162,12 +196,26 @@ class FormioSchemaSanitizer
                 break;
             case 'radio':
             case 'selectboxes':
+                // só opções fixas: com fonte por URL o Form.io busca as opções e interpola a URL como template
                 $c['values'] = $this->sanitizeOptions((array) ($c['values'] ?? []));
+                if (isset($c['dataSrc'])) {
+                    $c['dataSrc'] = 'values';
+                }
+                unset($c['data']);
+                break;
+            case 'textfield':
+            case 'textarea':
+                // em leitura, qualquer formato que não seja "plain" exibe como HTML o que a pessoa digitou
+                $c['inputFormat'] = 'plain';
                 break;
             case 'file':
                 $c['storage'] = 'tmsa';
                 $c['webcam'] = false;
-                $c['fileMaxSize'] = $c['fileMaxSize'] ?? '20MB';
+                // o Form.io interpola os limites como template: só tamanho (ex.: 20MB)
+                $c['fileMaxSize'] = self::fileSize($c['fileMaxSize'] ?? null) ?? '20MB';
+                if (array_key_exists('fileMinSize', $c)) {
+                    $c['fileMinSize'] = self::fileSize($c['fileMinSize']) ?? '0KB';
+                }
                 break;
             case 'time':
                 // campo nativo do HTML5; o dado é sempre 24 horas (HH:mm ou HH:mm:ss)
@@ -177,11 +225,11 @@ class FormioSchemaSanitizer
                 unset($c['inputMask']);
                 break;
             case 'content':
-                $c['html'] = HtmlSanitizer::clean((string) ($c['html'] ?? ''));
+                $c['html'] = self::html($c['html'] ?? '');
                 $c['input'] = false;
                 break;
             case 'htmlelement':
-                $c['content'] = HtmlSanitizer::clean((string) ($c['content'] ?? ''));
+                $c['content'] = self::html($c['content'] ?? '');
                 $c['tag'] = in_array($c['tag'] ?? 'p', ['p', 'div', 'span', 'h3', 'h4', 'h5', 'small', 'hr'], true) ? $c['tag'] : 'p';
                 $c['attrs'] = [];
                 $c['input'] = false;
@@ -296,10 +344,64 @@ class FormioSchemaSanitizer
             if ($value === '') {
                 continue;
             }
-            $out[] = ['label' => mb_substr(strip_tags((string) ($o['label'] ?? $value)), 0, 200), 'value' => $value];
+            $out[] = ['label' => self::plainText((string) ($o['label'] ?? $value), 200), 'value' => $value];
         }
 
         return $out;
+    }
+
+    /**
+     * Texto puro, sem tag e sem template. As entidades são decodificadas antes porque o navegador as decodifica:
+     * a dica vai para um atributo, é relida dele e interpolada de novo, e "&#123;&#123;" chegaria lá como "{{".
+     */
+    private static function plainText(string $text, int $max): string
+    {
+        do {
+            $before = $text;
+            $text = self::withoutTemplates(strip_tags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        } while ($text !== $before);
+
+        // referência numérica sem ";" (o PHP não decodifica, o navegador decodifica)
+        return mb_substr(trim((string) preg_replace('/&+(?=#)/', '', $text)), 0, $max);
+    }
+
+    /** HTML por lista branca e sem template. Tirar uma tag ou um template pode juntar "{" com "{", por isso repete. */
+    private static function html(mixed $html): string
+    {
+        $html = is_string($html) ? $html : '';
+        for ($i = 0; $i < 5; $i++) {
+            $html = HtmlSanitizer::clean(self::withoutTemplates($html));
+            if (! preg_match('/\{[{%]/', $html)) {
+                return $html;
+            }
+        }
+
+        return '';
+    }
+
+    /** Remove a sintaxe de template do Form.io ({{ }}, {{{ }}} e {% %}), inclusive aberturas sem fechamento. */
+    private static function withoutTemplates(string $text): string
+    {
+        do {
+            $before = $text;
+            $text = (string) preg_replace(['/\{\{.*?\}\}|\{%.*?%\}/s', '/\{[{%]/'], ['', '{'], $text);
+        } while ($text !== $before);
+
+        return $text;
+    }
+
+    /** Data literal (AAAA-MM-DD, com hora opcional). O Form.io executa como JavaScript o que não for data. */
+    private static function dateLiteral(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$/', $value)
+            ? $value
+            : null;
+    }
+
+    /** Tamanho de arquivo do Form.io (ex.: 20MB, 512KB). */
+    private static function fileSize(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^\d+(\.\d+)?\s*(B|KB|MB|GB)$/i', trim($value)) ? trim($value) : null;
     }
 
     /** @var array<string, array<string,mixed>>|null fontes de consulta (fixas + publicadas no catálogo de integrações) */
