@@ -42,7 +42,7 @@ export interface Meta {
   categories: string[]
   autoSources: Option[]
   /** system: onde a consulta é feita ("AX", sistema do catálogo ou "cadastro de usuários") — usado nas mensagens */
-  lookupSources: { key: string; label: string; system?: string; fields: Option[] }[]
+  lookupSources: { key: string; label: string; system?: string; fields: (Option & { serverOnly?: boolean })[] }[]
   /** active = false: mapeamento personalizado inativo (a etapa falha até ativar em Integrações → Mapeamentos) */
   serviceOperations: { key: string; label: string; inputs: string[]; outputs: string[]; active: boolean }[]
   endResults: Option[]

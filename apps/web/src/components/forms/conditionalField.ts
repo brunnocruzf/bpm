@@ -5,6 +5,7 @@
  */
 import { Components } from '@formio/js'
 import { createApp, defineComponent, h, reactive, type App } from 'vue'
+import { setSaveBlocked } from './builderWindow'
 import ConditionalPanel from './ConditionalPanel.vue'
 import { fieldsFromSchema, type FieldInfo } from './conditions'
 
@@ -121,11 +122,7 @@ export function registerConditionsField() {
 
     /** Salvar do diálogo fica desabilitado enquanto houver erro: o componente continua como estava. */
     private applySaveState() {
-      const self = this as any
-      const dialog: HTMLElement | null | undefined = self.element?.closest?.('.component-edit-container')
-      dialog?.querySelectorAll<HTMLButtonElement>('[ref="saveButton"], [data-ref="saveButton"]').forEach((b) => {
-        b.disabled = this.blocked
-      })
+      setSaveBlocked((this as any).element, 'conditions', this.blocked)
     }
   }
 

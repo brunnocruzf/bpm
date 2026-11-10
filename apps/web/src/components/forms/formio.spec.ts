@@ -64,7 +64,15 @@ function keys(form: any): string[] {
   return out
 }
 
-const editForm = (type: string) => (lib.Components as any).components[type].editForm(structuredClone(formio.editFormOverrides(type)))
+const rawEditForm = (type: string) => (lib.Components as any).components[type].editForm(structuredClone(formio.editFormOverrides(type)))
+
+/** Os títulos das seções (tm-sec-*) não existem no formulário original: saem daqui para comparar com ele. */
+function withoutSections(node: any): any {
+  if (Array.isArray(node)) return node.filter((n) => !String(n?.key ?? '').startsWith('tm-sec-')).map(withoutSections)
+  if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, withoutSections(v)]))
+  return node
+}
+const editForm = (type: string) => withoutSections(rawEditForm(type))
 
 beforeAll(async () => {
   // o inputmask (dependência do Form.io) consulta matchMedia ao ser importado
@@ -102,7 +110,7 @@ describe('construtor do Form.io em pt-BR', () => {
 
   it('mantém ocultos os painéis de JavaScript, de CDN e do servidor do Form.io', () => {
     const forbidden = ['logic', 'layout', 'simple-conditional', 'customConditionalPanel','calculateValuePanel', 'customDefaultValuePanel', 'custom-validation-js', 'json-validation-json',
-      'panel-disable-function', 'shortcutButtons', 'conditionalAddButton', 'nextPagePanel', 'editor', 'wysiwyg', 'serverOverride', 'kickbox', 'customOptions',
+      'panel-disable-function', 'addAnotherPosition', 'shortcutButtons', 'conditionalAddButton', 'nextPagePanel', 'editor', 'wysiwyg', 'serverOverride', 'kickbox', 'customOptions',
       'dataSrc', 'data.url', 'data.custom', 'defaultDate', 'widget', 'attrs', 'inputFormat', 'storage', 'url', 'webcam']
     for (const type of formio.EDITABLE_TYPES) {
       const visible = keys(editForm(type))
@@ -119,6 +127,51 @@ describe('construtor do Form.io em pt-BR', () => {
     }
     const find = (node: any): any => (Array.isArray(node) ? node.map(find).find(Boolean) : node?.type === 'tmsaconditions' ? node : node?.components ? find(node.components) : null)
     expect(find(editForm('textfield').components)).toMatchObject({ type: 'tmsaconditions', key: 'conditional', input: true })
+  })
+
+  it('as janelas de edição não levam a nenhum link externo do Form.io', () => {
+    for (const type of formio.EDITABLE_TYPES) {
+      expect(texts(editForm(type)).filter((t) => /https?:\/\/|href=/i.test(t)), type).toEqual([])
+    }
+  })
+
+  it('as abas têm títulos de seção, só quando a aba do tipo tem o campo que os ancora, e antes dele', () => {
+    const tab = (type: string, key: string) => {
+      const find = (n: any): any => (Array.isArray(n) ? n.map(find).find(Boolean) : n?.key === key && Array.isArray(n.components) ? n : n?.components ? find(n.components) : null)
+      return find(rawEditForm(type).components).components.filter((c: any) => !c.ignore)
+    }
+    const titles = (type: string, key: string) => tab(type, key).filter((c: any) => c.key.startsWith('tm-sec-')).map((c: any) => c.content)
+    expect(titles('textfield', 'display')).toEqual(['Identificação', 'Como o campo aparece', 'Formato', 'Comportamento'])
+    expect(titles('checkbox', 'display')).toEqual(['Identificação', 'Como o campo aparece', 'Comportamento']) // sem prefixo nem máscara
+    expect(titles('textfield', 'validation')).toEqual(['Obrigatoriedade', 'Tamanho do texto', 'Formato do texto', 'Mensagem de erro'])
+    expect(titles('number', 'validation')).toEqual(['Obrigatoriedade', 'Valores', 'Mensagem de erro'])
+    expect(titles('textfield', 'api')).toEqual(['Identificação', 'Dados sensíveis', 'Propriedades'])
+    // cada título vem logo antes do primeiro campo âncora
+    const display = tab('textfield', 'display').map((c: any) => c.key)
+    expect(display.indexOf('tm-sec-display-0')).toBe(display.indexOf('label') - 1)
+    expect(display.indexOf('tm-sec-display-1')).toBe(display.indexOf('labelPosition') - 1)
+  })
+
+  it('a paleta: grupo "Atalhos prontos" no lugar de "TMSA", primeiro e aberto, sem o grupo de recursos do Form.io e sem título em inglês', () => {
+    const b = formio.builderOptions().builder as any
+    expect(b.tmsa).toMatchObject({ title: 'Atalhos prontos', default: true })
+    expect(b.tmsa.weight).toBeLessThan(0)
+    expect(b.resource).toBe(false)
+    expect(b.premium).toBe(false)
+    expect(JSON.stringify(b)).not.toMatch(/TMSA|Existing Resource/)
+    const titles = ['basic', 'advanced', 'layout', 'data'].map((g) => b[g].title)
+    expect(titles).toEqual(['Básicos', 'Avançados', 'Layout', 'Dados'])
+  })
+
+  it('o repetidor, a barra de ações do campo e a janela são modelos nossos, em português', () => {
+    const current = (lib.Templates as any).current
+    expect(current.datagrid.form({ component: {}, columns: [], rows: [], datagridKey: 'k', hasHeader: false, t: (x: string) => x, iconClass: () => '', hasAddButton: true, tabIndex: 0 })).toContain('tm-grid')
+    const bar = current.builderComponent.form({ html: '<p>x</p>', editComponent: true, design: false })
+    for (const label of ['Mover campo', 'Editar campo', 'Editar JSON do componente', 'Duplicar campo', 'Remover campo']) expect(bar).toContain('aria-label="' + label + '"')
+    expect(bar).not.toMatch(/Edit button|Copy button|Remove button/)
+    // barra de ferramentas: só o primeiro botão entra na ordem do Tab (as setas percorrem os outros), com a dica do JSON
+    expect(bar.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(bar).toContain('title="JSON do componente"')
   })
 
   it('"Valores múltiplos" só aparece na Lista e no Arquivo (o servidor remove a opção dos outros tipos)', () => {
@@ -159,8 +212,11 @@ describe('construtor do Form.io em pt-BR', () => {
     const t = (s: string) => FORMIO_MESSAGES_PT[s] ?? s
     const html = template({ t, iconClass: () => '', componentInfo: { title: 'Texto curto' }, editForm: '', preview: '<div></div>', showPreview: true, helplinks: '' })
     expect(html).toContain('Componente: Texto curto')
-    expect(html).toContain('Ocultar pré-visualização')
+    expect(html).toContain('Pré-visualização')
+    expect(html).toContain('Ocultar')
     expect(html).not.toContain('hidePreview')
+    expect(html).not.toMatch(/href=|Ajuda/)
+    for (const label of ['Remover campo', 'Cancelar', 'Salvar']) expect(html).toContain(label)
   })
 
   it('não traduz o que o designer digitou: um rótulo "Data" continua "Data"', async () => {
