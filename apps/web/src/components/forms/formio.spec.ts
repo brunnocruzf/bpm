@@ -101,13 +101,24 @@ describe('construtor do Form.io em pt-BR', () => {
   })
 
   it('mantém ocultos os painéis de JavaScript, de CDN e do servidor do Form.io', () => {
-    const forbidden = ['logic', 'layout', 'customConditionalPanel', 'calculateValuePanel', 'customDefaultValuePanel', 'custom-validation-js', 'json-validation-json',
+    const forbidden = ['logic', 'layout', 'simple-conditional', 'customConditionalPanel','calculateValuePanel', 'customDefaultValuePanel', 'custom-validation-js', 'json-validation-json',
       'panel-disable-function', 'shortcutButtons', 'conditionalAddButton', 'nextPagePanel', 'editor', 'wysiwyg', 'serverOverride', 'kickbox', 'customOptions',
       'dataSrc', 'data.url', 'data.custom', 'defaultDate', 'widget', 'attrs', 'inputFormat', 'storage', 'url', 'webcam']
     for (const type of formio.EDITABLE_TYPES) {
       const visible = keys(editForm(type))
       expect(visible.filter((k) => forbidden.includes(k)), type).toEqual([])
     }
+  })
+
+  it('a aba Condicional traz o painel de condições no lugar da opção Simples e da Avançada', () => {
+    const legacy = ['conditional.show', 'conditional.when', 'conditional.eq', 'conditional.json', 'customConditional']
+    for (const type of formio.EDITABLE_TYPES) {
+      const visible = keys(editForm(type))
+      expect(visible, type).toContain('conditional')
+      expect(visible.filter((k) => legacy.includes(k)), type).toEqual([])
+    }
+    const find = (node: any): any => (Array.isArray(node) ? node.map(find).find(Boolean) : node?.type === 'tmsaconditions' ? node : node?.components ? find(node.components) : null)
+    expect(find(editForm('textfield').components)).toMatchObject({ type: 'tmsaconditions', key: 'conditional', input: true })
   })
 
   it('"Valores múltiplos" só aparece na Lista e no Arquivo (o servidor remove a opção dos outros tipos)', () => {
