@@ -34,6 +34,9 @@ class FormioSchemaSanitizer
 
     private const TEXT_KEYS = ['label', 'description', 'tooltip', 'placeholder', 'legend', 'title', 'prefix', 'suffix', 'errorLabel', 'addAnother'];
 
+    /** Condições de exibição por componente (o construtor também para em 10). */
+    private const MAX_CONDITIONS = 10;
+
     private const CONDITION_OPERATORS = [
         'isEqual', 'isNotEqual', 'isEmpty', 'isNotEmpty', 'includes', 'notIncludes',
         'lessThan', 'greaterThan', 'lessThanOrEqual', 'greaterThanOrEqual',
@@ -103,8 +106,7 @@ class FormioSchemaSanitizer
         $type = (string) ($c['type'] ?? '');
         $key = (string) ($c['key'] ?? '');
         // rótulo das mensagens: texto puro; sem rótulo, a chave técnica
-        $label = is_string($c['label'] ?? null) ? self::plainText($c['label'], 500) : '';
-        $label = $label === '' ? $key : (mb_strlen($label) > 120 ? mb_substr($label, 0, 119).'…' : $label);
+        $label = FormioSchema::messageLabel(is_string($c['label'] ?? null) ? self::plainText($c['label'], 500) : '', $key);
         $ref = $key !== '' ? $key : $path;
 
         if ($type === 'button') {
@@ -280,6 +282,11 @@ class FormioSchemaSanitizer
         $show = $show === null || $show === '' ? null : filter_var($show, FILTER_VALIDATE_BOOLEAN);
 
         if (! empty($cond['conditions']) && is_array($cond['conditions'])) {
+            // cortar mudaria a regra em silêncio (com "qualquer uma", some uma saída; com "todas", uma exigência)
+            $total = count($cond['conditions']);
+            if ($total > self::MAX_CONDITIONS) {
+                $this->errors[$ref][] = "O campo \"$label\" tem $total condições; o máximo é ".self::MAX_CONDITIONS.'. Remova '.($total - self::MAX_CONDITIONS).' para salvar.';
+            }
             $conditions = [];
             foreach ($cond['conditions'] as $rule) {
                 $op = (string) ($rule['operator'] ?? '');
@@ -301,7 +308,7 @@ class FormioSchemaSanitizer
             return [
                 'show' => $show ?? true,
                 'conjunction' => ($cond['conjunction'] ?? 'all') === 'any' ? 'any' : 'all',
-                'conditions' => array_slice($conditions, 0, 10),
+                'conditions' => $conditions,
             ];
         }
 

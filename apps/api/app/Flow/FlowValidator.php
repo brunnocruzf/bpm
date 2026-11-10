@@ -14,6 +14,7 @@ use InvalidArgumentException;
  *  - cada tarefa humana tem formulário válido e responsável (grupo ou regra de atribuição);
  *  - nenhum formulário órfão; chaves de campo consistentes no fluxo;
  *  - gateways com condições válidas referenciando campos existentes;
+ *  - condições de exibição dos formulários usando campos do próprio formulário (aviso);
  *  - todo elemento tem entrada/saída e caminho até um fim;
  *  - timers, integrações e resultados de fim configurados.
  */
@@ -66,6 +67,7 @@ class FlowValidator
                 case Stage::USER_TASK:
                     $this->validateHuman($s, $groups);
                     $this->validateAssignment($s, $g, $groups, $fields);
+                    $this->validateFormConditions($s, $g, $fields);
                     break;
                 case Stage::EXCLUSIVE_GATEWAY:
                     $this->validateExclusive($s, $outs, $fields, $g);
@@ -209,6 +211,93 @@ class FlowValidator
                 $this->error('assignment_unless_field', "\"{$s->name}\": o campo \"$field\" não existe em nenhum formulário.", $s);
             }
         }
+    }
+
+    /**
+     * Condição de exibição com chave fora deste formulário: no navegador e no servidor o valor é lido como vazio,
+     * então a condição dá sempre o mesmo resultado. É aviso, não erro: o processo segue funcionando.
+     *
+     * @param  array<string, array<string,mixed>>  $fields  campos de todos os formulários do fluxo
+     */
+    private function validateFormConditions(Stage $s, FlowGraph $g, array $fields): void
+    {
+        if (! $s->form) {
+            return;
+        }
+        $components = (array) ($s->form->schema['components'] ?? []);
+        // chaves que o ConditionalEvaluator resolve: as do formulário, "repetidor.filho" e o filho na própria linha
+        $keys = [];
+        $rowKeys = [];
+        foreach (FormioSchema::dataComponents($components) as $c) {
+            $keys[$c['key']] = true;
+            if ($c['type'] === 'datagrid') {
+                foreach (FormioSchema::dataComponents((array) ($c['components'] ?? [])) as $child) {
+                    $keys[$c['key'].'.'.$child['key']] = true;
+                    $rowKeys[$child['key']] = true;
+                }
+            }
+        }
+
+        $reported = [];
+        foreach (self::allComponents($components) as $c) {
+            $cond = $c['conditional'] ?? null;
+            if (! is_array($cond)) {
+                continue;
+            }
+            $refs = array_column(array_filter((array) ($cond['conditions'] ?? []), 'is_array'), 'component');
+            $refs[] = $cond['when'] ?? null;
+            foreach ($refs as $ref) {
+                if (! is_string($ref) || $ref === '') {
+                    continue;
+                }
+                $path = (string) preg_replace('/^data\./', '', $ref);
+                $last = str_contains($path, '.') ? substr($path, strrpos($path, '.') + 1) : $path;
+                $id = ($c['key'] ?? '').'|'.$path;
+                if (isset($keys[$path]) || isset($rowKeys[$last]) || isset($reported[$id])) {
+                    continue;
+                }
+                $reported[$id] = true;
+                $name = FormioSchema::messageLabel((string) ($c['label'] ?? ''), FormioSchema::messageLabel((string) ($c['title'] ?? ''), (string) ($c['key'] ?? '')));
+
+                // outra etapa com a chave (ou, para "repetidor.filho", com o repetidor)
+                $origin = $fields[$path] ?? (str_contains($path, '.') ? ($fields[strstr($path, '.', true)] ?? null) : null);
+                $originStage = null;
+                foreach ((array) ($origin['stages'] ?? []) as $stageKey) {
+                    if ($stageKey !== $s->stage_key) {
+                        $originStage = $g->byKey((string) $stageKey);
+                        break;
+                    }
+                }
+                if (! $originStage) {
+                    $this->warning('form_condition_field', "\"{$s->name}\": a condição do campo \"$name\" usa \"$path\", que não existe em nenhum formulário deste fluxo. Ela dá sempre o mesmo resultado, porque o campo é lido como vazio. Escolha outro campo na aba Condicional.", $s);
+
+                    continue;
+                }
+                $originLabel = isset($fields[$path]) ? FormioSchema::messageLabel((string) $fields[$path]['label']) : '';
+                $field = $originLabel !== '' && $originLabel !== $path ? "\"$originLabel\" ($path)" : "\"$path\"";
+                $stage = FormioSchema::messageLabel((string) $originStage->name, (string) $originStage->stage_key);
+                $this->warning('form_condition_field', "\"{$s->name}\": a condição do campo \"$name\" usa $field, que só existe na etapa \"$stage\". Neste formulário esse campo é lido como vazio, então a condição dá sempre o mesmo resultado. Inclua o campo aqui, como somente leitura, ou escolha outro na aba Condicional.", $s);
+            }
+        }
+    }
+
+    /**
+     * Todos os componentes do formulário, inclusive layouts e filhos de repetidor.
+     *
+     * @param  array<mixed>  $components
+     * @return list<array<string,mixed>>
+     */
+    private static function allComponents(array $components): array
+    {
+        $out = [];
+        foreach ($components as $c) {
+            if (is_array($c)) {
+                $out[] = $c;
+                array_push($out, ...self::allComponents(FormioSchema::children($c)));
+            }
+        }
+
+        return $out;
     }
 
     /** @param list<ProcessTransitionVersion> $outs */

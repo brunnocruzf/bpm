@@ -213,6 +213,24 @@ class FormioSchemaSanitizerTest extends TestCase
         $this->assertTrue($anexos['multiple']);
     }
 
+    public function test_rejects_more_than_ten_display_conditions_instead_of_cutting_them(): void
+    {
+        $conditions = fn (int $n) => ['show' => true, 'conjunction' => 'any', 'conditions' => array_map(
+            fn ($i) => ['component' => "campo$i", 'operator' => 'isEqual', 'value' => 'sim'], range(1, $n),
+        )];
+
+        $ok = $this->sanitize([F::text('dez', 'Dez') + ['conditional' => $conditions(10)]])['components'][0];
+        $this->assertCount(10, $ok['conditional']['conditions']);
+        $this->assertSame('any', $ok['conditional']['conjunction']);
+
+        try {
+            $this->sanitize([F::text('onze', 'Onze') + ['conditional' => $conditions(11)]]);
+            $this->fail('Deveria rejeitar');
+        } catch (ApiProblem $e) {
+            $this->assertSame(['O campo "Onze" tem 11 condições; o máximo é 10. Remova 1 para salvar.'], $e->errors['onze']);
+        }
+    }
+
     public function test_error_messages_use_plain_label_or_technical_key(): void
     {
         try {

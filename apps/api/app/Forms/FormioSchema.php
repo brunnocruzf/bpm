@@ -142,6 +142,17 @@ final class FormioSchema
         return $n;
     }
 
+    /** Rótulo dentro de uma mensagem: texto puro, o substituto quando vazio e corte com "…" em 120 caracteres. */
+    public static function messageLabel(string $label, string $fallback = ''): string
+    {
+        $label = trim(strip_tags($label));
+        if ($label === '') {
+            return $fallback;
+        }
+
+        return mb_strlen($label) > 120 ? mb_substr($label, 0, 119).'…' : $label;
+    }
+
     public static function hash(array $schema): string
     {
         return hash('sha256', json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

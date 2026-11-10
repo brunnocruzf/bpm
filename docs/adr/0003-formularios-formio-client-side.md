@@ -50,6 +50,11 @@ Schemas já gravados só passam pelas regras novas quando são salvos de novo. U
 - **Mesmas regras no front.** Como os schemas antigos só passam pelo servidor quando são salvos de novo, o front aplica as regras desta seção (`formJson.ts`) antes de o schema entrar no construtor, na pré-visualização ou na importação. O renderer de execução força `inputFormat: 'plain'` no texto curto e no longo, o que cobre as versões publicadas.
 - **Opções ocultas e tradução.** As opções correspondentes ficam ocultas nos formulários de edição (lista em `formio.ts`). A interface do Form.io está em pt-BR, sem traduzir o que o designer digita (`formio-pt.ts`).
 
+## Atualização (2026-11-10): condições de exibição
+
+- **Até 10 condições por componente.** Acima disso, o sanitizador recusa (422) em vez de cortar. Cortar mudaria a regra em silêncio: com "qualquer uma", sumiria uma saída; com "todas", uma exigência. O construtor também para em 10.
+- **Chave fora do formulário.** A validação do fluxo avisa (`form_condition_field`), sem bloquear a publicação, quando uma condição de exibição usa uma chave que não está no próprio formulário. No navegador e no servidor esse valor é lido como vazio, e a condição dá sempre o mesmo resultado. Para usar o dado de uma etapa anterior, o campo entra neste formulário como somente leitura.
+
 ## Campos sensíveis (relatórios)
 
 `properties.tmsaSensitive` (checkbox "Campo sensível" na aba API do builder) marca o campo como sensível: em relatórios e exportações ele aparece como "•••• restrito" para quem não tem a permissão `data.sensitive` (o autor da submissão vê o próprio dado). Chaves/tipos típicos de PII (CPF, CNPJ, RG, telefone, senha) são tratados como sensíveis automaticamente. Ver [ADR-0011](0011-relatorios-e-carbone.md).
