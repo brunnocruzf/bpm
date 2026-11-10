@@ -285,11 +285,13 @@ async function saveSettings() {
   }
 }
 
+// Com a aba Diagrama aberta, o problema centraliza e seleciona a etapa no diagrama, sem trocar de aba.
+const diagramFocus = ref<{ key: string; n: number } | null>(null)
 function goToProblem(p: ValidationProblem) {
-  if (p.stageKey) {
-    selectedKey.value = p.stageKey
-    tab.value = 'stages'
-  }
+  if (!p.stageKey) return
+  selectedKey.value = p.stageKey
+  if (tab.value === 'diagram') diagramFocus.value = { key: p.stageKey, n: (diagramFocus.value?.n ?? 0) + 1 }
+  else tab.value = 'stages'
 }
 
 async function switchTab(t: typeof tab.value) {
@@ -456,7 +458,9 @@ onBeforeUnmount(() => {
       :editable="editable"
       :problems="problems"
       :selected-key="selectedKey"
+      :focus-request="diagramFocus"
       @select="(k) => { selectedKey = k; tab = 'stages' }"
+      @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
       @imported="(v) => applyVersion(v)"
     />
 

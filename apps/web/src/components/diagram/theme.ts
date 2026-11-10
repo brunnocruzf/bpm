@@ -1,7 +1,7 @@
 import BpmnRenderer from 'bpmn-js/lib/draw/BpmnRenderer'
 import '@fontsource-variable/inter'
 
-const NEGATIVE_RESULTS = new Set(['reprovado', 'cancelado', 'nao_procedente'])
+export const NEGATIVE_RESULTS = new Set(['reprovado', 'cancelado', 'nao_procedente'])
 let returnIds = new Set<string>()
 let laneOrder = new Map<string, number>()
 

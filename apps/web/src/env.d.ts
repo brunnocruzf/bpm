@@ -37,3 +37,8 @@ declare module 'ace-builds/src-noconflict/ace' {
 declare module 'ace-builds/src-noconflict/mode-json'
 declare module 'ace-builds/src-noconflict/mode-html'
 declare module 'ace-builds/src-noconflict/theme-xcode'
+
+declare module 'diagram-js-minimap' {
+  const minimapModule: any
+  export default minimapModule
+}

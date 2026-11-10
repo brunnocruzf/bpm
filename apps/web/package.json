@@ -22,6 +22,7 @@
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.2",
     "bpmn-js": "^18.31.0",
+    "diagram-js-minimap": "^5.6.0",
     "flatpickr": "^4.6.13",
     "markdown-it": "15.0.3",
     "moment-timezone": "^0.5.48",

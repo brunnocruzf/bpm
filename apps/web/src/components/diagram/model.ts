@@ -159,7 +159,13 @@ export async function layoutAndImport(modeler: any, xml: string, cacheKey: strin
   return layout
 }
 
-export function fitInitialViewport(canvas: any, layout?: DiagramLayoutResult | null, registry?: any) {
+/**
+ * Enquadra o desenho com piso de 75% de zoom (início visível).
+ * `insetLeft` reserva uma margem à esquerda,
+ * usada no modo Editar para a paleta não cobrir o começo do fluxo.
+ */
+export function fitInitialViewport(canvas: any, layout?: DiagramLayoutResult | null, registry?: any, insetLeft = 0) {
+  if (insetLeft > 0) return fitWithLeftInset(canvas, layout, registry, insetLeft)
   canvas.zoom('fit-viewport')
   if (canvas.zoom() >= 0.75) return canvas.zoom()
 
@@ -170,6 +176,16 @@ export function fitInitialViewport(canvas: any, layout?: DiagramLayoutResult | n
   const x = (start?.x ?? startElement?.x ?? 170) - 170
   const y = Math.min(0, (start?.y ?? startElement?.y ?? 0) - 24)
   canvas.viewbox({ x, y, width: size.width / 0.75, height: size.height / 0.75 })
+  return canvas.zoom()
+}
+
+function fitWithLeftInset(canvas: any, layout: DiagramLayoutResult | null | undefined, registry: any, insetLeft: number) {
+  const size = canvas.getSize()
+  const pool = registry?.getAll().find((element: any) => element.businessObject?.$type === 'bpmn:Participant')
+  const bbox = pool ? { x: pool.x, y: pool.y, width: pool.width, height: pool.height } : canvas.getActiveLayer().getBBox()
+  const zoom = Math.max(0.75, Math.min(1, (size.width - insetLeft - 24) / bbox.width, (size.height - 24) / bbox.height))
+  const start = layout?.shapes.find((shape: any) => shape.type === 'start')
+  canvas.viewbox({ x: bbox.x - insetLeft / zoom, y: Math.min(bbox.y - 12 / zoom, (start?.y ?? 0) - 24), width: size.width / zoom, height: size.height / zoom })
   return canvas.zoom()
 }
 

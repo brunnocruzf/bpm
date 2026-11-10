@@ -51,6 +51,9 @@
 .tm-diagram-tracking .djs-container .tm-bpmn-service > rect:first-child,
 .tm-diagram-tracking .djs-container .tm-bpmn-gateway > polygon,
 .tm-diagram-tracking .djs-container .tm-bpmn-timer > circle:first-child { stroke: #7d8d9c !important; fill: #fff !important; }
+/* no acompanhamento a cor de estado vence a cor neutra do tipo (mesma especificidade, vem depois) */
+.tm-diagram-tracking .djs-container .tm-active .djs-visual > :first-child { stroke: #2b6cb0 !important; stroke-width: 3px !important; fill: #eaf3ff !important; }
+.tm-diagram-tracking .djs-container .tm-completed .djs-visual > :first-child { stroke: #23885b !important; fill: #e8f6ee !important; }
 .djs-container .tm-selected .djs-visual > :first-child { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--brand) 45%, transparent)); stroke: color-mix(in srgb, var(--brand) 70%, #000) !important; stroke-width: 2px !important; }
 .djs-container .tm-error .djs-visual > :first-child { stroke: #b54545 !important; stroke-width: 2.5px !important; }
 
