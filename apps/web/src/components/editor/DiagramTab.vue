@@ -3,9 +3,13 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css'
+import '../diagram/diagram.scss'
 import { api } from '@/api/http'
 import type { ValidationProblem, Version } from '@/api/types'
 import { useNotify } from '@/composables/notify'
+import DiagramLegend from '../diagram/DiagramLegend.vue'
+import { addDiagramBadges, diagramTextRenderer, diagramThemeModule } from '../diagram/theme'
+import { fitInitialViewport, layoutAndImport } from '../diagram/model'
 
 const props = defineProps<{ flowKey: string; version: Version; editable: boolean; problems: ValidationProblem[]; selectedKey: string | null }>()
 const emit = defineEmits<{ select: [stageKey: string]; imported: [version: Version] }>()
@@ -14,6 +18,8 @@ const notify = useNotify()
 const el = ref<HTMLElement>()
 const fileInput = ref<HTMLInputElement>()
 const loading = ref(false)
+const organizing = ref(false)
+const layoutWarning = ref(false)
 const modified = ref(false)
 let modeler: any = null
 
@@ -26,9 +32,26 @@ async function load() {
     const xml = await api<string>(`${base()}/bpmn`, { raw: true })
     const Ctor = props.editable ? (await import('bpmn-js/lib/Modeler')).default : (await import('bpmn-js/lib/NavigatedViewer')).default
     modeler?.destroy()
-    modeler = new Ctor({ container: el.value })
-    await modeler.importXML(xml)
-    modeler.get('canvas').zoom('fit-viewport', 'auto')
+    modeler = new Ctor({
+      container: el.value,
+      additionalModules: [diagramThemeModule],
+      textRenderer: diagramTextRenderer,
+    })
+    let layout: any = null
+    organizing.value = true
+    try {
+      layout = await layoutAndImport(modeler, xml, `${props.flowKey}|${props.version.version}|${props.version.lockVersion}`)
+      addDiagramBadges(modeler, layout)
+      layoutWarning.value = false
+    } catch {
+      console.warn('[BPMN layout] fallback', props.flowKey, props.version.version)
+      layoutWarning.value = true
+      await modeler.importXML(xml)
+    } finally {
+      organizing.value = false
+    }
+    const canvas = modeler.get('canvas')
+    fitInitialViewport(canvas, layout, modeler.get('elementRegistry'))
     applyMarkers()
     const bus = modeler.get('eventBus')
     bus.on('element.click', (e: any) => {
@@ -58,7 +81,7 @@ function applyMarkers() {
 }
 
 async function exportXml() {
-  const xml = modeler && modified.value ? (await modeler.saveXML({ format: true })).xml : await api<string>(`${base()}/bpmn`, { raw: true })
+  const xml = (await modeler.saveXML({ format: true })).xml
   const blob = new Blob([xml], { type: 'application/xml' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -116,7 +139,17 @@ onBeforeUnmount(() => modeler?.destroy())
         <button class="tm-btn small icon" v-tooltip="'Recarregar'" aria-label="Recarregar" @click="load"><i class="pi pi-refresh" /></button>
       </div>
     </div>
-    <div ref="el" class="bpmn-canvas" />
+    <div class="bpmn-stage">
+      <div ref="el" class="bpmn-canvas" />
+      <div v-if="organizing" class="bpmn-organizing" role="status" aria-live="polite">
+        <span class="tm-spinner" aria-hidden="true" />
+        <span>Organizando o diagrama…</span>
+      </div>
+    </div>
+    <div v-if="layoutWarning" class="tm-note warn diagram-warning">
+      Não foi possível organizar o desenho automaticamente. Mostrando o desenho salvo no fluxo.
+    </div>
+    <DiagramLegend />
     <div class="tm-note" style="margin:0 14px 14px">
       <i class="pi pi-link" />
       <span><strong>Vínculo visual:</strong> cada tarefa humana abre sua etapa e formulário. Elementos fora do subconjunto (scripts, subprocessos, listeners, condições livres) são recusados na importação com mensagem explicativa.</span>
@@ -126,6 +159,9 @@ onBeforeUnmount(() => modeler?.destroy())
 
 <style scoped>
 .bpmn-canvas { height: 62vh; min-height: 420px; background-color: #fbfcfd; background-image: radial-gradient(#dfe6eb 0.75px, transparent 0.75px); background-size: 16px 16px; }
+.bpmn-stage { position: relative; }
+.bpmn-organizing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgb(251 252 253 / 86%); color: #344659; font-size: 13px; font-weight: 600; z-index: 2; }
+.diagram-warning { margin: 0 14px 10px; }
 :deep(.tm-error .djs-visual > :nth-child(1)) { stroke: #b54545 !important; stroke-width: 2.5px !important; }
 :deep(.tm-selected .djs-visual > :nth-child(1)) { stroke: var(--brand) !important; stroke-width: 3px !important; fill: var(--brand-softer) !important; }
 </style>

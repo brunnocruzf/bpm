@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:flowable="http://flowable.org/bpmn" xmlns:tmsa="https://tmsa.com.br/bpm/schema/1.0" id="Definitions_aprovacao_frete_especial" targetNamespace="https://tmsa.com.br/bpm/aprovacao_frete_especial" exporter="BPM TMSA" exporterVersion="3">
+  <collaboration id="Collaboration_aprovacao_frete_especial">
+    <participant id="Participant_aprovacao_frete_especial" name="Aprovação de frete especial" processRef="aprovacao_frete_especial"/>
+  </collaboration>
+  <process id="aprovacao_frete_especial" name="Aprovação de frete especial" isExecutable="true">
+    <documentation>Análise e aprovação de solicitação de frete fora da política.</documentation>
+    <laneSet id="LaneSet_aprovacao_frete_especial">
+      <lane id="Lane_EXPEDICAO" name="Expedição">
+        <flowNodeRef>inicio</flowNodeRef>
+        <flowNodeRef>registrar</flowNodeRef>
+        <flowNodeRef>integracao</flowNodeRef>
+        <flowNodeRef>fim</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="inicio" name="Início" flowable:initiator="initiator"/>
+    <userTask id="registrar" name="Registrar nova solicitação" flowable:candidateGroups="EXPEDICAO" flowable:formKey="f_registrar">
+      <extensionElements>
+        <tmsa:stage stageKey="registrar" formKey="f_registrar" formSchemaVersionId="01a16547-433f-7258-a662-21391323c4ca"/>
+      </extensionElements>
+    </userTask>
+    <serviceTask id="integracao" name="Nova integração" flowable:type="external-worker" flowable:topic="tmsa-integration">
+      <extensionElements>
+        <tmsa:integration operation="ax.transferAndBlock"/>
+      </extensionElements>
+    </serviceTask>
+    <endEvent id="fim" name="Fim">
+      <extensionElements>
+        <tmsa:end result="concluido"/>
+      </extensionElements>
+    </endEvent>
+    <sequenceFlow id="flow_inicio__registrar" sourceRef="inicio" targetRef="registrar"/>
+    <sequenceFlow id="flow_vpd5ekkk" sourceRef="registrar" targetRef="integracao"/>
+    <sequenceFlow id="flow_8mejl4wl" sourceRef="integracao" targetRef="fim"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram_aprovacao_frete_especial">
+    <bpmndi:BPMNPlane id="Plane_aprovacao_frete_especial" bpmnElement="Collaboration_aprovacao_frete_especial">
+      <bpmndi:BPMNShape id="Participant_aprovacao_frete_especial_di" bpmnElement="Participant_aprovacao_frete_especial" isHorizontal="true">
+        <dc:Bounds x="120" y="80" width="810" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_EXPEDICAO_di" bpmnElement="Lane_EXPEDICAO" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="780" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inicio_di" bpmnElement="inicio">
+        <dc:Bounds x="242" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="registrar_di" bpmnElement="registrar">
+        <dc:Bounds x="380" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="integracao_di" bpmnElement="integracao">
+        <dc:Bounds x="550" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_di" bpmnElement="fim">
+        <dc:Bounds x="752" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inicio__registrar_di" bpmnElement="flow_inicio__registrar">
+        <di:waypoint x="278" y="145"/>
+        <di:waypoint x="380" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_vpd5ekkk_di" bpmnElement="flow_vpd5ekkk">
+        <di:waypoint x="480" y="145"/>
+        <di:waypoint x="550" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_8mejl4wl_di" bpmnElement="flow_8mejl4wl">
+        <di:waypoint x="650" y="145"/>
+        <di:waypoint x="752" y="145"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>
