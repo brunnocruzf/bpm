@@ -118,7 +118,11 @@ final class FieldCatalog
     {
         $lookups = [];
         foreach (self::lookupSources() as $key => $def) {
-            $lookups[] = ['key' => $key, 'label' => $def['label'], 'system' => $def['system'] ?? 'AX', 'fields' => array_map(fn ($k, $v) => ['key' => $k, 'label' => $v], array_keys($def['fields']), $def['fields'])];
+            // serverOnly: o dado fica só no servidor (nunca vai ao navegador): os IDs internos da consulta de colaborador
+            $lookups[] = ['key' => $key, 'label' => $def['label'], 'system' => $def['system'] ?? 'AX', 'fields' => array_map(
+                fn ($k, $v) => ['key' => $k, 'label' => $v, 'serverOnly' => $key === EmployeeDirectory::SOURCE && in_array($k, EmployeeDirectory::USER_REFS, true)],
+                array_keys($def['fields']), $def['fields'],
+            )];
         }
 
         return [
