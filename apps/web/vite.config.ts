@@ -34,5 +34,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // montar o construtor do Form.io, o bpmn-js e telas do PrimeVue no jsdom leva de 5 a 11 s numa máquina carregada,
+    // e quais testes passam de 5 s muda a cada rodada; o limite padrão de 5 s derrubava a suíte só por lentidão
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 })
