@@ -9,6 +9,7 @@ use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 use Throwable;
 
 /**
@@ -50,6 +51,9 @@ class SmtpMailProvider implements MailProvider
             ->subject($mail->subject)
             ->text($mail->text)
             ->html($mail->html);
+        foreach ($mail->inline as $image) {
+            $email->addPart((new DataPart($image['bytes'], $image['name'], $image['contentType']))->asInline()->setContentId($image['cid']));
+        }
         if ($this->replyTo) {
             $email->replyTo($this->replyTo);
         }

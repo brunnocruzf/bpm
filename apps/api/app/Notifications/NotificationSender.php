@@ -65,14 +65,16 @@ class NotificationSender
             $body = in_array($message->event, ['identity.invitation', 'identity.password_reset'], true)
                 ? Crypt::decryptString($message->body)
                 : $message->body;
+            $rendered = $this->emailLayout->renderMail($message->event, $message->subject, $body, (array) ($cfg['layout'] ?? []), $brand);
             $mail = new OutgoingMail(
                 (string) $message->recipient_address,
                 $message->recipient_name,
                 $message->subject,
                 $body,
-                $this->emailLayout->render($message->event, $message->subject, $body, (array) ($cfg['layout'] ?? []), $brand),
+                $rendered['html'],
                 (string) ($message->idempotency_key ?? $message->id),
                 $message->correlation_id,
+                $rendered['inline'],
             );
             $result = $this->factory->make($cfg)->send($mail);
             $message->update([
