@@ -16,6 +16,8 @@ export interface FieldInfo {
   label: string
   kind: FieldKind
   values: { label: string; value: string }[]
+  /** somente leitura no formulário (`disabled`) */
+  readOnly: boolean
 }
 
 export interface ConditionRow {
@@ -116,6 +118,7 @@ export function fieldsFromSchema(components: unknown, selfKey: string): FieldInf
         key,
         label: String(c.label ?? '').trim() || key,
         kind,
+        readOnly: !!c.disabled,
         values: Array.isArray(options) ? options.filter((o: any) => o && o.value !== undefined && o.value !== '').map((o: any) => ({ label: String(o.label ?? o.value), value: String(o.value) })) : [],
       })
     }

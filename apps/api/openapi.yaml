@@ -241,7 +241,7 @@ paths:
   /auth/logout:
     post: { summary: "Saída auditada; revoga a sessão SuperAdmin atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
-    get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas AX, integrações e operadores", responses: { '200': { description: OK } } }
+    get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores", responses: { '200': { description: OK } } }
   /catalog/processes:
     get:
       summary: Catálogo permitido ao usuário

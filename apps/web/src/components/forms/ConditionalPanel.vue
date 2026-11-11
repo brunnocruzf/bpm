@@ -217,7 +217,8 @@ const sentence = computed(() => summary.value.map((p) => p.text).join(''))
 .cx-sum b { color: #1d2b3a; }
 .cx-sum.warn { background: var(--amber-soft); color: #5a3a0f; }
 
-.cx-seg:focus-visible, .cx-pick:focus-visible, .cx-sel:focus-visible, .cx-rule-x:focus-visible, .cx-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.cx-seg:focus-visible, .cx-rule-x:focus-visible, .cx-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.cx-pick:focus, .cx-pick:focus-visible, .cx-sel:focus, .cx-sel:focus-visible { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--brand-line); }
 
 /* pela largura do painel, e não da tela: ao lado da pré-visualização ele fica estreito também em 820 px */
 @container (max-width: 460px) {

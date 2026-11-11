@@ -7,14 +7,17 @@
  *  - painéis de JavaScript livre ocultos no builder (o servidor também remove essas propriedades);
  *  - interface em pt-BR (formio-pt.ts) e editor de código Ace empacotado, sem CDN.
  */
-import { Components, Formio, Providers, Templates, Utils } from '@formio/js'
+import { Components, Formio, Providers, Utils } from '@formio/js'
 import flatpickr from 'flatpickr'
 import { Portuguese } from 'flatpickr/dist/l10n/pt'
 import 'flatpickr/dist/flatpickr.min.css'
 import timezonesUrl from 'moment-timezone/data/packed/latest.json?url'
 import { api, errorMessage } from '@/api/http'
 import type { Meta } from '@/api/types'
+import { installBuilderWindow } from './builderWindow'
 import { CONDITIONS_FIELD, registerConditionsField } from './conditionalField'
+import { FILLMAP_FIELD, registerFillMapField } from './fillMapField'
+import { addSections } from './sections'
 import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
 
 let initialized = false
@@ -95,44 +98,6 @@ function useLocalEditors<T>(form: T): T {
   return form
 }
 
-/** Janela de edição do componente (template bootstrap5 do Form.io) com o título "Componente: Texto curto". */
-function builderEditFormTemplate(ctx: any): string {
-  const t = (text: string, opts?: object) => ctx.t(text, opts)
-  const buttons = (previewLabel: string | null) => `
-    <div style="margin-top: 10px;">
-      <button class="btn btn-success" style="margin-right: 10px;" ref="saveButton">${t('save')}</button>
-      <button class="btn btn-secondary" style="margin-right: 10px;" ref="cancelButton">${t('cancel')}</button>
-      <button class="btn btn-danger" ref="removeButton">${t('remove')}</button>
-      ${previewLabel ? `<button class="btn btn-primary float-end" ref="previewButton">${t(previewLabel)}</button>` : ''}
-    </div>`
-  const help = ctx.helplinks
-    ? `<div class="col col-sm-6"><div class="float-end" style="margin-right: 20px; margin-top: 10px">
-        <a href="${t(ctx.helplinks + ctx.componentInfo.documentation)}" target="_blank" rel="noopener noreferrer"><i class="${ctx.iconClass('new-window')}"></i> ${t('help')}</a>
-      </div></div>`
-    : ''
-  const showPreview = ctx.showPreview && ctx.preview
-  return `
-<div class="row">
-  <div class="col col-sm-6"><p class="lead">${t('component')}: ${t(ctx.componentInfo.title, { _userInput: true })}</p></div>
-  ${help}
-</div>
-<div class="row">
-  <div class="col component-edit-tabs ${showPreview ? 'col-sm-6' : 'col-sm-12'}">
-    <div ref="editForm">${ctx.editForm}</div>
-    ${ctx.showPreview ? '' : buttons(ctx.preview ? 'showPreview' : null)}
-  </div>
-  ${showPreview ? `
-  <div class="col col-sm-6">
-    <div class="card panel preview-panel">
-      <div class="card-header"><h4 class="card-title mb-0">${t('preview')}</h4></div>
-      <div class="card-body"><div class="component-preview" ref="preview">${ctx.preview}</div></div>
-    </div>
-    ${ctx.componentInfo.help ? `<div class="card card-body bg-light formio-settings-help">${t(ctx.componentInfo.help)}</div>` : ''}
-    ${buttons('hidePreview')}
-  </div>` : ''}
-</div>`
-}
-
 /**
  * Interface do construtor em pt-BR sem traduzir o que o designer digita: os formulários de edição são
  * traduzidos no próprio JSON, e os nomes dos componentes vêm de COMPONENT_TITLES_PT.
@@ -173,13 +138,13 @@ function installPtBr() {
         const form = editForm.apply(this, args)
         if (form && typeof form === 'object' && !translated.has(form)) {
           translated.add(form)
-          translateEditForm(useLocalEditors(form))
+          addSections(translateEditForm(useLocalEditors(form)))
         }
         return form
       },
     })
   }
-  ;(Templates as any).current = { builderEditForm: { form: builderEditFormTemplate } }
+  installBuilderWindow()
   // listas (Choices.js): o botão de remover o item escolhido tem texto próprio, que o Form.io não traduz
   const Select = registry.select
   const choicesOptions = Select?.prototype?.choicesOptions
@@ -233,13 +198,13 @@ export function setupFormio(meta: Meta | null) {
 
   registerAxLookup(meta)
   registerConditionsField()
+  registerFillMapField(() => meta?.lookupSources ?? [])
   installPtBr()
 }
 
 function registerAxLookup(meta: Meta | null) {
   const TextField = (Components as any).components.textfield
   const sources = meta?.lookupSources ?? []
-  const allFields = Array.from(new Map(sources.flatMap((s) => s.fields.map((f) => [f.key, { label: `${f.label} (${f.key})`, value: f.key }]))).values())
 
   class AxLookupComponent extends TextField {
     static schema(...extend: any[]) {
@@ -258,17 +223,11 @@ function registerAxLookup(meta: Meta | null) {
           key: 'display',
           components: [
             {
-              type: 'select', key: 'lookupSource', label: 'Fonte da consulta (AX ou API do catálogo de integrações)', weight: 1, input: true, dataSrc: 'values',
+              type: 'select', key: 'lookupSource', label: 'Fonte da consulta', weight: 1, input: true, dataSrc: 'values',
+              tooltip: 'Sistema consultado quando a pessoa clica em Consultar. Fontes novas são criadas em Integrações.',
               data: { values: sources.map((s) => ({ label: s.label, value: s.key })) }, validate: { required: true },
             },
-            {
-              type: 'datagrid', key: 'fillMap', label: 'Preencher campos com o resultado', weight: 2, input: true, reorder: false,
-              tooltip: 'Use a chave de um campo do formulário (normalmente somente leitura). Para os IDs internos da consulta de colaborador, use uma chave nova, sem campo: o valor fica só no servidor e pode definir o responsável de uma etapa.',
-              components: [
-                { type: 'select', key: 'from', label: 'Dado do AX', input: true, dataSrc: 'values', data: { values: allFields } },
-                { type: 'textfield', key: 'to', label: 'Chave do campo destino', input: true },
-              ],
-            },
+            FILLMAP_FIELD,
           ],
         },
       ], ...extend))
@@ -344,6 +303,8 @@ function registerAxLookup(meta: Meta | null) {
 export const HIDDEN_EDIT_OPTIONS: Record<string, string[]> = {
   display: [
     'widget.type', 'widget', 'shortcutButtons', 'tableView', 'conditionalAddButton', 'attrs', 'autoSync',
+    // Repetidor: o botão de incluir fica sempre no rodapé (o modelo do repetidor não tem a posição "acima")
+    'addAnotherPosition',
     // Texto longo: editores ricos e envio de imagem
     'editor', 'quillInfo', 'wysiwyg', 'as', 'isUploadEnabled', 'uploadStorage', 'uploadUrl', 'uploadOptions', 'uploadDir', 'fileKey',
     // Caixa de seleção como rádio e Hora como texto com máscara: o servidor espera booleano e HH:mm
@@ -428,9 +389,13 @@ export function builderOptions() {
     i18n: PT_BR,
     noDefaultSubmitButton: true,
     noNewEdit: false,
+    // paleta e campos pelo teclado: Tab chega aos itens da paleta, e Enter acrescenta o componente ao formulário
+    keyboardBuilder: true,
     editors: { ace: { settings: ACE_SETTINGS } },
     builder: {
       premium: false,
+      // o grupo "Existing Resource Fields" é de recursos do servidor do Form.io, que o produto não usa
+      resource: false,
       basic: {
         title: 'Básicos',
         default: false,
@@ -448,7 +413,8 @@ export function builderOptions() {
       layout: { title: 'Layout', components: { panel: true, columns: true, fieldset: true, well: true, htmlelement: true, content: true, table: false, tabs: false } },
       data: { title: 'Dados', components: { datagrid: true, hidden: false, container: false, datamap: false, editgrid: false, tree: false } },
       tmsa: {
-        title: 'TMSA',
+        // o nome da organização não fica fixo: o mesmo build serve à TMSA e à IMS
+        title: 'Atalhos prontos',
         weight: -10,
         default: true,
         components: {

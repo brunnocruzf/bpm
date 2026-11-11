@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Flow\StageCatalog;
+use App\Identity\EmployeeDirectory;
 use App\Integrations\Ax\AxGateway;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\Rest\HostResolver;
@@ -468,6 +469,13 @@ class IntegrationCatalogTest extends TestCase
         $source = collect($this->as('designer')->getJson('/api/v1/meta')->json('lookupSources'))->firstWhere('key', 'map:fornecedorPorCnpj');
         $this->assertSame('Fornecedor por CNPJ (AX2012)', $source['label']);
         $this->assertSame(['nomeFornecedor', 'contatoFornecedor'], array_column($source['fields'], 'key'));
+        $this->assertSame([false, false], array_column($source['fields'], 'serverOnly'));
+
+        // só os IDs internos da consulta de colaborador ficam no servidor
+        $sources = collect($this->as('designer')->getJson('/api/v1/meta')->json('lookupSources'))->keyBy('key');
+        $serverOnly = fn (string $key) => collect($sources[$key]['fields'])->where('serverOnly', true)->pluck('key')->all();
+        $this->assertSame(EmployeeDirectory::USER_REFS, $serverOnly(EmployeeDirectory::SOURCE));
+        $this->assertSame([], $serverOnly('tpr'));
         $this->as('cq')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181')->assertOk()
             ->assertJsonPath('data.nomeFornecedor', 'Fornecedor Mapeado')->assertJsonPath('data.contatoFornecedor', 'Maria Contato')->assertJsonPath('transport', 'REST:apidax');
 
