@@ -184,7 +184,7 @@ function userFieldLabel(key: string) {
           <div class="assoc-title">Formulário associado</div>
           <div class="assoc-form"><span class="assoc-icon"><i class="pi pi-file" /></span><span>{{ stage.form?.title ?? 'Formulário da etapa' }}</span></div>
           <div class="tm-hint">{{ stage.form?.fieldCount ?? 0 }} campo(s) · chave técnica <code>{{ stage.form?.formKey }}</code><template v-if="isOpening"> · usado na abertura (Iniciar)</template></div>
-          <button class="tm-link-btn" style="margin-top:6px" @click="emit('openForm')">Editar formulário em tela cheia →</button>
+          <button class="tm-link-btn" style="margin-top:6px" @click="emit('openForm')">{{ editable ? 'Editar' : 'Ver' }} formulário em tela cheia →</button>
         </div>
       </template>
 

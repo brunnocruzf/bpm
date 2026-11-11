@@ -1,0 +1,258 @@
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '@/api/http'
+import FlowEditorView from './FlowEditorView.vue'
+
+const notify = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }))
+vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
+vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: () => true, meta: { categories: [], groups: [] }, groupName: (k: string) => k }) }))
+const local = vi.hoisted(() => ({ saved: [] as unknown[], stored: null as unknown, deleted: [] as string[] }))
+vi.mock('@/composables/localDrafts', () => ({
+  localDraftKey: (u: string, f: string, v: number) => `${u}:${f}:${v}`,
+  saveLocalDraft: async (d: unknown) => { local.saved.push(d) },
+  readLocalDraft: async () => local.stored,
+  deleteLocalDraft: async (k: string) => { local.deleted.push(k) },
+}))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
+const diagramLife = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }))
+const diagramApi = vi.hoisted(() => ({ restore: vi.fn(), getXml: vi.fn(async () => '<xml/>') }))
+vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() } } } }))
+vi.mock('@/components/forms/FormBuilderPanel.vue', () => ({ default: { name: 'FormBuilderPanel', props: ['schema', 'formKey', 'readOnly'], emits: ['change'], template: '<div class="builder" />' } }))
+vi.mock('@/components/forms/FormRenderer.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/forms/FormJsonDialog.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/api/http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/http')>(),
+  api: vi.fn(), setEditSession: vi.fn(), apiKeepalive: vi.fn(),
+}))
+
+const edit = (over = {}) => ({ holder: { id: 'u2', name: 'Maria Souza' }, since: '2026-11-11T17:32:00Z', lastActivityAt: '2026-11-11T17:50:00Z', expiresAt: null, mine: false, sameUserOtherSession: false, canTakeOver: true, ...over })
+const version = (e: unknown) => ({
+  id: 'v', version: 4, status: 'draft', lockVersion: 1, hash: null, publishedAt: null, engineDeployed: false, validation: null,
+  catalog: { key: 'irr', name: 'IRR', category: 'Qualidade', description: null, instancePrefix: 'IRR' },
+  stages: [{ key: 's1', name: 'Etapa 1', type: 'user_task', lane: 'CQ', form: { formKey: 'f1', title: 'Formulário 1', fieldCount: 1 } }],
+  fields: [], userFields: [], openingStageKey: 's1', edit: e,
+})
+const flow = { id: '1', key: 'irr', name: 'Item Reprovado', category: 'Qualidade', description: null, status: 'active', instancePrefix: 'IRR', publishedVersion: null, latestVersion: { version: 4, status: 'draft' }, hasDraft: true, draftVersion: 4, instances: 0, openInstances: 0, updatedAt: null }
+
+const stubs = { RouterLink: RouterLinkStub, StatusPill: true, StageList: true, StageSettings: true, FormBuilderPanel: true, FormRenderer: true, FormJsonDialog: true, DeleteFlowDialog: true, MultiSelect: true, Dialog: true }
+
+// a tela escuta o teclado da janela: cada teste desmonta a sua para os atalhos não vazarem
+const mounted: { unmount: () => void }[] = []
+afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
+
+/** `lockResult`: o que o servidor responde ao tentar tomar a edição ao abrir o rascunho; `formPut`: resposta ao salvar formulário. */
+async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 })) {
+  vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+    if (path.includes('/forms/') && opts?.method === 'PUT') return formPut()
+    if (path.endsWith('/edit-lock') && opts?.method === 'POST') return lockResult()
+    if (path.endsWith('/edit-lock')) return { edit: edit() }
+    if (path === '/flows/irr') return { flow, versions: [{ version: 4, status: 'draft' }] }
+    if (path.includes('/forms/')) return { schema: { components: [] } }
+    if (path.includes('/versions/4')) return version(edit())
+    return null
+  })
+  const w = mount(FlowEditorView, { props: { flowKey: 'irr' }, global: { stubs, directives: { tooltip: {} } } })
+  mounted.push(w)
+  await flushPromises()
+  return w
+}
+const topButtons = (w: Awaited<ReturnType<typeof render>>) => w.find('.editor-top').findAll('button').map((b) => b.text())
+
+describe('editor de fluxos: edição exclusiva', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('com a edição: mostra Salvar, Validar, Publicar, Liberar edição e Descartar', async () => {
+    const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }))
+    const labels = topButtons(w).join('|')
+    for (const t of ['Salvar rascunho', 'Validar', 'Publicar', 'Liberar edição']) expect(labels).toContain(t)
+    expect(labels).toContain('Excluir fluxo')
+    expect(w.find('.editor-top').text()).toContain('Em edição por você')
+  })
+
+  it('outra pessoa com a edição: somente leitura, sem nenhum botão de escrita', async () => {
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit() }) })
+    const labels = topButtons(w).join('|')
+    for (const t of ['Salvar rascunho', 'Validar', 'Publicar', 'Liberar edição', 'Excluir', 'Descartar']) expect(labels).not.toContain(t)
+    expect(labels).toContain('Avisar quando liberar')
+    expect(labels).toContain('Assumir edição')
+    expect(w.find('.editor-top').text()).toContain('Em edição por Maria Souza')
+    expect(w.find('[role="status"]').text()).toContain('Maria Souza está editando este rascunho')
+  })
+
+  it('sem canTakeOver não oferece Assumir edição', async () => {
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit({ canTakeOver: false }) }) })
+    expect(topButtons(w).join('|')).not.toContain('Assumir edição')
+  })
+
+  it('Assumir edição abre o diálogo de confirmação em vez de assumir direto', async () => {
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit() }) })
+    const posts = () => vi.mocked(api).mock.calls.filter(([p, o]) => String(p).endsWith('/edit-lock') && (o as { method?: string })?.method === 'POST').length
+    const before = posts()
+    await w.findAll('.editor-top button').find((b) => b.text().includes('Assumir edição'))!.trigger('click')
+    expect(posts()).toBe(before)
+    expect(w.findComponent({ name: 'TakeOverDialog' }).props('visible')).toBe(true)
+  })
+})
+
+describe('editor de fluxos: desfazer ainda não salvo', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const bar = (w: Awaited<ReturnType<typeof render>>) => w.find('.undo-slot').findAll('button')
+  const field = (label: string) => ({ display: 'form', components: [{ key: label.toLowerCase(), label, type: 'textfield' }] })
+
+  it('o par Desfazer/Refazer fica na faixa de abas, não no cabeçalho, e vem desabilitado sem nada', async () => {
+    const w = await render(mine)
+    expect(w.find('.tm-tabbar .undo-slot').exists()).toBe(true)
+    expect(w.find('.editor-top').text()).not.toContain('Desfazer')
+    expect(bar(w)[0].attributes('disabled')).toBeDefined()
+    expect(bar(w)[0].attributes('aria-label')).toBe('Nada para desfazer nesta aba')
+  })
+
+  it('mudança no construtor habilita o Desfazer com a dica; desfazer volta ao salvo e refazer reaplica', async () => {
+    const w = await render(mine)
+    const panel = () => w.findComponent({ name: 'FormBuilderPanel' })
+    panel().vm.$emit('change', field('NF'))
+    await flushPromises()
+    expect(bar(w)[0].attributes('aria-label')).toBe('Desfazer: adicionou o campo NF (ainda não salvo)')
+    const save = () => w.find('.editor-top').findAll('button').find((b) => b.text().includes('Salvar rascunho'))!
+    expect(save().attributes('disabled')).toBeUndefined()
+
+    await bar(w)[0].trigger('click')
+    await flushPromises()
+    expect(save().attributes('disabled')).toBeDefined() // voltou ao estado salvo
+    expect(bar(w)[1].attributes('disabled')).toBeUndefined()
+
+    await bar(w)[1].trigger('click')
+    await flushPromises()
+    expect(save().attributes('disabled')).toBeUndefined()
+  })
+
+  it('Ctrl+Z desfaz fora de campos de texto e é ignorado dentro deles', async () => {
+    const w = await render(mine)
+    w.findComponent({ name: 'FormBuilderPanel' }).vm.$emit('change', field('NF'))
+    await flushPromises()
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+    await flushPromises()
+    expect(bar(w)[1].attributes('disabled')).toBeDefined() // nada foi desfeito
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+    await flushPromises()
+    expect(bar(w)[1].attributes('disabled')).toBeUndefined()
+    input.remove()
+  })
+
+  it('somente leitura: sem o par e sem capturar o atalho', async () => {
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit() }) })
+    expect(w.find('.undo-slot').exists()).toBe(false)
+    expect(w.find('.tm-tabbar').text()).toContain('Histórico')
+    const ev = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+    document.body.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(false)
+  })
+})
+
+describe('editor de fluxos: trocar de aba não perde o diagrama', () => {
+  beforeEach(() => { vi.clearAllMocks(); diagramLife.mounted = 0; diagramLife.unmounted = 0 })
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const tabBtn = (w: Awaited<ReturnType<typeof render>>, label: string) => w.findAll('.tm-tab').find((b) => b.text().startsWith(label))!
+
+  it('o diagrama é montado uma vez e só escondido ao trocar de aba; o ponto âmbar marca o que não foi aplicado', async () => {
+    const w = await render(mine)
+    expect(diagramLife.mounted).toBe(0) // só monta na primeira visita
+    await tabBtn(w, 'Diagrama BPMN').trigger('click')
+    await flushPromises()
+    expect(diagramLife.mounted).toBe(1)
+    w.findComponent({ name: 'DiagramTab' }).vm.$emit('stack', { canUndo: true, canRedo: false })
+    await tabBtn(w, 'Etapas').trigger('click')
+    await flushPromises()
+    expect(diagramLife.unmounted).toBe(0)
+    expect((w.find('.dg').element as HTMLElement).style.display).toBe('none')
+    expect(tabBtn(w, 'Diagrama BPMN').find('.dirty-dot').exists()).toBe(true)
+    await tabBtn(w, 'Diagrama BPMN').trigger('click')
+    await flushPromises()
+    expect(diagramLife.mounted).toBe(1)
+    expect((w.find('.dg').element as HTMLElement).style.display).toBe('')
+  })
+})
+
+describe('editor de fluxos: salvamento automático e recuperação', () => {
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const field = (label: string) => ({ display: 'form', components: [{ key: label.toLowerCase(), label, type: 'textfield' }] })
+  const puts = () => vi.mocked(api).mock.calls.filter(([p, o]) => String(p).includes('/forms/') && (o as { method?: string })?.method === 'PUT')
+  beforeEach(() => { vi.clearAllMocks(); local.saved = []; local.stored = null; local.deleted = [] })
+  afterEach(() => vi.useRealTimers())
+
+  it('salva o formulário 5 s depois da última mudança e mostra "Salvo automaticamente às"', async () => {
+    const w = await render(mine)
+    vi.useFakeTimers()
+    w.findComponent({ name: 'FormBuilderPanel' }).vm.$emit('change', field('NF'))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(puts()).toHaveLength(0)
+    expect(w.find('.autosave').text()).toBe('1 alteração só neste navegador')
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(puts()).toHaveLength(1)
+    await flushPromises()
+    expect(w.find('.autosave').text()).toMatch(/^Salvo automaticamente às \d\d:\d\d$/)
+  })
+
+  it('trocar de aba salva na hora o formulário pendente', async () => {
+    const w = await render(mine)
+    w.findComponent({ name: 'FormBuilderPanel' }).vm.$emit('change', field('NF'))
+    await flushPromises()
+    await w.findAll('.tm-tab').find((b) => b.text().startsWith('Configurações'))!.trigger('click')
+    await flushPromises()
+    expect(puts()).toHaveLength(1)
+  })
+
+  it('conflito (409) não sobrescreve: mantém o que está na tela e avisa', async () => {
+    const w = await render(mine, () => { throw new ApiError({ title: 'Conflito', status: 409, code: 'conflict' }) })
+    vi.useFakeTimers()
+    w.findComponent({ name: 'FormBuilderPanel' }).vm.$emit('change', field('NF'))
+    await vi.advanceTimersByTimeAsync(5_100)
+    await flushPromises()
+    expect(w.find('.autosave').text()).toBe('Não salvou: o rascunho foi alterado em outro lugar')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(puts()).toHaveLength(1) // não insiste
+    const save = w.find('.editor-top').findAll('button').find((b) => b.text().includes('Salvar rascunho'))!
+    expect(save.attributes('disabled')).toBeUndefined() // a alteração continua pendente na tela
+  })
+
+  it('guarda cópia local dos formulários pendentes (2 s) com a lockVersion', async () => {
+    const w = await render(mine, () => { throw new ApiError({ title: 'Sem conexão', status: 0, code: 'network_error' }) })
+    vi.useFakeTimers()
+    w.findComponent({ name: 'FormBuilderPanel' }).vm.$emit('change', field('NF'))
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(local.saved.at(-1)).toMatchObject({ key: 'u1:irr:4', lockVersion: 1, xml: null, forms: { f1: { title: 'Formulário 1' } } })
+  })
+
+  it('ao reabrir com cópia local da mesma lockVersion oferece restaurar; restaurar recoloca formulário e diagrama', async () => {
+    local.stored = { key: 'u1:irr:4', lockVersion: 1, at: Date.now(), xml: '<bpmn/>', forms: { f1: { title: 'Formulário 1', schema: field('NF') } } }
+    const w = await render(mine)
+    const alert = w.find('[role="alert"]')
+    expect(alert.text()).toContain('Encontramos alterações que não chegaram ao servidor')
+    await alert.findAll('button').find((b) => b.text().includes('Restaurar'))!.trigger('click')
+    await flushPromises()
+    expect(diagramApi.restore).toHaveBeenCalledWith('<bpmn/>')
+    expect(w.findAll('.tm-tab').find((b) => b.text().startsWith('Diagrama'))!.classes()).toContain('active')
+  })
+
+  it('se a lockVersion mudou não restaura: só Copiar JSON e Baixar XML', async () => {
+    local.stored = { key: 'u1:irr:4', lockVersion: 0, at: Date.now(), xml: '<bpmn/>', forms: { f1: { title: 'Formulário 1', schema: field('NF') } } }
+    const w = await render(mine)
+    const alert = w.find('[role="alert"]')
+    expect(alert.text()).toContain('o rascunho foi alterado depois')
+    const labels = alert.findAll('button').map((b) => b.text())
+    expect(labels.join('|')).toContain('Copiar JSON')
+    expect(labels.join('|')).toContain('Baixar XML')
+    expect(labels.join('|')).not.toContain('Restaurar')
+  })
+
+  it('sem a edição não oferece restaurar', async () => {
+    local.stored = { key: 'u1:irr:4', lockVersion: 1, at: Date.now(), xml: '<bpmn/>', forms: {} }
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit() }) })
+    expect(w.text()).not.toContain('Encontramos alterações')
+  })
+})

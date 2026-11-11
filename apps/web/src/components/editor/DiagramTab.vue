@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -32,7 +32,7 @@ const props = defineProps<{
   /** Pedido para centralizar e selecionar uma etapa (clique num problema da validação com esta aba aberta). */
   focusRequest?: { key: string; n: number } | null
 }>()
-const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version] }>()
+const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }] }>()
 const notify = useNotify()
 const session = useSession()
 const confirm = useConfirm()
@@ -71,12 +71,13 @@ const details = computed(() => {
   })
 })
 
-async function load() {
+/** `restoredXml`: desenho recuperado da cópia local (entra no modo Editar como alteração não aplicada) */
+async function load(restoredXml?: string) {
   if (!view.canvasEl.value) return
   loading.value = true
   detailsKey.value = null
   try {
-    const xml = await api<string>(`${base()}/bpmn`, { raw: true })
+    const xml = restoredXml ?? await api<string>(`${base()}/bpmn`, { raw: true })
     const Ctor = editing.value ? (await import('bpmn-js/lib/Modeler')).default : (await import('bpmn-js/lib/NavigatedViewer')).default
     modeler?.destroy()
     view.detach()
@@ -89,12 +90,16 @@ async function load() {
     let result: DiagramLayoutResult | null = null
     organizing.value = true
     try {
+      // o desenho recuperado guarda as posições de quem editou: entra como está, sem reorganizar
+      if (restoredXml) throw new Error('restored')
       result = await layoutAndImport(modeler, xml, `${props.flowKey}|${props.version.version}|${props.version.lockVersion}`)
       addDiagramBadges(modeler, result)
       layoutWarning.value = false
     } catch {
-      console.warn('[BPMN layout] fallback', props.flowKey, props.version.version)
-      layoutWarning.value = true
+      if (!restoredXml) {
+        console.warn('[BPMN layout] fallback', props.flowKey, props.version.version)
+        layoutWarning.value = true
+      }
       await modeler.importXML(xml)
     } finally {
       organizing.value = false
@@ -105,7 +110,8 @@ async function load() {
     const selected = stageByKey(props.selectedKey)
     if (selected) view.select(selected.elementId, { highlight: false })
     wireEvents()
-    modified.value = false
+    modified.value = !!restoredXml
+    emit('stack', { canUndo: !!restoredXml, canRedo: false })
   } catch (e) {
     notify.error(e, 'Falha ao carregar o diagrama')
   } finally {
@@ -127,7 +133,10 @@ function wireEvents() {
   })
   if (editing.value) {
     const stack = modeler.get('commandStack')
-    bus.on('commandStack.changed', () => { modified.value = stack.canUndo() })
+    bus.on('commandStack.changed', () => {
+      modified.value = stack.canUndo()
+      emit('stack', { canUndo: stack.canUndo(), canRedo: stack.canRedo() })
+    })
   }
 }
 
@@ -242,11 +251,32 @@ async function discard() {
 }
 
 onMounted(load)
-watch(() => [props.version.lockVersion, props.version.version], load)
+watch(() => [props.version.lockVersion, props.version.version], (now, before) => {
+  // outra mudança salva no rascunho (formulário, etapa) não pode apagar o desenho em edição ainda não aplicado
+  if (editing.value && modified.value && now[1] === before?.[1]) return
+  void load()
+})
 watch(() => props.editable, (can) => { if (!can) mode.value = 'view'; void load() })
 watch(() => [props.problems, props.version.stages], applyMarkers, { deep: true })
 watch(() => props.selectedKey, (key) => { const s = stageByKey(key); if (s && modeler && !detailsKey.value) view.select(s.elementId, { highlight: false }) })
 onBeforeUnmount(() => modeler?.destroy())
+
+// Desfazer/Refazer do que ainda não foi aplicado ao rascunho (a pilha de comandos do bpmn.io); o par fica na faixa de abas do editor
+defineExpose({
+  undo: () => modeler?.get('commandStack').undo(),
+  redo: () => modeler?.get('commandStack').redo(),
+  resized: () => modeler?.get('canvas').resized(),
+  /** XML do desenho em edição (para a cópia local); nulo fora do modo Editar */
+  getXml: async (): Promise<string | null> => (modeler && editing.value ? (await modeler.saveXML({ format: true })).xml : null),
+  /** recoloca um desenho recuperado no modo Editar, sem ir ao servidor */
+  restore: async (xml: string) => {
+    // espera a carga inicial terminar, senão ela sobrescreveria o desenho recuperado
+    while (loading.value) await new Promise((r) => setTimeout(r, 50))
+    mode.value = 'edit'
+    await nextTick()
+    await load(xml)
+  },
+})
 </script>
 
 <template>

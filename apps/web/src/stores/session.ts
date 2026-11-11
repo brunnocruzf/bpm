@@ -3,6 +3,7 @@ import { api, apiBlob } from '@/api/http'
 import type { Me, Meta } from '@/api/types'
 import { auth } from '@/auth'
 import { initialsOf } from '@/composables/format'
+import { clearLocalDrafts } from '@/composables/localDrafts'
 
 export const useSession = defineStore('session', {
   state: () => ({
@@ -74,6 +75,8 @@ export const useSession = defineStore('session', {
       }
       this.me = null
       this.clearPhoto()
+      // cópias locais do editor (rascunhos não salvos) não ficam no navegador depois de sair
+      await clearLocalDrafts().catch(() => undefined)
       await auth.logout()
     },
   },
