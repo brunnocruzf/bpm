@@ -131,9 +131,16 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   &.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
   &.ghost { border-color: transparent; background: transparent; color: var(--muted); }
   &.danger { color: var(--red); }
+  &.warn { color: #fff; background: var(--amber); border-color: var(--amber); }
+  &.warn:hover:not(:disabled) { background: color-mix(in srgb, var(--amber) 85%, #000); border-color: color-mix(in srgb, var(--amber) 85%, #000); }
   &.small { height: 30px; font-size: 11px; padding: 0 10px; }
   &.icon { width: 34px; padding: 0; }
 }
+
+.tm-btn-group { display: inline-flex; }
+.tm-btn-group .tm-btn { border-radius: 0; margin-left: -1px; }
+.tm-btn-group .tm-btn:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.tm-btn-group .tm-btn:last-child { border-radius: 0 8px 8px 0; }
 
 .tm-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 5px rgba(28, 50, 69, 0.025); min-width: 0; }
 .tm-panel-head { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #edf1f4; }
@@ -147,6 +154,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   &.amber { color: var(--amber); background: var(--amber-soft); }
   &.blue { color: #2a5e9a; background: var(--blue-soft); }
   &.red { color: var(--red); background: var(--red-soft); }
+  &.violet { color: #5a3d86; background: #f0eafa; }
   &.neutral { color: #647486; background: #eef2f5; }
   &.brand { color: var(--brand-text); background: var(--brand-soft); }
 }

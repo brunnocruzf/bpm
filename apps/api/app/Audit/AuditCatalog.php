@@ -36,6 +36,12 @@ final class AuditCatalog
         'form.saved' => ['definition', 'Formulário salvo'],
         'version.draft_created' => ['definition', 'Rascunho criado'],
         'version.bpmn_imported' => ['definition', 'BPMN importado'],
+        'draft.edit_acquired' => ['definition', 'Edição do rascunho assumida'],
+        'draft.edit_released' => ['definition', 'Edição do rascunho liberada'],
+        'draft.edit_taken_over' => ['definition', 'Edição do rascunho assumida de outra pessoa'],
+        'draft.edit_expired' => ['definition', 'Edição do rascunho expirada por inatividade'],
+        'draft.change_undone' => ['definition', 'Alteração do rascunho desfeita'],
+        'draft.restored_to_point' => ['definition', 'Rascunho voltado a um ponto do histórico'],
         'version.published' => ['definition', 'Versão publicada'],
         // Engine
         'engine.deployed' => ['engine', 'Deploy confirmado pelo engine'],

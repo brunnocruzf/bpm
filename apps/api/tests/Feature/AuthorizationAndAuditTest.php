@@ -115,6 +115,7 @@ class AuthorizationAndAuditTest extends TestCase
         ], $this->dev('designer'));
         // alteração em rascunho gera diff
         $v = $catalog->latestVersion();
+        $this->takeEdit('compra', $v->version);
         $this->as('designer')->patchJson("/api/v1/definitions/compra/versions/{$v->version}/stages/analise", ['name' => 'Análise GEF'])->assertOk();
         $stageEvent = AuditEvent::where('action', 'stage.updated')->latest('occurred_at')->first();
         $this->assertSame(['from' => 'Análise', 'to' => 'Análise GEF'], $stageEvent->diff['name']);

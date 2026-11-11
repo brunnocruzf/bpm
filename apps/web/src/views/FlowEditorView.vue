@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
-import { api } from '@/api/http'
-import type { CatalogItem, Condition, FormSchema, StageType, ValidationProblem, Version } from '@/api/types'
+import { api, ApiError, errorMessage, saveBlob } from '@/api/http'
+import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
+import { useEditLock } from '@/composables/useEditLock'
+import { FormUndoStack } from '@/composables/historyText'
+import { deleteLocalDraft, localDraftKey, readLocalDraft, saveLocalDraft, type LocalDraft } from '@/composables/localDrafts'
+import { fmtTime } from '@/composables/format'
 import { fmtDateTime, STAGE_TYPE_LABELS } from '@/composables/format'
 import StatusPill from '@/components/StatusPill.vue'
 import StageList from '@/components/editor/StageList.vue'
 import StageSettings from '@/components/editor/StageSettings.vue'
+import EditLockPill from '@/components/editor/EditLockPill.vue'
+import EditLockBanner from '@/components/editor/EditLockBanner.vue'
+import EditIdleNotice from '@/components/editor/EditIdleNotice.vue'
+import TakeOverDialog from '@/components/editor/TakeOverDialog.vue'
+import UndoRedoBar from '@/components/editor/UndoRedoBar.vue'
+import AutosaveStatus, { type SaveState } from '@/components/editor/AutosaveStatus.vue'
+import HistoryTab from '@/components/editor/HistoryTab.vue'
+import HistoryDialogs from '@/components/editor/HistoryDialogs.vue'
 import DiagramTab from '@/components/editor/DiagramTab.vue'
 import FormBuilderPanel from '@/components/forms/FormBuilderPanel.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
@@ -31,7 +43,7 @@ const flow = ref<CatalogItem | null>(null)
 const versions = ref<VersionRow[]>([])
 const version = ref<Version | null>(null)
 const selectedKey = ref<string | null>(null)
-const tab = ref<'stages' | 'forms' | 'diagram' | 'settings'>('stages')
+const tab = ref<'stages' | 'forms' | 'diagram' | 'settings' | 'history'>('stages')
 const schemas = reactive<Record<string, FormSchema>>({})
 const pending = reactive<Record<string, FormSchema>>({})
 const problems = ref<ValidationProblem[]>([])
@@ -53,16 +65,391 @@ const narrow = ref(narrowQuery?.matches ?? false)
 const onNarrow = (e: MediaQueryListEvent) => (narrow.value = e.matches)
 narrowQuery?.addEventListener('change', onNarrow)
 
-const editable = computed(() => version.value?.status === 'draft' && session.can('design'))
+const isDraft = computed(() => version.value?.status === 'draft')
+const base = computed(() => `/definitions/${flowKey.value}/versions/${version.value?.version}`)
+
+// edição exclusiva do rascunho: sem ela a tela fica só para ver (quem nega é o servidor; a tela reflete)
+const lock = useEditLock(computed(() => (isDraft.value ? base.value : null)), {
+  onFreed: () => notify.info('Você pode começar a editar quando quiser.', 'O rascunho foi liberado'),
+})
+const editable = computed(() => isDraft.value && session.can('design') && lock.mine.value)
+// quem só publica (sem desenhar) publica um rascunho livre; o servidor decide
+const canPublishNow = computed(() => editable.value ? session.can('publish') : isDraft.value && !session.can('design') && session.can('publish') && !lock.edit.value?.holder)
+const readOnlyDraft = computed(() => isDraft.value && session.can('design') && !lock.mine.value)
+const showTakeover = ref(false)
+/** formulário que estava sem salvar quando a edição foi assumida por outra pessoa (para "Copiar JSON") */
+const lostForm = ref<{ title: string; schema: FormSchema } | null>(null)
+
+watch(() => (isDraft.value ? version.value?.version ?? null : null), async (v) => {
+  try {
+    if (v === null) await lock.release()
+    else await lock.attach(base.value, session.can('design'), version.value?.edit)
+  } catch (e) {
+    fail(e)
+  }
+})
+
+watch(lock.mode, (m) => {
+  if (m !== 'lost') { lostForm.value = null; return }
+  const key = Object.keys(pending)[0]
+  const title = version.value?.stages.find((s) => s.form?.formKey === key)?.form?.title
+  lostForm.value = key && title ? { title, schema: pending[key] } : null
+  // o que não foi salvo não é guardado nem reenviado: só dá para copiar
+  Object.keys(pending).forEach((k) => delete pending[k])
+  formStacks.clear()
+  builderRev.value++
+})
+
+/** Erro de qualquer chamada: o 423 reconcilia a tela com a edição do servidor, e a mensagem dele aparece. */
+function fail(e: unknown, title?: string) {
+  lock.handleError(e)
+  notify.error(e, title)
+}
+
+async function resetLocal() {
+  formStacks.clear()
+  Object.keys(schemas).forEach((k) => delete schemas[k])
+  Object.keys(pending).forEach((k) => delete pending[k])
+  builderRev.value++
+  await reloadVersion()
+  await ensureSchema(stage.value?.form?.formKey)
+}
+
+async function takeEdit(takeover = false) {
+  try {
+    if (await lock.acquire(takeover)) {
+      showTakeover.value = false
+      await resetLocal()
+    } else {
+      showTakeover.value = false
+      notify.info('Outra pessoa continua com a edição.', 'Não foi possível assumir')
+    }
+  } catch (e) {
+    fail(e)
+  }
+}
+
+async function copyLostJson() {
+  if (!lostForm.value) return
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(lostForm.value.schema, null, 2))
+    notify.success('JSON do formulário copiado.')
+  } catch (e) {
+    notify.error(e, 'Não foi possível copiar')
+  }
+}
+
+// ---------- desfazer e refazer ----------
+// duas camadas, na ordem: o que ainda não foi salvo (só no navegador) e depois o que já foi salvo (undo-state da API)
+const formStacks = new Map<string, FormUndoStack>()
+const formStackRev = ref(0)
+const undoState = ref<UndoState | null>(null)
+const undoBusy = ref(false)
+const diagramRef = ref<InstanceType<typeof DiagramTab> | null>(null)
+const diagramStack = reactive({ canUndo: false, canRedo: false })
+const showUndoBar = computed(() => editable.value && (tab.value === 'stages' || tab.value === 'forms' || tab.value === 'diagram'))
+const undoArea = computed<UndoArea | null>(() => (tab.value === 'stages' || tab.value === 'forms' || tab.value === 'diagram' ? tab.value : null))
+// o Map e a pilha são objetos comuns: `formStackRev` avisa quando eles mudam por dentro
+const currentStack = computed(() => {
+  formStackRev.value
+  const key = stage.value?.form?.formKey
+  return (tab.value === 'stages' || tab.value === 'forms') && key ? formStacks.get(key) ?? null : null
+})
+const localUndoLabel = computed(() => {
+  formStackRev.value
+  if (tab.value === 'diagram') return diagramStack.canUndo ? 'mexeu no diagrama (ainda não salvo)' : null
+  const l = currentStack.value?.undoLabel()
+  return l ? l + ' (ainda não salvo)' : null
+})
+const localRedoLabel = computed(() => {
+  formStackRev.value
+  if (tab.value === 'diagram') return diagramStack.canRedo ? 'refez a mudança no diagrama (ainda não salvo)' : null
+  const l = currentStack.value?.redoLabel()
+  return l ? l + ' (ainda não salvo)' : null
+})
+const undoLabel = computed(() => localUndoLabel.value ?? (undoArea.value ? undoState.value?.[undoArea.value]?.undo?.summary ?? null : null))
+const redoLabel = computed(() => localRedoLabel.value ?? (undoArea.value ? undoState.value?.[undoArea.value]?.redo?.summary ?? null : null))
+
+/** Estado dos botões do servidor. A rota é da fase B da API: enquanto não existir, os botões só valem para o que não foi salvo. */
+async function loadUndoState() {
+  if (!isDraft.value || !lock.mine.value || !version.value) return
+  try {
+    undoState.value = await api<UndoState>(base.value + '/history/undo-state')
+  } catch {
+    undoState.value = null
+  }
+}
+watch(() => [lock.mine.value, version.value?.version], () => void loadUndoState())
+
+function applyLocalForm(schema: FormSchema | null, key: string, stack: FormUndoStack) {
+  if (!schema) return
+  if (stack.atBase) delete pending[key]
+  else pending[key] = schema
+  builderRev.value++
+  formStackRev.value++
+}
+
+async function applyHistoryResult(res: HistoryResult) {
+  applyVersion(res.version)
+  undoState.value = res.undoState ?? null
+  Object.keys(schemas).forEach((k) => delete schemas[k])
+  builderRev.value++
+  await ensureSchema(stage.value?.form?.formKey)
+}
+
+const conflict = ref<{ message: string; blockedBy: HistoryRef | null } | null>(null)
+const historyFocus = ref<{ id: string; n: number } | null>(null)
+
+/** Erro de desfazer/refazer/voltar: o 409 abre o diálogo de conflito; o resto segue o tratamento comum. */
+function onUndoError(e: unknown) {
+  if (e instanceof ApiError && e.status === 409 && e.code === 'undo_conflict') conflict.value = { message: errorMessage(e), blockedBy: e.problem.blockedBy ?? null }
+  else fail(e)
+}
+
+async function serverUndo(slot: 'undo' | 'redo') {
+  const eventId = undoArea.value ? undoState.value?.[undoArea.value]?.[slot]?.eventId : null
+  if (!eventId) return
+  undoBusy.value = true
+  try {
+    await applyHistoryResult(await api<HistoryResult>(base.value + '/history/' + eventId + '/undo', { method: 'POST' }))
+  } catch (e) {
+    onUndoError(e)
+  } finally {
+    undoBusy.value = false
+  }
+}
+
+async function doUndo() {
+  if (!showUndoBar.value || undoBusy.value) return
+  if (tab.value === 'diagram' && diagramStack.canUndo) return diagramRef.value?.undo()
+  const stack = currentStack.value
+  const key = stage.value?.form?.formKey
+  if (stack?.canUndo && key) return applyLocalForm(stack.undo(), key, stack)
+  await serverUndo('undo')
+}
+
+async function doRedo() {
+  if (!showUndoBar.value || undoBusy.value) return
+  if (tab.value === 'diagram' && diagramStack.canRedo) return diagramRef.value?.redo()
+  const stack = currentStack.value
+  const key = stage.value?.form?.formKey
+  if (stack?.canRedo && key) return applyLocalForm(stack.redo(), key, stack)
+  await serverUndo('redo')
+}
+
+/** Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z valem fora de campos de texto e do editor de código; dentro deles vale o desfazer nativo. */
+function onUndoKey(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !showUndoBar.value) return
+  const k = e.key.toLowerCase()
+  if (k !== 'z' && k !== 'y') return
+  const t = e.target as HTMLElement | null
+  if (t?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .ace_editor, .CodeMirror, .p-dialog')) return
+  e.preventDefault()
+  if (k === 'y' || e.shiftKey) void doRedo()
+  else void doUndo()
+}
+window.addEventListener('keydown', onUndoKey)
+
+/** "Voltar a este ponto" descarta também o que não foi salvo no navegador */
+function discardLocalEdits() {
+  Object.keys(pending).forEach((k) => delete pending[k])
+  formStacks.clear()
+  builderRev.value++
+}
+
+function seeLaterChange() {
+  const id = conflict.value?.blockedBy?.id
+  conflict.value = null
+  if (!id) return
+  tab.value = 'history'
+  historyFocus.value = { id, n: (historyFocus.value?.n ?? 0) + 1 }
+}
+
+// o diagrama é montado na primeira visita e não é mais destruído ao trocar de aba
+const diagramVisited = ref(false)
+watch(tab, (t) => {
+  if (t !== 'diagram') return
+  diagramVisited.value = true
+  // o canvas ficou escondido: recalcula o tamanho ao voltar
+  requestAnimationFrame(() => diagramRef.value?.resized?.())
+}, { immediate: true })
+// outra versão: o diagrama novo é montado de novo na próxima visita
+watch(() => version.value?.version, (v, old) => { if (old !== undefined && v !== old && tab.value !== 'diagram') diagramVisited.value = false })
+
+// ---------- salvamento automático (formulários) e cópia local (diagrama e formulários) ----------
+const AUTOSAVE_MS = 5_000
+const RETRY_MS = 15_000
+const LOCAL_COPY_MS = 2_000
+const saveState = ref<SaveState>({ kind: 'idle' })
+/** o que ainda não chegou ao servidor: formulários pendentes e o diagrama não aplicado */
+const localCount = computed(() => Object.keys(pending).length + (diagramStack.canUndo ? 1 : 0))
+let autoTimer: number | undefined
+let retryTimer: number | undefined
+
+function scheduleAutosave() {
+  if (!editable.value) return
+  window.clearTimeout(autoTimer)
+  autoTimer = window.setTimeout(() => void autosave(), AUTOSAVE_MS)
+}
+
+/** motivo curto para "Não salvou: ..." */
+function saveFailReason(e: unknown): string {
+  if (!(e instanceof ApiError)) return 'erro inesperado'
+  if (e.status === 0) return 'sem conexão'
+  if (e.status === 423) return e.code === 'edit_lock_lost' ? 'a edição foi assumida por outra pessoa' : 'você não está com a edição'
+  if (e.status === 409) return 'o rascunho foi alterado em outro lugar'
+  if (e.status === 422) return 'o formulário tem erros'
+  return errorMessage(e)
+}
+
+/**
+ * Salva os formulários pendentes (mesmo endpoint de "Salvar formulário"). Em conflito ou sem a edição não insiste nem
+ * sobrescreve: o que está na tela continua lá. Sem conexão, tenta de novo a cada 15 s.
+ */
+async function autosave(): Promise<boolean> {
+  window.clearTimeout(autoTimer)
+  window.clearTimeout(retryTimer)
+  const keys = Object.keys(pending)
+  if (!keys.length || !editable.value || !version.value) return true
+  saveState.value = { kind: 'saving' }
+  for (const key of keys) {
+    const schema = pending[key]
+    try {
+      const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${key}`, { method: 'PUT', body: { schema } })
+      schemas[key] = res.schema
+      // se mudou de novo enquanto salvava, o pendente novo fica para o próximo salvamento
+      if (pending[key] === schema) {
+        delete pending[key]
+        formStacks.delete(key)
+        formStackRev.value++
+      }
+    } catch (e) {
+      saveState.value = { kind: 'error', reason: saveFailReason(e) }
+      if (e instanceof ApiError && e.status === 423) lock.handleError(e)
+      else if (e instanceof ApiError && e.status === 0) retryTimer = window.setTimeout(() => void autosave(), RETRY_MS)
+      void persistLocal()
+      return false
+    }
+  }
+  saveState.value = { kind: 'saved', at: new Date() }
+  status.value = 'Rascunho não publicado · alterações salvas no servidor'
+  await reloadVersion().catch(() => undefined)
+  void loadUndoState()
+  void persistLocal()
+  return true
+}
+
+// trocar de etapa/formulário salva o que estava pendente
+watch(selectedKey, () => { if (Object.keys(pending).length) void autosave() })
+
+const localKey = computed(() => (session.me && version.value && isDraft.value ? localDraftKey(session.me.id, flowKey.value, version.value.version) : null))
+let localTimer: number | undefined
+/** há uma gravação local agendada que ainda não terminou */
+let localWriting = false
+
+function scheduleLocalCopy() {
+  if (!editable.value) return
+  localWriting = true
+  window.clearTimeout(localTimer)
+  localTimer = window.setTimeout(() => void persistLocal(), LOCAL_COPY_MS)
+}
+
+async function persistLocal() {
+  window.clearTimeout(localTimer)
+  const key = localKey.value
+  const v = version.value
+  if (!key || !v || !editable.value) { localWriting = false; return }
+  try {
+    const xml = diagramStack.canUndo ? (await diagramRef.value?.getXml?.()) ?? null : null
+    const forms: LocalDraft['forms'] = {}
+    for (const [k, schema] of Object.entries(pending)) {
+      forms[k] = { title: v.stages.find((s) => s.form?.formKey === k)?.form?.title ?? k, schema }
+    }
+    if (!xml && !Object.keys(forms).length) await deleteLocalDraft(key)
+    else await saveLocalDraft({ key, lockVersion: v.lockVersion, at: Date.now(), xml, forms })
+  } finally {
+    localWriting = false
+  }
+}
+
+function onDiagramStack(s: { canUndo: boolean; canRedo: boolean }) {
+  Object.assign(diagramStack, s)
+  scheduleLocalCopy()
+}
+
+/** confirmação nativa só enquanto a cópia local ainda não foi gravada */
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!localWriting) return
+  void persistLocal()
+  e.preventDefault()
+}
+window.addEventListener('beforeunload', onBeforeUnload)
+
+// ---------- recuperar depois de recarregar ou fechar (tela 14) ----------
+const recovery = ref<{ draft: LocalDraft; stale: boolean } | null>(null)
+watch(() => [lock.mine.value, localKey.value] as const, async ([mine, key]) => {
+  recovery.value = null
+  // sem a edição não se oferece restaurar: a cópia fica até voltar a ter a edição ou vencer
+  if (!mine || !key || !version.value) return
+  const d = await readLocalDraft(key)
+  if (d && (d.xml || Object.keys(d.forms).length)) recovery.value = { draft: d, stale: d.lockVersion !== version.value.lockVersion }
+})
+const recoveryWhat = computed(() => {
+  const d = recovery.value?.draft
+  if (!d) return ''
+  const n = Object.keys(d.forms).length
+  const parts = [d.xml ? 'o diagrama em edição' : '', n === 1 ? 'o formulário "' + Object.values(d.forms)[0].title + '"' : n > 1 ? n + ' formulários' : ''].filter(Boolean)
+  return parts.join(' e ') + ', guardados às ' + fmtTime(new Date(d.at))
+})
+
+async function restoreLocal() {
+  const d = recovery.value?.draft
+  if (!d) return
+  recovery.value = null
+  for (const [k, f] of Object.entries(d.forms)) pending[k] = f.schema
+  builderRev.value++
+  if (Object.keys(d.forms).length) scheduleAutosave()
+  if (d.xml) {
+    diagramVisited.value = true
+    tab.value = 'diagram'
+    await nextTick()
+    await diagramRef.value?.restore?.(d.xml)
+  }
+  notify.success('Alterações restauradas. O diagrama só vai ao rascunho quando você aplicar.')
+}
+
+async function discardLocal() {
+  const key = localKey.value
+  recovery.value = null
+  if (key) await deleteLocalDraft(key)
+}
+
+async function copyRecoveredJson() {
+  const forms = recovery.value?.draft.forms ?? {}
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(Object.fromEntries(Object.entries(forms).map(([k, f]) => [k, f.schema])), null, 2))
+    notify.success('JSON dos formulários copiado.')
+  } catch (e) {
+    notify.error(e, 'Não foi possível copiar')
+  }
+}
+
+function downloadRecoveredXml() {
+  const xml = recovery.value?.draft.xml
+  if (xml) saveBlob(new Blob([xml], { type: 'application/xml' }), flowKey.value + '-v' + version.value?.version + '-recuperado.bpmn')
+}
+
+const activityEvents = ['pointerdown', 'keydown', 'input'] as const
+const onActivity = () => lock.noteActivity()
 const stage = computed(() => version.value?.stages.find((s) => s.key === selectedKey.value) ?? null)
 const humanStages = computed(() => version.value?.stages.filter((s) => s.type === 'user_task') ?? [])
 const errorCount = computed(() => problems.value.filter((p) => p.severity === 'error').length)
 const pendingCount = computed(() => Object.keys(pending).length)
-const base = computed(() => `/definitions/${flowKey.value}/versions/${version.value?.version}`)
 
 // exclusão de rascunho: fluxo nunca publicado (inteiro) ou rascunho de fluxo já publicado
 const deleting = ref<'flow' | 'draft' | null>(null)
 function afterDelete() {
+  if (localKey.value) void deleteLocalDraft(localKey.value)
   const mode = deleting.value
   deleting.value = null
   if (mode === 'flow') router.push('/')
@@ -80,7 +467,7 @@ async function load(versionNumber?: number) {
     problems.value = version.value?.validation?.problems ?? []
     Object.assign(settings, { name: res.flow.name, category: res.flow.category, description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [] })
   } catch (e) {
-    notify.error(e)
+    fail(e)
   } finally {
     busy.value = false
   }
@@ -90,6 +477,8 @@ function applyVersion(v: Version) {
   const switched = version.value?.version !== v.version
   version.value = v
   if (switched) {
+    formStacks.clear()
+    undoState.value = null
     Object.keys(schemas).forEach((k) => delete schemas[k])
     Object.keys(pending).forEach((k) => delete pending[k])
   }
@@ -109,7 +498,7 @@ async function ensureSchema(formKey?: string | null) {
     const res = await api<{ schema: FormSchema }>(`${base.value}/forms/${formKey}`)
     schemas[formKey] = res.schema
   } catch (e) {
-    notify.error(e)
+    fail(e)
   }
 }
 watch([stage, tab], () => ensureSchema(stage.value?.form?.formKey), { immediate: true })
@@ -122,7 +511,7 @@ async function mutate(fn: () => Promise<Version | { version: Version }>, ok?: st
     if (ok) notify.success(ok)
     return res
   } catch (e) {
-    notify.error(e)
+    fail(e)
   } finally {
     busy.value = false
   }
@@ -152,14 +541,25 @@ function deleteStage() {
     acceptLabel: 'Excluir', rejectLabel: 'Cancelar', acceptClass: 'p-button-danger',
     accept: async () => {
       delete pending[s.form?.formKey ?? '']
+      formStacks.delete(s.form?.formKey ?? '')
       await mutate(() => api(`${base.value}/stages/${s.key}`, { method: 'DELETE' }), 'Etapa removida.')
     },
   })
 }
 
 function onBuilderChange(formKey: string, schema: FormSchema) {
+  const saved = schemas[formKey]
+  if (saved) {
+    let stack = formStacks.get(formKey)
+    if (!stack) formStacks.set(formKey, (stack = new FormUndoStack(saved)))
+    // eco de um desfazer (o construtor recriado devolve o mesmo schema): não é mudança nova
+    if (!stack.push(schema)) return
+    formStackRev.value++
+  }
   pending[formKey] = schema
   status.value = 'Formulário com alterações não salvas'
+  scheduleAutosave()
+  scheduleLocalCopy()
 }
 
 async function saveForm(formKey: string, quiet = false) {
@@ -169,11 +569,13 @@ async function saveForm(formKey: string, quiet = false) {
     const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
     schemas[formKey] = res.schema
     delete pending[formKey]
+    formStacks.delete(formKey)
     await reloadVersion()
+    void loadUndoState()
     if (!quiet) notify.success('Formulário salvo. Componentes não suportados ou scripts foram removidos pelo servidor.')
     return true
   } catch (e) {
-    notify.error(e, 'Formulário não salvo')
+    fail(e, 'Formulário não salvo')
     return false
   }
 }
@@ -190,10 +592,11 @@ async function saveJson(formKey: string, schema: FormSchema) {
   const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
   schemas[formKey] = res.schema
   delete pending[formKey]
+  formStacks.delete(formKey)
   builderRev.value++
   // os ajustes já apareceram na nota do diálogo antes de salvar
   notify.success('Formulário salvo.')
-  reloadVersion().catch((e) => notify.error(e))
+  reloadVersion().catch((e) => fail(e))
 }
 
 const jsonForm = computed(() => version.value?.stages.find((s) => s.form?.formKey === jsonFormKey.value)?.form ?? null)
@@ -207,7 +610,7 @@ async function validate(showToast = true) {
     if (showToast) res.valid ? notify.success('Validação concluída: etapas, formulários, rotas e responsáveis estão configurados.') : notify.info(`${errorCount.value} problema(s) para corrigir antes de publicar.`, 'Validação')
     return res.valid
   } catch (e) {
-    notify.error(e)
+    fail(e)
     return false
   }
 }
@@ -223,6 +626,7 @@ async function publish() {
     acceptLabel: 'Publicar', rejectLabel: 'Cancelar',
     accept: async () => {
       await mutate(() => api(`${base.value}/publish`, { method: 'POST' }), 'Versão publicada. Implantação no engine em andamento.')
+      if (localKey.value) void deleteLocalDraft(localKey.value)
       startDeployPoll()
       load(version.value?.version)
     },
@@ -252,7 +656,7 @@ async function openLibrary() {
   try {
     library.value = (await api<{ data: typeof library.value }>('/form-library')).data.filter((f) => f.formKey !== stage.value?.form?.formKey || f.version !== version.value?.version)
   } catch (e) {
-    notify.error(e)
+    fail(e)
   }
 }
 
@@ -263,12 +667,13 @@ async function copyFrom(sourceId: string) {
     const res = await api<{ schema: FormSchema }>(`${base.value}/forms/${formKey}/copy-from`, { method: 'POST', body: { sourceFormId: sourceId } })
     schemas[formKey] = res.schema
     delete pending[formKey]
+    formStacks.delete(formKey)
     builderRev.value++
     showLibrary.value = false
     await reloadVersion()
     notify.success('Modelo copiado: o formulário desta etapa é independente do original.')
   } catch (e) {
-    notify.error(e)
+    fail(e)
   }
 }
 
@@ -281,7 +686,7 @@ async function saveSettings() {
     flow.value = res.flow
     notify.success('Configurações do fluxo salvas.')
   } catch (e) {
-    notify.error(e)
+    fail(e)
   }
 }
 
@@ -295,7 +700,8 @@ function goToProblem(p: ValidationProblem) {
 }
 
 async function switchTab(t: typeof tab.value) {
-  if (t !== 'forms' && t !== 'stages') await savePending()
+  // trocar de aba salva o formulário pendente sem esperar (e sem prender a troca)
+  if (Object.keys(pending).length) void autosave()
   tab.value = t
   preview.value = false
 }
@@ -304,8 +710,19 @@ async function selectStage(key: string) {
   selectedKey.value = key
 }
 
-onMounted(() => load())
+onMounted(() => {
+  load()
+  activityEvents.forEach((ev) => window.addEventListener(ev, onActivity, true))
+})
 onBeforeUnmount(() => {
+  activityEvents.forEach((ev) => window.removeEventListener(ev, onActivity, true))
+  window.removeEventListener('keydown', onUndoKey)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  window.clearTimeout(retryTimer)
+  window.clearTimeout(localTimer)
+  // sair da rota: o que estava pendente vai ao servidor e à cópia local
+  if (Object.keys(pending).length) void autosave()
+  window.clearTimeout(autoTimer)
   window.clearInterval(deployPoll)
   narrowQuery?.removeEventListener('change', onNarrow)
 })
@@ -323,6 +740,8 @@ onBeforeUnmount(() => {
         <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
           <h1>{{ flow?.name }}</h1>
           <StatusPill kind="version" :status="version.status" :label="`${version.status === 'draft' ? 'Rascunho' : version.status === 'published' ? 'Publicado' : 'Substituída'} v${version.version}`" />
+          <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
+          <AutosaveStatus v-if="editable" :state="saveState" :local-count="localCount" />
           <span v-if="version.status === 'published' && !version.engineDeployed" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
         </div>
         <p class="tm-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
@@ -335,15 +754,49 @@ onBeforeUnmount(() => {
       <template v-if="editable">
         <button class="tm-btn" :disabled="!pendingCount" @click="savePending().then((ok) => ok && notify.success('Rascunho salvo.'))"><i class="pi pi-save" /> Salvar rascunho<span v-if="pendingCount" class="tm-tab-count">{{ pendingCount }}</span></button>
         <button class="tm-btn" :disabled="busy" @click="validate()"><i class="pi pi-check-square" /> Validar</button>
+        <button class="tm-btn" :disabled="busy || lock.busy.value" @click="lock.releaseKeepViewing()"><i class="pi pi-lock-open" aria-hidden="true" /> Liberar edição</button>
       </template>
-      <button v-if="version.status === 'draft' && session.can('publish')" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" /> Publicar</button>
+      <template v-else-if="readOnlyDraft">
+        <button v-if="lock.mode.value !== 'free'" class="tm-btn" :class="{ primary: lock.notifyWhenFree.value }" :aria-pressed="lock.notifyWhenFree.value" @click="lock.notifyWhenFree.value = !lock.notifyWhenFree.value"><i class="pi pi-bell" aria-hidden="true" /> Avisar quando liberar</button>
+        <button v-if="lock.mode.value === 'free'" class="tm-btn primary" :disabled="lock.busy.value" @click="takeEdit()"><i class="pi pi-pencil" aria-hidden="true" /> Editar</button>
+        <button v-else-if="lock.mode.value === 'other-tab'" class="tm-btn warn" :disabled="lock.busy.value" @click="takeEdit(true)"><i class="pi pi-lock-open" aria-hidden="true" /> Continuar aqui</button>
+        <button v-else-if="lock.edit.value?.canTakeOver" class="tm-btn warn" :disabled="lock.busy.value" @click="showTakeover = true"><i class="pi pi-lock-open" aria-hidden="true" /> Assumir edição</button>
+      </template>
+      <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" /> Publicar</button>
       <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" /> Nova versão</button>
       <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)">Abrir rascunho v{{ flow?.draftVersion }}</button>
-      <template v-if="version.status === 'draft' && session.can('design')">
+      <template v-if="editable">
         <button v-if="!flow?.publishedVersion" class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'O fluxo nunca foi publicado: pode ser excluído'" @click="deleting = 'flow'"><i class="pi pi-trash" /> Excluir fluxo</button>
         <button v-else class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'Descarta só o rascunho; a versão publicada continua'" @click="deleting = 'draft'"><i class="pi pi-trash" /> Descartar rascunho</button>
       </template>
     </div>
+  </div>
+
+  <EditLockBanner
+    v-if="version && readOnlyDraft || (version && editable)"
+    :mode="lock.mode.value"
+    :edit="lock.edit.value"
+    :lost="lock.lost.value"
+    :freed="lock.freed.value"
+    :unsaved-form="lostForm?.title ?? null"
+
+    @copy-json="copyLostJson"
+    @history="switchTab('history')"
+  />
+
+  <div v-if="recovery && !recovery.stale" class="tm-note warn" role="alert" style="margin:-6px 0 14px">
+    <i class="pi pi-history" aria-hidden="true" />
+    <span><b>Encontramos alterações que não chegaram ao servidor:</b> {{ recoveryWhat }}.</span>
+    <span class="tm-actions"><button class="tm-btn small" @click="discardLocal">Descartar</button><button class="tm-btn small primary" @click="restoreLocal"><i class="pi pi-replay" aria-hidden="true" /> Restaurar alterações</button></span>
+  </div>
+  <div v-else-if="recovery" class="tm-note warn" role="alert" style="margin:-6px 0 14px">
+    <i class="pi pi-exclamation-triangle" aria-hidden="true" />
+    <span><b>Encontramos alterações que não chegaram ao servidor, mas o rascunho foi alterado depois.</b> Para não sobrescrever, elas não podem ser restauradas aqui: {{ recoveryWhat }}.</span>
+    <span class="tm-actions">
+      <button v-if="Object.keys(recovery.draft.forms).length" class="tm-btn small" @click="copyRecoveredJson"><i class="pi pi-copy" aria-hidden="true" /> Copiar JSON</button>
+      <button v-if="recovery.draft.xml" class="tm-btn small" @click="downloadRecoveredXml"><i class="pi pi-download" aria-hidden="true" /> Baixar XML</button>
+      <button class="tm-btn small" @click="discardLocal">Descartar</button>
+    </span>
   </div>
 
   <div v-if="version && version.status !== 'draft'" class="tm-note" style="margin:-6px 0 14px">
@@ -353,8 +806,10 @@ onBeforeUnmount(() => {
   <div v-if="version" class="tm-tabbar">
     <button class="tm-tab" :class="{ active: tab === 'stages' }" @click="switchTab('stages')">Etapas <span class="tm-tab-count">{{ version.stages.length }}</span></button>
     <button class="tm-tab" :class="{ active: tab === 'forms' }" @click="switchTab('forms')">Formulários <span class="tm-tab-count">{{ humanStages.length }}</span></button>
-    <button class="tm-tab" :class="{ active: tab === 'diagram' }" @click="switchTab('diagram')">Diagrama BPMN</button>
+    <button class="tm-tab" :class="{ active: tab === 'diagram' }" @click="switchTab('diagram')">Diagrama BPMN<span v-if="diagramStack.canUndo" class="dirty-dot" role="img" aria-label="Alterações do diagrama ainda não aplicadas" title="Alterações do diagrama ainda não aplicadas" /></button>
     <button class="tm-tab" :class="{ active: tab === 'settings' }" @click="switchTab('settings')">Configurações</button>
+    <button class="tm-tab" :class="{ active: tab === 'history' }" @click="switchTab('history')"><i class="pi pi-history" aria-hidden="true" style="margin-right:5px;font-size:11px" />Histórico</button>
+    <div v-if="showUndoBar" class="undo-slot"><UndoRedoBar :undo-label="undoLabel" :redo-label="redoLabel" :busy="undoBusy" :icon-only="narrow" @undo="doUndo" @redo="doRedo" /></div>
   </div>
 
   <div v-if="problems.length && showProblems && version" class="problems tm-panel">
@@ -450,18 +905,22 @@ onBeforeUnmount(() => {
       <section v-else class="tm-panel tm-empty"><strong>Selecione um formulário</strong>Formulários existem apenas em tarefas humanas.</section>
     </div>
 
-    <!-- DIAGRAMA -->
-    <DiagramTab
-      v-else-if="tab === 'diagram'"
-      :flow-key="flowKey"
-      :version="version"
+    <!-- DIAGRAMA: fica vivo fora desta cadeia (abaixo), para o modo Editar não perder o que não foi aplicado -->
+    <template v-else-if="tab === 'diagram'" />
+
+    <!-- HISTÓRICO -->
+    <HistoryTab
+      v-else-if="tab === 'history'"
+      :base="base"
+      :version="version.version"
+      :can-change="isDraft && session.can('design')"
       :editable="editable"
-      :problems="problems"
-      :selected-key="selectedKey"
-      :focus-request="diagramFocus"
-      @select="(k) => { selectedKey = k; tab = 'stages' }"
-      @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
-      @imported="(v) => applyVersion(v)"
+      :unsaved-forms="pendingCount > 0"
+      :focus="historyFocus"
+      @result="applyHistoryResult"
+      @failed="onUndoError"
+      @conflict="(c) => (conflict = c)"
+      @discard-local="discardLocalEdits"
     />
 
     <!-- CONFIGURAÇÕES -->
@@ -498,6 +957,23 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
+    <!-- montado na primeira visita e mantido: trocar de aba só esconde -->
+    <DiagramTab
+      v-if="diagramVisited"
+      v-show="tab === 'diagram'"
+      ref="diagramRef"
+      @stack="onDiagramStack"
+      :flow-key="flowKey"
+      :version="version"
+      :editable="editable"
+      :problems="problems"
+      :selected-key="selectedKey"
+      :focus-request="diagramFocus"
+      @select="(k) => { selectedKey = k; tab = 'stages' }"
+      @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
+      @imported="(v) => applyVersion(v)"
+    />
+
     <div class="editor-foot">
       <span class="tm-muted" style="font-size:11px">{{ status }}</span>
       <span class="tm-muted" style="font-size:11px">Versão {{ version.version }} · revisão {{ version.lockVersion }}</span>
@@ -520,6 +996,9 @@ onBeforeUnmount(() => {
     </table>
   </Dialog>
 
+  <HistoryDialogs :confirm-undo="null" :conflict="conflict" :restore="null" :unsaved-forms="false" :busy="false" @close-conflict="conflict = null" @see-later="seeLaterChange" />
+  <EditIdleNotice :visible="lock.idleWarning.value && lock.mine.value" @keep="lock.keepEditing()" @release="lock.releaseKeepViewing()" />
+  <TakeOverDialog v-model:visible="showTakeover" :edit="lock.edit.value" :busy="lock.busy.value" @confirm="takeEdit(true)" />
   <DeleteFlowDialog v-if="deleting && flow" :flow="flow" :mode="deleting" :version="version?.version" @close="deleting = null" @deleted="afterDelete" />
   <FormJsonDialog
     v-if="jsonForm && version && schemas[jsonForm.formKey]"
@@ -535,6 +1014,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.dirty-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
+.undo-slot { margin-left: auto; align-self: center; flex: none; }
 .editor-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 4px 0 18px; }
 .editor-title { display: flex; align-items: flex-start; gap: 12px; }
 .editor-grid { display: grid; grid-template-columns: 250px minmax(280px, 0.85fr) minmax(440px, 1.65fr); gap: 14px; align-items: start; }

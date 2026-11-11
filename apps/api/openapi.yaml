@@ -28,6 +28,7 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,160}$' } }
     CorrelationId: { name: X-Correlation-Id, in: header, required: false, schema: { type: string } }
+    EditSession: { name: X-Edit-Session, in: header, required: false, description: "Identificador da aba (8 a 64 caracteres: letras, números e - _ : .). Toda alteração de rascunho exige que esta aba tenha a edição exclusiva (POST .../edit-lock); sem ela: 423 edit_lock_required, draft_locked ou edit_lock_lost, com o EditState atual em `edit` (ADR-0024).", schema: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' } }
   responses:
     Problem:
       description: Erro (RFC 7807)
@@ -106,11 +107,57 @@ components:
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        code: { type: string, examples: [validation_failed, forbidden, not_found, stale_task, task_unavailable, idempotency_key_reused, deploy_pending, integration_unavailable] }
+        code: { type: string, examples: [validation_failed, forbidden, not_found, stale_task, task_unavailable, idempotency_key_reused, deploy_pending, integration_unavailable, draft_locked, edit_lock_required, edit_lock_lost, takeover_forbidden] }
         instance: { type: string }
         correlationId: { type: string }
         errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
         problems: { type: array, items: { $ref: '#/components/schemas/ValidationProblem' } }
+        edit: { description: "Nos erros 423 draft_locked, edit_lock_required e edit_lock_lost e no 403 takeover_forbidden: o estado atual da edição, para a tela não precisar de outra chamada", allOf: [{ $ref: '#/components/schemas/EditState' }] }
+    EditState:
+      type: object
+      description: "Edição exclusiva do rascunho (ADR-0024). Rascunho livre: holder null e os demais campos null/false. Rascunho publicado: o campo `edit` da versão é null."
+      properties:
+        holder:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            photo: { type: [object, 'null'], properties: { version: { type: string } } }
+        since: { type: [string, 'null'], format: date-time }
+        lastActivityAt: { type: [string, 'null'], format: date-time }
+        expiresAt: { type: [string, 'null'], format: date-time, description: "Sem renew até aqui, a edição volta a ficar livre (BPM_DRAFT_EDIT_IDLE_MINUTES, 15 por padrão)" }
+        mine: { type: boolean, description: "true só se a aba do pedido (X-Edit-Session) é a que tem a edição" }
+        sameUserOtherSession: { type: boolean, description: "A mesma pessoa tem a edição em outra aba" }
+        canTakeOver: { type: boolean, description: "Quem pergunta pode assumir: própria outra aba, ou processes.manage e papel de edição para a de outra pessoa" }
+    HistoryItem:
+      type: object
+      description: "Evento do histórico do rascunho. `summary` é a frase completa em português, sem horário: a tela insere a hora de `reverts.at` (\"Desfez a alteração de HH:MM: ...\") e de `restoredTo.at` (\"Voltou o rascunho ao estado de HH:MM e desfez N alterações.\")."
+      properties:
+        id: { type: string, format: uuid }
+        seq: { type: integer }
+        at: { type: string, format: date-time }
+        user: { type: object, properties: { id: { type: [string, 'null'] }, name: { type: string }, photo: { type: [object, 'null'] } } }
+        area: { type: string, enum: [stage, form, diagram, edit, history] }
+        kind: { type: string, examples: [stage_added, stage_updated, stage_deleted, stages_reordered, transitions_changed, form_saved, form_copied, diagram_imported, undo, redo, restore, edit_acquired, edit_released, edit_taken_over, edit_expired, draft_created, published] }
+        summary: { type: string }
+        targetKey: { type: [string, 'null'] }
+        targetLabel: { type: [string, 'null'] }
+        undone: { type: boolean }
+        undoneBy: { type: [object, 'null'], properties: { eventId: { type: string }, at: { type: string, format: date-time }, user: { type: object } } }
+        revertsEventId: { type: [string, 'null'] }
+        reverts: { type: [object, 'null'], properties: { id: { type: string }, at: { type: string, format: date-time } } }
+        restoredTo: { type: [object, 'null'], properties: { id: { type: string }, at: { type: string, format: date-time } } }
+        canUndo: { type: boolean, description: "Áreas stage, form e diagram, e desfazer/refazer (area history, kind undo|redo). edit e restore nunca." }
+        cannotUndoReason: { type: [string, 'null'] }
+    DraftEditor:
+      type: object
+      description: "Quem está com a edição do rascunho do fluxo; só aparece no catálogo e em GET /flows/{key} para quem lê definições"
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, 'null'] }
+        since: { type: string, format: date-time }
+        mine: { type: boolean, description: "Qualquer aba do próprio usuário" }
+        photo: { type: [object, 'null'], properties: { version: { type: string } }, description: "Foto importada; bytes em GET /definitions/{key}/versions/{version}/people/{id}/photo?v=" }
     ValidationProblem:
       type: object
       properties:
@@ -185,6 +232,7 @@ components:
               label: { type: string }
               stages: { type: array, items: { type: string } }
         openingStageKey: { type: [string, 'null'] }
+        edit: { description: "Só em GET .../versions/{version} e POST .../versions: estado da edição exclusiva do rascunho; null se a versão não é rascunho", oneOf: [{ $ref: '#/components/schemas/EditState' }, { type: 'null' }] }
     InstanceSummary:
       type: object
       properties:
@@ -244,7 +292,7 @@ paths:
     get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores", responses: { '200': { description: OK } } }
   /catalog/processes:
     get:
-      summary: Catálogo permitido ao usuário
+      summary: "Catálogo permitido ao usuário. Cada item traz `draftEditor` ({id, name, since, mine} ou null): quem está com a edição do rascunho (só para quem lê definições)"
       parameters: [{ name: category, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }]
       responses: { '200': { description: OK } }
   /flows:
@@ -281,25 +329,96 @@ paths:
   /definitions/{key}/versions:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
     get: { summary: "Versões", responses: { '200': { description: OK } } }
-    post: { summary: "Novo rascunho clonado da última versão (publicadas são imutáveis)", responses: { '201': { description: Criado } } }
+    post:
+      summary: "Novo rascunho clonado da última versão (publicadas são imutáveis). Com `sessionId`, um rascunho novo já sai com a edição da aba; se o rascunho já existia, a edição só é tomada se estiver livre. A resposta traz `edit`."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' } } }
+      responses: { '201': { description: Criado, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } } }
   /definitions/{key}/versions/{version}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    get: { summary: "Versão com etapas, rotas, campos e validação", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } } } }
-    delete: { summary: "Descarta o rascunho de um fluxo já publicado (versões publicadas são imutáveis → 409 not_draft)", responses: { '204': { description: Descartado }, '409': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Versão com etapas, rotas, campos, validação e `edit` (estado da edição exclusiva; leitura nunca é bloqueada)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } } } }
+    delete: { summary: "Descarta o rascunho de um fluxo já publicado (exige a edição; versões publicadas são imutáveis → 409 not_draft)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '204': { description: Descartado }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/edit-lock:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get: { summary: "Lê o estado da edição exclusiva (o front consulta a cada 20 s no modo somente leitura)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: "{ edit: EditState|null }" } } }
+    post:
+      summary: "Toma a edição do rascunho (idempotente para a mesma aba). `takeover: true` assume a de outra aba (própria) ou de outra pessoa (processes.manage e papel de edição → senão 403 takeover_forbidden). Ocupado e sem takeover: 423 draft_locked."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionId], properties: { sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' }, takeover: { type: boolean }, resumeSessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$', description: "F5 com sessionId novo: o id da carga anterior. Retoma só se for a mesma pessoa e a liberação adiada (release deferred) desse id ainda estiver na janela de 15 s; aba duplicada (a original não saiu) recebe 423 draft_locked com sameUserOtherSession." } } }
+      responses: { '200': { description: "{ edit: EditState }" }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } }
+    delete: { summary: "Liberar edição: o dono da edição libera de qualquer aba, mesmo sem o X-Edit-Session da aba que a tomou (ex.: catálogo após F5). De outra pessoa é ignorado (204); para tirar a edição de alguém use POST com takeover. Sair do editor não libera: só este DELETE, fechar a aba (release), publicar/descartar ou 15 min sem renew", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '204': { description: Liberado } } }
+  /definitions/{key}/versions/{version}/edit-lock/renew:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    post:
+      summary: "Atividade da aba: renova o prazo (a leitura não renova). Sem edição vigente e livre, retoma; de outra aba: 423 edit_lock_lost."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionId], properties: { sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' } } }
+      responses: { '200': { description: "{ edit: EditState }" }, '423': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/people/{userId}/photo:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Foto de quem aparece neste rascunho (quem está com a edição ou autor de um evento do histórico), para quem lê definições. Mesma resposta e cache de /me/photo (ETag, If-None-Match → 304); use ?v=<photo.version> para invalidar. 404 sem foto ou para quem não aparece no rascunho (a tela usa as iniciais).", parameters: [{ name: v, in: query, schema: { type: string } }], responses: { '200': { description: Imagem }, '304': { description: Sem mudança }, '404': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/history:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get:
+      summary: "Histórico de alterações do rascunho, da mais nova para a mais antiga (ADR-0024). Leitura com a mesma permissão de GET da versão; continua legível depois da publicação. Resposta: { items: HistoryItem[], nextCursor, total, changeCount (total sem a área edit, com os mesmos filtros), draftCreatedAt }"
+      parameters:
+        - { name: area, in: query, schema: { type: string, enum: [stage, form, diagram, edit, history] } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, description: "Data ou data-hora ISO (início do dia)" } }
+        - { name: to, in: query, schema: { type: string, description: "Data ou data-hora ISO (fim do dia)" } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, schema: { type: string, description: "nextCursor da página anterior" } }
+      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/history/undo-state:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get: { summary: "Botões Desfazer/Refazer por aba: { stages, forms, diagram }, cada um { undo, redo } = { eventId, summary, at } ou null. Desfazer = a última alteração minha na área, ativa e sem conflito; Refazer = o último desfazer meu na área, enquanto não houver alteração minha nova nela. Refazer = POST history/{redo.eventId}/undo.", responses: { '200': { description: OK } } }
+  /definitions/{key}/versions/{version}/history/{id}:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    get: { summary: "Detalhe: { event: HistoryItem, context: { stageName, formTitle }, changes: [{ label, before, after }], laterChanges: [{ id, at, user, summary }] } (sem XML)", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/history/{id}/restore-preview:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    get: { summary: "O que \"voltar a este ponto\" desfaz: { events: [{ id, at, user, summary }] (todos), total, othersCount, others: [{ id, name, count }] }", responses: { '200': { description: OK } } }
+  /definitions/{key}/versions/{version}/history/{id}/undo:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    post: { summary: "Desfaz a alteração (ou refaz, quando o alvo é um desfazer). Grava um evento novo; nunca apaga. Exige a edição. Resposta: { version, event: HistoryItem, undoState }. 409 undo_conflict com blockedBy { id, at, user, summary }; 409 already_undone, not_undoable, version_not_draft.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/history/{id}/restore:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    post: { summary: "Volta o rascunho ao estado logo depois do evento: desfaz todas as alterações posteriores, de qualquer pessoa, numa transação só, e grava um evento history/restore. Exige a edição. Resposta: { version, event, undoState }. 409 nothing_to_restore.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/edit-lock/release:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    post:
+      summary: "Libera a edição com o sessionId no corpo (para quando a aba fecha); só libera se for a aba que a tem. Com deferred: true (pagehide), a edição fica com a aba por 15 s: um acquire/renew com o mesmo sessionId (F5) retoma; senão vence e fica livre. Exige autenticação como as demais rotas."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionId], properties: { sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' }, deferred: { type: boolean, description: "pagehide: segura 15 s para o F5 retomar" } } }
+      responses: { '204': { description: Liberado } }
   /definitions/{key}/versions/{version}/stages:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Adiciona etapa (tarefa humana já com formulário; decisão/integração/timer/fim sem formulário)", responses: { '201': { description: Criado }, '409': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Adiciona etapa (tarefa humana já com formulário; decisão/integração/timer/fim sem formulário). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '201': { description: Criado }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/stages/{stageKey}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/StageKey' }]
-    patch: { summary: "Atualiza nome, tipo, raia, instrução ou configuração", responses: { '200': { description: OK } } }
-    delete: { summary: "Remove etapa (reconecta predecessores; mantém ao menos uma tarefa humana)", responses: { '200': { description: OK } } }
+    patch: { summary: "Atualiza nome, tipo, raia, instrução ou configuração. Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
+    delete: { summary: "Remove etapa (reconecta predecessores; mantém ao menos uma tarefa humana). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/stages-order:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    put: { summary: "Reordenação visual", responses: { '200': { description: OK } } }
+    put: { summary: "Reordenação visual. Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/stages/{stageKey}/transitions:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/StageKey' }]
     put:
-      summary: Define "O que ocorre depois?" (condições em DSL; nada de expressão livre)
+      summary: Define "O que ocorre depois?" (condições em DSL; nada de expressão livre). Exige a edição do rascunho.
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
       requestBody:
         content:
           application/json:
@@ -309,26 +428,26 @@ paths:
                 transitions:
                   type: array
                   items: { type: object, properties: { target: { type: string }, condition: { $ref: '#/components/schemas/Condition' }, isDefault: { type: boolean }, label: { type: string } } }
-      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } }
   /definitions/{key}/versions/{version}/forms/{formKey}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
     get: { summary: "Schema Form.io (sem credenciais/URLs administrativas)", responses: { '200': { description: OK } } }
-    put: { summary: "Salva schema (somente rascunho; sanitizado - sem JS livre, templates, fontes externas ou HTML perigoso; 422 validation_failed com errors por key do componente, ex.: chave repetida ou componente não suportado)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } } }
+    put: { summary: "Salva schema (somente rascunho, com a edição do rascunho; idempotente: o mesmo conteúdo não muda nada, nem lockVersion, nem histórico; salvamentos seguidos do mesmo formulário pela mesma pessoa em até BPM_DRAFT_FORM_MERGE_MINUTES (10) viram uma entrada do histórico; aceita fetch keepalive com X-Edit-Session; sanitizado - sem JS livre, templates, fontes externas ou HTML perigoso; 422 validation_failed com errors por key do componente, ex.: chave repetida ou componente não suportado)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/forms/{formKey}/copy-from:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
-    post: { summary: "Usar outro formulário como modelo (cópia independente)", responses: { '200': { description: OK } } }
+    post: { summary: "Usar outro formulário como modelo (cópia independente). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/bpmn:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get: { summary: "BPMN 2.0 XML (gerado para rascunho; congelado para publicada)", responses: { '200': { description: OK, content: { application/xml: {} } } } }
   /definitions/{key}/versions/{version}/bpmn/import:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Importa BPMN (subset suportado; preserva formulários por element_id)", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Importa BPMN (subset suportado; preserva formulários por element_id). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/validate:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Valida etapas, formulários, rotas, campos, papéis, timers e integrações", responses: { '200': { description: OK } } }
+    post: { summary: "Valida etapas, formulários, rotas, campos, papéis, timers e integrações. Quem pode editar precisa ter a edição do rascunho; quem só lê (ex.: auditor) valida sem ela.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/publish:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Publica (Bpm.Publisher); congela artefatos e agenda deploy via outbox", responses: { '202': { description: Aceito }, '422': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Publica (Bpm.Publisher); congela artefatos e agenda deploy via outbox e libera a edição. Quem pode editar precisa ter a edição do rascunho; quem só publica age em rascunho livre.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '202': { description: Aceito }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /process-instances:
     get:
       summary: Grid de solicitações visível ao usuário

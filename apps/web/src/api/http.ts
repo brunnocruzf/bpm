@@ -31,6 +31,12 @@ let onMaintenance: (() => void) | null = null
 /** Restauração em andamento (503 maintenance) ou aguardando revisão (503 safe_mode). */
 export function setMaintenanceHandler(fn: () => void) { onMaintenance = fn }
 
+let editSession: string | null = null
+/** Aba com a edição exclusiva de um rascunho: vai em `X-Edit-Session` nas mutações (quem decide é o servidor). */
+export function setEditSession(id: string | null) { editSession = id }
+
+let lastToken: string | null = null
+
 export function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
@@ -43,8 +49,10 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Correlation-Id': newId() }
   const token = await auth.getToken()
   if (token) headers.Authorization = `Bearer ${token}`
+  lastToken = token
   const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('bpm_local_csrf='))?.slice('bpm_local_csrf='.length)
   if (csrf) headers['X-BPM-CSRF'] = decodeURIComponent(csrf)
+  if (editSession && (opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')) !== 'GET') headers['X-Edit-Session'] = editSession
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey
   if (opts.ifMatch !== undefined) headers['If-Match'] = String(opts.ifMatch)
 
@@ -80,6 +88,20 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
   if (response.status === 204) return null as T
   if (opts.raw) return (await response.text()) as T
   return (await response.json()) as T
+}
+
+/**
+ * Envio que sobrevive ao fechamento da aba (liberar a edição). O `sendBeacon` não leva o cabeçalho de
+ * autorização, então usa `fetch` com `keepalive` e o último token já obtido.
+ */
+export function apiKeepalive(path: string, body: unknown) {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Correlation-Id': newId() }
+  if (lastToken) headers.Authorization = `Bearer ${lastToken}`
+  const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('bpm_local_csrf='))?.slice('bpm_local_csrf='.length)
+  if (csrf) headers['X-BPM-CSRF'] = decodeURIComponent(csrf)
+  try {
+    void fetch(new URL(BASE + path, window.location.origin), { method: 'POST', headers, body: JSON.stringify(body), keepalive: true, credentials: 'same-origin' }).catch(() => undefined)
+  } catch { /* a aba já está fechando */ }
 }
 
 /**

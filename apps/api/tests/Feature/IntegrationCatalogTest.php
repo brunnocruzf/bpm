@@ -498,6 +498,7 @@ class IntegrationCatalogTest extends TestCase
 
         // em uso num formulário e numa etapa de fluxo: não pode ser excluído
         $this->as('designer')->postJson('/api/v1/flows', ['name' => 'Fluxo mapeado', 'category' => 'Compras'])->assertCreated();
+        $this->takeEdit('fluxo_mapeado', 1);
         $base = '/api/v1/definitions/fluxo_mapeado/versions/1';
         $this->as('designer')->putJson("$base/forms/f_etapa_1", ['schema' => ['components' => [
             ['type' => 'textfield', 'key' => 'fornecedor', 'label' => 'Fornecedor', 'input' => true, 'disabled' => true],

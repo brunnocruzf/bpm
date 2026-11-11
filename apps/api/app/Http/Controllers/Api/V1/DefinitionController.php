@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Flow\BpmnGenerator;
 use App\Flow\BpmnImporter;
+use App\Flow\DraftEditLocks;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowGraph;
 use App\Flow\FlowPresenter;
 use App\Flow\FormSchemaService;
+use App\Flow\History\DraftHistory;
 use App\Flow\PublishService;
 use App\Flow\StageService;
 use App\Flow\VersionService;
@@ -24,6 +26,14 @@ use Illuminate\Support\Facades\DB;
 /** Versões, etapas, rotas, formulários, BPMN, validação e publicação. */
 class DefinitionController extends ApiController
 {
+    public function __construct(private readonly DraftEditLocks $locks, private readonly DraftHistory $history) {}
+
+    /** Alteração do rascunho com o evento do histórico na mesma transação. */
+    private function recorded(ProcessDefinitionVersion $version, string $area, string $kind, callable $mutation): mixed
+    {
+        return $this->history->capture($version, $this->user(), $area, $kind, $mutation);
+    }
+
     private function readable(string $key, int|string $v): ProcessDefinitionVersion
     {
         if (! $this->canReadDefinitions()) {
@@ -33,11 +43,16 @@ class DefinitionController extends ApiController
         return $this->findVersion($this->findCatalog($key), $v);
     }
 
-    private function writable(string $key, int|string $v): ProcessDefinitionVersion
+    /** Alteração do rascunho: papel de edição e, em rascunho, a edição exclusiva da aba (X-Edit-Session). */
+    private function writable(Request $request, string $key, int|string $v): ProcessDefinitionVersion
     {
         $this->requireRole('designer', 'admin');
+        $version = $this->findVersion($this->findCatalog($key), $v);
+        if ($version->isDraft()) {
+            $this->locks->assertHolder($version, $this->user(), DraftEditLockController::sessionHeader($request));
+        }
 
-        return $this->findVersion($this->findCatalog($key), $v);
+        return $version;
     }
 
     private function stage(ProcessDefinitionVersion $version, string $stageKey): ProcessStageVersion
@@ -66,44 +81,54 @@ class DefinitionController extends ApiController
     }
 
     /** POST /definitions/{key}/versions — novo rascunho clonado da última versão. */
-    public function createDraft(string $key, VersionService $service): JsonResponse
+    public function createDraft(Request $request, string $key, VersionService $service): JsonResponse
     {
         $this->requireRole('designer', 'admin');
-        $version = $service->createDraft($this->findCatalog($key), $this->user());
+        $data = $request->validate(['sessionId' => ['nullable', 'string', 'regex:/^[A-Za-z0-9\-_:.]{8,64}$/']]);
+        $catalog = $this->findCatalog($key);
+        $existing = $catalog->draftVersion();
+        $version = $service->createDraft($catalog, $this->user());
+        // rascunho novo já sai com a edição; um existente só é tomado se estiver livre
+        $sessionId = $data['sessionId'] ?? null;
+        if ($sessionId !== null && ($existing === null || $this->locks->active($version) === null)) {
+            $this->locks->acquire($version, $this->user(), $sessionId);
+        }
 
-        return response()->json(FlowPresenter::version($version), 201);
+        return response()->json([...FlowPresenter::version($version), 'edit' => $this->locks->state($version, $this->user(), $sessionId)], 201);
     }
 
     /** Descarta o rascunho em edição de um fluxo já publicado (a versão publicada continua valendo). */
-    public function discardDraft(string $key, string $v, FlowDeletionService $service): Response
+    public function discardDraft(Request $request, string $key, string $v, FlowDeletionService $service): Response
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $service->discardDraft($version->catalog, $version, $this->user());
 
         return response()->noContent();
     }
 
-    public function show(string $key, string $v): JsonResponse
+    public function show(Request $request, string $key, string $v): JsonResponse
     {
-        return response()->json(FlowPresenter::version($this->readable($key, $v)));
+        $version = $this->readable($key, $v);
+
+        return response()->json([...FlowPresenter::version($version), 'edit' => $this->locks->state($version, $this->user(), DraftEditLockController::sessionHeader($request))]);
     }
 
     public function addStage(Request $request, string $key, string $v, StageService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate([
             'type' => ['required', 'string'],
             'after' => ['nullable', 'string', 'max:64'],
             'name' => ['nullable', 'string', 'max:120'],
         ]);
-        $stage = $service->add($version, $data['type'], $data['after'] ?? null, $data['name'] ?? null, $this->user());
+        $stage = $this->recorded($version, 'stage', 'stage_added', fn () => $service->add($version, $data['type'], $data['after'] ?? null, $data['name'] ?? null, $this->user()));
 
         return response()->json(['stage' => ['key' => $stage->stage_key], 'version' => FlowPresenter::version($version->fresh())], 201);
     }
 
     public function updateStage(Request $request, string $key, string $v, string $stageKey, StageService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $attrs = $request->validate([
             'name' => ['sometimes', 'string', 'max:120'],
             'type' => ['sometimes', 'string'],
@@ -112,31 +137,31 @@ class DefinitionController extends ApiController
             'config' => ['sometimes', 'array'],
             'lockVersion' => ['sometimes', 'integer'],
         ]);
-        $service->update($this->stage($version, $stageKey), $attrs, $this->user());
+        $this->recorded($version, 'stage', 'stage_updated', fn () => $service->update($this->stage($version, $stageKey), $attrs, $this->user()));
 
         return response()->json(FlowPresenter::version($version->fresh()));
     }
 
-    public function deleteStage(string $key, string $v, string $stageKey, StageService $service): JsonResponse
+    public function deleteStage(Request $request, string $key, string $v, string $stageKey, StageService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
-        $service->delete($this->stage($version, $stageKey), $this->user());
+        $version = $this->writable($request, $key, $v);
+        $this->recorded($version, 'stage', 'stage_deleted', fn () => $service->delete($this->stage($version, $stageKey), $this->user()));
 
         return response()->json(FlowPresenter::version($version->fresh()));
     }
 
     public function reorderStages(Request $request, string $key, string $v, StageService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate(['keys' => ['required', 'array', 'max:500'], 'keys.*' => ['string', 'max:64']]);
-        $service->reorder($version, $data['keys'], $this->user());
+        $this->recorded($version, 'stage', 'stages_reordered', fn () => $service->reorder($version, $data['keys'], $this->user()));
 
         return response()->json(FlowPresenter::version($version->fresh()));
     }
 
     public function setTransitions(Request $request, string $key, string $v, string $stageKey, StageService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate([
             'transitions' => ['present', 'array', 'max:20'],
             'transitions.*.target' => ['required', 'string', 'max:64'],
@@ -144,7 +169,7 @@ class DefinitionController extends ApiController
             'transitions.*.isDefault' => ['nullable', 'boolean'],
             'transitions.*.label' => ['nullable', 'string', 'max:120'],
         ]);
-        $service->setTransitions($this->stage($version, $stageKey), $data['transitions'], $this->user());
+        $this->recorded($version, 'stage', 'transitions_changed', fn () => $service->setTransitions($this->stage($version, $stageKey), $data['transitions'], $this->user()));
 
         return response()->json(FlowPresenter::version($version->fresh()));
     }
@@ -165,14 +190,14 @@ class DefinitionController extends ApiController
     /** PUT .../forms/{formKey} — salva schema Form.io apenas em rascunho, após sanitização. */
     public function saveForm(Request $request, string $key, string $v, string $formKey, FormSchemaService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate([
             'schema' => ['required', 'array'],
             'schema.components' => ['present', 'array'],
             'title' => ['nullable', 'string', 'max:160'],
             'lockVersion' => ['nullable', 'integer'],
         ]);
-        $form = $service->save($this->form($version, $formKey), $data['schema'], $data['title'] ?? null, $this->user(), $data['lockVersion'] ?? null);
+        $form = $this->recorded($version, 'form', 'form_saved', fn () => $service->save($this->form($version, $formKey), $data['schema'], $data['title'] ?? null, $this->user(), $data['lockVersion'] ?? null));
 
         return response()->json([
             'id' => $form->id, 'formKey' => $form->form_key, 'title' => $form->title, 'hash' => $form->hash,
@@ -183,10 +208,10 @@ class DefinitionController extends ApiController
 
     public function copyForm(Request $request, string $key, string $v, string $formKey, FormSchemaService $service): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate(['sourceFormId' => ['required', 'uuid']]);
         $source = FormSchemaVersion::find($data['sourceFormId']) ?? throw ApiProblem::notFound('Formulário modelo não encontrado.');
-        $form = $service->copyFrom($this->form($version, $formKey), $source, $this->user());
+        $form = $this->recorded($version, 'form', 'form_copied', fn () => $service->copyFrom($this->form($version, $formKey), $source, $this->user()));
 
         return response()->json(['id' => $form->id, 'formKey' => $form->form_key, 'schema' => $form->schema]);
     }
@@ -224,26 +249,33 @@ class DefinitionController extends ApiController
 
     public function importBpmn(Request $request, string $key, string $v, BpmnImporter $importer): JsonResponse
     {
-        $version = $this->writable($key, $v);
+        $version = $this->writable($request, $key, $v);
         $data = $request->validate(['xml' => ['required', 'string', 'max:2097152']]);
-        $summary = $importer->import($version, $data['xml'], $this->user());
+        $summary = $this->recorded($version, 'diagram', 'diagram_imported', fn () => $importer->import($version, $data['xml'], $this->user()));
 
         return response()->json(['summary' => $summary, 'version' => FlowPresenter::version($version->fresh())]);
     }
 
-    public function validateVersion(string $key, string $v, PublishService $service): JsonResponse
+    public function validateVersion(Request $request, string $key, string $v, PublishService $service): JsonResponse
     {
         $version = $this->readable($key, $v);
+        if ($version->isDraft() && DraftEditLocks::canEdit($this->user())) {
+            $this->locks->assertHolder($version, $this->user(), DraftEditLockController::sessionHeader($request));
+        }
         $problems = $service->validate($version);
 
         return response()->json(['problems' => $problems, 'valid' => ! collect($problems)->contains('severity', 'error')]);
     }
 
-    public function publish(string $key, string $v, PublishService $service): JsonResponse
+    public function publish(Request $request, string $key, string $v, PublishService $service): JsonResponse
     {
         $this->requireRole('publisher', 'admin');
         $version = $this->findVersion($this->findCatalog($key), $v);
+        if ($version->isDraft()) {
+            $this->locks->assertHolderOrFree($version, $this->user(), DraftEditLockController::sessionHeader($request));
+        }
         $published = $service->publish($version, $this->user());
+        $this->locks->clear($published, $this->user(), 'published');
 
         return response()->json(FlowPresenter::version($published), 202);
     }

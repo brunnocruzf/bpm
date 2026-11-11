@@ -11,7 +11,77 @@ export interface Problem {
   correlationId?: string
   errors?: Record<string, string[]>
   problems?: ValidationProblem[]
+  /** 423 de edição exclusiva: o estado atual da edição vem junto, sem outra chamada */
+  edit?: EditState | null
+  /** 409 undo_conflict: a alteração posterior que impede desfazer só esta */
+  blockedBy?: HistoryRef | null
 }
+
+/** Quem está com a edição exclusiva do rascunho (`holder` nulo = livre). */
+export interface EditState {
+  holder: { id: string; name: string; photo?: { version?: string } | null } | null
+  since: string | null
+  lastActivityAt: string | null
+  expiresAt: string | null
+  mine: boolean
+  sameUserOtherSession: boolean
+  canTakeOver: boolean
+}
+
+/** Áreas do histórico de um rascunho (as Configurações do fluxo ficam de fora). */
+export type HistoryArea = 'stage' | 'form' | 'diagram' | 'edit' | 'history'
+/** Áreas que têm Desfazer/Refazer, uma por aba do editor. */
+export type UndoArea = 'stages' | 'forms' | 'diagram'
+export interface HistoryUser { id: string; name: string; photo?: { version?: string } | null }
+export interface HistoryRef { id: string; at: string; user?: HistoryUser; summary?: string }
+
+export interface HistoryItem {
+  id: string
+  seq: number
+  at: string
+  user: HistoryUser
+  area: HistoryArea
+  kind: string
+  /** texto completo em português, sem horário: a hora é composta na tela a partir de `at`, `reverts` e `restoredTo` */
+  summary: string
+  targetKey?: string | null
+  targetLabel?: string | null
+  undone: boolean
+  undoneBy: { eventId: string; at: string; user: HistoryUser } | null
+  /** este evento é um desfazer: a alteração que ele desfez */
+  reverts?: { id: string; at: string } | null
+  /** este evento é "voltar a um ponto": o ponto */
+  restoredTo?: { id: string; at: string } | null
+  canUndo: boolean
+  cannotUndoReason?: string | null
+}
+
+export interface HistoryPage {
+  items: HistoryItem[]
+  nextCursor: string | null
+  total: number
+  /** só alterações (sem os eventos de edição); enquanto a API não mandar, a tela conta as da página quando ela é a única */
+  changeCount?: number
+  draftCreatedAt: string | null
+}
+export interface HistoryDetail {
+  event: HistoryItem
+  context: { stageName?: string | null; formTitle?: string | null }
+  changes: { label: string; before: string | null; after: string | null }[]
+  laterChanges: { id: string; at: string; user: HistoryUser; summary: string }[]
+}
+export interface RestorePreview {
+  events: { id: string; at: string; user: HistoryUser; summary: string }[]
+  total: number
+  othersCount: number
+  others: { id: string; name: string; count: number }[]
+}
+export interface UndoSlot { eventId: string; summary: string; at: string }
+export type UndoState = Record<UndoArea, { undo: UndoSlot | null; redo: UndoSlot | null }>
+export interface HistoryResult { version: Version; event: HistoryItem; undoState: UndoState }
+
+/** Edição ativa de um rascunho, como o catálogo a lista. */
+export interface DraftEditor { id: string; name: string; since: string; mine: boolean; photo?: { version?: string } | null }
 
 export interface Me {
   id: string
@@ -66,6 +136,7 @@ export interface CatalogItem {
   openInstances: number
   updatedAt: string | null
   canStart?: boolean
+  draftEditor?: DraftEditor | null
 }
 
 export interface ConditionRule { field: string; operator: string; value: string | number | boolean | null }
@@ -120,6 +191,7 @@ export interface Version {
   fields: FieldInfo[]
   userFields: UserFieldInfo[]
   openingStageKey: string | null
+  edit?: EditState | null
 }
 
 export interface FormSchema { display?: string; components: any[] }

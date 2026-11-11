@@ -25,6 +25,11 @@ class FormSchemaService
         $version = $form->definitionVersion;
         StageService::assertDraft($version, $lockVersion);
         $clean = $this->sanitizer->sanitize($schema);
+        // salvamento automático: o mesmo conteúdo não muda nada (nem lockVersion, nem auditoria, nem histórico)
+        $newTitle = $title !== null && trim($title) !== '' ? mb_substr(strip_tags(trim($title)), 0, 160) : $form->title;
+        if (FormioSchema::hash($clean) === $form->hash && $newTitle === $form->title && json_encode($clean) === json_encode($form->schema)) {
+            return $form;
+        }
 
         return DB::transaction(function () use ($form, $clean, $title, $user, $version) {
             $beforeFields = array_map(fn ($f) => $f['type'].': '.$f['label'], FormioSchema::fieldMap((array) $form->schema));

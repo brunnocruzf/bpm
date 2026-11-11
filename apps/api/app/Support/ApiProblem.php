@@ -40,6 +40,12 @@ class ApiProblem extends RuntimeException
         return new self(409, 'Conflito', $detail, $code, [], $extra);
     }
 
+    /** @param array<string, mixed> $extra */
+    public static function locked(string $detail, string $code, array $extra = []): self
+    {
+        return new self(423, 'Rascunho em edição', $detail, $code, [], $extra);
+    }
+
     /** @param array<string, array<int,string>> $errors */
     public static function validation(array $errors, string $detail = 'Verifique os campos destacados.'): self
     {

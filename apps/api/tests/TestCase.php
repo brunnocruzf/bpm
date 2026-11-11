@@ -3,8 +3,11 @@
 namespace Tests;
 
 use App\Engine\EngineCommandProcessor;
+use App\Flow\DraftEditLocks;
+use App\Models\DraftEditLock;
 use App\Models\EngineCommand;
 use App\Models\NotificationMessage;
+use App\Models\ProcessDefinitionVersion;
 use App\Models\ReportJob;
 use App\Models\User;
 use App\Notifications\NotificationSender;
@@ -38,7 +41,20 @@ abstract class TestCase extends BaseTestCase
         $this->app['auth']->forgetGuards();
         $this->flushHeaders(); // cabeçalhos (ex.: Idempotency-Key) persistem entre requisições do mesmo teste
 
-        return $this->withHeader('Authorization', 'Bearer dev:'.$username);
+        // a aba de teste: quem chama takeEdit() tem a edição do rascunho (ADR-0024)
+        return $this->withHeader('Authorization', 'Bearer dev:'.$username)->withHeader('X-Edit-Session', self::EDIT_SESSION);
+    }
+
+    protected const EDIT_SESSION = 'test-edit-session';
+
+    /** Toma a edição exclusiva do rascunho para a aba de teste do usuário (as mutações do rascunho exigem). */
+    protected function takeEdit(string $flowKey, int $version, string $username = 'designer', string $session = self::EDIT_SESSION, bool $handOver = false): void
+    {
+        $v = ProcessDefinitionVersion::whereHas('catalog', fn ($q) => $q->where('key', $flowKey))->where('version', $version)->firstOrFail();
+        if ($handOver) {
+            DraftEditLock::whereKey($v->id)->delete(); // quem editava saiu do editor
+        }
+        app(DraftEditLocks::class)->acquire($v, $this->dev($username), $session);
     }
 
     /** Envia as notificações vencidas do outbox de e-mail (jobs são descartados pela fila "null"). */
