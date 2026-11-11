@@ -72,8 +72,18 @@ const details = computed(() => {
 })
 
 /** `restoredXml`: desenho recuperado da cópia local (entra no modo Editar como alteração não aplicada) */
+/** a aba fica montada e escondida (v-show): carregar com largura 0 quebra o zoom do bpmn-js (escala não finita) */
+let loadWhenVisible = false
+const hidden = () => !view.canvasEl.value || view.canvasEl.value.getClientRects().length === 0
+
 async function load(restoredXml?: string) {
   if (!view.canvasEl.value) return
+  // escondida: carrega quando a aba voltar a aparecer (o desenho recuperado nunca chega aqui escondido)
+  if (!restoredXml && hidden()) {
+    loadWhenVisible = true
+    return
+  }
+  loadWhenVisible = false
   loading.value = true
   detailsKey.value = null
   try {
@@ -267,7 +277,8 @@ onBeforeUnmount(() => modeler?.destroy())
 defineExpose({
   undo: () => modeler?.get('commandStack').undo(),
   redo: () => modeler?.get('commandStack').redo(),
-  resized: () => modeler?.get('canvas').resized(),
+  /** a aba voltou a aparecer: faz a carga adiada ou só recalcula o tamanho */
+  resized: () => (loadWhenVisible ? void load() : modeler?.get('canvas').resized()),
   /** XML do desenho em edição (para a cópia local); nulo fora do modo Editar */
   getXml: async (): Promise<string | null> => (modeler && editing.value ? (await modeler.saveXML({ format: true })).xml : null),
   /** recoloca um desenho recuperado no modo Editar, sem ir ao servidor */
