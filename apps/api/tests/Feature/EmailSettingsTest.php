@@ -247,6 +247,31 @@ class EmailSettingsTest extends TestCase
         $this->assertSame([], $fallback['inline']);
     }
 
+    public function test_outgoing_email_converts_a_webp_logo_to_png_before_embedding(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD sem suporte a WebP.');
+        }
+        $img = imagecreatetruecolor(20, 10);
+        ob_start();
+        imagewebp($img, null, 90);
+        $webp = (string) ob_get_clean();
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.webp', $webp);
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.webp', 'content_type' => 'image/webp',
+            'size' => strlen($webp), 'width' => 20, 'height' => 10, 'sha256' => str_repeat('c', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+
+        $mail = app(EmailLayoutRenderer::class)->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), ['orgName' => 'IMS', 'logos' => ['main' => $asset->id]]);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+        $this->assertSame('logo.png', $mail['inline'][0]['name']);
+        $this->assertStringStartsWith("\x89PNG", $mail['inline'][0]['bytes']);
+    }
+
     public function test_email_renderer_uses_carbone_html_when_enabled_and_escapes_template_data(): void
     {
         config(['bpm.reports.carbone' => [
