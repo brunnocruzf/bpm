@@ -152,13 +152,17 @@ final class EmailLayoutRenderer
         }
 
         $url = $appUrl.'/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12);
-        // SVG não é exibido por Outlook/Gmail: nesse caso fica o link público
+        // SVG não é exibido por Outlook/Gmail: nesse caso fica o link público; WebP é convertido para PNG
         $type = strtolower((string) $asset->content_type);
-        if ($embed && in_array($type, ['image/png', 'image/jpeg', 'image/gif'], true)) {
+        if ($embed && in_array($type, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
             try {
                 $bytes = Storage::disk($asset->disk)->get($asset->object_key);
             } catch (Throwable) {
                 $bytes = null;
+            }
+            if ($type === 'image/webp' && is_string($bytes) && $bytes !== '') {
+                $bytes = $this->webpToPng($bytes);
+                $type = 'image/png';
             }
             if (is_string($bytes) && $bytes !== '') {
                 $cid = 'bpm-logo@bpm.tmsa';
@@ -168,6 +172,25 @@ final class EmailLayoutRenderer
         }
 
         return '<img src="'.e($url).'" alt="'.e('Logo '.$orgName).'" height="48" style="display:block;height:48px;max-width:190px;width:auto;border:0;outline:none;text-decoration:none;">';
+    }
+
+    /** Outlook desktop não exibe WebP; devolve null se o GD não conseguir converter (aí fica o link público). */
+    private function webpToPng(string $webp): ?string
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagepng')) {
+            return null;
+        }
+        $img = @imagecreatefromstring($webp);
+        if ($img === false) {
+            return null;
+        }
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        ob_start();
+        imagepng($img, null, 9);
+        $png = (string) ob_get_clean();
+
+        return $png !== '' ? $png : null;
     }
 
     private function renderWithCarbone(string $template, array $data): ?string
