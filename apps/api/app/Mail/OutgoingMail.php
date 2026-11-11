@@ -2,7 +2,7 @@
 
 namespace App\Mail;
 
-/** Mensagem a enviar (texto simples + HTML escapado). Sem anexos por padrão. */
+/** Mensagem a enviar (texto simples + HTML escapado). Anexos somente como imagens incorporadas (logo). */
 final class OutgoingMail
 {
     public function __construct(
@@ -13,6 +13,8 @@ final class OutgoingMail
         public readonly string $html,
         public readonly string $messageKey,
         public readonly ?string $correlationId = null,
+        /** @var list<array{cid:string,name:string,contentType:string,bytes:string}> imagens incorporadas (referenciadas no HTML por cid:) */
+        public readonly array $inline = [],
     ) {}
 
     /** Message-ID determinístico: reenvios da mesma notificação mantêm o mesmo identificador. */

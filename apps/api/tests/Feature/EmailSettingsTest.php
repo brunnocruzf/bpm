@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\FakeMail;
@@ -218,6 +219,32 @@ class EmailSettingsTest extends TestCase
         $this->assertStringContainsString('A conferência foi concluída', $html);
         $this->assertStringContainsString('Confira os detalhes abaixo.', $html);
         $this->assertStringContainsString('Ver processo', $html);
+    }
+
+    public function test_outgoing_email_embeds_the_logo_as_cid_and_falls_back_to_the_public_link(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.png', 'PNGBYTES');
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.png', 'content_type' => 'image/png',
+            'size' => 8, 'width' => 240, 'height' => 80, 'sha256' => str_repeat('b', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+        $branding = ['orgName' => 'TMSA', 'logos' => ['main' => $asset->id]];
+        $renderer = app(EmailLayoutRenderer::class);
+
+        $mail = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertCount(1, $mail['inline']);
+        $this->assertSame('PNGBYTES', $mail['inline'][0]['bytes']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+
+        // arquivo ausente: mantém o link público e não anexa nada
+        Storage::disk('local')->delete('branding/logo-main.png');
+        $fallback = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+        $this->assertStringContainsString('/api/v1/public/branding/assets/'.$asset->id, $fallback['html']);
+        $this->assertSame([], $fallback['inline']);
     }
 
     public function test_email_renderer_uses_carbone_html_when_enabled_and_escapes_template_data(): void
