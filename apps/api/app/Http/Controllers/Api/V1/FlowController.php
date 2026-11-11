@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Audit\AuditDiff;
+use App\Flow\DraftEditLocks;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowFactory;
 use App\Flow\FlowPresenter;
@@ -19,7 +20,7 @@ use Illuminate\Http\Response;
 class FlowController extends ApiController
 {
     /** GET /catalog/processes — catálogo permitido ao usuário. */
-    public function catalog(Request $request): JsonResponse
+    public function catalog(Request $request, DraftEditLocks $locks): JsonResponse
     {
         $user = $this->user();
         $designer = $this->canReadDefinitions();
@@ -37,9 +38,12 @@ class FlowController extends ApiController
 
         $totals = ProcessInstance::selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
         $open = ProcessInstance::whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
-        $items = $query->get()->map(fn (ProcessCatalog $c) => [
+        $catalogs = $query->get();
+        $editors = $designer ? $locks->draftEditors($catalogs->pluck('id')->all(), $user) : [];
+        $items = $catalogs->map(fn (ProcessCatalog $c) => [
             ...FlowPresenter::catalog($c, (int) ($totals[$c->id] ?? 0), (int) ($open[$c->id] ?? 0)),
             'canStart' => $c->publishedVersion?->isDeployed() && Access::canStart($user, $c),
+            'draftEditor' => $editors[$c->id] ?? null,
         ]);
 
         return response()->json(['data' => $items]);
@@ -65,7 +69,7 @@ class FlowController extends ApiController
         ], 201);
     }
 
-    public function show(string $key): JsonResponse
+    public function show(string $key, DraftEditLocks $locks): JsonResponse
     {
         $catalog = $this->findCatalog($key);
         if (! $this->canReadDefinitions() && ! $catalog->current_published_version_id) {
@@ -73,7 +77,10 @@ class FlowController extends ApiController
         }
 
         return response()->json([
-            'flow' => FlowPresenter::catalog($catalog),
+            'flow' => [
+                ...FlowPresenter::catalog($catalog),
+                'draftEditor' => $this->canReadDefinitions() ? ($locks->draftEditors([$catalog->id], $this->user())[$catalog->id] ?? null) : null,
+            ],
             'versions' => $catalog->versions()->get()->map(fn (ProcessDefinitionVersion $v) => [
                 'version' => $v->version,
                 'status' => $v->status,

@@ -9,6 +9,7 @@ use App\Backup\RuntimeState;
 use App\Engine\EngineCommandProcessor;
 use App\Engine\ExternalJobWorker;
 use App\Engine\ProjectionSync;
+use App\Flow\DraftEditLocks;
 use App\Identity\DirectorySyncService;
 use App\Identity\UserPhotoService;
 use App\Integrations\Rest\OpenApiImporter;
@@ -115,6 +116,13 @@ Artisan::command('bpm:reports-expire', function (ReportService $reports) {
         $this->info("Arquivos de relatório expirados: $n");
     }
 })->purpose('Remove artefatos de relatório vencidos (retenção configurável)');
+
+Artisan::command('bpm:draft-locks-expire', function (DraftEditLocks $locks) {
+    $n = $locks->expireStale();
+    if ($n) {
+        $this->info("Edições de rascunho expiradas: $n");
+    }
+})->purpose('Libera e audita as edições exclusivas de rascunho sem atividade (BPM_DRAFT_EDIT_IDLE_MINUTES)');
 
 Artisan::command('bpm:audit-retention', function (AuditRetentionService $retention) {
     $r = $retention->run();
@@ -243,6 +251,7 @@ Schedule::command('bpm:cleanup-orphans')->hourly()->onOneServer();
 Schedule::command('bpm:directory-photos')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();
+Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
 Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();

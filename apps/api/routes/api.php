@@ -14,6 +14,8 @@ use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AttachmentController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DefinitionController;
+use App\Http\Controllers\Api\V1\DraftEditLockController;
+use App\Http\Controllers\Api\V1\DraftHistoryController;
 use App\Http\Controllers\Api\V1\FlowController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
@@ -89,6 +91,18 @@ Route::prefix('v1')->group(function () {
         Route::post('definitions/{key}/versions', [DefinitionController::class, 'createDraft']);
         Route::prefix('definitions/{key}/versions/{version}')->whereNumber('version')->group(function () {
             Route::get('/', [DefinitionController::class, 'show']);
+            Route::get('edit-lock', [DraftEditLockController::class, 'show']);
+            Route::post('edit-lock', [DraftEditLockController::class, 'acquire']);
+            Route::delete('edit-lock', [DraftEditLockController::class, 'destroy']);
+            Route::post('edit-lock/renew', [DraftEditLockController::class, 'renew']);
+            Route::post('edit-lock/release', [DraftEditLockController::class, 'release']);
+            Route::get('people/{userId}/photo', [DraftEditLockController::class, 'photo'])->whereUuid('userId');
+            Route::get('history', [DraftHistoryController::class, 'index']);
+            Route::get('history/undo-state', [DraftHistoryController::class, 'undoState']);
+            Route::get('history/{id}', [DraftHistoryController::class, 'show'])->whereUuid('id');
+            Route::get('history/{id}/restore-preview', [DraftHistoryController::class, 'restorePreview'])->whereUuid('id');
+            Route::post('history/{id}/undo', [DraftHistoryController::class, 'undo'])->whereUuid('id');
+            Route::post('history/{id}/restore', [DraftHistoryController::class, 'restore'])->whereUuid('id');
             Route::delete('/', [DefinitionController::class, 'discardDraft'])->middleware('throttle:20,1');
             Route::post('stages', [DefinitionController::class, 'addStage']);
             Route::put('stages-order', [DefinitionController::class, 'reorderStages']);

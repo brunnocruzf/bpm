@@ -27,8 +27,11 @@ class FlowAuthoringTest extends TestCase
 
     private function createFlow(string $name = 'Solicitação de compra'): array
     {
-        return $this->as('designer')->postJson('/api/v1/flows', ['name' => $name, 'category' => 'Compras', 'description' => 'Teste'])
+        $res = $this->as('designer')->postJson('/api/v1/flows', ['name' => $name, 'category' => 'Compras', 'description' => 'Teste'])
             ->assertCreated()->json();
+        $this->takeEdit($res['flow']['key'], 1);
+
+        return $res;
     }
 
     public function test_new_flow_creates_draft_first_human_stage_linked_form_and_initial_path_atomically(): void
@@ -109,11 +112,12 @@ class FlowAuthoringTest extends TestCase
         // publicado: nunca é excluído; o rascunho da v2 pode ser descartado e a v1 continua
         $this->configureValidFlow();
         FakeFlowable::install();
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson('/api/v1/definitions/solicitacao_de_compra/versions/1/publish')->assertStatus(202);
         $this->drainOutbox();
         $this->as('designer')->deleteJson('/api/v1/flows/solicitacao_de_compra?confirm=solicitacao_de_compra')->assertStatus(409)->assertJsonPath('code', 'flow_published');
         $this->as('designer')->deleteJson('/api/v1/definitions/solicitacao_de_compra/versions/1')->assertStatus(409)->assertJsonPath('code', 'not_draft');
-        $this->as('designer')->postJson('/api/v1/definitions/solicitacao_de_compra/versions')->assertCreated();
+        $this->as('designer')->postJson('/api/v1/definitions/solicitacao_de_compra/versions', ['sessionId' => self::EDIT_SESSION])->assertCreated();
         $this->as('designer')->deleteJson('/api/v1/definitions/solicitacao_de_compra/versions/2')->assertNoContent();
         $this->assertSame([1], ProcessCatalog::where('key', 'solicitacao_de_compra')->firstOrFail()->versions()->pluck('version')->all());
         $this->assertTrue(AuditEvent::where('action', 'version.draft_discarded')->exists());
@@ -128,6 +132,7 @@ class FlowAuthoringTest extends TestCase
         $this->assertCount(2, $saved['components']);
 
         FakeFlowable::install();
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson("$base/publish")->assertStatus(202)->assertJsonPath('status', 'published');
         $this->assertSame(1, EngineCommand::where('command', 'DEPLOY')->count());
         $this->drainOutbox();
@@ -154,6 +159,7 @@ class FlowAuthoringTest extends TestCase
         $this->assertTrue($codes->contains('form_empty'));
         $this->assertSame('etapa_1', $problems->firstWhere('code', 'form_empty')['stageKey']);
 
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson("$base/publish")->assertStatus(422)->assertJsonPath('code', 'validation_failed');
         $this->as('designer')->postJson("$base/publish")->assertForbidden();
     }

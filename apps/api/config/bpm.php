@@ -235,6 +235,13 @@ return [
         'require_distinct_publisher' => (bool) env('BPM_REQUIRE_DISTINCT_PUBLISHER', false),
     ],
 
+    'drafts' => [
+        // Edição exclusiva do rascunho (ADR-0024): minutos sem atividade (renew) até a edição voltar a ficar livre.
+        'edit_idle_minutes' => max(1, (int) env('BPM_DRAFT_EDIT_IDLE_MINUTES', 15)),
+        // salvamentos seguidos do mesmo formulário pela mesma pessoa viram uma entrada do histórico (0 = não funde)
+        'form_merge_minutes' => max(0, (int) env('BPM_DRAFT_FORM_MERGE_MINUTES', 10)),
+    ],
+
     'sequences' => [
         'digits' => 6,
         // Apresentação do ano: 'yy' (ex.: /26) ou 'yyyy'. Máscara final pendente de aprovação.

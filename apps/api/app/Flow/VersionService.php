@@ -2,6 +2,7 @@
 
 namespace App\Flow;
 
+use App\Flow\History\DraftHistory;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
@@ -72,6 +73,7 @@ class VersionService
                 ]);
             }
             AuditLogger::record('version.draft_created', 'process_definition_version', $draft->id, ['from' => $source->version, 'version' => $draft->version]);
+            app(DraftHistory::class)->note($draft, $user, 'draft_created', 'Criou o rascunho v'.$draft->version.' a partir da v'.$source->version.' publicada.');
 
             return $draft;
         });

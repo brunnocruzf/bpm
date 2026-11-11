@@ -2,6 +2,7 @@
 
 namespace App\Flow;
 
+use App\Flow\History\DraftHistory;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
@@ -89,6 +90,7 @@ class FlowFactory
             ProcessTransitionVersion::create(['definition_version_id' => $version->id, 'element_id' => 'flow_etapa_1_fim', 'source_stage_id' => $stage->id, 'target_stage_id' => $end->id, 'position' => 0]);
 
             AuditLogger::record('flow.created', 'process_catalog', $catalog->id, ['key' => $key, 'version' => 1], null, $user);
+            app(DraftHistory::class)->note($version, $user, 'draft_created', 'Criou o fluxo e o rascunho v1.');
 
             return $catalog;
         });
