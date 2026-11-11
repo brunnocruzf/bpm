@@ -201,6 +201,8 @@ async function exportXml() {
 async function importXml(xml: string) {
   try {
     const res = await api<{ summary: { created: string[]; removed: string[]; updated: number }; version: Version }>(`${base()}/bpmn/import`, { method: 'POST', body: { xml } })
+    // aplicado: nada mais pendente, então a versão nova recarrega o desenho (o watch da lockVersion pula quem tem pendência)
+    modified.value = false
     emit('imported', res.version)
     const s = res.summary
     notify.success(`Diagrama aplicado: ${s.updated} etapa(s) atualizada(s), ${s.created.length} criada(s), ${s.removed.length} removida(s). Formulários foram preservados pelo ID BPMN.`)
