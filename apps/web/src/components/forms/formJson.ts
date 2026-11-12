@@ -162,6 +162,21 @@ export function plainTextInputs(components: unknown[]): any[] {
   return visit(Array.isArray(components) ? components : [])
 }
 
+/**
+ * Resposta já enviada (histórico de etapas, detalhe da submissão): nada é preenchido, então o "*" de
+ * obrigatório só confunde. Percorre colunas, tabelas e grades, pois `validate` pode estar em qualquer nível.
+ */
+export function withoutRequired<T>(schema: T): T {
+  const visit = (node: any): any => {
+    if (Array.isArray(node)) return node.map(visit)
+    if (!node || typeof node !== 'object') return node
+    const c: any = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, visit(v)]))
+    if (c.validate && typeof c.validate === 'object' && c.validate.required) c.validate = { ...c.validate, required: false }
+    return c
+  }
+  return visit(schema)
+}
+
 export class FormJsonError extends Error {
   readonly line?: number
   readonly column?: number

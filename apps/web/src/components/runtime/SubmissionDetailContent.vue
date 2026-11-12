@@ -1,17 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { HistoryEntry } from '@/api/types'
 import { fmtDateTime } from '@/composables/format'
 import FormRenderer from '@/components/forms/FormRenderer.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
+import { withoutRequired } from '@/components/forms/formJson'
 
-defineProps<{ entry: HistoryEntry; showHeader?: boolean }>()
+const props = defineProps<{ entry: HistoryEntry; showHeader?: boolean }>()
+// resposta já enviada: sem marcador de obrigatório
+const schema = computed(() => props.entry.form ? withoutRequired(props.entry.form.schema) : null)
 </script>
 
 <template>
   <div v-if="showHeader !== false" class="tm-muted submission-detail-meta">
     Preenchido por <b>{{ entry.authorName }}</b> em {{ fmtDateTime(entry.createdAt) }}<template v-if="entry.revision !== null"> · revisão {{ entry.revision }}</template><template v-if="entry.form?.hash"> · schema da época <code>{{ entry.form.hash.slice(0, 10) }}</code></template>
   </div>
-  <FormRenderer v-if="entry.form" :schema="entry.form.schema" :data="entry.payload ?? {}" read-only />
+  <FormRenderer v-if="schema" :schema="schema" :data="entry.payload ?? {}" read-only />
   <div v-if="entry.metadata?.lookups && Object.keys(entry.metadata.lookups).length" class="tm-note">
     <i class="pi pi-database" />
     <span>

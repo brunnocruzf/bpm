@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { HistoryEntry } from '@/api/types'
 import StageHistory from './StageHistory.vue'
 
-vi.mock('@/components/forms/FormRenderer.vue', () => ({ default: { template: '<div class="history-form" />' } }))
+vi.mock('@/components/forms/FormRenderer.vue', () => ({ default: { props: ['schema'], template: '<div class="history-form" :data-schema="JSON.stringify(schema)" />' } }))
 
 const form = (id: string, stageName: string, createdAt: string, authorName: string, revision: number): HistoryEntry => ({
   id, kind: 'form', stageKey: id, stageName, authorName, createdAt, revision,
@@ -20,7 +20,6 @@ function render(entries: HistoryEntry[]) {
     props: { entries },
     global: {
       stubs: {
-        FormRenderer: { template: '<div class="history-form" />' },
         AttachmentList: true,
       },
     },
@@ -82,6 +81,16 @@ describe('StageHistory', () => {
     })
     await wrapper.findAll('button').find((b) => b.text().includes('Imprimir etapa'))!.trigger('click')
     expect(wrapper.emitted('print')).toEqual([['f1']])
+  })
+
+  it('não marca campos como obrigatórios no preenchimento já enviado', () => {
+    const entry = form('f1', 'Avaliação', '2026-11-12T09:00:00Z', 'Clara', 1)
+    entry.form!.schema = { components: [{ type: 'select', key: 'avaliacao', label: 'Avaliação do Comitê', validate: { required: true } }] }
+
+    const schema = render([entry]).find('.history-form').attributes('data-schema')
+
+    expect(schema).toContain('"key":"avaliacao"')
+    expect(schema).not.toContain('"required":true')
   })
 
   it('usa nome e data na legenda, nunca o identificador técnico', () => {
