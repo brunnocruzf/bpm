@@ -37,10 +37,13 @@ class ProcessDefinitionVersion extends Model
 
     public const STATUS_RETIRED = 'retired';
 
+    /** Cópia oculta do rascunho que o "Testar rascunho" executa (nunca listada como versão). */
+    public const STATUS_TEST = 'test';
+
     protected $table = 'process_definition_version';
 
     protected $fillable = [
-        'catalog_id', 'version', 'status', 'bpmn_xml', 'settings', 'hash', 'validation_result',
+        'catalog_id', 'version', 'status', 'test_of_version_id', 'bpmn_xml', 'settings', 'hash', 'validation_result',
         'engine_deployment_id', 'engine_definition_id', 'lock_version',
         'created_by', 'updated_by', 'published_by', 'published_at',
     ];

@@ -240,6 +240,9 @@ return [
         'edit_idle_minutes' => max(1, (int) env('BPM_DRAFT_EDIT_IDLE_MINUTES', 15)),
         // salvamentos seguidos do mesmo formulário pela mesma pessoa viram uma entrada do histórico (0 = não funde)
         'form_merge_minutes' => max(0, (int) env('BPM_DRAFT_FORM_MERGE_MINUTES', 10)),
+        // Testar rascunho: dias até o teste expirar e testes em andamento por pessoa e fluxo
+        'test_retention_days' => max(1, (int) env('BPM_DRAFT_TEST_RETENTION_DAYS', 14)),
+        'test_max_running' => max(1, (int) env('BPM_DRAFT_TEST_MAX_RUNNING', 3)),
     ],
 
     'sequences' => [

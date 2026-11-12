@@ -256,3 +256,44 @@ describe('editor de fluxos: salvamento automático e recuperação', () => {
     expect(w.text()).not.toContain('Encontramos alterações')
   })
 })
+
+describe('editor de fluxos: Testar rascunho', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const testBtn = (w: Awaited<ReturnType<typeof render>>) => w.find('.editor-top').findAll('button').find((b) => b.text().includes('Testar rascunho') || b.text().includes('antes de testar') || b.text().includes('Preparando o teste'))
+
+  it('o botão fica entre Validar e Publicar, com ícone pi-bolt e o texto visível', async () => {
+    const w = await render(mine)
+    const labels = w.find('.editor-top').findAll('button').map((b) => b.text())
+    const v = labels.findIndex((t) => t.includes('Validar'))
+    const t = labels.findIndex((t) => t.includes('Testar rascunho'))
+    const p = labels.findIndex((t) => t.includes('Publicar'))
+    expect(v).toBeGreaterThan(-1)
+    expect(t).toBeGreaterThan(v)
+    expect(p).toBeGreaterThan(t)
+    expect(testBtn(w)!.find('i').classes()).toContain('pi-bolt')
+    expect(testBtn(w)!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('também aparece para quem só visualiza (sem a edição exclusiva) e tem permissão', async () => {
+    const w = await render(() => { throw new ApiError({ title: 'Bloqueado', status: 423, code: 'draft_locked', edit: edit() }) })
+    expect(testBtn(w)).toBeDefined()
+  })
+
+  it('clicar abre o diálogo de preparo e pede POST /tests ao servidor', async () => {
+    const w = await render(mine)
+    const posts = () => vi.mocked(api).mock.calls.filter(([p, o]) => String(p).endsWith('/tests') && (o as { method?: string })?.method === 'POST')
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (String(path).endsWith('/tests') && opts?.method === 'POST') return { id: 't1', status: 'preparing', reusedDeployment: false, displayNumber: null }
+      if (path === '/draft-tests/t1') return { id: 't1', status: 'preparing' }
+      if (path.endsWith('/edit-lock')) return { edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }
+      return null
+    })
+    await testBtn(w)!.trigger('click')
+    await flushPromises()
+    expect(posts()).toHaveLength(1)
+    expect(w.findComponent({ name: 'PrepareTestDialog' }).props('visible')).toBe(true)
+    expect(testBtn(w)!.attributes('aria-busy')).toBe('true')
+    expect(testBtn(w)!.text()).toContain('Preparando o teste')
+  })
+})

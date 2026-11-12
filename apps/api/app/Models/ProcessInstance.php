@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $started_at
  * @property Carbon|null $ended_at
  * @property Carbon|null $synced_at
+ * @property bool $is_test
  */
 class ProcessInstance extends Model
 {
@@ -44,12 +46,23 @@ class ProcessInstance extends Model
     protected $fillable = [
         'catalog_id', 'definition_version_id', 'number', 'sequence_year', 'sequence_value', 'engine_process_instance_id',
         'requester_id', 'requester_name', 'requester_area', 'status', 'result', 'end_stage_key', 'data',
-        'started_at', 'ended_at', 'synced_at',
+        'started_at', 'ended_at', 'synced_at', 'is_test',
     ];
+
+    /**
+     * Só solicitações reais: as do "Testar rascunho" (is_test) ficam fora de /tasks, relatórios, monitor, catálogo e busca.
+     *
+     * @param  Builder<ProcessInstance>  $query
+     */
+    public function scopeReal(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('is_test'), false);
+    }
 
     protected function casts(): array
     {
         return [
+            'is_test' => 'boolean',
             'data' => 'array',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',

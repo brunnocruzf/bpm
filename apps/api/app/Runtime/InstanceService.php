@@ -9,11 +9,13 @@ use App\Forms\SubmissionProcessor;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessCatalog;
+use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,14 +48,32 @@ class InstanceService
             throw ApiProblem::conflict('A versão publicada ainda está sendo implantada no engine. Tente novamente em instantes.', 'deploy_pending');
         }
 
+        return $this->open($user, $catalog, $version, $data);
+    }
+
+    /**
+     * Abre a solicitação numa versão implantada. Com `$test`, é a solicitação do "Testar rascunho": numeração própria
+     * ({PREFIXO}-T0003, contínua, sem ano) e marcada is_test, fora das telas e relatórios reais.
+     *
+     * @param  array<string,mixed>  $data
+     */
+    public function open(User $user, ProcessCatalog $catalog, ProcessDefinitionVersion $version, array $data, bool $test = false): ProcessInstance
+    {
         $graph = FlowGraph::load($version);
         $opening = $graph->openingStage();
 
-        [$instance, $command] = DB::transaction(function () use ($user, $catalog, $version, $opening, $data) {
-            $seq = $this->sequences->next('instance:'.$catalog->key);
-            $number = $this->sequences->format($catalog->instance_prefix, $seq['value'], $seq['year']);
+        [$instance, $command] = DB::transaction(function () use ($user, $catalog, $version, $opening, $data, $test) {
+            if ($test) {
+                // ano fixo: a sequência de teste não reinicia a cada ano, então o número nunca se repete
+                $seq = $this->sequences->next('test:'.$catalog->key, CarbonImmutable::create(2000));
+                $number = sprintf('%s-T%04d', $catalog->instance_prefix, $seq['value']);
+            } else {
+                $seq = $this->sequences->next('instance:'.$catalog->key);
+                $number = $this->sequences->format($catalog->instance_prefix, $seq['value'], $seq['year']);
+            }
 
             $instance = ProcessInstance::create([
+                'is_test' => $test,
                 'catalog_id' => $catalog->id,
                 'definition_version_id' => $version->id,
                 'number' => $number,

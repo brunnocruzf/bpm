@@ -36,8 +36,8 @@ class FlowController extends ApiController
             $query->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('description', 'like', "%$q%"));
         }
 
-        $totals = ProcessInstance::selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
-        $open = ProcessInstance::whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
+        $totals = ProcessInstance::real()->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
+        $open = ProcessInstance::real()->whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
         $catalogs = $query->get();
         $editors = $designer ? $locks->draftEditors($catalogs->pluck('id')->all(), $user) : [];
         $items = $catalogs->map(fn (ProcessCatalog $c) => [

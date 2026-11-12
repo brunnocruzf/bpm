@@ -26,6 +26,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'catalog', component: () => import('./views/CatalogView.vue') },
       { path: 'flows/:flowKey/edit', name: 'flow-editor', component: () => import('./views/FlowEditorView.vue'), props: true },
+      { path: 'flows/:flowKey/tests/:id', name: 'flow-test', component: () => import('./views/TestRunView.vue'), props: true },
       { path: 'flows/:flowKey/start', name: 'flow-start', component: () => import('./views/StartView.vue'), props: true },
       { path: 'flows/:flowKey/results', name: 'flow-results', component: () => import('./views/ResultsView.vue'), props: true },
       { path: 'tasks', name: 'inbox', component: () => import('./views/InboxView.vue') },

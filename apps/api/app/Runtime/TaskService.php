@@ -122,9 +122,9 @@ class TaskService
     }
 
     /** @param array<string,mixed> $data */
-    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion): TaskProjection
+    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false): TaskProjection
     {
-        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion) {
+        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester) {
             $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
             if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
                 throw ApiProblem::conflict('Esta tarefa já foi concluída ou está em processamento.', 'task_unavailable');
@@ -132,7 +132,8 @@ class TaskService
             if ($rowVersion !== null && $rowVersion !== $task->row_version) {
                 throw ApiProblem::conflict('A tarefa foi alterada desde que você a abriu. Recarregue a página.', 'stale_task', ['rowVersion' => $task->row_version]);
             }
-            if (! Access::canWork($user, $task)) {
+            // o testador do "Testar rascunho" conclui qualquer etapa da sua solicitação de teste
+            if (! $asTester && ! Access::canWork($user, $task)) {
                 throw ApiProblem::forbidden('Você não pode concluir esta tarefa (assuma-a ou verifique seu grupo).');
             }
 
@@ -191,6 +192,7 @@ class TaskService
                 'submission' => $submission->id,
                 'revision' => $revision,
                 'fields' => array_keys($processed->data),
+                ...($asTester ? ['actedAsTester' => true] : []),
             ], $instance->id);
 
             $command = EngineCommand::create([

@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DefinitionController;
 use App\Http\Controllers\Api\V1\DraftEditLockController;
 use App\Http\Controllers\Api\V1\DraftHistoryController;
+use App\Http\Controllers\Api\V1\DraftTestController;
 use App\Http\Controllers\Api\V1\FlowController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
@@ -97,6 +98,9 @@ Route::prefix('v1')->group(function () {
             Route::post('edit-lock/renew', [DraftEditLockController::class, 'renew']);
             Route::post('edit-lock/release', [DraftEditLockController::class, 'release']);
             Route::get('people/{userId}/photo', [DraftEditLockController::class, 'photo'])->whereUuid('userId');
+            Route::get('tests', [DraftTestController::class, 'index']);
+            Route::post('tests', [DraftTestController::class, 'store'])->middleware('throttle:20,1');
+            Route::delete('tests', [DraftTestController::class, 'destroyAll']);
             Route::get('history', [DraftHistoryController::class, 'index']);
             Route::get('history/undo-state', [DraftHistoryController::class, 'undoState']);
             Route::get('history/{id}', [DraftHistoryController::class, 'show'])->whereUuid('id');
@@ -118,6 +122,19 @@ Route::prefix('v1')->group(function () {
             Route::post('publish', [DefinitionController::class, 'publish']);
             Route::get('stages/{stageKey}/notification-preview', [StageNotificationController::class, 'preview']);
             Route::post('stages/{stageKey}/notification-test', [StageNotificationController::class, 'test'])->middleware('throttle:10,1');
+        });
+
+        // Testar rascunho (solicitações is_test, isoladas das reais)
+        Route::prefix('draft-tests/{id}')->whereUuid('id')->group(function () {
+            Route::get('/', [DraftTestController::class, 'show']);
+            Route::delete('/', [DraftTestController::class, 'destroy']);
+            Route::post('start', [DraftTestController::class, 'start'])->middleware('throttle:30,1');
+            Route::post('tasks/{taskId}/complete', [DraftTestController::class, 'complete'])->whereUuid('taskId');
+            Route::post('stop', [DraftTestController::class, 'stop']);
+            Route::get('emails/{emailId}', [DraftTestController::class, 'email'])->whereUuid('emailId');
+            Route::post('ax/{jobId}/resolve', [DraftTestController::class, 'resolveIntegration'])->where('jobId', '[A-Za-z0-9\-_.:]{1,80}');
+            Route::post('ax/{jobId}/fail', [DraftTestController::class, 'failIntegration'])->where('jobId', '[A-Za-z0-9\-_.:]{1,80}');
+            Route::post('advance-timer', [DraftTestController::class, 'advanceTimer']);
         });
 
         // Instâncias

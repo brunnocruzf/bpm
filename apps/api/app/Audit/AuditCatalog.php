@@ -42,6 +42,10 @@ final class AuditCatalog
         'draft.edit_expired' => ['definition', 'Edição do rascunho expirada por inatividade'],
         'draft.change_undone' => ['definition', 'Alteração do rascunho desfeita'],
         'draft.restored_to_point' => ['definition', 'Rascunho voltado a um ponto do histórico'],
+        'draft.test.started' => ['definition', 'Teste de rascunho iniciado'],
+        'draft.test.completed' => ['definition', 'Teste de rascunho concluído'],
+        'draft.test.stopped' => ['definition', 'Teste de rascunho encerrado'],
+        'draft.test.deleted' => ['definition', 'Teste de rascunho apagado'],
         'version.published' => ['definition', 'Versão publicada'],
         // Engine
         'engine.deployed' => ['engine', 'Deploy confirmado pelo engine'],

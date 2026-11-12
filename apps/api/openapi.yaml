@@ -149,6 +149,78 @@ components:
         restoredTo: { type: [object, 'null'], properties: { id: { type: string }, at: { type: string, format: date-time } } }
         canUndo: { type: boolean, description: "Áreas stage, form e diagram, e desfazer/refazer (area history, kind undo|redo). edit e restore nunca." }
         cannotUndoReason: { type: [string, 'null'] }
+    DraftTestSummary:
+      type: object
+      description: "Teste de rascunho (Testar rascunho): execução real e isolada no Flowable, numa cópia oculta do rascunho com chave de processo própria ({key}__teste). Fica fora de /tasks, relatórios, monitor, catálogo, busca e da numeração oficial."
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: [string, 'null'], description: "Único, ex.: IRR-T0003; null até abrir (start)" }
+        displayNumber: { type: [string, 'null'], description: "Para o título, ex.: T-0003" }
+        status: { type: string, enum: [preparing, ready, processing, running, paused_ax, waiting_timer, completed, stopped, failed], description: "preparing: implantando no motor; ready: implantado, falta abrir; processing: o motor está avançando; running: há etapa para o testador; paused_ax/waiting_timer: fases C; completed/stopped/failed: fim" }
+        createdBy: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        draftVersion: { type: integer }
+        draftHash: { type: string, description: "Retrato do rascunho testado" }
+        draftChangedSince: { type: boolean, description: "O rascunho mudou depois deste teste (o teste roda a versão retratada)" }
+        reusedDeployment: { type: boolean, description: "Reaproveitou a implantação de teste anterior (mesmo conteúdo)" }
+        expiresAt: { type: string, format: date-time, description: "Retenção (BPM_DRAFT_TEST_RETENTION_DAYS, 14)" }
+    DraftTest:
+      allOf:
+        - $ref: '#/components/schemas/DraftTestSummary'
+        - type: object
+          properties:
+            flow: { type: object, properties: { key: { type: string }, name: { type: string } } }
+            result: { type: [string, 'null'], description: "Resultado do fim alcançado (ex.: concluido)" }
+            endStageKey: { type: [string, 'null'] }
+            startForm: { description: "Formulário de abertura (só em ready): { stageKey, stageName, schema }", type: [object, 'null'] }
+            currentTasks:
+              type: array
+              description: "Etapas abertas: o testador conclui qualquer uma, sem ser do grupo"
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  stageKey: { type: string }
+                  stageName: { type: string }
+                  rowVersion: { type: integer }
+                  schema: { type: object, description: "Formulário da etapa (Form.io, sanitizado)" }
+                  data: { type: object, description: "Contexto já preenchido (campos de etapas anteriores)" }
+                  wouldAssignTo: { type: object, description: "Na vida real iria para: { group: {key,name}|null, users: [{id,name}] }" }
+            completedStages:
+              type: array
+              items: { type: object, properties: { taskId: { type: string }, stageKey: { type: string }, stageName: { type: string }, completedAt: { type: string, format: date-time }, actedAsTester: { type: boolean }, wouldAssignTo: { type: object } } }
+            timeline:
+              type: array
+              description: "Linha do tempo do teste (aberto, etapa criada/concluída, decisão, fim; fase B acrescenta e-mails, fase C integrações e esperas)"
+              items: { type: object, properties: { at: { type: string, format: date-time }, kind: { type: string }, summary: { type: string }, stageKey: { type: [string, 'null'] }, ref: { type: [string, 'null'] } } }
+            error: { type: [object, 'null'], description: "Em failed: { code: engine_unavailable|routing_error|assignment_error, message, stageKey }" }
+            pendingIntegrations:
+              type: array
+              description: "Etapas de integração esperando resposta simulada (status paused_ax). O AX nunca é chamado no teste; consultas de formulário (Consulta AX) continuam reais."
+              items:
+                type: object
+                properties:
+                  jobId: { type: string }
+                  stageKey: { type: string }
+                  stageName: { type: string }
+                  operation: { type: object, properties: { key: { type: string }, label: { type: string }, axOperation: { type: string } } }
+                  input: { type: array, description: "O que seria enviado, já resolvido", items: { type: object, properties: { key: { type: string }, label: { type: string }, value: {} } } }
+                  outputs: { type: array, description: "Campos de saída com valor padrão (o do mock do AX quando houver)", items: { type: object, properties: { key: { type: string }, label: { type: string }, type: { type: string, enum: [string, number, boolean] }, default: {} } } }
+                  lastFailure: { type: [object, 'null'], properties: { type: { type: string }, message: { type: string }, at: { type: string, format: date-time } } }
+            failureTypes:
+              type: array
+              description: "Tipos de falha que POST .../ax/{jobId}/fail aceita"
+              items: { type: object, properties: { type: { type: string }, label: { type: string }, defaultMessage: { type: string } } }
+            waitingTimer: { type: [object, 'null'], description: "Etapa de espera atual (status waiting_timer): { stageKey, stageName, dueAt }" }
+            coverage:
+              type: [object, 'null']
+              description: "Para \"Testar de novo\" (null antes de abrir): visited (stageKeys percorridas, inclui a abertura e o fim alcançado), notVisited [{ stageKey, stageName, type }] (só tarefas e fins; decisões e integrações não entram), emails (quantos o teste gerou). Linha do tempo ganha kind email com ref = id do e-mail."
+              properties:
+                visited: { type: array, items: { type: string } }
+                notVisited: { type: array, items: { type: object, properties: { stageKey: { type: string }, stageName: { type: string }, type: { type: string } } } }
+                emails: { type: integer }
     DraftEditor:
       type: object
       description: "Quem está com a edição do rascunho do fluxo; só aparece no catálogo e em GET /flows/{key} para quem lê definições"
@@ -448,6 +520,55 @@ paths:
   /definitions/{key}/versions/{version}/publish:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     post: { summary: "Publica (Bpm.Publisher); congela artefatos e agenda deploy via outbox e libera a edição. Quem pode editar precisa ter a edição do rascunho; quem só publica age em rascunho livre.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '202': { description: Aceito }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/tests:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get: { summary: "Testes deste rascunho (do mais novo ao mais antigo). Designer ou admin.", responses: { '200': { description: "{ data: DraftTestSummary[] }" }, '403': { $ref: '#/components/responses/Problem' } } }
+    post:
+      summary: "Testar rascunho: valida como /validate, retrata o rascunho SALVO numa versão oculta e implanta como {key}__teste (reaproveita se o conteúdo não mudou). Não exige a edição exclusiva; designer ou admin (senão 403 test_forbidden). 422 draft_invalid com `problems` (os do painel de problemas); 409 test_limit (máx. BPM_DRAFT_TEST_MAX_RUNNING=3 em andamento por pessoa e fluxo); 409 version_not_draft; 503 engine_unavailable (\"O motor não respondeu; o rascunho continua salvo.\"). A implantação é assíncrona: o teste nasce em preparing (ou ready, se reaproveitou); consulte GET /draft-tests/{id}."
+      responses:
+        '201': { description: Criado, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    delete: { summary: "Limpa os testes do rascunho que são de quem pede (encerra no motor os em andamento). Admin limpa todos.", responses: { '204': { description: Removidos } } }
+  /draft-tests/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { summary: "Teste: estado, etapas abertas (formulário e \"na vida real iria para\"), concluídas e linha do tempo. Só quem criou, ou admin. Em todas as rotas draft-tests/{id}, teste inexistente (apagado com o rascunho, o fluxo ou a retenção) ou de outra pessoa: 404 test_gone \"Este teste não existe mais: o rascunho foi descartado ou removido.\"", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '404': { $ref: '#/components/responses/Problem' } } }
+    delete: { summary: "Apaga o teste (encerra no motor se estiver em andamento).", responses: { '204': { description: Apagado } } }
+  /draft-tests/{id}/start:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "Abre a solicitação de teste com os dados do formulário de abertura (validação do servidor como na abertura real). Só em ready. Devolve o teste em processing. 409 test_not_ready, 409 test_stopped (\"Este teste foi encerrado porque o rascunho foi publicado.\"), 422 validation_failed."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /draft-tests/{id}/tasks/{taskId}/complete:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Conclui a etapa como testador (qualquer etapa, sem ser do grupo; registra actedAsTester). Mesma validação de formulário da conclusão real. 409 task_unavailable/stale_task, 409 test_stopped, 422 validation_failed."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object }, rowVersion: { type: integer } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /draft-tests/{id}/stop:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { summary: "Encerra o teste (termina a instância no motor). Fica na lista como stopped até expirar.", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } } } }
+  /draft-tests/{id}/emails/{emailId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: emailId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "E-mail do teste: { id, event, subject (com [TESTE]), body (links levam a /flows/{key}/tests/{id}), state, sentTo: { name, address } (o testador), originalRecipients: { to: [{ recipient, name, address }], cc: [] }, originalSubject, reason, createdAt }. Só quem criou o teste, ou admin.", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+  /draft-tests/{id}/ax/{jobId}/resolve:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: jobId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Continua a etapa de integração com a resposta simulada: { outputs: { campo: valor } } (só os campos de saída da operação; os que faltarem usam o valor padrão). O AX não é chamado. Devolve o teste (processing até o motor seguir). 404 se o job não é deste teste; 409 test_stopped."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { outputs: { type: object } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /draft-tests/{id}/ax/{jobId}/fail:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: jobId, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Simula falha da integração { type: timeout|ax_error|unavailable, message? } (sem message, usa a mensagem padrão do tipo). Como na vida real: o subconjunto BPMN não tem caminho de erro; a solicitação fica parada nesta etapa aguardando nova tentativa. A falha entra na linha do tempo e em pendingIntegrations[].lastFailure; o testador pode responder (resolve) para seguir ou encerrar o teste."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type], properties: { type: { type: string, enum: [timeout, ax_error, unavailable] }, message: { type: string, maxLength: 500 } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /draft-tests/{id}/advance-timer:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { summary: "Avança o tempo da etapa de espera atual: o motor dispara o timer agora. 409 no_timer se o teste não está esperando.", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
   /process-instances:
     get:
       summary: Grid de solicitações visível ao usuário

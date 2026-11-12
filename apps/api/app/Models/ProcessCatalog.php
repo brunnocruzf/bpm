@@ -39,7 +39,8 @@ class ProcessCatalog extends Model
     /** @return HasMany<ProcessDefinitionVersion, $this> */
     public function versions(): HasMany
     {
-        return $this->hasMany(ProcessDefinitionVersion::class, 'catalog_id')->orderBy('version');
+        // a cópia oculta do "Testar rascunho" (status test) nunca aparece como versão do fluxo
+        return $this->hasMany(ProcessDefinitionVersion::class, 'catalog_id')->where('status', '!=', ProcessDefinitionVersion::STATUS_TEST)->orderBy('version');
     }
 
     /** @return BelongsTo<ProcessDefinitionVersion, $this> */
