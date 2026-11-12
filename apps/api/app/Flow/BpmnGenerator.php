@@ -32,10 +32,18 @@ class BpmnGenerator
 
     public const EXTERNAL_TOPIC = 'tmsa-integration';
 
-    public function generate(FlowGraph $g): string
+    /** Chave de processo e tópico do "Testar rascunho": nunca se confundem com os da versão publicada. */
+    public const TEST_SUFFIX = '__teste';
+
+    public const TEST_TOPIC = 'tmsa-integration-test';
+
+    private string $topic = self::EXTERNAL_TOPIC;
+
+    public function generate(FlowGraph $g, bool $test = false): string
     {
         $catalog = $g->version->catalog;
-        $processId = $catalog->key;
+        $processId = $catalog->key.($test ? self::TEST_SUFFIX : '');
+        $this->topic = $test ? self::TEST_TOPIC : self::EXTERNAL_TOPIC;
         $layout = BpmnLayout::compute($g);
         $fieldTypes = array_map(fn ($f) => $f['type'], $g->fieldIndex());
         $groupNames = BpmGroup::pluck('name', 'key')->all();
@@ -200,7 +208,7 @@ class BpmnGenerator
                 $w->writeAttribute('id', $s->element_id);
                 $w->writeAttribute('name', $s->name);
                 $w->writeAttribute('flowable:type', 'external-worker');
-                $w->writeAttribute('flowable:topic', self::EXTERNAL_TOPIC);
+                $w->writeAttribute('flowable:topic', $this->topic);
                 $w->startElement('extensionElements');
                 $w->startElement('tmsa:integration');
                 $w->writeAttribute('operation', (string) ($config['operation'] ?? ''));

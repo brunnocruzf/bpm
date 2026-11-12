@@ -33,7 +33,7 @@ abstract class ApiController extends Controller
 
     protected function findVersion(ProcessCatalog $catalog, int|string $version): ProcessDefinitionVersion
     {
-        return ProcessDefinitionVersion::where('catalog_id', $catalog->id)->where('version', (int) $version)->first()
+        return ProcessDefinitionVersion::where('catalog_id', $catalog->id)->where('version', (int) $version)->where('status', '!=', ProcessDefinitionVersion::STATUS_TEST)->first()
             ?? throw ApiProblem::notFound('Versão não encontrada.');
     }
 

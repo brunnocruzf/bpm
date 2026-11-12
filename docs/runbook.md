@@ -28,7 +28,7 @@ O container `api` executa migrations, cria o bucket de anexos e (com `SEED_ON_ST
 | `reverse-proxy` | único exposto; `/api` → `api-web`, resto → `web`; `/flowable-rest` bloqueado |
 | `api` / `api-web` | PHP-FPM + Nginx interno |
 | `queue-worker` | filas `engine` (outbox Flowable), `notifications` (e-mail), `directory` (Graph), `reports` (relatórios), `default` |
-| `scheduler` | `bpm:outbox` (10 s), `bpm:external-jobs` (15 s), `bpm:reconcile` (30 s), `bpm:notifications` (30 s), `bpm:directory-sync` (5 min, dispara conforme periodicidade), `bpm:reports-expire` (15 min), `bpm:draft-locks-expire` (1 min), `bpm:cleanup-orphans` (1 h), `bpm:audit-retention` (03:30) |
+| `scheduler` | `bpm:outbox` (10 s), `bpm:external-jobs` (15 s), `bpm:reconcile` (30 s), `bpm:notifications` (30 s), `bpm:directory-sync` (5 min, dispara conforme periodicidade), `bpm:reports-expire` (15 min), `bpm:draft-locks-expire` (1 min), `bpm:draft-tests-cleanup` (03:45), `bpm:cleanup-orphans` (1 h), `bpm:audit-retention` (03:30) |
 | `flowable-rest` | engine BPMN (rede interna) |
 | `postgres` | bancos `bpm_app` e `flowable` |
 | `storage` | RustFS (S3): anexos (padrão), logos, relatórios, arquivo de auditoria |

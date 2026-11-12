@@ -111,7 +111,7 @@ class OperationalReports
     /** @return Builder<ProcessInstance> */
     private function instanceQuery(array $f): Builder
     {
-        $q = ProcessInstance::query()->with(['catalog:id,key,name', 'definitionVersion:id,version']);
+        $q = ProcessInstance::query()->real()->with(['catalog:id,key,name', 'definitionVersion:id,version']);
         if (isset($f['flowKey'])) {
             $q->whereIn('catalog_id', ProcessCatalog::where('key', $f['flowKey'])->select('id'));
         }

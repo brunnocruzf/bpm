@@ -37,6 +37,15 @@ class FakeFlowable
 
     public array $nextTasksOnComplete = [];
 
+    /** @var array<string,array<string,mixed>> jobs de service task (external worker), por id */
+    public array $externalJobs = [];
+
+    /** @var array<string,array<string,mixed>> timers pendentes, por id */
+    public array $timers = [];
+
+    /** Tarefas criadas quando um job externo é concluído ou um timer dispara. */
+    public array $nextTasksOnContinue = [];
+
     public static function install(): self
     {
         $fake = new self;
@@ -78,6 +87,24 @@ class FakeFlowable
             }
 
             return $this->maybeLose('start', ['id' => $id, 'businessKey' => $request['businessKey'], 'ended' => false]);
+        }
+        if ($method === 'DELETE' && str_starts_with($path, 'service/repository/deployments/')) {
+            $id = substr($path, strlen('service/repository/deployments/'));
+            if (! isset($this->deployments[$id])) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            unset($this->deployments[$id]);
+
+            return Http::response(null, 204);
+        }
+        if ($method === 'DELETE' && str_starts_with($path, 'service/runtime/process-instances/')) {
+            $id = substr($path, strlen('service/runtime/process-instances/'));
+            if (! isset($this->instances[$id]) || $this->instances[$id]['ended']) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            $this->endProcess($id, null, $query['deleteReason'] ?? 'deleted');
+
+            return Http::response(null, 204);
         }
         if ($method === 'GET' && $path === 'service/runtime/process-instances') {
             $found = array_values(array_filter($this->instances, fn ($i) => $i['businessKey'] === ($query['businessKey'] ?? '') && ! $i['ended']));
@@ -134,8 +161,86 @@ class FakeFlowable
         if ($path === 'actuator/health') {
             return Http::response(['status' => 'UP']);
         }
+        if ($method === 'GET' && $path === 'external-job-api/jobs') {
+            $list = array_values(array_filter($this->externalJobs, fn ($j) => $j['topic'] === ($query['topic'] ?? '')));
+
+            return Http::response(['data' => $list, 'total' => count($list)]);
+        }
+        if ($method === 'POST' && $path === 'external-job-api/acquire/jobs') {
+            $free = array_values(array_filter($this->externalJobs, fn ($j) => $j['topic'] === $request['topic'] && $j['lockOwner'] === null));
+            $free = array_slice($free, 0, (int) $request['numberOfTasks']);
+            foreach ($free as $j) {
+                $this->externalJobs[$j['id']]['lockOwner'] = $request['workerId'];
+            }
+
+            return Http::response($free);
+        }
+        if ($method === 'POST' && preg_match('~^external-job-api/acquire/jobs/([^/]+)/complete$~', $path, $m)) {
+            $job = $this->externalJobs[$m[1]] ?? null;
+            if (! $job || $job['lockOwner'] !== $request['workerId']) {
+                return Http::response(['message' => 'not locked'], 409);
+            }
+            unset($this->externalJobs[$m[1]]);
+            $this->continueProcess($job['processInstanceId']);
+
+            return Http::response(null, 204);
+        }
+        if ($method === 'GET' && $path === 'service/management/timer-jobs') {
+            $list = array_values(array_filter($this->timers, fn ($t) => $t['processInstanceId'] === ($query['processInstanceId'] ?? '')));
+
+            return Http::response(['data' => $list, 'total' => count($list)]);
+        }
+        if ($method === 'POST' && str_starts_with($path, 'service/management/timer-jobs/')) {
+            $id = substr($path, strlen('service/management/timer-jobs/'));
+            if (! isset($this->timers[$id])) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            $this->timers[$id]['moved'] = true;
+
+            return Http::response(null, 204);
+        }
+        if ($method === 'GET' && $path === 'service/management/jobs') {
+            $list = array_values(array_filter($this->timers, fn ($t) => $t['processInstanceId'] === ($query['processInstanceId'] ?? '') && ! empty($t['moved'])));
+
+            return Http::response(['data' => $list, 'total' => count($list)]);
+        }
+        if ($method === 'POST' && str_starts_with($path, 'service/management/jobs/')) {
+            $id = substr($path, strlen('service/management/jobs/'));
+            $timer = $this->timers[$id] ?? null;
+            if (! $timer || empty($timer['moved'])) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            unset($this->timers[$id]);
+            $this->continueProcess($timer['processInstanceId']);
+
+            return Http::response(null, 204);
+        }
 
         return Http::response(['message' => "Fake não implementa $method $path"], 501);
+    }
+
+    public function createExternalJob(string $processInstanceId, string $elementId, string $topic): string
+    {
+        $id = 'job-'.Str::random(6);
+        $this->externalJobs[$id] = ['id' => $id, 'processInstanceId' => $processInstanceId, 'elementId' => $elementId, 'topic' => $topic, 'retries' => 3, 'lockOwner' => null, 'correlationId' => $id];
+
+        return $id;
+    }
+
+    public function createTimer(string $processInstanceId, string $elementId): string
+    {
+        $id = 'timer-'.Str::random(6);
+        $this->timers[$id] = ['id' => $id, 'processInstanceId' => $processInstanceId, 'elementId' => $elementId, 'dueDate' => now()->addDay()->toIso8601String()];
+
+        return $id;
+    }
+
+    private function continueProcess(string $processInstanceId): void
+    {
+        foreach ($this->nextTasksOnContinue as $key) {
+            $this->createTask($processInstanceId, $key);
+        }
+        $this->nextTasksOnContinue = [];
     }
 
     /** Encerra a instância como o Flowable real: fim com terminate e cancelamento preenchem deleteReason. */

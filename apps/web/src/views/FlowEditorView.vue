@@ -10,6 +10,7 @@ import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
 import { useEditLock } from '@/composables/useEditLock'
 import { FormUndoStack } from '@/composables/historyText'
+import { useDraftTest } from '@/composables/useDraftTest'
 import { deleteLocalDraft, localDraftKey, readLocalDraft, saveLocalDraft, type LocalDraft } from '@/composables/localDrafts'
 import { fmtTime } from '@/composables/format'
 import { fmtDateTime, STAGE_TYPE_LABELS } from '@/composables/format'
@@ -20,6 +21,8 @@ import EditLockBanner from '@/components/editor/EditLockBanner.vue'
 import EditIdleNotice from '@/components/editor/EditIdleNotice.vue'
 import TakeOverDialog from '@/components/editor/TakeOverDialog.vue'
 import UndoRedoBar from '@/components/editor/UndoRedoBar.vue'
+import PrepareTestDialog from '@/components/editor/PrepareTestDialog.vue'
+import TestsTab from '@/components/editor/TestsTab.vue'
 import AutosaveStatus, { type SaveState } from '@/components/editor/AutosaveStatus.vue'
 import HistoryTab from '@/components/editor/HistoryTab.vue'
 import HistoryDialogs from '@/components/editor/HistoryDialogs.vue'
@@ -40,7 +43,7 @@ const flow = ref<CatalogItem | null>(null)
 const versions = ref<VersionRow[]>([])
 const version = ref<Version | null>(null)
 const selectedKey = ref<string | null>(null)
-const tab = ref<'stages' | 'forms' | 'diagram' | 'settings' | 'history'>('stages')
+const tab = ref<'stages' | 'forms' | 'diagram' | 'settings' | 'history' | 'tests'>('stages')
 const schemas = reactive<Record<string, FormSchema>>({})
 const pending = reactive<Record<string, FormSchema>>({})
 const problems = ref<ValidationProblem[]>([])
@@ -436,6 +439,34 @@ function downloadRecoveredXml() {
   if (xml) saveBlob(new Blob([xml], { type: 'application/xml' }), flowKey.value + '-v' + version.value?.version + '-recuperado.bpmn')
 }
 
+// ---------- Testar rascunho ----------
+// o gate do servidor é o de editar o fluxo (designer ou admin), com ou sem a edição exclusiva; quem só publica não testa
+const canTest = computed(() => isDraft.value && session.can('design'))
+const draftTest = useDraftTest(() => base.value, async () => (Object.keys(pending).length ? await autosave() : true))
+const testBlocked = computed(() => errorCount.value > 0)
+const testLabel = computed(() => (draftTest.phase.value === 'saving' ? 'Salvando antes de testar…' : draftTest.phase.value === 'preparing' ? 'Preparando o teste…' : 'Testar rascunho'))
+async function runTest() {
+  if (testBlocked.value) return
+  const t = await draftTest.start()
+  if (t) { router.push({ name: 'flow-test', params: { flowKey: flowKey.value, id: t.id } }); return }
+  if (draftTest.problems.value) {
+    // o servidor achou erros que a validação local ainda não tinha
+    problems.value = draftTest.problems.value
+    showProblems.value = true
+  }
+}
+const testsCount = ref<number | null>(null)
+// o contador da aba vem de uma consulta leve ao abrir o editor (a aba o atualiza quando é aberta)
+watch(canTest, async (can) => {
+  if (!can || testsCount.value !== null) return
+  try { testsCount.value = (await api<{ data: unknown[] }>(base.value + '/tests')).data.length } catch { /* sem contador */ }
+}, { immediate: false })
+const seeTests = () => { draftTest.cancel(); void switchTab('tests') }
+function showProblemsPanel() {
+  showProblems.value = true
+  void nextTick(() => document.querySelector<HTMLElement>('.problems')?.scrollIntoView({ block: 'nearest' }))
+}
+
 const activityEvents = ['pointerdown', 'keydown', 'input'] as const
 const onActivity = () => lock.noteActivity()
 const stage = computed(() => version.value?.stages.find((s) => s.key === selectedKey.value) ?? null)
@@ -617,10 +648,15 @@ async function publish() {
     notify.info('Corrija os problemas apontados antes de publicar.', 'Não foi possível publicar')
     return
   }
+  // testes em andamento deste rascunho são encerrados pela publicação: avisa antes
+  let running = 0
+  if (canTest.value) {
+    try { running = (await api<{ data: { status: string }[] }>(base.value + '/tests')).data.filter((t) => !['completed', 'stopped', 'failed'].includes(t.status)).length } catch { /* sem aviso */ }
+  }
   confirm.require({
     header: `Publicar v${version.value?.version}`,
-    message: 'A publicação congela BPMN, etapas e formulários desta versão. Instâncias novas usarão esta versão; as em andamento continuam na versão original.',
-    acceptLabel: 'Publicar', rejectLabel: 'Cancelar',
+    message: 'A publicação congela BPMN, etapas e formulários desta versão. Instâncias novas usarão esta versão; as em andamento continuam na versão original.' + (running ? ` Publicar encerra ${running} ${running === 1 ? 'teste em andamento' : 'testes em andamento'}.` : ''),
+    acceptLabel: running ? 'Publicar e encerrar testes' : 'Publicar', rejectLabel: 'Cancelar',
     accept: async () => {
       await mutate(() => api(`${base.value}/publish`, { method: 'POST' }), 'Versão publicada. Implantação no engine em andamento.')
       if (localKey.value) void deleteLocalDraft(localKey.value)
@@ -708,7 +744,15 @@ async function selectStage(key: string) {
 }
 
 onMounted(() => {
-  load()
+  void load().then(() => {
+    const k = new URLSearchParams(window.location.search).get('stage')
+    if (k && version.value?.stages.some((s) => s.key === k)) selectedKey.value = k
+    // vindo da tela de teste concluído: "Testar de novo" e "Publicar o rascunho vN" (publicar ainda pede confirmação)
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('run') || q.get('publish')) window.history.replaceState(null, '', window.location.pathname)
+    if (q.get('run') && canTest.value) void runTest()
+    else if (q.get('publish') && canPublishNow.value) void publish()
+  })
   activityEvents.forEach((ev) => window.addEventListener(ev, onActivity, true))
 })
 onBeforeUnmount(() => {
@@ -751,6 +795,7 @@ onBeforeUnmount(() => {
       <template v-if="editable">
         <button class="tm-btn" :disabled="!pendingCount" @click="savePending().then((ok) => ok && notify.success('Rascunho salvo.'))"><i class="pi pi-save" /> Salvar rascunho<span v-if="pendingCount" class="tm-tab-count">{{ pendingCount }}</span></button>
         <button class="tm-btn" :disabled="busy" @click="validate()"><i class="pi pi-check-square" /> Validar</button>
+        <button v-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /> {{ testLabel }}</button>
         <button class="tm-btn" :disabled="busy || lock.busy.value" @click="lock.releaseKeepViewing()"><i class="pi pi-lock-open" aria-hidden="true" /> Liberar edição</button>
       </template>
       <template v-else-if="readOnlyDraft">
@@ -759,6 +804,7 @@ onBeforeUnmount(() => {
         <button v-else-if="lock.mode.value === 'other-tab'" class="tm-btn warn" :disabled="lock.busy.value" @click="takeEdit(true)"><i class="pi pi-lock-open" aria-hidden="true" /> Continuar aqui</button>
         <button v-else-if="lock.edit.value?.canTakeOver" class="tm-btn warn" :disabled="lock.busy.value" @click="showTakeover = true"><i class="pi pi-lock-open" aria-hidden="true" /> Assumir edição</button>
       </template>
+      <button v-if="canTest && !editable" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /> {{ testLabel }}</button>
       <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" /> Publicar</button>
       <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" /> Nova versão</button>
       <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)">Abrir rascunho v{{ flow?.draftVersion }}</button>
@@ -796,6 +842,8 @@ onBeforeUnmount(() => {
     </span>
   </div>
 
+  <p v-if="canTest && testBlocked" id="test-hint" class="test-hint" role="status">Corrija {{ errorCount }} {{ errorCount === 1 ? 'problema' : 'problemas' }} antes de testar · <button class="tm-link-btn" @click="showProblemsPanel">ver problemas</button></p>
+
   <div v-if="version && version.status !== 'draft'" class="tm-note" style="margin:-6px 0 14px">
     <i class="pi pi-lock" /><span>Versões publicadas são imutáveis (BPMN, etapas e formulários congelados, hash <code>{{ version.hash?.slice(0, 12) }}</code>). Para alterar, crie uma <b>nova versão</b>.</span>
   </div>
@@ -806,6 +854,7 @@ onBeforeUnmount(() => {
     <button class="tm-tab" :class="{ active: tab === 'diagram' }" @click="switchTab('diagram')">Diagrama BPMN<span v-if="diagramStack.canUndo" class="dirty-dot" role="img" aria-label="Alterações do diagrama ainda não aplicadas" title="Alterações do diagrama ainda não aplicadas" /></button>
     <button class="tm-tab" :class="{ active: tab === 'settings' }" @click="switchTab('settings')">Configurações</button>
     <button class="tm-tab" :class="{ active: tab === 'history' }" @click="switchTab('history')"><i class="pi pi-history" aria-hidden="true" style="margin-right:5px;font-size:11px" />Histórico</button>
+    <button v-if="canTest" class="tm-tab" :class="{ active: tab === 'tests' }" @click="switchTab('tests')"><i class="pi pi-bolt" aria-hidden="true" style="margin-right:5px;font-size:11px" />Testes<span v-if="testsCount !== null" class="tm-tab-count">{{ testsCount }}</span></button>
     <div v-if="showUndoBar" class="undo-slot"><UndoRedoBar :undo-label="undoLabel" :redo-label="redoLabel" :busy="undoBusy" :icon-only="narrow" @undo="doUndo" @redo="doRedo" /></div>
   </div>
 
@@ -867,6 +916,16 @@ onBeforeUnmount(() => {
       @failed="onUndoError"
       @conflict="(c) => (conflict = c)"
       @discard-local="discardLocalEdits"
+    />
+
+    <!-- TESTES -->
+    <TestsTab
+      v-else-if="tab === 'tests' && canTest"
+      :base="base"
+      :busy="draftTest.phase.value !== 'idle'"
+      @run="runTest"
+      @open="(id) => router.push({ name: 'flow-test', params: { flowKey, id } })"
+      @count="(n) => (testsCount = n)"
     />
 
     <!-- CONFIGURAÇÕES -->
@@ -943,6 +1002,7 @@ onBeforeUnmount(() => {
   </Dialog>
 
   <HistoryDialogs :confirm-undo="null" :conflict="conflict" :restore="null" :unsaved-forms="false" :busy="false" @close-conflict="conflict = null" @see-later="seeLaterChange" />
+  <PrepareTestDialog :visible="draftTest.dialog.value" :status="draftTest.status.value" :done="draftTest.done.value" :deployed-at="draftTest.deployedAt.value" :error="draftTest.error.value" :error-code="draftTest.errorCode.value" @cancel="draftTest.cancel()" @retry="runTest" @see-tests="seeTests" />
   <EditIdleNotice :visible="lock.idleWarning.value && lock.mine.value" @keep="lock.keepEditing()" @release="lock.releaseKeepViewing()" />
   <TakeOverDialog v-model:visible="showTakeover" :edit="lock.edit.value" :busy="lock.busy.value" @confirm="takeEdit(true)" />
   <DeleteFlowDialog v-if="deleting && flow" :flow="flow" :mode="deleting" :version="version?.version" @close="deleting = null" @deleted="afterDelete" />
@@ -961,6 +1021,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .dirty-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
+.test-hint { margin: -6px 0 10px; text-align: right; font-size: 12px; color: #87413a; }
 .undo-slot { margin-left: auto; align-self: center; flex: none; }
 .editor-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 0 0 12px; }
 .editor-title { display: flex; align-items: flex-start; gap: 12px; }

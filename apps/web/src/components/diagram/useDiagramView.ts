@@ -31,7 +31,7 @@ export interface ErrorBadgeItem { elementId: string; messages: string[] }
  * Comportamento comum do diagrama no editor e no acompanhamento: zoom, enquadrar, minimapa, números, tela cheia,
  * destaque de caminhos, seleção, rolagem até a etapa, raias fixas e selos de erro.
  */
-export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null>; editing: () => boolean }) {
+export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null>; editing: () => boolean; /** abre o minimapa sozinho quando o desenho não cabe (padrão: sim) */ autoMinimap?: boolean }) {
   trackInputModality()
   const canvasEl = ref<HTMLElement>()
   const wrapEl = ref<HTMLElement>()
@@ -86,7 +86,7 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
     focusIds = new Set()
     canvasEl.value?.classList.remove('tm-focus')
     fit()
-    setMinimap(!narrow.value && canvas().zoom() < 1)
+    setMinimap(options.autoMinimap !== false && !narrow.value && canvas().zoom() < 1)
   }
 
   function detach() {

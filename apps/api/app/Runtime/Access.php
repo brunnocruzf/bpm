@@ -2,6 +2,7 @@
 
 namespace App\Runtime;
 
+use App\Models\DraftTest;
 use App\Models\FormSubmission;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessInstance;
@@ -25,8 +26,17 @@ final class Access
         return empty($groups) || array_intersect($groups, $user->groups ?? []) !== [];
     }
 
+    /** Dono do "Testar rascunho" desta solicitação (age em qualquer etapa dela; ninguém mais a vê). */
+    public static function isTester(User $user, string $instanceId): bool
+    {
+        return DraftTest::where('process_instance_id', $instanceId)->where('user_id', $user->id)->exists();
+    }
+
     public static function canWork(User $user, TaskProjection $task): bool
     {
+        if (ProcessInstance::whereKey($task->process_instance_id)->where('is_test', true)->exists()) {
+            return in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && self::isTester($user, $task->process_instance_id);
+        }
         if (! $user->hasRole('task_worker') || ! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
             return false;
         }
@@ -49,6 +59,10 @@ final class Access
 
     public static function canViewInstance(User $user, ProcessInstance $instance): bool
     {
+        // solicitação do "Testar rascunho": só quem testa (nunca aparece em listas, relatórios nem para admin)
+        if ($instance->is_test) {
+            return self::isTester($user, $instance->id);
+        }
         if (self::seesAll($user) || $instance->requester_id === $user->id) {
             return true;
         }
@@ -59,7 +73,7 @@ final class Access
     /** @return Builder<ProcessInstance> */
     public static function visibleInstances(User $user): Builder
     {
-        $query = ProcessInstance::query();
+        $query = ProcessInstance::query()->real();
         if (self::seesAll($user)) {
             return $query;
         }

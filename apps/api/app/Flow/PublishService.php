@@ -92,6 +92,8 @@ class PublishService
         });
 
         $this->dispatcher->dispatch($command);
+        // os testes em andamento deste rascunho param ("Testar rascunho"); ficam legíveis até expirar
+        app(DraftTestService::class)->stopForDraft($version, $user, 'draft_published');
 
         return $version->fresh();
     }

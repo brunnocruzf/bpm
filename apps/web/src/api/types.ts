@@ -194,6 +194,93 @@ export interface Version {
   edit?: EditState | null
 }
 
+/**
+ * Teste de rascunho (Testar rascunho): execução real e isolada numa cópia oculta do rascunho (openapi.yaml:
+ * DraftTestSummary e DraftTest). `displayNumber` ("T-0003") vai nos títulos; `number` ("IRR-T0003") só em detalhe.
+ */
+export type DraftTestState = 'preparing' | 'ready' | 'processing' | 'running' | 'paused_ax' | 'waiting_timer' | 'completed' | 'stopped' | 'failed'
+export interface DraftTestSummary {
+  id: string
+  number: string | null
+  displayNumber: string | null
+  status: DraftTestState
+  createdBy: { id: string; name: string }
+  createdAt: string
+  startedAt: string | null
+  endedAt: string | null
+  draftVersion: number
+  draftHash: string
+  /** o rascunho mudou depois deste teste (o teste roda a versão retratada) */
+  draftChangedSince: boolean
+  reusedDeployment: boolean
+  expiresAt: string
+}
+export interface DraftTestWouldAssign { group: { key: string; name: string } | null; users: { id: string; name: string }[] }
+export interface DraftTestTask {
+  id: string
+  stageKey: string
+  stageName: string
+  rowVersion: number
+  schema: FormSchema
+  /** contexto já preenchido por etapas anteriores */
+  data: Record<string, unknown>
+  wouldAssignTo: DraftTestWouldAssign
+}
+/** E-mail interceptado de um teste: vai só ao testador, com o assunto marcado [TESTE]. */
+export interface DraftTestEmail {
+  id: string
+  event: string
+  subject: string
+  body: string
+  state: string
+  sentTo: { name: string; address: string }
+  originalRecipients: { to: { recipient: string; name: string | null; address: string | null }[]; cc: { recipient: string; name: string | null; address: string | null }[] }
+  originalSubject: string
+  /** frase pronta: "Na vida real ele iria para: o grupo GEF (3 pessoas)" */
+  wouldGo?: string
+  reason: string | null
+  createdAt: string
+}
+/** O que o teste cobriu: etapas visitadas e as de tarefa/fim que não foram (decisões e integrações não entram). */
+export interface DraftTestCoverage {
+  visited: string[]
+  notVisited: { stageKey: string; stageName: string; type: string }[]
+  emails: number
+}
+
+/** Etapa de integração (AX) parada à espera da resposta simulada do testador. */
+export interface DraftTestIntegration {
+  jobId: string
+  stageKey: string
+  stageName: string
+  operation: { key: string; label: string; axOperation: string }
+  /** o que seria enviado ao AX, já resolvido */
+  input: { key: string; label: string; value: unknown }[]
+  /** campos de saída da operação, com valores padrão para a resposta simulada */
+  outputs: { key: string; label: string; type: string; default: unknown }[]
+  lastFailure: { type: string; message: string; at: string } | null
+}
+export interface DraftTestFailureType { type: string; label: string; defaultMessage: string }
+
+export interface DraftTest extends DraftTestSummary {
+  flow: { key: string; name: string }
+  result: string | null
+  endStageKey: string | null
+  /** formulário de abertura, só em `ready` */
+  startForm: { stageKey: string; stageName: string; schema: FormSchema } | null
+  currentTasks: DraftTestTask[]
+  completedStages: { taskId: string; stageKey: string; stageName: string; completedAt: string; actedAsTester: boolean; wouldAssignTo: DraftTestWouldAssign }[]
+  timeline: { at: string; kind: string; summary: string; stageKey: string | null; ref: string | null }[]
+  /** em `failed`: engine_unavailable, routing_error ou assignment_error */
+  /** fase C: integrações paradas, tipos de falha simulável e espera de prazo */
+  pendingIntegrations?: DraftTestIntegration[]
+  failureTypes?: DraftTestFailureType[]
+  waitingTimer?: { stageKey: string; stageName: string; dueAt: string } | null
+  /** null antes de abrir */
+  coverage?: DraftTestCoverage | null
+  error: { code: string; message: string; stageKey: string | null } | null
+}
+
 export interface FormSchema { display?: string; components: any[] }
 
 export interface CurrentTask { id: string; name: string; candidateGroup: string | null; candidateGroupName: string | null; assigneeName: string | null; dueAt: string | null; overdue: boolean }

@@ -12,8 +12,8 @@ import { layoutAndImport, xmlCacheKey } from '../diagram/model'
 import { addDiagramBadges, diagramTextRenderer, diagramThemeModule } from '../diagram/theme'
 import { minimapModule, useDiagramView } from '../diagram/useDiagramView'
 
-const props = withDefaults(defineProps<{ xml: string | null; active?: string[]; completed?: string[]; endElement?: string | null; height?: string; flowKey?: string; version?: number }>(), {
-  active: () => [], completed: () => [], endElement: null, height: '460px', flowKey: '', version: 0,
+const props = withDefaults(defineProps<{ xml: string | null; active?: string[]; completed?: string[]; endElement?: string | null; height?: string; flowKey?: string; version?: number; /** minimapa aberto sozinho quando o desenho não cabe */ autoMinimap?: boolean }>(), {
+  active: () => [], completed: () => [], endElement: null, height: '460px', flowKey: '', version: 0, autoMinimap: true,
 })
 const emit = defineEmits<{ select: [elementId: string] }>()
 
@@ -24,7 +24,7 @@ const layout = shallowRef<DiagramLayoutResult | null>(null)
 let viewer: any = null
 
 // Acompanhamento: barra reduzida (zoom, Ajustar, Tela cheia e Minimapa) e destaque ao passar o mouse; sem painel de detalhes.
-const view = useDiagramView({ layout, editing: () => false })
+const view = useDiagramView({ layout, editing: () => false, autoMinimap: props.autoMinimap })
 
 async function render() {
   if (!view.canvasEl.value || !props.xml) return

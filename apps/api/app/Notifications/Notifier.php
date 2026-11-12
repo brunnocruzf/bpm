@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Jobs\SendNotification;
 use App\Models\BpmGroup;
+use App\Models\DraftTest;
 use App\Models\NotificationMessage;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
@@ -199,6 +200,9 @@ class Notifier
         if ($key && ($existing = NotificationMessage::where('idempotency_key', $key)->first())) {
             return $existing; // mesma instância + tarefa + destinatário + tipo: não duplica
         }
+        if (! empty($attrs['process_instance_id']) && ProcessInstance::whereKey($attrs['process_instance_id'])->where('is_test', true)->exists()) {
+            $attrs = $this->toTester($attrs);
+        }
         $message = NotificationMessage::create([
             'channel' => 'mail',
             'state' => NotificationMessage::QUEUED,
@@ -222,6 +226,69 @@ class Notifier
     private function brand(): array
     {
         return $this->settings->value(app(BrandingSettings::class));
+    }
+
+    /**
+     * "o grupo GEF (3 pessoas)", o nome da pessoa ou "quem for responsável pela etapa".
+     *
+     * @param  array<string,mixed>  $original
+     */
+    public static function recipientLabel(array $original): string
+    {
+        $recipient = (string) ($original['recipient'] ?? '');
+        if (str_starts_with($recipient, 'group:')) {
+            $key = substr($recipient, 6);
+            $group = BpmGroup::where('key', $key)->first();
+            $members = User::where('is_active', '!=', false)->get(['groups'])->filter(fn (User $u) => in_array($key, (array) $u->groups, true))->count();
+
+            return 'o grupo '.($group->name ?? $key).($members ? ' ('.$members.' '.($members === 1 ? 'pessoa' : 'pessoas').')' : '');
+        }
+
+        return $original['name'] ?? 'quem for responsável pela etapa';
+    }
+
+    /**
+     * "Testar rascunho": o e-mail nunca vai aos destinatários reais. Vai só ao testador, com "[TESTE] " no assunto e os
+     * links apontando para a tela do teste; quem receberia na vida real fica em test_original para a linha do tempo.
+     *
+     * @param  array<string,mixed>  $attrs
+     * @return array<string,mixed>
+     */
+    private function toTester(array $attrs): array
+    {
+        $test = DraftTest::with('user', 'catalog')->where('process_instance_id', $attrs['process_instance_id'])->first();
+        $tester = $test?->user;
+        $original = [
+            'recipient' => $attrs['recipient'] ?? null, 'address' => $attrs['recipient_address'] ?? null,
+            'name' => $attrs['recipient_name'] ?? null, 'subject' => $attrs['subject'] ?? null,
+            'state' => $attrs['state'] ?? null, 'errorCode' => $attrs['error_code'] ?? null,
+        ];
+        // o texto que a pessoa lê: nunca o destino técnico ("group:GEF")
+        $original['label'] = self::recipientLabel($original);
+        $wouldGo = $original['address'] && $original['state'] !== NotificationMessage::SKIPPED
+            ? 'Na vida real ele iria para: '.$original['label'].' <'.$original['address'].'>.'
+            : 'Na vida real ele não iria para ninguém: '.(str_starts_with((string) $original['recipient'], 'group:') ? $original['label'].' não tem e-mail cadastrado.' : 'a etapa não tem responsável com e-mail.');
+        $original['summary'] = $wouldGo;
+        $link = $test ? $this->url('/flows/'.$test->catalog->key.'/tests/'.$test->id) : null;
+        $body = (string) ($attrs['body'] ?? '');
+        if ($link) {
+            $body = (string) preg_replace('~'.preg_quote($this->url(''), '~').'/(tasks|instances)/[0-9a-f-]{36}~i', $link, $body);
+        }
+        $active = $tester && $tester->is_active !== false && $tester->email;
+
+        return [
+            ...$attrs,
+            'idempotency_key' => isset($attrs['idempotency_key']) ? 'test:'.$attrs['idempotency_key'] : null,
+            'recipient' => $tester ? 'user:'.$tester->id : 'tester',
+            'recipient_user_id' => $tester?->id,
+            'recipient_address' => $active ? $tester->email : null,
+            'recipient_name' => $tester?->name,
+            'subject' => mb_substr(str_starts_with((string) ($attrs['subject'] ?? ''), '[TESTE]') ? (string) $attrs['subject'] : '[TESTE] '.($attrs['subject'] ?? ''), 0, 200),
+            'body' => 'Este e-mail é de um teste de rascunho. '.$wouldGo."\n\n".$body,
+            'state' => $active ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED,
+            'error_code' => $active ? null : 'no_recipient',
+            'test_original' => $original,
+        ];
     }
 
     private function url(string $path): string
