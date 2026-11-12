@@ -74,11 +74,14 @@ describe('ações da tarefa', () => {
     expect(wrapper.find('.stage-history').exists()).toBe(true)
     expect(wrapper.text()).toContain('Conferência')
     expect(wrapper.text()).toContain('Ana')
+    // o formulário da tarefa fica separado do histórico
+    expect(wrapper.find('.current-stage-title').text()).toBe('Etapa atual')
   })
 
   it('não renderiza o histórico quando a API devolve history vazio', async () => {
     const wrapper = await render({ history: [] })
 
     expect(wrapper.find('.stage-history').exists()).toBe(false)
+    expect(wrapper.find('.current-stage-title').exists()).toBe(false)
   })
 })

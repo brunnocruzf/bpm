@@ -167,6 +167,8 @@ onBeforeUnmount(() => window.clearInterval(poll))
         <div v-if="task.description" class="tm-note" style="margin:0 0 14px"><i class="pi pi-book" /><span><strong>Instrução:</strong> {{ task.description }}</span></div>
         <ActionPlanPanel v-if="task.actionPlan" :task-id="task.id" :mode="task.actionPlan.mode" :actions="task.actionPlan.actions" :can-work="task.canWork" @updated="(a) => { if (task?.actionPlan) task.actionPlan.actions = a }" />
         <StageHistory :entries="task.history" />
+        <!-- separa as etapas anteriores do formulário desta tarefa -->
+        <h2 v-if="task.history?.length" class="current-stage-title" style="margin:22px 0 10px;padding-top:16px;border-top:1px solid var(--line);color:#2c3e50;font-size:13px;font-weight:750">Etapa atual</h2>
         <section class="tm-panel">
           <div class="tm-panel-head">
             <div><div class="tm-panel-title">{{ task.form?.title ?? 'Formulário' }}</div><div class="tm-panel-caption">{{ task.submission ? `Enviado por ${task.submission.authorName} em ${fmtDateTime(task.submission.createdAt)}` : 'Campos com * são obrigatórios' }}</div></div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FormJsonError, countFields, formJsonFileName, formJsonText, parseFormJson, plainTextInputs, sanitizeForBuilder } from './formJson'
+import { FormJsonError, countFields, formJsonFileName, formJsonText, parseFormJson, plainTextInputs, sanitizeForBuilder, withoutRequired } from './formJson'
 
 const text = (v: unknown) => JSON.stringify(v, null, 2)
 
@@ -132,5 +132,24 @@ describe('JSON do formulário', () => {
     expect(exported).toEqual({ title: 'Abertura', name: 'f_abertura', display: 'form', components: [{ type: 'number', key: 'qtd' }] })
     expect(parseFormJson(JSON.stringify(exported)).schema.components).toEqual(exported.components)
     expect(formJsonFileName('f_abertura', 3)).toBe('f_abertura-v3.json')
+  })
+})
+
+describe('withoutRequired', () => {
+  it('tira o obrigatório em qualquer nível (colunas, tabela, grade) sem alterar o schema original', () => {
+    const schema = {
+      components: [
+        { type: 'textfield', key: 'a', validate: { required: true, maxLength: 10 } },
+        { type: 'columns', columns: [{ components: [{ type: 'select', key: 'b', validate: { required: true } }] }] },
+        { type: 'table', rows: [[{ components: [{ type: 'number', key: 'c', validate: { required: true } }] }]] },
+        { type: 'datagrid', key: 'g', components: [{ type: 'textfield', key: 'd', validate: { required: true } }] },
+      ],
+    }
+
+    const out = withoutRequired(schema)
+
+    expect(JSON.stringify(out)).not.toContain('"required":true')
+    expect(out.components[0]!.validate).toEqual({ required: false, maxLength: 10 })
+    expect(schema.components[0]!.validate!.required).toBe(true)
   })
 })
