@@ -277,7 +277,7 @@ function registerAxLookup(meta: Meta | null) {
           return
         }
         for (const m of self.component.fillMap ?? []) {
-          const target = self.root?.getComponent?.(m.to)
+          const target = lookupTarget(self, m.to)
           target?.setValue(res.data[m.from] ?? '')
         }
         status.className += ' ok'
@@ -290,6 +290,15 @@ function registerAxLookup(meta: Meta | null) {
   }
 
   ;(Components as any).addComponent('axlookup', AxLookupComponent)
+}
+
+/** Localiza o destino da consulta no mesmo nÃ­vel do campo: raiz do formulÃ¡rio ou linha atual da grade. */
+export function lookupTarget(self: any, key: string): any {
+  if (self.parent?.type === 'datagrid') {
+    return self.parent.rows?.[self.rowIndex]?.[key]
+  }
+
+  return self.root?.getComponent?.(key)
 }
 
 /**

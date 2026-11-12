@@ -114,6 +114,17 @@ class SubmissionProcessor
             ];
         }
 
+        // 3b. consultas dentro de linhas do datagrid: cada linha tem sua prÃ³pria matrÃ­cula e seus destinos.
+        foreach ($fields as $c) {
+            if (($c['type'] ?? '') !== 'datagrid' || ! empty($c['disabled'])) {
+                continue;
+            }
+            $gridKey = (string) $c['key'];
+            if (ConditionalEvaluator::isVisible($c, $data)) {
+                $data[$gridKey] = $this->processGridLookups($c, $data[$gridKey] ?? null, $data, $meta, $errors, $ctx);
+            }
+        }
+
         // 4. campos automáticos
         foreach ($fields as $c) {
             if (isset($c['properties']['tmsaAuto'])) {
@@ -251,6 +262,94 @@ class SubmissionProcessor
         }
 
         return $out;
+    }
+
+    /**
+     * Reexecuta os axlookup de cada linha e ignora valores de destino enviados pelo navegador.
+     * ReferÃªncias de usuÃ¡rio em linhas ficam no dado da grade (quando hÃ¡ campo no schema), nunca em `references`.
+     *
+     * @param  array<string,mixed>  $grid
+     * @param  array<string,mixed>  $data
+     * @param  array<string,mixed>  $meta
+     * @param  array<string,list<string>>  $errors
+     * @return list<array<string,mixed>>
+     */
+    private function processGridLookups(array $grid, mixed $value, array $data, array &$meta, array &$errors, SubmissionContext $ctx): array
+    {
+        $rows = is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
+        $children = FormioSchema::dataComponents((array) ($grid['components'] ?? []));
+        $lookups = array_values(array_filter($children, fn (array $component) => ($component['type'] ?? '') === 'axlookup'));
+        if ($lookups === []) {
+            return $rows;
+        }
+
+        $gridKey = (string) $grid['key'];
+        foreach ($rows as $i => &$row) {
+            // O limite de linhas tambÃ©m limita as consultas disparadas pelo servidor.
+            if ($i >= self::MAX_ROWS) {
+                break;
+            }
+            foreach ($lookups as $lookup) {
+                foreach ((array) ($lookup['fillMap'] ?? []) as $mapping) {
+                    $target = (string) ($mapping['to'] ?? '');
+                    if ($target !== '') {
+                        $row[$target] = null;
+                    }
+                }
+
+                if (! ConditionalEvaluator::isVisible($lookup, $data, $row)) {
+                    continue;
+                }
+                $lookupKey = (string) ($lookup['key'] ?? '');
+                $raw = $row[$lookupKey] ?? null;
+                $lookupValue = is_scalar($raw) ? trim((string) $raw) : '';
+                if ($lookupValue === '') {
+                    continue;
+                }
+
+                $sourceKey = (string) ($lookup['lookupSource'] ?? '');
+                $sources ??= FieldCatalog::lookupSources();
+                $source = $sources[$sourceKey] ?? null;
+                if (! $source) {
+                    continue;
+                }
+                $system = (string) ($source['system'] ?? 'AX');
+                try {
+                    $result = $this->lookups->run($sourceKey, $lookupValue, $ctx->instance?->id);
+                } catch (LookupAmbiguous $e) {
+                    $errors["{$gridKey}[$i].{$lookupKey}"][] = $e->getMessage();
+
+                    continue;
+                } catch (IntegrationUnavailable $e) {
+                    if ($e->reason === 'not_configured') {
+                        throw ApiProblem::unavailable("A consulta de \"{$lookup['label']}\" nÃ£o estÃ¡ ativa no momento. Avise o administrador das integraÃ§Ãµes; seus dados nÃ£o foram perdidos.");
+                    }
+                    throw ApiProblem::unavailable("NÃ£o foi possÃ­vel consultar o $system para \"{$lookup['label']}\". Seus dados nÃ£o foram perdidos; tente novamente em instantes.");
+                }
+
+                if ($result === null) {
+                    $errors["{$gridKey}[$i].{$lookupKey}"][] = "\"$lookupValue\" nÃ£o foi encontrado no $system.";
+
+                    continue;
+                }
+                foreach ((array) ($lookup['fillMap'] ?? []) as $mapping) {
+                    $target = (string) ($mapping['to'] ?? '');
+                    if ($target !== '') {
+                        $row[$target] = $result[$mapping['from']] ?? null;
+                    }
+                }
+                $meta['lookups']["{$gridKey}[$i].{$lookupKey}"] = [
+                    'source' => $sourceKey,
+                    'value' => $lookupValue,
+                    'result' => EmployeeDirectory::withoutUserRefs($sourceKey, $result),
+                    'transport' => $this->lookups->transportName($sourceKey),
+                    'at' => now('UTC')->toIso8601String(),
+                ];
+            }
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /** @return array{0:mixed,1:list<string>} */

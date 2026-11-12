@@ -227,3 +227,22 @@ describe('construtor do Form.io em pt-BR', () => {
     form.destroy()
   })
 })
+
+describe('destino da Consulta AX', () => {
+  it('preenche o campo da mesma linha do repetidor', () => {
+    const first = { setValue: vi.fn() }
+    const second = { setValue: vi.fn() }
+    const self = { parent: { type: 'datagrid', rows: [{ nome: first }, { nome: second }] }, rowIndex: 1, root: { getComponent: vi.fn() } }
+
+    expect(formio.lookupTarget(self, 'nome')).toBe(second)
+    expect(self.root.getComponent).not.toHaveBeenCalled()
+  })
+
+  it('mantÃ©m o destino do formulÃ¡rio fora da grade', () => {
+    const target = { setValue: vi.fn() }
+    const root = { getComponent: vi.fn(() => target) }
+
+    expect(formio.lookupTarget({ root }, 'nome')).toBe(target)
+    expect(root.getComponent).toHaveBeenCalledWith('nome')
+  })
+})
