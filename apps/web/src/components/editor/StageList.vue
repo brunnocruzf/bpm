@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Stage, StageType, ValidationProblem } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
+import { STAGE_ADD } from './stageAdd'
 import { useSession } from '@/stores/session'
 
 const props = defineProps<{ stages: Stage[]; selectedKey: string | null; problems: ValidationProblem[]; editable: boolean }>()
@@ -34,14 +35,24 @@ const numbers = computed(() => {
   return Object.fromEntries(props.stages.map((s) => [s.key, s.type === 'start' ? '▶' : s.type === 'end' ? '■' : String(++n)]))
 })
 
-const ADD: { type: StageType; label: string; icon: string }[] = [
-  { type: 'user_task', label: 'Adicionar etapa', icon: 'pi-plus' },
-  { type: 'exclusive_gateway', label: 'Adicionar decisão', icon: 'pi-question' },
-  { type: 'parallel_gateway', label: 'Adicionar caminhos paralelos', icon: 'pi-clone' },
-  { type: 'service_task', label: 'Adicionar integração', icon: 'pi-cog' },
-  { type: 'timer', label: 'Adicionar timer', icon: 'pi-clock' },
-  { type: 'end', label: 'Adicionar fim', icon: 'pi-stop' },
-]
+const ADD = STAGE_ADD
+
+// grupo "Adicionar…" recolhível em duas posições (acima e abaixo da lista): abrir uma recolhe a outra.
+// Padrão: só o de baixo aberto; a escolha fica guardada por usuário no navegador.
+type Where = 'top' | 'bottom' | 'none'
+const ACTIONS_KEY = computed(() => `bpm-editor-actions:${session.me?.id ?? 'anon'}`)
+function readOpen(): Where {
+  try {
+    const v = localStorage.getItem(ACTIONS_KEY.value)
+    if (v === 'top' || v === 'bottom' || v === 'none') return v
+  } catch { /* sem storage: padrão */ }
+  return 'bottom'
+}
+const openAt = ref<Where>(readOpen())
+function toggleActions(where: 'top' | 'bottom') {
+  openAt.value = openAt.value === where ? 'none' : where
+  try { localStorage.setItem(ACTIONS_KEY.value, openAt.value) } catch { /* sem storage */ }
+}
 </script>
 
 <template>
@@ -49,6 +60,12 @@ const ADD: { type: StageType; label: string; icon: string }[] = [
     <div class="tm-panel-head">
       <div><div class="tm-panel-title">Etapas do processo</div><div class="tm-panel-caption">Selecione para configurar{{ editable ? ' · arraste para reordenar' : '' }}</div></div>
       <span class="tm-pill neutral">{{ stages.length }}</span>
+    </div>
+    <div v-if="editable" class="add-zone top">
+      <button class="add-toggle" :aria-expanded="openAt === 'top'" aria-controls="stage-add-group-top" @click="toggleActions('top')"><i class="pi" :class="openAt === 'top' ? 'pi-angle-double-up' : 'pi-angle-double-down'" aria-hidden="true" /> {{ openAt === 'top' ? 'Recolher ações' : 'Expandir ações' }}</button>
+      <div v-show="openAt === 'top'" id="stage-add-group-top" class="add-group">
+        <button v-for="a in ADD" :key="a.type" class="add-btn" @click="emit('add', a.type)"><i class="pi" :class="a.icon" aria-hidden="true" /> <span>{{ a.label }}</span></button>
+      </div>
     </div>
     <div class="stage-list">
       <button
@@ -76,14 +93,17 @@ const ADD: { type: StageType; label: string; icon: string }[] = [
       </button>
     </div>
     <div v-if="editable" class="add-zone">
-      <button v-for="a in ADD" :key="a.type" class="add-btn" @click="emit('add', a.type)"><i class="pi" :class="a.icon" /> {{ a.label }}</button>
+      <div v-show="openAt === 'bottom'" id="stage-add-group" class="add-group">
+        <button v-for="a in ADD" :key="a.type" class="add-btn" @click="emit('add', a.type)"><i class="pi" :class="a.icon" aria-hidden="true" /> <span>{{ a.label }}</span></button>
+      </div>
+      <button class="add-toggle" :aria-expanded="openAt === 'bottom'" aria-controls="stage-add-group" @click="toggleActions('bottom')"><i class="pi" :class="openAt === 'bottom' ? 'pi-angle-double-up' : 'pi-angle-double-down'" aria-hidden="true" /> {{ openAt === 'bottom' ? 'Recolher ações' : 'Expandir ações' }}</button>
     </div>
   </section>
 </template>
 
 <style scoped>
-.stage-panel { padding-bottom: 10px; align-self: start; }
-.stage-list { padding: 10px 8px 6px; max-height: 62vh; overflow: auto; }
+.stage-panel { padding-bottom: 0; align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+.stage-list { flex: 1 1 auto; min-height: 0; padding: 10px 8px 6px; max-height: 62vh; overflow: auto; }
 .step-card {
   position: relative; width: 100%; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 10px 9px;
   border: 1px solid transparent; border-radius: 8px; color: #47586a; background: transparent; cursor: pointer; font-family: inherit;
@@ -102,10 +122,18 @@ const ADD: { type: StageType; label: string; icon: string }[] = [
 .step-form .pi { font-size: 10px; }
 .step-form.missing { color: #a77831; }
 .step-err { min-width: 18px; height: 18px; border-radius: 9px; background: var(--red-soft); color: var(--red); font-size: 10px; font-weight: 800; display: grid; place-items: center; }
-.add-zone { padding: 4px 8px 0; display: flex; flex-direction: column; gap: 6px; }
+/* sempre visível: no editor em colunas fica fixo no pé da coluna, fora da rolagem da lista */
+.add-zone { flex: none; display: flex; flex-direction: column; border-top: 1px solid #d6dee6; background: inherit; box-shadow: 0 -6px 10px rgba(25, 46, 68, 0.04); }
+.add-group { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 4px; max-height: 45%; max-height: min(45vh, 300px); overflow-y: auto; }
+/* a barra de cima fica entre o cabeçalho e a lista, com a linha na base */
+.add-zone.top { border-top: 0; border-bottom: 1px solid #d6dee6; box-shadow: none; }
+.add-toggle { height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #4d6074; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.add-toggle:hover { background: #fff; color: var(--brand-text); }
 .add-btn {
-  width: 100%; display: flex; align-items: center; gap: 8px; height: 32px; border: 1px dashed #cbd5dd; border-radius: 7px; color: #607282;
-  background: #fff; padding: 0 10px; font-size: 11px; font-weight: 650; cursor: pointer; font-family: inherit;
+  flex: none; width: 100%; display: flex; align-items: center; gap: 8px; height: 32px; border: 1px dashed #cbd5dd; border-radius: 7px; color: #607282;
+  background: #fff; padding: 0 10px; font-size: 12px; font-weight: 650; cursor: pointer; font-family: inherit;
 }
+.add-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-btn .pi { flex: none; }
 .add-btn:hover { border-color: var(--brand-line); color: var(--brand-text); background: var(--brand-softer); }
 </style>

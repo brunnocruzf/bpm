@@ -1,0 +1,66 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick, ref } from 'vue'
+
+// montar o construtor real do Form.io no jsdom é lento
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
+vi.mock('@/stores/session', () => ({ useSession: () => ({ meta: null }) }))
+vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
+
+let FormBuilderPanel: typeof import('./FormBuilderPanel.vue').default
+beforeAll(async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() }))
+  FormBuilderPanel = (await import('./FormBuilderPanel.vue')).default
+}, 60_000)
+
+const wrappers: { unmount: () => void }[] = []
+afterEach(() => { wrappers.splice(0).forEach((w) => w.unmount()); document.body.innerHTML = '' })
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+
+/** Monta o construtor com a aba "Campo" (host) ao lado, como no editor. */
+async function render() {
+  const host = ref<HTMLElement | null>(null)
+  const events: boolean[] = []
+  const Wrapper = defineComponent({
+    setup: () => () => h('div', [
+      h('div', { class: 'host', ref: (el) => { host.value = el as HTMLElement } }),
+      h(FormBuilderPanel, {
+        schema: { display: 'form', components: [{ type: 'textfield', key: 'nf', label: 'NF', input: true }] },
+        formKey: 'v1:f1:0',
+        editHost: host.value,
+        onEditing: (open: boolean) => events.push(open),
+      }),
+    ]),
+  })
+  const w = mount(Wrapper, { attachTo: document.body })
+  wrappers.push(w)
+  await nextTick()
+  w.vm.$forceUpdate()
+  await settle()
+  return { w, events, host: () => w.find('.host').element as HTMLElement }
+}
+
+describe('propriedades do campo na aba "Campo"', () => {
+  it('abrir a edição de um campo põe a janela do Form.io no painel, não no body, e Cancelar fecha', async () => {
+    const { w, events, host } = await render()
+    const edit = (w.element as HTMLElement).querySelector<HTMLElement>('.builder-component [ref="editComponent"]')
+    expect(edit).not.toBeNull()
+    edit!.click()
+    await settle()
+    expect(host().querySelector('.tm-inline-edit [ref="editForm"]')).not.toBeNull()
+    expect(document.body.querySelector(':scope > .formio-dialog')).toBeNull()
+    expect(host().querySelector('[ref="saveButton"]')?.textContent).toContain('Aplicar ao campo')
+    expect(events).toEqual([true])
+
+    host().querySelector<HTMLElement>('[ref="cancelButton"]')!.click()
+    await settle()
+    expect(host().querySelector('.tm-inline-edit')).toBeNull()
+    expect(events).toEqual([true, false])
+  })
+})

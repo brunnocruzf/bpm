@@ -21,9 +21,9 @@ const holder = computed(() => props.edit?.holder?.name ?? 'Outra pessoa')
 </script>
 
 <template>
-  <div v-if="mode === 'mine'" class="tm-note" style="margin:-6px 0 14px">
+  <div v-if="mode === 'mine'" class="tm-note compact" style="margin:-6px 0 12px">
     <i class="pi pi-lock" aria-hidden="true" />
-    <span>Você está com a edição deste rascunho desde {{ since }}. Ninguém mais consegue alterá-lo até você <b>liberar a edição</b> ou ficar 15 min sem atividade. Sair do editor não libera: a edição continua sua e aparece no catálogo. O que você já salvou fica no <button class="tm-link-btn" @click="emit('history')">histórico</button>.</span>
+    <span>Você está com a edição desde {{ since }} · libera após 15 min sem atividade · <button class="tm-link-btn" @click="emit('history')">histórico</button></span>
   </div>
 
   <div v-else-if="mode === 'other' || mode === 'other-tab'" class="tm-note warn" role="status" style="margin:-6px 0 14px">
@@ -47,3 +47,9 @@ const holder = computed(() => props.edit?.holder?.name ?? 'Outra pessoa')
     </span>
   </div>
 </template>
+
+<style scoped>
+.compact { align-items: center; padding: 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact > i { margin-top: 0; }
+.compact > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+</style>
