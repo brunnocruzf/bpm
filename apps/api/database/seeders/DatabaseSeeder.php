@@ -9,6 +9,7 @@ use App\Models\ProcessCatalog;
 use App\Models\User;
 use App\Reports\ReportTemplateService;
 use Database\Seeders\Blueprints\DemoFlows;
+use Database\Seeders\Blueprints\For023;
 use Database\Seeders\Blueprints\For784;
 use Database\Seeders\Blueprints\Po159;
 use Illuminate\Database\Seeder;
@@ -35,7 +36,7 @@ class DatabaseSeeder extends Seeder
         // fictícios; ADR-0022); outra organização começa vazia (ADR-0019).
         $org = (string) config('bpm.organization.key');
         $tmsa = in_array($org, ['tmsa', 'demo'], true);
-        // FOR-784 (Ocorrência de Ponto) roda na TMSA, no IMS e na demonstração.
+        // FOR-784 (Ocorrência de Ponto) e FOR-023 (Banco de Horas) rodam na TMSA, no IMS e na demonstração.
         $for784 = in_array($org, ['tmsa', 'ims', 'demo'], true);
         if ($tmsa) {
             foreach (self::GROUPS as $key => [$name, $description]) {
@@ -76,6 +77,7 @@ class DatabaseSeeder extends Seeder
         // Instalação nova: a migration do FOR-784 rodou antes de existir usuário (idempotente).
         if ($for784) {
             For784::install();
+            For023::install();
         }
     }
 }

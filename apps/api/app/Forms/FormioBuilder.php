@@ -128,8 +128,37 @@ final class FormioBuilder
         if ($component['type'] === 'axlookup') {
             $component['type'] = 'textfield';
         }
+        if ($component['type'] === 'datagrid') {
+            $component['components'] = self::copiedGridChildren((array) ($component['components'] ?? []));
+        }
 
         return $component;
+    }
+
+    /**
+     * Em uma grade copiada, os resultados da consulta jÃ¡ pertencem Ã  solicitaÃ§Ã£o e nÃ£o devem ser consultados de novo.
+     * SÃ³ converte componentes axlookup; os outros componentes e seus schemas permanecem iguais.
+     *
+     * @param  list<array<string,mixed>>  $components
+     * @return list<array<string,mixed>>
+     */
+    private static function copiedGridChildren(array $components): array
+    {
+        foreach ($components as &$child) {
+            if (($child['type'] ?? '') === 'axlookup') {
+                $child['type'] = 'textfield';
+                unset($child['lookupSource'], $child['fillMap']);
+            } elseif (($child['type'] ?? '') === 'columns') {
+                foreach ((array) ($child['columns'] ?? []) as $i => $column) {
+                    $child['columns'][$i]['components'] = self::copiedGridChildren((array) ($column['components'] ?? []));
+                }
+            } elseif (in_array(($child['type'] ?? ''), FormioSchema::LAYOUT, true)) {
+                $child['components'] = self::copiedGridChildren((array) ($child['components'] ?? []));
+            }
+        }
+        unset($child);
+
+        return $components;
     }
 
     /** @param list<array<string,mixed>> $components */
