@@ -14,6 +14,7 @@ use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Support\SensitiveData;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -240,14 +241,7 @@ class InstanceReportBuilder
     /** Campo sensível: marcado no designer (properties.tmsaSensitive) ou PII típica por chave/tipo. */
     public static function isSensitive(array $c): bool
     {
-        $flag = strtolower((string) ($c['properties']['tmsaSensitive'] ?? ''));
-
-        // tokens da chave (snake_case e camelCase): cpfMotorista → [cpf, motorista]
-        $tokens = array_map('strtolower', preg_split('/_|(?<=[a-z0-9])(?=[A-Z])/', (string) ($c['key'] ?? '')) ?: []);
-
-        return in_array($flag, ['true', '1', 'sim', 'yes'], true)
-            || ($c['type'] ?? '') === 'phoneNumber'
-            || array_intersect($tokens, ['cpf', 'cnpj', 'rg', 'telefone', 'celular', 'phone', 'senha', 'password']) !== [];
+        return SensitiveData::isSensitive($c);
     }
 
     private function eventDetail(AuditEvent $e): string

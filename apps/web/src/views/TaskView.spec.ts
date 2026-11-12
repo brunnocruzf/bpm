@@ -17,7 +17,7 @@ const task = (overrides = {}) => ({
   id: 't1', name: 'Aprovar', stageKey: 'aprovar', status: 'claimed', candidateGroup: null, candidateGroupName: null,
   assignee: { id: 'u1', name: 'Gestor' }, completedBy: null, dueAt: null, createdAt: '', completedAt: null, ageHours: 0, overdue: false,
   rowVersion: 1, canWork: true, canClaim: false, canRelease: false, canReassign: false, form: null, data: {}, draft: null, submission: null,
-  actionPlan: null, attachments: [], timeline: [], description: null, instance: { id: 'i1', number: 'OCP-1', flowKey: 'f', flowName: 'FOR-784', requesterName: 'Ana', requesterArea: null, startedAt: '', status: 'running' },
+  actionPlan: null, attachments: [], timeline: [], history: [], description: null, instance: { id: 'i1', number: 'OCP-1', flowKey: 'f', flowName: 'FOR-784', requesterName: 'Ana', requesterArea: null, startedAt: '', status: 'running' },
   ...overrides,
 })
 
@@ -58,5 +58,27 @@ describe('ações da tarefa', () => {
     await wrapper.findAll('.tm-heading button').find((b) => b.text() === 'Reatribuir')!.trigger('click')
 
     expect(wrapper.find('.reassign').attributes('data-open')).toBe('true')
+  })
+
+  it('tarefa concluída em somente leitura mostra o histórico de etapas', async () => {
+    const wrapper = await render({
+      status: 'completed',
+      canWork: false,
+      history: [{
+        id: 'h1', kind: 'form', stageKey: 's1', stageName: 'Conferência', authorName: 'Ana',
+        createdAt: '2026-11-12T10:00:00Z', revision: 1,
+        form: { title: 'Conferência', hash: null, schema: { components: [] } }, payload: {},
+      }],
+    })
+
+    expect(wrapper.find('.stage-history').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Conferência')
+    expect(wrapper.text()).toContain('Ana')
+  })
+
+  it('não renderiza o histórico quando a API devolve history vazio', async () => {
+    const wrapper = await render({ history: [] })
+
+    expect(wrapper.find('.stage-history').exists()).toBe(false)
   })
 })

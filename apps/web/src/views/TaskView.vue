@@ -12,6 +12,7 @@ import ActionPlanPanel from '@/components/runtime/ActionPlanPanel.vue'
 import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
 import ReassignDialog from '@/components/runtime/ReassignDialog.vue'
+import StageHistory from '@/components/runtime/StageHistory.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -165,6 +166,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
       <div>
         <div v-if="task.description" class="tm-note" style="margin:0 0 14px"><i class="pi pi-book" /><span><strong>Instrução:</strong> {{ task.description }}</span></div>
         <ActionPlanPanel v-if="task.actionPlan" :task-id="task.id" :mode="task.actionPlan.mode" :actions="task.actionPlan.actions" :can-work="task.canWork" @updated="(a) => { if (task?.actionPlan) task.actionPlan.actions = a }" />
+        <StageHistory :entries="task.history" />
         <section class="tm-panel">
           <div class="tm-panel-head">
             <div><div class="tm-panel-title">{{ task.form?.title ?? 'Formulário' }}</div><div class="tm-panel-caption">{{ task.submission ? `Enviado por ${task.submission.authorName} em ${fmtDateTime(task.submission.createdAt)}` : 'Campos com * são obrigatórios' }}</div></div>
