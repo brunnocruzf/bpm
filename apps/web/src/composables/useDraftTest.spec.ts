@@ -12,7 +12,7 @@ const BASE = '/definitions/x/versions/4'
 const test = (over: Partial<DraftTest> = {}): DraftTest => ({
   id: 't1', number: null, displayNumber: null, status: 'ready', createdBy: { id: 'u1', name: 'Eu' }, createdAt: '2026-11-12T15:00:00Z', startedAt: null, endedAt: null,
   draftVersion: 4, draftHash: 'abc', draftChangedSince: false, reusedDeployment: false, expiresAt: '2026-11-26T15:00:00Z',
-  flow: { key: 'x', name: 'X' }, result: null, endStageKey: null, startForm: null, currentTasks: [], completedStages: [], timeline: [], error: null, ...over,
+  flow: { key: 'x', name: 'X' }, result: null, endStageKey: null, startForm: null, currentTasks: [], completedStages: [], timeline: [], history: [], error: null, ...over,
 })
 
 function setup(saveAll = vi.fn(async () => true)) {

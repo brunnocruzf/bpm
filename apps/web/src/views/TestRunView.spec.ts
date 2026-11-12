@@ -16,7 +16,7 @@ const t = (over: Partial<DraftTest> = {}): DraftTest => ({
   id: 't1', number: 'IRR-T0003', displayNumber: 'T-0003', status: 'running', createdBy: { id: 'u1', name: 'Eu' }, createdAt: '2026-11-12T15:00:00Z', startedAt: '2026-11-12T15:01:00Z', endedAt: null,
   draftVersion: 4, draftHash: 'abc', draftChangedSince: false, reusedDeployment: false, expiresAt: '2026-11-26T15:00:00Z',
   flow: { key: 'irr', name: 'Item Reprovado' }, result: null, endStageKey: null, startForm: null,
-  currentTasks: [], completedStages: [], timeline: [], error: null, ...over,
+  currentTasks: [], completedStages: [], timeline: [], history: [], error: null, ...over,
 })
 
 async function render(test: DraftTest) {
@@ -177,6 +177,21 @@ describe('execução do teste de rascunho', () => {
     expect(w.text()).toContain('Caminhos não percorridos')
     expect(w.text()).toContain('Aprovação do comitê')
     expect(w.text()).toContain('2 e-mails interceptados')
+  })
+
+  it('mostra o histórico do que foi preenchido acima da etapa atual, como na tarefa real', async () => {
+    const w = await render(t({
+      currentTasks: [{ id: 'k1', stageKey: 'rh', stageName: 'Aprovar Horas — RH', rowVersion: 1, schema: { components: [] }, data: {}, wouldAssignTo: { group: null, users: [] } }],
+      history: [{ id: 'h1', kind: 'form', stageKey: 'registrar', stageName: 'Registrar Horas', authorName: 'Eu', createdAt: '2026-11-12T15:01:00Z', revision: 1, form: { title: 'Registrar', hash: null, schema: { components: [] } }, payload: {} }],
+    }))
+    const html = w.html()
+    expect(w.find('.stage-history').text()).toContain('Registrar Horas')
+    expect(w.find('.stage-history').text()).toContain('Preenchido por Eu')
+    expect(html.indexOf('stage-history')).toBeLessThan(html.indexOf('Etapa atual: Aprovar Horas — RH'))
+  })
+
+  it('sem nada preenchido ainda, não mostra o histórico', async () => {
+    expect((await render(t({ status: 'ready' }))).find('.stage-history').exists()).toBe(false)
   })
 
   it('teste que não existe mais (404): faixa TESTE, mensagem clara e "Voltar ao catálogo"', async () => {

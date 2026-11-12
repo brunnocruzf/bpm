@@ -16,6 +16,7 @@ import TestPill from '@/components/editor/TestPill.vue'
 import Dialog from 'primevue/dialog'
 import FormRenderer from '@/components/forms/FormRenderer.vue'
 import TestFlowCard from '@/components/editor/TestFlowCard.vue'
+import StageHistory from '@/components/runtime/StageHistory.vue'
 
 const props = defineProps<{ flowKey: string; id: string }>()
 const router = useRouter()
@@ -232,6 +233,9 @@ onBeforeUnmount(() => {
   <div v-else-if="error" class="tm-note err" role="alert"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>{{ error }}</span><span class="tm-actions"><button class="tm-btn small" @click="load()">Tentar de novo</button></span></div>
 
   <template v-else-if="test">
+    <!-- o que já foi preenchido no teste, como na tarefa real -->
+    <StageHistory :entries="test.history" />
+
     <!-- preparando / processando -->
     <div v-if="waiting" class="tm-panel tm-empty" role="status"><span class="tm-spinner" aria-hidden="true" /> {{ test.status === 'preparing' ? 'Implantando o teste no motor…' : 'Processando…' }}</div>
 

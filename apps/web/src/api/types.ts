@@ -271,6 +271,8 @@ export interface DraftTest extends DraftTestSummary {
   currentTasks: DraftTestTask[]
   completedStages: { taskId: string; stageKey: string; stageName: string; completedAt: string; actedAsTester: boolean; wouldAssignTo: DraftTestWouldAssign }[]
   timeline: { at: string; kind: string; summary: string; stageKey: string | null; ref: string | null }[]
+  /** o que foi preenchido em cada etapa do teste (mesmo formato da tarefa e da solicitação) */
+  history: HistoryEntry[]
   /** em `failed`: engine_unavailable, routing_error ou assignment_error */
   /** fase C: integrações paradas, tipos de falha simulável e espera de prazo */
   pendingIntegrations?: DraftTestIntegration[]
