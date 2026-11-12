@@ -14,8 +14,7 @@ import { deleteLocalDraft, localDraftKey, readLocalDraft, saveLocalDraft, type L
 import { fmtTime } from '@/composables/format'
 import { fmtDateTime, STAGE_TYPE_LABELS } from '@/composables/format'
 import StatusPill from '@/components/StatusPill.vue'
-import StageList from '@/components/editor/StageList.vue'
-import StageSettings from '@/components/editor/StageSettings.vue'
+import StagesWorkspace from '@/components/editor/StagesWorkspace.vue'
 import EditLockPill from '@/components/editor/EditLockPill.vue'
 import EditLockBanner from '@/components/editor/EditLockBanner.vue'
 import EditIdleNotice from '@/components/editor/EditIdleNotice.vue'
@@ -25,9 +24,7 @@ import AutosaveStatus, { type SaveState } from '@/components/editor/AutosaveStat
 import HistoryTab from '@/components/editor/HistoryTab.vue'
 import HistoryDialogs from '@/components/editor/HistoryDialogs.vue'
 import DiagramTab from '@/components/editor/DiagramTab.vue'
-import FormBuilderPanel from '@/components/forms/FormBuilderPanel.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
-import FormRenderer from '@/components/forms/FormRenderer.vue'
 import FormJsonDialog from '@/components/forms/FormJsonDialog.vue'
 
 interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; createdAt: string | null; updatedAt: string | null }
@@ -826,84 +823,33 @@ onBeforeUnmount(() => {
 
   <template v-if="version">
     <!-- ETAPAS -->
-    <div v-if="tab === 'stages'" class="editor-grid">
-      <StageList :stages="version.stages" :selected-key="selectedKey" :problems="problems" :editable="editable" @select="selectStage" @add="addStage" @reorder="reorder" />
-      <StageSettings
-        v-if="stage"
-        :stage="stage"
-        :stages="version.stages"
-        :fields="version.fields"
-        :user-fields="version.userFields"
-        :editable="editable"
-        :is-opening="version.openingStageKey === stage.key"
-        :api-base="base"
-        @update="updateStage"
-        @delete="deleteStage"
-        @transitions="setTransitions"
-        @open-form="switchTab('forms')"
-      />
-      <section v-if="stage" class="tm-panel builder-panel">
-        <template v-if="stage.type === 'user_task' && stage.form">
-          <div class="tm-panel-head">
-            <div style="display:flex;gap:9px;align-items:center">
-              <div class="b-icon"><i class="pi pi-file-edit" /></div>
-              <div><div class="tm-panel-title">{{ stage.form.title }}</div><div class="tm-panel-caption">Arraste componentes do menu para o formulário</div></div>
-            </div>
-            <span class="tm-pill brand">Vinculado à {{ stage.name }}</span>
-          </div>
-          <div class="builder-body">
-            <FormBuilderPanel v-if="schemas[stage.form.formKey]" :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}:${builderRev}`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
-            <div v-else class="tm-empty">Carregando formulário...</div>
-          </div>
-          <div class="builder-foot">
-            <span>{{ stage.form.fieldCount }} campo(s) salvos · Schema Form.io · chave <code>{{ stage.form.formKey }}</code></span>
-            <div class="tm-actions">
-              <button class="tm-btn small" aria-label="JSON do formulário" :disabled="!schemas[stage.form.formKey]" v-tooltip.top="{ value: 'JSON do formulário', disabled: !narrow }" @click="jsonFormKey = stage.form.formKey"><i class="pi pi-code" aria-hidden="true" /><span class="json-label"> JSON do formulário</span></button>
-              <button v-if="editable" class="tm-btn small primary" :disabled="!pending[stage.form.formKey]" @click="saveForm(stage.form.formKey)">Salvar formulário</button>
-            </div>
-          </div>
-        </template>
-        <div v-else class="tm-empty">
-          <div class="tm-empty-icon"><i class="pi" :class="stage.type === 'exclusive_gateway' ? 'pi-question-circle' : stage.type === 'service_task' ? 'pi-cog' : stage.type === 'timer' ? 'pi-clock' : 'pi-flag'" /></div>
-          <strong>Esta etapa não precisa de formulário</strong>
-          {{ stage.type === 'exclusive_gateway' ? 'Decisões usam dados de etapas anteriores. Configure os caminhos em "O que ocorre depois?".' : 'Configure o comportamento no painel ao lado.' }}
-        </div>
-      </section>
-    </div>
-
-    <!-- FORMULÁRIOS -->
-    <div v-else-if="tab === 'forms'" class="forms-grid">
-      <section class="tm-panel" style="align-self:start">
-        <div class="tm-panel-head"><div><div class="tm-panel-title">Formulários do fluxo</div><div class="tm-panel-caption">Cada formulário pertence a uma etapa</div></div><span class="tm-pill neutral">{{ humanStages.length }}</span></div>
-        <div style="padding:8px">
-          <button v-for="s in humanStages" :key="s.key" class="form-item" :class="{ active: s.key === selectedKey }" @click="selectedKey = s.key; preview = false">
-            <strong><i class="pi pi-file" /> {{ s.form?.title }}</strong>
-            <span>Etapa: {{ s.name }} · {{ s.form?.fieldCount ?? 0 }} campo(s){{ pending[s.form?.formKey ?? ''] ? ' · não salvo' : '' }}</span>
-          </button>
-        </div>
-      </section>
-      <section v-if="stage?.form" class="tm-panel builder-panel">
-        <div class="tm-panel-head form-head">
-          <div><div class="tm-panel-title">{{ stage.form.title }}</div><div class="tm-panel-caption">Etapa "{{ stage.name }}" · {{ session.groupName(stage.lane) }}</div></div>
-          <div class="tm-actions">
-            <button class="tm-btn small" @click="preview = !preview"><i class="pi" :class="preview ? 'pi-pencil' : 'pi-eye'" /> {{ preview ? 'Voltar ao editor' : 'Pré-visualizar como usuário' }}</button>
-            <button class="tm-btn small" aria-label="JSON do formulário" :disabled="!schemas[stage.form.formKey]" v-tooltip.bottom="{ value: 'JSON do formulário', disabled: !narrow }" @click="jsonFormKey = stage.form.formKey"><i class="pi pi-code" aria-hidden="true" /><span class="json-label"> JSON do formulário</span></button>
-            <button v-if="editable" class="tm-btn small" @click="openLibrary"><i class="pi pi-clone" /> Usar como modelo</button>
-            <button v-if="editable" class="tm-btn small primary" :disabled="!pending[stage.form.formKey]" @click="saveForm(stage.form.formKey)">Salvar formulário</button>
-          </div>
-        </div>
-        <div class="builder-body">
-          <template v-if="schemas[stage.form.formKey]">
-            <div v-if="preview" class="preview-sheet">
-              <div class="tm-note" style="margin-top:0"><i class="pi pi-eye" /><span>Pré-visualização: campos automáticos e consultas AX são preenchidos pelo servidor na execução real.</span></div>
-              <FormRenderer :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" preview />
-            </div>
-            <FormBuilderPanel v-else :schema="pending[stage.form.formKey] ?? schemas[stage.form.formKey]" :form-key="`${version.version}:${stage.form.formKey}:full:${builderRev}`" :read-only="!editable" @change="(s) => onBuilderChange(stage!.form!.formKey, s)" />
-          </template>
-        </div>
-      </section>
-      <section v-else class="tm-panel tm-empty"><strong>Selecione um formulário</strong>Formulários existem apenas em tarefas humanas.</section>
-    </div>
+    <StagesWorkspace
+      v-if="tab === 'stages' || tab === 'forms'"
+      :key="tab"
+      :mode="tab"
+      :version="version"
+      :stage="stage"
+      :selected-key="selectedKey"
+      :problems="problems"
+      :editable="editable"
+      :base="base"
+      :schemas="schemas"
+      :pending="pending"
+      :builder-rev="builderRev"
+      :preview="preview"
+      @select="selectStage"
+      @add="addStage"
+      @reorder="reorder"
+      @update="updateStage"
+      @delete="deleteStage"
+      @transitions="setTransitions"
+      @builder-change="onBuilderChange"
+      @save-form="(k) => saveForm(k)"
+      @open-json="(k) => (jsonFormKey = k)"
+      @open-library="openLibrary"
+      @toggle-preview="preview = !preview"
+      @open-form="switchTab('forms')"
+    />
 
     <!-- DIAGRAMA: fica vivo fora desta cadeia (abaixo), para o modo Editar não perder o que não foi aplicado -->
     <template v-else-if="tab === 'diagram'" />
@@ -1016,30 +962,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .dirty-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
 .undo-slot { margin-left: auto; align-self: center; flex: none; }
-.editor-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 4px 0 18px; }
+.editor-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 0 0 12px; }
 .editor-title { display: flex; align-items: flex-start; gap: 12px; }
-.editor-grid { display: grid; grid-template-columns: 250px minmax(280px, 0.85fr) minmax(440px, 1.65fr); gap: 14px; align-items: start; }
-@media (max-width: 1280px) { .editor-grid { grid-template-columns: 240px minmax(0, 1fr); } .editor-grid .builder-panel { grid-column: 1 / -1; } }
-@media (max-width: 760px) { .editor-grid { grid-template-columns: 1fr; } .json-label { display: none; } }
-.forms-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
-@media (max-width: 900px) { .forms-grid { grid-template-columns: 1fr; } }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } }
-.builder-panel { display: flex; flex-direction: column; min-height: 480px; }
-.builder-body { flex: 1; padding: 14px; background-color: #fcfdfd; background-image: radial-gradient(#dce4e9 0.75px, transparent 0.75px); background-size: 15px 15px; overflow: auto; }
-.builder-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid #edf1f4; color: #8794a0; font-size: 11px; }
-/* o texto quebra antes dos botões, que ficam juntos */
-.builder-foot > span { flex: 1 1 auto; min-width: 0; }
-.builder-foot > .tm-actions { flex: none; flex-wrap: nowrap; }
-/* botões do formulário juntos, à direita; sem espaço ao lado do título, o grupo inteiro desce */
-.form-head { flex-wrap: wrap; }
-.form-head > .tm-actions { margin-left: auto; justify-content: flex-end; }
-.b-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--blue); background: var(--blue-soft); }
-.preview-sheet { max-width: 760px; margin: 0 auto; padding: 18px; background: #fff; border: 1px solid #e2e8ed; border-radius: 9px; box-shadow: 0 5px 16px rgba(36, 57, 79, 0.055); }
-.form-item { display: block; width: 100%; border: 0; border-radius: 7px; padding: 10px; background: transparent; text-align: left; color: #435568; cursor: pointer; font-family: inherit; }
-.form-item:hover, .form-item.active { background: #eff8f8; }
-.form-item strong { display: block; font-size: 12px; }
-.form-item span { display: block; margin-top: 3px; font-size: 11px; color: #83909d; }
 .problems { margin-bottom: 14px; }
 .problems ul { list-style: none; margin: 0; padding: 6px 14px 12px; max-height: 190px; overflow: auto; }
 .problems li { font-size: 12px; padding: 5px 0; cursor: pointer; display: flex; gap: 7px; align-items: baseline; }

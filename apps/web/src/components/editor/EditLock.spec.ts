@@ -56,7 +56,7 @@ describe('EditLockBanner', () => {
 
   it('minha edição: nunca usa a palavra check-out', () => {
     const w = mount(EditLockBanner, { props: { mode: 'mine', edit: edit({ mine: true }) } })
-    expect(w.text()).toContain('Você está com a edição deste rascunho')
+    expect(w.text()).toContain('Você está com a edição desde')
     expect(w.text().toLowerCase()).not.toContain('check')
   })
 })

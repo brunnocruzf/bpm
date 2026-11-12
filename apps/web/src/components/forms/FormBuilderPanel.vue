@@ -7,8 +7,14 @@ import { clearRemoveConfirm, observeBuilder, removeMessage, setRemoveConfirm } f
 import { Formio, builderOptions, setStrictEvaluation, setupFormio } from './formio'
 import { sanitizeForBuilder } from './formJson'
 
-const props = defineProps<{ schema: FormSchema; formKey: string; readOnly?: boolean }>()
-const emit = defineEmits<{ change: [schema: FormSchema] }>()
+const props = defineProps<{
+  schema: FormSchema
+  formKey: string
+  readOnly?: boolean
+  /** onde abrir as propriedades do campo (aba "Campo" do editor); sem ele, abrem na janela do Form.io */
+  editHost?: HTMLElement | null
+}>()
+const emit = defineEmits<{ change: [schema: FormSchema]; editing: [open: boolean] }>()
 
 const session = useSession()
 const confirm = useConfirm()
@@ -36,6 +42,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null))
 async function create() {
   if (!el.value) return
   setupFormio(session.meta)
+  openDialog?.close()
   builder?.destroy?.()
   renderer?.destroy?.(true)
   builder = null
@@ -58,11 +65,44 @@ async function create() {
   builder.on('saveComponent', notify)
   builder.on('removeComponent', notify)
   builder.on('updateComponent', notify)
+  inlineEditing(builder.instance ?? builder)
+}
+
+/**
+ * Propriedades do campo dentro da aba "Campo" em vez da janela: o WebformBuilder do Form.io 5.7 abre a edição por
+ * `createModal` e, do diálogo, só usa `close()` e o evento 'close'. Sem API pública para isso; coberto por teste.
+ */
+let openDialog: (HTMLElement & { close: () => void }) | null = null
+function inlineEditing(wb: any) {
+  const original = wb.createModal?.bind(wb)
+  if (!original) return
+  wb.createModal = (element: HTMLElement, ...rest: unknown[]) => {
+    const host = props.editHost
+    if (!host) return original(element, ...rest)
+    const dialog = document.createElement('div') as unknown as HTMLElement & { close: () => void; refs: Record<string, HTMLElement> }
+    dialog.className = 'tm-inline-edit'
+    dialog.refs = { dialogContents: dialog }
+    dialog.appendChild(element)
+    host.replaceChildren(dialog)
+    // no painel o botão principal aplica ao campo (o rascunho só é salvo pelo salvamento do formulário)
+    const save = dialog.querySelector('[ref="saveButton"] span')
+    if (save) save.textContent = 'Aplicar ao campo'
+    dialog.close = () => {
+      if (openDialog === dialog) openDialog = null
+      dialog.remove()
+      dialog.dispatchEvent(new CustomEvent('close'))
+      emit('editing', false)
+    }
+    openDialog = dialog
+    emit('editing', true)
+    return dialog
+  }
 }
 
 onMounted(create)
 watch(() => [props.formKey, props.readOnly], create)
 onBeforeUnmount(() => {
+  openDialog?.close()
   clearRemoveConfirm(askRemove)
   stopObserving?.()
   builder?.destroy?.()
