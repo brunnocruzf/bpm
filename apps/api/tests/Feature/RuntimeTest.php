@@ -128,6 +128,25 @@ class RuntimeTest extends TestCase
         $this->assertSame($instance->id, $task->process_instance_id);
     }
 
+    public function test_instance_and_task_details_include_chronological_history(): void
+    {
+        $instance = $this->startAndReachAnalysis();
+        $task = TaskProjection::where('stage_key', 'analise')->firstOrFail();
+
+        $this->as('gef')->postJson("/api/v1/tasks/{$task->id}/complete", ['data' => ['ok' => 'sim']])->assertStatus(202);
+        $history = $this->as('auditor')->getJson("/api/v1/process-instances/{$instance->id}")
+            ->assertOk()->json('history');
+        $submissions = FormSubmission::where('process_instance_id', $instance->id)->orderBy('created_at')->get();
+
+        $this->assertCount(2, $history);
+        $this->assertSame(['form', 'form'], array_column($history, 'kind'));
+        $this->assertSame($submissions->pluck('id')->all(), array_column($history, 'id'));
+
+        $taskHistory = $this->as('gef')->getJson("/api/v1/tasks/{$task->id}")->assertOk()->json('history');
+        $this->assertCount(1, $taskHistory);
+        $this->assertSame('abertura', $taskHistory[0]['stageKey']);
+    }
+
     public function test_users_outside_the_group_cannot_view_or_complete_tasks_by_id(): void
     {
         $this->startAndReachAnalysis();

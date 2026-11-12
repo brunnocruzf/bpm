@@ -6,6 +6,7 @@ use App\Authorization\Permissions;
 use App\Flow\StageCatalog;
 use App\Forms\SubmissionContext;
 use App\Forms\SubmissionProcessor;
+use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\BpmGroup;
 use App\Models\EngineCommand;
@@ -14,6 +15,8 @@ use App\Models\ProcessInstance;
 use App\Models\TaskDraft;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Support\SensitiveData;
+use Illuminate\Support\Collection;
 
 class RuntimePresenter
 {
@@ -75,6 +78,7 @@ class RuntimePresenter
                 'revision' => $s->revision,
                 'createdAt' => $s->created_at->toIso8601String(),
             ])->all(),
+            'history' => $this->history($i, $user),
             'attachments' => $i->attachments()->orderBy('created_at')->get()->map(fn ($a) => AttachmentService::present($a))->all(),
             'supplierActions' => $this->actions->present($i, true),
             'diagram' => [
@@ -155,9 +159,103 @@ class RuntimePresenter
             'data' => $submission->payload ?? $prefill,
             'draft' => $draft?->payload,
             'submission' => $submission ? ['id' => $submission->id, 'authorName' => $submission->author_name, 'createdAt' => $submission->created_at->toIso8601String(), 'revision' => $submission->revision] : null,
+            'history' => $this->history($instance, $user, $t),
             'actionPlan' => $mode ? ['mode' => $mode, 'actions' => $this->actions->present($instance)] : null,
             'attachments' => $instance->attachments()->where('task_projection_id', $t->id)->get()->map(fn ($a) => AttachmentService::present($a))->all(),
             'timeline' => $this->timeline($instance),
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function history(ProcessInstance $instance, User $user, ?TaskProjection $exclude = null): array
+    {
+        $instance->loadMissing('definitionVersion');
+        $stages = $instance->definitionVersion->stages()->get()->keyBy('stage_key');
+        $canSensitive = Permissions::allows($user, Permissions::DATA_SENSITIVE);
+        $submissions = FormSubmission::with(['stage', 'form'])
+            ->where('process_instance_id', $instance->id)
+            ->when($exclude, fn ($q) => $q->where(function ($q) use ($exclude) {
+                $q->whereNull('task_projection_id')->orWhere('task_projection_id', '!=', $exclude->id);
+            }))
+            ->orderBy('created_at')->get();
+        $attachments = Attachment::where('process_instance_id', $instance->id)->get();
+        $history = [];
+
+        foreach ($submissions as $submission) {
+            $allowed = $canSensitive || $submission->author_id === $user->id;
+            $payload = SensitiveData::maskPayload((array) ($submission->form->schema ?? []), (array) $submission->payload, $allowed);
+            $history[] = [
+                'id' => $submission->id,
+                'kind' => 'form',
+                'stageKey' => $submission->stage?->stage_key,
+                'stageName' => $submission->stage->name,
+                'authorName' => $submission->author_name,
+                'createdAt' => $submission->created_at->toIso8601String(),
+                'revision' => $submission->revision,
+                'form' => [
+                    'title' => $submission->form->title,
+                    'schema' => $submission->form->schema ?? [],
+                    'hash' => $submission->form_schema_hash,
+                ],
+                'payload' => $payload,
+                'metadata' => ['lookups' => (array) ($submission->metadata['lookups'] ?? [])],
+                'attachments' => $this->submissionAttachments($attachments, $submission, $payload),
+            ];
+        }
+
+        $submissionTaskIds = $submissions->pluck('task_projection_id')->filter()->all();
+        foreach (TaskProjection::where('process_instance_id', $instance->id)->where('status', TaskProjection::COMPLETED)
+            ->whereNotIn('id', $submissionTaskIds)->orderBy('completed_at')->get() as $task) {
+            $history[] = $this->systemHistoryEntry(
+                'task:'.$task->id,
+                $task->stage_key,
+                data_get($stages->get($task->stage_key), 'name', $task->name),
+                $task->completed_at ?? $task->updated_at,
+            );
+        }
+
+        foreach (AuditEvent::where('process_instance_id', $instance->id)
+            ->whereIn('action', ['integration.completed', 'integration.failed', 'engine.command_failed'])
+            ->orderBy('occurred_at')->get() as $event) {
+            $stageKey = $event->stage_key ?: (string) ($event->data['stageKey'] ?? '');
+            $history[] = $this->systemHistoryEntry(
+                'event:'.$event->id,
+                $stageKey,
+                data_get($stages->get($stageKey), 'name', $stageKey !== '' ? $stageKey : 'Sistema'),
+                $event->occurred_at,
+            );
+        }
+
+        usort($history, fn (array $a, array $b) => strcmp($a['createdAt'], $b['createdAt']) ?: strcmp($a['id'], $b['id']));
+
+        return $history;
+    }
+
+    /** @param Collection<int,Attachment> $attachments */
+    private function submissionAttachments($attachments, FormSubmission $submission, array $payload): array
+    {
+        $ids = [];
+        array_walk_recursive($payload, function ($value, $key) use (&$ids) {
+            if ($key === 'attachmentId' && is_string($value)) {
+                $ids[] = $value;
+            }
+        });
+
+        return $attachments->filter(fn (Attachment $a) => in_array($a->id, $ids, true) && ($a->task_projection_id === null || $a->task_projection_id === $submission->task_projection_id))
+            ->map(fn (Attachment $a) => AttachmentService::present($a))->values()->all();
+    }
+
+    /** @return array<string,mixed> */
+    private function systemHistoryEntry(string $id, string $stageKey, string $stageName, \DateTimeInterface $at): array
+    {
+        return [
+            'id' => $id,
+            'kind' => 'system',
+            'stageKey' => $stageKey,
+            'stageName' => $stageName,
+            'authorName' => 'Sistema',
+            'createdAt' => $at->format(\DateTimeInterface::ATOM),
+            'revision' => null,
         ];
     }
 

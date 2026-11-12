@@ -328,6 +328,20 @@ export interface TimelineEvent { at: string; type: string; title: string; detail
 
 export interface AttachmentInfo { id: string; name: string; size: number; type: string; fieldKey: string | null; avStatus: string; taskId: string | null; supplierActionId: string | null; uploadedAt: string }
 
+export interface HistoryEntry {
+  id: string
+  kind: 'form' | 'system'
+  stageKey: string
+  stageName: string
+  authorName: string
+  createdAt: string
+  revision: number | null
+  form?: { title: string; schema: FormSchema; hash: string | null }
+  payload?: Record<string, any>
+  metadata?: { lookups?: Record<string, { source: string; value: string; transport: string; at: string }> }
+  attachments?: AttachmentInfo[]
+}
+
 export interface SupplierActionInfo {
   id: string
   kind: string
@@ -352,6 +366,7 @@ export interface TaskDetail extends TaskSummary {
   actionPlan: { mode: 'capture' | 'execute'; actions: SupplierActionInfo[] } | null
   attachments: AttachmentInfo[]
   timeline: TimelineEvent[]
+  history: HistoryEntry[]
 }
 
 export interface InstanceDetail extends InstanceSummary {
@@ -361,6 +376,7 @@ export interface InstanceDetail extends InstanceSummary {
   supplierActions: SupplierActionInfo[]
   diagram: { bpmnXml: string | null; activeElements: string[]; completedElements: string[]; endElement: string | null }
   pendingCommands: { id: string; command: string; state: string; attempts: number }[]
+  history: HistoryEntry[]
 }
 
 export interface Paged<T> { data: T[]; meta: { page: number; total: number; lastPage: number; perPage?: number } }

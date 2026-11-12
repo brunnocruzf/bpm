@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Authorization\Permissions;
 use App\Forms\FormioSchema;
 use App\Models\FormSubmission;
 use App\Runtime\Access;
 use App\Support\ApiProblem;
+use App\Support\SensitiveData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -55,13 +57,15 @@ class ResultsController extends ApiController
         if (! $s || ! Access::canViewInstance($this->user(), $s->instance)) {
             throw ApiProblem::notFound('Resposta não encontrada ou sem permissão.');
         }
+        $canSensitive = Permissions::allows($this->user(), Permissions::DATA_SENSITIVE)
+            || $s->author_id === $this->user()->id;
 
         return response()->json([
             'id' => $s->id,
             'instance' => ['id' => $s->instance->id, 'number' => $s->instance->number],
             'stage' => ['key' => $s->stage->stage_key, 'name' => $s->stage->name],
             'form' => ['title' => $s->form->title, 'schema' => $s->form->schema, 'hash' => $s->form_schema_hash],
-            'payload' => $s->payload,
+            'payload' => SensitiveData::maskPayload((array) $s->form->schema, (array) $s->payload, $canSensitive),
             'metadata' => $s->metadata,
             'authorName' => $s->author_name,
             'revision' => $s->revision,

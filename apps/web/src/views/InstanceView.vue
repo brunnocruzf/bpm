@@ -8,7 +8,7 @@ import StatusPill from '@/components/StatusPill.vue'
 import BpmnViewer from '@/components/runtime/BpmnViewer.vue'
 import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
-import SubmissionDialog from '@/components/runtime/SubmissionDialog.vue'
+import StageHistory from '@/components/runtime/StageHistory.vue'
 import InstanceReportDialog from '@/components/reports/InstanceReportDialog.vue'
 import { useSession } from '@/stores/session'
 
@@ -16,8 +16,7 @@ const props = defineProps<{ id: string }>()
 const notify = useNotify()
 const inst = ref<InstanceDetail | null>(null)
 const timeline = ref<TimelineEvent[]>([])
-const tab = ref<'timeline' | 'answers' | 'attachments' | 'actions'>('timeline')
-const submissionId = ref<string | null>(null)
+const tab = ref<'timeline' | 'attachments' | 'actions'>('timeline')
 const session = useSession()
 const reportOpen = ref(false)
 const reportStage = ref<string | null>(null)
@@ -114,24 +113,16 @@ onBeforeUnmount(() => window.clearTimeout(poll))
       <div style="padding:10px"><BpmnViewer :flow-key="inst.flow.key" :version="inst.version" :xml="inst.diagram.bpmnXml" :active="inst.diagram.activeElements" :completed="inst.diagram.completedElements" :end-element="inst.diagram.endElement" height="420px" /></div>
     </section>
 
+    <StageHistory :entries="inst.history" :printable="session.can('reportsInstance')" @print="openReport" />
+
     <div class="tm-tabbar">
       <button class="tm-tab" :class="{ active: tab === 'timeline' }" @click="tab = 'timeline'">Linha do tempo</button>
-      <button class="tm-tab" :class="{ active: tab === 'answers' }" @click="tab = 'answers'">Respostas <span class="tm-tab-count">{{ inst.submissions.length }}</span></button>
       <button class="tm-tab" :class="{ active: tab === 'attachments' }" @click="tab = 'attachments'">Anexos <span class="tm-tab-count">{{ inst.attachments.length }}</span></button>
       <button v-if="inst.supplierActions.length" class="tm-tab" :class="{ active: tab === 'actions' }" @click="tab = 'actions'">Plano de ação <span class="tm-tab-count">{{ inst.supplierActions.filter((a) => a.status !== 'superseded').length }}</span></button>
     </div>
 
     <section class="tm-panel tm-panel-body">
       <TimelineList v-if="tab === 'timeline'" :events="timeline" />
-      <table v-else-if="tab === 'answers'" class="tm-table" style="min-width:0">
-        <thead><tr><th>Etapa</th><th>Autor</th><th>Revisão</th><th>Enviado em</th><th /></tr></thead>
-        <tbody>
-          <tr v-for="s in inst.submissions" :key="s.id" class="clickable" @click="submissionId = s.id">
-            <td class="tm-strong">{{ s.stageName }}</td><td>{{ s.authorName }}</td><td>{{ s.revision }}</td><td>{{ fmtDateTime(s.createdAt) }}</td>
-            <td class="tm-actions"><button class="tm-link-btn">Ver resposta</button><button v-if="session.can('reportsInstance')" class="tm-link-btn" @click.stop="openReport(s.stageKey)"><i class="pi pi-print" aria-hidden="true" /> Imprimir etapa</button></td>
-          </tr>
-        </tbody>
-      </table>
       <AttachmentList v-else-if="tab === 'attachments'" :items="inst.attachments" />
       <table v-else class="tm-table" style="min-width:0">
         <thead><tr><th>Ação</th><th>Responsável</th><th>Prazo</th><th>Status</th><th>Concluída por</th></tr></thead>
@@ -147,6 +138,5 @@ onBeforeUnmount(() => window.clearTimeout(poll))
   </template>
   <div v-else class="tm-panel tm-empty">Carregando solicitação...</div>
 
-  <SubmissionDialog v-model:id="submissionId" />
   <InstanceReportDialog v-if="inst" v-model:visible="reportOpen" :instance-id="inst.id" :number="inst.number" :stages="reportStages" :initial-stage="reportStage" />
 </template>

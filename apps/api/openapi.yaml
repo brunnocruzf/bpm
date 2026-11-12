@@ -330,6 +330,29 @@ components:
         canClaim: { type: boolean }
         canRelease: { type: boolean, description: Falso em tarefa sem grupo }
         canReassign: { type: boolean, description: Exige processes.manage }
+    HistoryEntry:
+      type: object
+      required: [id, kind, stageKey, stageName, authorName, createdAt, revision]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [form, system] }
+        stageKey: { type: string }
+        stageName: { type: string }
+        authorName: { type: string }
+        createdAt: { type: string, format: date-time }
+        revision: { type: [integer, 'null'] }
+        form:
+          type: object
+          properties:
+            title: { type: string }
+            schema: { type: object }
+            hash: { type: [string, 'null'] }
+        payload: { type: object }
+        metadata:
+          type: object
+          properties:
+            lookups: { type: object }
+        attachments: { type: array, items: { type: object } }
 paths:
   /health:
     get: { security: [], summary: "Liveness e versão da release (version: X.Y.Z do SemVer, ou dev fora de um build de release; ADR-0023)", responses: { '200': { description: OK } } }
@@ -591,7 +614,7 @@ paths:
     get: { summary: "Indicadores (em andamento, aguardando, concluídas no mês, % no prazo)", responses: { '200': { description: OK } } }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Detalhe com tarefas, respostas, anexos, plano de ação e diagrama", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
   /process-instances/{id}/timeline:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Linha do tempo filtrada", responses: { '200': { description: OK } } }
@@ -605,7 +628,7 @@ paths:
       responses: { '200': { description: OK } }
   /tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho e plano de ação", responses: { '200': { description: OK } } }
+    get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho, histórico e plano de ação", responses: { '200': { description: OK } } }
   /tasks/{id}/claim:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Assume a tarefa", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
