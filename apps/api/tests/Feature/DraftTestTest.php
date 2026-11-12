@@ -103,6 +103,9 @@ class DraftTestTest extends TestCase
         $done = $this->as('designer')->getJson('/api/v1/draft-tests/'.$id)->assertOk()->assertJsonPath('status', 'completed');
         $this->assertTrue($done->json('completedStages.0.actedAsTester'));
         $this->assertContains('task_completed', array_column($done->json('timeline'), 'kind'));
+        // histórico de etapas como na tarefa real: abertura e etapa concluída, com o que foi preenchido
+        $history = collect($done->json('history'))->where('kind', 'form')->values();
+        $this->assertSame(['Parafuso', 'sim'], [$history[0]['payload']['item'] ?? null, $history[1]['payload']['ok'] ?? null]);
         $this->assertTrue((bool) AuditEvent::where('action', 'task.completed')->get()->contains(fn ($e) => ($e->data['actedAsTester'] ?? false) === true));
         $this->assertSame(1, AuditEvent::where('action', 'draft.test.completed')->count());
 

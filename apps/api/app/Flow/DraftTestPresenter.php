@@ -9,6 +9,7 @@ use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Runtime\RuntimePresenter;
 
 /** Resposta do "Testar rascunho": resumo (lista) e detalhe (etapas abertas, concluídas e linha do tempo). */
 final class DraftTestPresenter
@@ -144,6 +145,8 @@ final class DraftTestPresenter
                 'completedAt' => $task->completed_at?->toIso8601String(), 'actedAsTester' => true, 'wouldAssignTo' => $would($task),
             ])->values()->all(),
             'timeline' => $timeline,
+            // o que foi preenchido em cada etapa, como na tarefa e na solicitação reais; só o dono vê o teste
+            'history' => $instance && $t->user ? app(RuntimePresenter::class)->history($instance, $t->user) : [],
             'coverage' => self::coverage($t, $instance, $tasks->all()),
             'error' => $t->status === DraftTest::FAILED ? $t->error : null,
             'pendingIntegrations' => $live['pendingIntegrations'] ?? [],

@@ -195,6 +195,10 @@ components:
               type: array
               description: "Linha do tempo do teste (aberto, etapa criada/concluída, decisão, fim; fase B acrescenta e-mails, fase C integrações e esperas)"
               items: { type: object, properties: { at: { type: string, format: date-time }, kind: { type: string }, summary: { type: string }, stageKey: { type: [string, 'null'] }, ref: { type: [string, 'null'] } } }
+            history:
+              type: array
+              description: "O que foi preenchido em cada etapa do teste (abertura incluída), em ordem cronológica; mesmo formato do histórico da tarefa e da solicitação"
+              items: { $ref: '#/components/schemas/HistoryEntry' }
             error: { type: [object, 'null'], description: "Em failed: { code: engine_unavailable|routing_error|assignment_error, message, stageKey }" }
             pendingIntegrations:
               type: array
