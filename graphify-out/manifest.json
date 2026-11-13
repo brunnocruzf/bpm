@@ -2982,15 +2982,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/views/FlowEditorView.spec.ts": {
-    "mtime": 1794512955.3076296,
-    "seen": 1794517293.884238,
-    "ast_hash": "132dbe64cf06c0f042d17b776f730548",
+    "mtime": 1794535715.2747414,
+    "seen": 1794536307.6727917,
+    "ast_hash": "0b268386307acb9ded59cd2aa96295e8",
     "semantic_hash": ""
   },
   "apps/web/src/views/FlowEditorView.vue": {
-    "mtime": 1794516138.4772024,
-    "seen": 1794517293.8842406,
-    "ast_hash": "0f5c70e622f6f9f8c7858e00a5e3389a",
+    "mtime": 1794536327.668715,
+    "seen": 1794536602.91388,
+    "ast_hash": "4b8619f3ccb73ce24737cd4ea170cfc3",
     "semantic_hash": ""
   },
   "apps/web/src/views/InboxView.vue": {
