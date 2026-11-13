@@ -110,6 +110,12 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   .tm-search, .tm-user-name { display: none; }
   .tm-main { margin-left: 0; padding: 20px 14px 36px; }
 }
+@media (max-width: 600px) {
+  .tm-topbar { padding: 0 12px; gap: 8px; }
+  .tm-brand { min-width: 0; flex: 1; }
+  .tm-brand-name, .tm-brand-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tm-top-actions { min-width: 0; flex-shrink: 0; gap: 8px; }
+}
 .tm-btn.tm-menu-btn { display: none; }
 @media (max-width: 960px) { .tm-btn.tm-menu-btn { display: inline-flex; } }
 
@@ -131,6 +137,11 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   &.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
   &.ghost { border-color: transparent; background: transparent; color: var(--muted); }
   &.danger { color: var(--red); }
+  /* ação destrutiva no cabeçalho (contorno vermelho) e confirmação final (vermelho cheio) */
+  &.danger-outline { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, #fff); }
+  &.danger-outline:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red); }
+  &.danger-solid { color: #fff; background: var(--red); border-color: var(--red); }
+  &.danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 88%, #000); border-color: color-mix(in srgb, var(--red) 88%, #000); }
   &.warn { color: #fff; background: var(--amber); border-color: var(--amber); }
   &.warn:hover:not(:disabled) { background: color-mix(in srgb, var(--amber) 85%, #000); border-color: color-mix(in srgb, var(--amber) 85%, #000); }
   &.small { height: 30px; font-size: 11px; padding: 0 10px; }

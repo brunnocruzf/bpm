@@ -15,6 +15,8 @@ export interface Problem {
   edit?: EditState | null
   /** 409 undo_conflict: a alteração posterior que impede desfazer só esta */
   blockedBy?: HistoryRef | null
+  /** 409 integrations_confirmation_required (N01): integrações de escrita já concluídas */
+  completedIntegrations?: CancelInfo['completedIntegrations']
 }
 
 /** Quem está com a edição exclusiva do rascunho (`holder` nulo = livre). */
@@ -117,6 +119,8 @@ export interface Meta {
   serviceOperations: { key: string; label: string; inputs: string[]; outputs: string[]; active: boolean }[]
   endResults: Option[]
   conditionOperators: Option[]
+  /** M05: pacotes de componentes ativos na organização (chaves de FORM_PACKAGES); ausente = todos, como antes do recurso */
+  formPackages?: string[]
 }
 
 export interface CatalogItem {
@@ -137,6 +141,12 @@ export interface CatalogItem {
   updatedAt: string | null
   canStart?: boolean
   draftEditor?: DraftEditor | null
+  /** N01: só em GET/PATCH /flows/{key} (o editor usa este tipo); o solicitante pode cancelar antes de etapa concluída (padrão true).
+   *  A tela da solicitação usa `InstanceDetail.cancel`, não este campo. */
+  requesterCanCancel?: boolean
+  /** M08: rascunho da abertura do usuário neste fluxo ("Continuar de onde parei"; GET /catalog/processes) */
+  startDraft?: { savedAt: string } | null
+  targetDurationDays?: number | null
 }
 
 export interface ConditionRule { field: string; operator: string; value: string | number | boolean | null }
@@ -162,10 +172,24 @@ export interface Stage {
   lane: string | null
   position: number
   description: string | null
-  config: Record<string, any>
+  /** N02: `reminders` só em tarefa humana com slaDays; ausente ou null = desligado */
+  config: Record<string, any> & {
+    reminders?: StageReminders | null
+    slaValue?: number | null
+    slaUnit?: 'hours' | 'days' | 'business_hours' | 'business_days' | null
+    onDue?: 'none' | 'route' | 'auto_complete'
+    dueTargetKey?: string | null
+    dueAnswers?: Record<string, unknown> | null
+    escalation?: EscalationRule[]
+  }
   form: { id: string; formKey: string; title: string; status: string; fieldCount: number } | null
   incomingCount: number
   outgoing: Transition[]
+}
+
+export interface EscalationRule {
+  trigger: { mode: 'at_due' | 'business_hours_after'; value?: number }
+  action: { type: 'notify' | 'reassign' | 'route'; groupKey?: string; targetKey?: string }
 }
 
 export interface FieldInfo { key: string; label: string; type: string; values: { value: string; label: string }[]; stages: string[] }
@@ -191,6 +215,8 @@ export interface Version {
   fields: FieldInfo[]
   userFields: UserFieldInfo[]
   openingStageKey: string | null
+  targetDurationDays?: number | null
+  settings?: { targetDurationDays: number | null }
   edit?: EditState | null
 }
 
@@ -302,6 +328,7 @@ export interface InstanceSummary {
   processing: boolean
   currentTasks: CurrentTask[]
   ageDays: number
+  dueAt?: string | null
 }
 
 export interface TaskSummary {
@@ -325,6 +352,27 @@ export interface TaskSummary {
   canReassign: boolean
   instance?: { id: string; number: string; flowKey: string; flowName: string; requesterName: string; requesterArea: string | null; startedAt: string; status: string }
 }
+
+export interface AnalyticsSummary {
+  totalDuration: { averageSeconds: number | null; medianSeconds: number | null; p90Seconds: number | null }
+  onTime: { tasksPercent: number | null; instancesPercent: number | null }
+  volume: { opened: number; completed: number; cancelled: number }
+  sampleSize: number
+}
+
+export interface AnalyticsStage {
+  stageKey: string
+  stageName: string
+  waitingSeconds: number | null
+  executionSeconds: number | null
+  onTimePercent: number | null
+  openCount: number
+  oldestOpenAt: string | null
+  reworkCount: number
+  sampleSize: number
+}
+
+export interface AnalyticsTrend { date: string; opened: number; completed: number; cancelled: number }
 
 export interface TimelineEvent { at: string; type: string; title: string; detail: string; taskId?: string }
 
@@ -379,6 +427,140 @@ export interface InstanceDetail extends InstanceSummary {
   diagram: { bpmnXml: string | null; activeElements: string[]; completedElements: string[]; endElement: string | null }
   pendingCommands: { id: string; command: string; state: string; attempts: number }[]
   history: HistoryEntry[]
+  /** N01: se o usuário pode cancelar e o pedido registrado (opcionais até a API entregar) */
+  cancel?: CancelInfo
+  cancellation?: Cancellation | null
+}
+
+// ---- Onda 1 do roadmap: contrato em openapi.yaml (components.schemas) ----
+
+/** N01: por que o usuário não pode cancelar */
+export type CancelBlockedReason = 'closed' | 'cancelling' | 'test' | 'stage_completed' | 'requester_disabled' | 'forbidden'
+
+export interface CancelInfo {
+  allowed: boolean
+  blockedReason: CancelBlockedReason | null
+  /** integrações de escrita já concluídas: com itens, cancelar exige confirmIntegrations=true e não desfaz nada fora */
+  completedIntegrations: { name: string; stageName: string; at: string }[]
+}
+
+export interface Cancellation {
+  /** requested enquanto o engine não confirma */
+  status: 'requested' | 'done'
+  requestedAt: string
+  cancelledAt: string | null
+  byName: string
+  reason: string
+}
+
+/** resposta 202 de POST /process-instances/{id}/cancel (Idempotency-Key obrigatória; reason de 10 a 500) */
+export interface CancelResult { instance: InstanceSummary; cancellation: Cancellation; message: string }
+
+/** M08: rascunho da abertura; um por usuário e fluxo, expira 30 dias após o último salvamento */
+export interface StartDraft {
+  flowKey: string
+  /** versão publicada em que foi salvo */
+  version: number
+  currentVersion: number
+  /** version ≠ currentVersion: avisar; `data` já vem só com os campos que ainda existem */
+  versionChanged: boolean
+  droppedFields: Option[]
+  data: Record<string, any>
+  savedAt: string
+  expiresAt: string
+}
+
+/** M10: telas com visões salvas */
+export type ViewScreen = 'tasks' | 'my-requests' | 'monitor'
+
+/** visão salva pelo usuário; as abas da tela (Minhas tarefas, Tarefas do meu grupo…) são as prontas, sem registro */
+export interface UserView {
+  id: string
+  screen: ViewScreen
+  name: string
+  /** parâmetros da grade como na URL (valores string); `scope` diz em qual aba a visão entra */
+  query: Record<string, string>
+  isDefault: boolean
+  /** partes ignoradas ao aplicar */
+  warnings: { code: 'flow_missing' | 'group_missing'; message: string }[]
+}
+
+/** GET /me/views?screen= (só as salvas) */
+export interface UserViews { data: UserView[] }
+
+/** N02: lembretes da etapa humana (Stage.config.reminders); só valem com slaDays e ficam na versão */
+export interface StageReminders {
+  /** lembrete antes do vencimento */
+  enabled: boolean
+  /** percent: 10 a 95 do prazo decorrido (padrão 80); hours: 1 a 720 horas antes */
+  before: { mode: 'percent' | 'hours'; value: number }
+  /** aviso no vencimento */
+  overdue: boolean
+}
+
+export interface PackagePreview {
+  package: { fileName: string; hash: string; formatVersion: number; productVersion: string; exportedAt: string | null; author: string; integrity: string }
+  flow: { key: string; name: string; category: string; prefix: string; sourceVersion?: number | null }
+  counts: { stages: number; forms: number; notifications: number; scenarios: number }
+  destination: { flowExists: boolean; flow?: { key: string; name: string } | null; hasDraft: boolean; nextVersion?: number | null; defaultMode: 'new_version' | 'new_flow'; newVersionBlockedReason?: string | null; suggestedKey: string }
+  notIncluded: string[]
+  groups: {
+    missing: { key: string; name: string; usedIn: number; options: string[]; default: string }[]
+    present: { key: string; name: string; usedIn: number; existingName?: string }[]
+  }
+  operations: {
+    missing: { operation: string; label: string; kind: 'lookup' | 'task'; usedIn: number; expects: { inputs: string[]; outputs: string[] }; candidates: { operation: string; label: string; matches: boolean }[]; options: string[]; default: string }[]
+    present: { operation: string; label: string; existingLabel?: string; matches: boolean }[]
+  }
+  pendingCount: number
+}
+
+export interface PackageApplyResult {
+  flow: Record<string, unknown>
+  version: Record<string, unknown>
+  mode: 'new_version' | 'new_flow'
+  created: { groups: number; scenarios: number }
+  pending: { groups: Record<string, unknown>[]; operations: Record<string, unknown>[] }
+  validation: { errors: number; warnings: number }
+  edit: EditState | null
+}
+
+export type ScenarioSituation = 'never' | 'running' | 'passed' | 'failed' | 'outdated' | 'error'
+export interface ScenarioPathEntry { stageKey: string; name: string; kind: 'task' | 'integration' | 'timer' | 'end'; differs: boolean }
+export interface TestScenarioRun {
+  id: string
+  status: 'queued' | 'running' | 'passed' | 'failed' | 'outdated' | 'error'
+  situation: Exclude<ScenarioSituation, 'never'>
+  message: string | null
+  startedAt?: string | null
+  endedAt?: string | null
+  draftVersion?: number | null
+  progress: { done: number; total: number }
+  expectedPath: ScenarioPathEntry[]
+  actualPath: ScenarioPathEntry[] | null
+  divergesAt: number | null
+  expectedResult: string | null
+  actualResult: string | null
+}
+export interface TestScenario {
+  id: string
+  name: string
+  createdBy: { id: string | null; name: string | null }
+  createdAt: string
+  sourceVersion: number | null
+  steps: number
+  expected: { summary: string; stages: number; result: string | null; resultLabel: string | null; finalStatus: string; path: ScenarioPathEntry[] }
+  situation: ScenarioSituation
+  run: TestScenarioRun | null
+}
+export interface TestScenarioList {
+  data: TestScenario[]
+  summary: { total: number; passed: number; failed: number; outdated: number; running: number; error: number; never: number }
+  limit: number
+  draftVersion: number | null
+  running: boolean
+  lastRunAt: string | null
+  blockPublishOnFailingScenarios: boolean
 }
 
 export interface Paged<T> { data: T[]; meta: { page: number; total: number; lastPage: number; perPage?: number } }

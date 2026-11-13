@@ -4,10 +4,11 @@ import MultiSelect from 'primevue/multiselect'
 import type { AssignmentMode, Condition, FieldInfo, Stage, StageType, UserFieldInfo } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
 import { useSession } from '@/stores/session'
+import DeadlineReminders from './DeadlineReminders.vue'
 import RoutingEditor from './RoutingEditor.vue'
 import StageNotification from './StageNotification.vue'
 
-const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; userFields?: UserFieldInfo[]; editable: boolean; isOpening: boolean; apiBase?: string }>()
+const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; userFields?: UserFieldInfo[]; editable: boolean; isOpening: boolean; apiBase?: string; calendarId?: string | null }>()
 const emit = defineEmits<{
   update: [attrs: Record<string, unknown>]
   delete: []
@@ -43,6 +44,10 @@ const assignmentMode = computed<AssignmentMode>(() => config.value.assignment?.m
 const assignmentFields = computed<string[]>(() => config.value.assignment?.fields ?? [])
 const freeUserFields = computed(() => (props.userFields ?? []).filter((f) => !assignmentFields.value.includes(f.key)))
 const laneIsAssignee = computed(() => props.stage.type === 'user_task' && assignmentMode.value === 'group')
+const deadlineUnit = computed(() => config.value.slaUnit ?? (config.value.slaDays ? 'days' : 'days'))
+const deadlineValue = computed<number | null>(() => config.value.slaValue ?? config.value.slaDays ?? null)
+const dueTargets = computed(() => props.stages.filter((s) => s.key !== props.stage.key && (s.type === 'user_task' || s.type === 'end')))
+const escalation = computed(() => (config.value.escalation ?? []) as { trigger: { mode: 'at_due' | 'business_hours_after'; value?: number }; action: { type: 'notify' | 'reassign' | 'route'; groupKey?: string; targetKey?: string } }[])
 
 function onName() {
   window.clearTimeout(nameTimer)
@@ -59,9 +64,65 @@ function setConfig(key: string, value: unknown) {
   config.value = { ...config.value, [key]: value }
   saveConfig()
 }
+// campos do formulário desta etapa, para definir a resposta fixa registrada ao vencer o prazo
+const dueFields = computed(() => (props.fields ?? []).filter((f) => f.stages?.includes(props.stage.key)))
+const dueAnswers = computed<Record<string, unknown>>(() => (config.value.dueAnswers as Record<string, unknown> | undefined) ?? {})
+function setDueAnswer(key: string, raw: string) {
+  const next = { ...dueAnswers.value }
+  if (raw === '') delete next[key]
+  else next[key] = raw === 'true' ? true : raw === 'false' ? false : raw
+  setConfig('dueAnswers', Object.keys(next).length ? next : null)
+}
 // o restante da regra (excludeFields, requiredUnless) não tem controle na tela e é preservado pelo espalhamento
 function setAssignment(patch: Record<string, unknown>) {
   setConfig('assignment', { ...config.value.assignment, ...patch })
+}
+// valor e unidade vão sempre juntos, num único PATCH; o campo legado slaDays sai da configuração (a API só recebe slaValue + slaUnit)
+function saveDeadline(value: number | null, unit: string) {
+  const next: Record<string, any> = { ...config.value, slaUnit: unit }
+  delete next.slaDays
+  // sem prazo a chave sai por inteiro: a API recusa slaValue nulo
+  if (value === null) delete next.slaValue
+  else next.slaValue = value
+  config.value = next
+  saveConfig()
+}
+function setDeadlineValue(raw: string) {
+  const n = raw === '' ? null : Math.max(1, Math.round(Number(raw)) || 1)
+  saveDeadline(n, deadlineUnit.value)
+}
+function setDeadlineUnit(unit: string) {
+  saveDeadline(deadlineValue.value, unit)
+}
+// níveis em edição ficam só na tela; a API recebe apenas os completos (grupo ou etapa escolhidos)
+type EscalationRule = (typeof escalation.value)[number]
+const cloneRules = (rules: EscalationRule[]) => JSON.parse(JSON.stringify(rules)) as EscalationRule[]
+const escalationRows = ref<EscalationRule[]>(cloneRules(escalation.value))
+const ruleComplete = (r: EscalationRule) =>
+  (r.trigger.mode === 'at_due' || (r.trigger.value ?? 0) > 0) && (r.action.type === 'route' ? !!r.action.targetKey : !!r.action.groupKey)
+function ruleHint(r: EscalationRule) {
+  if (ruleComplete(r)) return null
+  if (r.trigger.mode !== 'at_due' && !(r.trigger.value ?? 0)) return 'Informe as horas para ativar este nível'
+  return r.action.type === 'route' ? 'Escolha a etapa para ativar este nível' : 'Escolha o grupo para ativar este nível'
+}
+watch(escalation, (saved) => {
+  if (JSON.stringify(escalationRows.value.filter(ruleComplete)) !== JSON.stringify(saved)) escalationRows.value = cloneRules(saved)
+})
+watch(() => props.stage.key, () => { escalationRows.value = cloneRules(escalation.value) })
+function commitEscalation() {
+  const done = cloneRules(escalationRows.value.filter(ruleComplete))
+  if (JSON.stringify(done) !== JSON.stringify(escalation.value)) setConfig('escalation', done)
+}
+function setEscalation(index: number, patch: Record<string, unknown>) {
+  escalationRows.value = escalationRows.value.map((rule, i) => i === index ? { ...rule, ...patch } as EscalationRule : rule)
+  commitEscalation()
+}
+function addEscalation() {
+  escalationRows.value = [...escalationRows.value, { trigger: { mode: 'at_due' }, action: { type: 'notify' } }]
+}
+function removeEscalation(index: number) {
+  escalationRows.value = escalationRows.value.filter((_, i) => i !== index)
+  commitEscalation()
 }
 function setAssignmentMode(mode: AssignmentMode) {
   if (mode === 'group') setConfig('assignment', null)
@@ -161,11 +222,77 @@ function userFieldLabel(key: string) {
           <textarea id="st-desc" v-model="description" :disabled="!editable" placeholder="Explique o que deve ser feito nesta etapa..." @input="onDescription" />
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="tm-field">
-            <label for="st-sla">Prazo (SLA, dias)</label>
-            <input id="st-sla" type="number" min="1" max="365" :value="config.slaDays ?? ''" :disabled="!editable" @change="setConfig('slaDays', ($event.target as HTMLInputElement).value || null)" />
+          <div class="tm-field full-row">
+            <label for="st-sla">Prazo</label>
+            <div class="deadline-row">
+              <input id="st-sla" type="number" min="1" :value="config.slaValue ?? config.slaDays ?? ''" :disabled="!editable" @change="setDeadlineValue(($event.target as HTMLInputElement).value)" />
+              <select id="st-sla-unit" :value="deadlineUnit" :disabled="!editable" @change="setDeadlineUnit(($event.target as HTMLSelectElement).value)">
+                <option value="hours">Horas</option>
+                <option value="days">Dias</option>
+                <option value="business_hours">Horas úteis</option>
+                <option value="business_days">Dias úteis</option>
+              </select>
+            </div>
+            <div v-if="['business_hours', 'business_days'].includes(deadlineUnit) && !props.calendarId" class="tm-note warn" style="margin-top:8px"><i class="pi pi-calendar" aria-hidden="true" /><span>Associe um calendário ao fluxo para usar prazos em dias ou horas úteis na etapa “{{ stage.name }}”.</span></div>
+            <div v-if="deadlineValue && ((deadlineUnit === 'hours' || deadlineUnit === 'business_hours') && (deadlineValue < 1 || deadlineValue > 8760) || (deadlineUnit === 'days' || deadlineUnit === 'business_days') && (deadlineValue < 1 || deadlineValue > 365))" class="tm-hint" style="color:var(--red)">O prazo da etapa “{{ stage.name }}” deve ser de 1 a 8.760 horas ou de 1 a 365 dias.</div>
+            <div class="tm-hint">O prazo é calculado ao criar a tarefa; mudanças posteriores no calendário não alteram tarefas já abertas.</div>
           </div>
-          <div class="tm-field">
+          <DeadlineReminders :config="config.reminders" :editable="editable" :deadline="{ value: deadlineValue, unit: deadlineUnit }" :preview-base="apiBase && !isOpening ? `${apiBase}/stages/${stage.key}` : undefined" @save="(v) => setConfig('reminders', v)" />
+          <div class="tm-field full-row">
+            <label for="st-on-due">Ao vencer o prazo</label>
+            <select id="st-on-due" :value="config.onDue ?? 'none'" :disabled="!editable" @change="setConfig('onDue', ($event.target as HTMLSelectElement).value)">
+              <option value="none">Não fazer nada</option>
+              <option value="route">Seguir uma rota</option>
+              <option value="auto_complete">Concluir com resposta fixa</option>
+            </select>
+            <div v-if="config.onDue === 'route' || config.onDue === 'auto_complete'" class="tm-field nested">
+              <label for="st-due-target">Destino no mesmo fluxo (tarefa humana ou fim do fluxo)</label>
+              <select id="st-due-target" :value="config.dueTargetKey ?? ''" :disabled="!editable" @change="setConfig('dueTargetKey', ($event.target as HTMLSelectElement).value || null)">
+                <option value="">Selecione...</option>
+                <option v-for="target in dueTargets" :key="target.key" :value="target.key">{{ target.type === 'end' ? 'Fim do fluxo' : target.name }}</option>
+              </select>
+              <div v-if="config.onDue === 'auto_complete'" class="tm-hint">A resposta fixa será registrada pelo sistema nesta etapa, sem sair deste fluxo. Informe abaixo o valor de cada campo do formulário; os obrigatórios precisam de resposta.</div>
+              <div v-if="config.onDue === 'auto_complete'" class="due-answers">
+                <div v-if="!dueFields.length" class="tm-hint">O formulário desta etapa ainda não tem campos para responder.</div>
+                <div v-for="f in dueFields" :key="f.key" class="tm-field due-answer">
+                  <label :for="`st-due-ans-${f.key}`">{{ f.label }}</label>
+                  <select v-if="f.values?.length" :id="`st-due-ans-${f.key}`" :value="String(dueAnswers[f.key] ?? '')" :disabled="!editable" @change="setDueAnswer(f.key, ($event.target as HTMLSelectElement).value)">
+                    <option value="">Sem resposta</option>
+                    <option v-for="v in f.values" :key="v.value" :value="v.value">{{ v.label }}</option>
+                  </select>
+                  <select v-else-if="f.type === 'checkbox'" :id="`st-due-ans-${f.key}`" :value="dueAnswers[f.key] === undefined ? '' : String(dueAnswers[f.key])" :disabled="!editable" @change="setDueAnswer(f.key, ($event.target as HTMLSelectElement).value)">
+                    <option value="">Sem resposta</option><option value="true">Sim</option><option value="false">Não</option>
+                  </select>
+                  <input v-else :id="`st-due-ans-${f.key}`" :value="String(dueAnswers[f.key] ?? '')" :disabled="!editable" placeholder="Valor registrado ao vencer" @change="setDueAnswer(f.key, ($event.target as HTMLInputElement).value)" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="tm-field escalation-block">
+            <label>Escalonamento <span class="tm-muted">(até 3 níveis)</span></label>
+            <div v-for="(rule, index) in escalationRows" :key="index">
+              <div class="escalation-row">
+              <select :value="rule.trigger.mode" :disabled="!editable" aria-label="Momento do escalonamento" @change="setEscalation(index, { trigger: { ...rule.trigger, mode: ($event.target as HTMLSelectElement).value } })">
+                <option value="at_due">Ao vencer</option><option value="business_hours_after">Após horas úteis</option>
+              </select>
+              <input v-if="rule.trigger.mode === 'business_hours_after'" type="number" min="1" :value="rule.trigger.value ?? ''" placeholder="Horas" aria-label="Horas úteis após vencer" :disabled="!editable" @change="setEscalation(index, { trigger: { ...rule.trigger, value: Number(($event.target as HTMLInputElement).value) || undefined } })" />
+              <select :value="rule.action.type" :disabled="!editable" aria-label="Ação do escalonamento" @change="setEscalation(index, { action: { ...rule.action, type: ($event.target as HTMLSelectElement).value } })">
+                <option value="notify">Notificar grupo</option><option value="reassign">Reatribuir grupo</option><option value="route">Encaminhar etapa</option>
+              </select>
+              <select v-if="rule.action.type !== 'route'" :value="rule.action.groupKey ?? ''" :disabled="!editable" aria-label="Grupo do escalonamento" @change="setEscalation(index, { action: { ...rule.action, groupKey: ($event.target as HTMLSelectElement).value || undefined } })">
+                <option value="">Selecione o grupo...</option><option v-for="g in groups" :key="g.key" :value="g.key">{{ g.name }}</option>
+              </select>
+              <select v-else :value="rule.action.targetKey ?? ''" :disabled="!editable" aria-label="Destino do escalonamento" @change="setEscalation(index, { action: { ...rule.action, targetKey: ($event.target as HTMLSelectElement).value || undefined } })">
+                <option value="">Selecione a etapa...</option><option v-for="target in dueTargets" :key="target.key" :value="target.key">{{ target.type === 'end' ? 'Fim do fluxo' : target.name }}</option>
+              </select>
+              <button class="tm-btn ghost small" type="button" aria-label="Remover escalonamento" :disabled="!editable" @click="removeEscalation(index)"><i class="pi pi-times" /></button>
+              </div>
+              <div v-if="ruleHint(rule)" class="tm-hint">{{ ruleHint(rule) }}</div>
+            </div>
+            <button v-if="editable && escalationRows.length < 3" class="tm-btn small" type="button" @click="addEscalation"><i class="pi pi-plus" /> Adicionar nível</button>
+            <div v-if="!escalationRows.length" class="tm-hint">Nenhum escalonamento configurado.</div>
+          </div>
+          <div class="tm-field full-row">
             <label for="st-plan">Plano de ação</label>
             <select id="st-plan" :value="config.actionPlan?.mode ?? ''" :disabled="!editable" @change="setConfig('actionPlan', ($event.target as HTMLSelectElement).value ? { mode: ($event.target as HTMLSelectElement).value, field: 'acoes' } : null)">
               <option value="">Não usa</option>
@@ -245,6 +372,15 @@ function userFieldLabel(key: string) {
 
 <style scoped>
 .settings { align-self: start; }
+.deadline-row { display: grid; grid-template-columns: minmax(72px, 110px) 1fr; gap: 6px; }
+.full-row { grid-column: 1 / -1; }
+.due-answers { margin-top: 8px; display: grid; gap: 8px; }
+.due-answer { margin: 0; }
+.nested { margin-top: 8px; }
+.escalation-block { grid-column: 1 / -1; }
+.escalation-row { display: grid; grid-template-columns: 1.15fr .7fr 1fr 1fr auto; gap: 6px; margin: 6px 0; align-items: center; }
+.escalation-row .tm-btn { align-self: stretch; }
+@media (max-width: 700px) { .escalation-row { grid-template-columns: 1fr 1fr; } .escalation-row .tm-btn { grid-column: 2; } }
 .who-list { list-style: decimal inside; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
 .who-list li { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #43586a; }
 .who-list li span { flex: 1; min-width: 0; }

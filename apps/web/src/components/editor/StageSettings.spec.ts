@@ -88,3 +88,30 @@ describe('Quem executa?', () => {
     expect(render({}, { isOpening: true }).find('#st-who').attributes('disabled')).toBeDefined()
   })
 })
+
+describe('Prazo (M14)', () => {
+  it('envia valor e unidade juntos, num único PATCH e sem slaDays', async () => {
+    const wrapper = render()
+    await wrapper.find('#st-sla').setValue('2')
+
+    expect(wrapper.emitted('update')).toHaveLength(1)
+    expect(lastConfig(wrapper)).toMatchObject({ slaValue: 2, slaUnit: 'days' })
+    expect('slaDays' in lastConfig(wrapper)).toBe(false)
+  })
+
+  it('trocar a unidade reenvia o valor com a unidade nova e descarta o legado slaDays', async () => {
+    const wrapper = render({ slaDays: 2 })
+    await wrapper.find('#st-sla-unit').setValue('hours')
+
+    expect(wrapper.emitted('update')).toHaveLength(1)
+    expect(lastConfig(wrapper)).toMatchObject({ slaValue: 2, slaUnit: 'hours' })
+    expect('slaDays' in lastConfig(wrapper)).toBe(false)
+  })
+
+  it('apagar o valor tira a chave slaValue, que a API recusaria nula', async () => {
+    const wrapper = render({ slaValue: 3, slaUnit: 'days' })
+    await wrapper.find('#st-sla').setValue('')
+
+    expect('slaValue' in lastConfig(wrapper)).toBe(false)
+  })
+})

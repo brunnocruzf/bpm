@@ -50,7 +50,7 @@ export const INSTANCE_STATUS: Record<string, { label: string; tone: string }> = 
   starting: { label: 'Processando', tone: 'amber' },
   running: { label: 'Em andamento', tone: 'blue' },
   completed: { label: 'Concluída', tone: 'green' },
-  cancelled: { label: 'Cancelada', tone: 'neutral' },
+  cancelled: { label: 'Cancelada', tone: 'red' },
   error: { label: 'Erro de integração', tone: 'red' },
 }
 
