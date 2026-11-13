@@ -32,6 +32,7 @@ onMounted(async () => {
         <div class="tm-hint" v-if="items[s.slug].updatedAt">Alterada em {{ fmtDateTime(items[s.slug].updatedAt) }} por {{ items[s.slug].updatedBy }}</div>
         <div class="tm-hint" v-if="items[s.slug].lastValidatedAt">Última validação: {{ items[s.slug].lastValidation?.ok ? 'OK' : 'falhou' }} em {{ fmtDateTime(items[s.slug].lastValidatedAt) }}</div>
       </template>
+      <span v-if="!items[s.slug] && s.slug === 'calendars'" class="tm-pill neutral">Disponível</span>
     </RouterLink>
   </div>
 </template>

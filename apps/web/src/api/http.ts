@@ -108,7 +108,7 @@ export function apiKeepalive(path: string, body: unknown) {
  * Download autenticado (relatórios, auditoria, imagens de rascunho): o arquivo nunca tem URL pública;
  * o Laravel revalida a autorização e audita. Retorna Blob para pré-visualização/impressão local.
  */
-export async function apiBlob(path: string, query: RequestOptions['query'] = {}): Promise<{ blob: Blob; fileName: string | null }> {
+export async function apiBlob(path: string, query: RequestOptions['query'] = {}): Promise<{ blob: Blob; fileName: string | null; headers?: Headers }> {
   const url = new URL(BASE + path, window.location.origin)
   for (const [k, v] of Object.entries(query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
@@ -130,7 +130,7 @@ export async function apiBlob(path: string, query: RequestOptions['query'] = {})
   }
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
-  return { blob: await response.blob(), fileName: match ? decodeURIComponent(match[1]) : null }
+  return { blob: await response.blob(), fileName: match ? decodeURIComponent(match[1]) : null, headers: response.headers }
 }
 
 /** Salva um Blob como arquivo (download local). */
