@@ -10,12 +10,14 @@ import type { DraftTestState, DraftTestSummary } from '@/api/types'
 import { useNotify } from '@/composables/notify'
 import { fmtDateTime } from '@/composables/format'
 import TestPill from './TestPill.vue'
+import TestScenariosPanel from './TestScenariosPanel.vue'
 
 const props = defineProps<{
   /** `/definitions/{key}/versions/{n}` */
   base: string
   /** há um teste sendo preparado agora */
   busy?: boolean
+  flowKey?: string
 }>()
 const emit = defineEmits<{ open: [id: string]; run: []; count: [n: number] }>()
 const notify = useNotify()
@@ -123,6 +125,7 @@ defineExpose({ reload: load })
       </table>
     </div>
   </section>
+  <TestScenariosPanel v-if="flowKey" :flow-key="flowKey" :tests="items" :editable="true" />
 
   <Dialog :visible="!!confirm" modal :header="confirm?.kind === 'all' ? 'Limpar todos os testes?' : 'Excluir este teste?'" :style="{ width: 'min(440px, 96vw)' }" @update:visible="(v: boolean) => { if (!v) confirm = null }">
     <p style="margin:0">{{ confirm?.kind === 'all' ? 'Os testes em andamento serão encerrados e todos serão apagados.' : 'O teste será apagado (se estiver em andamento, é encerrado antes).' }} O rascunho não muda.</p>

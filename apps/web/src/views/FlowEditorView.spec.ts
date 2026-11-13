@@ -14,7 +14,8 @@ vi.mock('@/composables/localDrafts', () => ({
   deleteLocalDraft: async (k: string) => { local.deleted.push(k) },
 }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
+const confirmDialog = vi.hoisted(() => ({ require: vi.fn() }))
+vi.mock('primevue/useconfirm', () => ({ useConfirm: () => confirmDialog }))
 const diagramLife = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }))
 const diagramApi = vi.hoisted(() => ({ restore: vi.fn(), getXml: vi.fn(async () => '<xml/>') }))
 vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() } } } }))
@@ -361,5 +362,43 @@ describe('editor de fluxos: Testar rascunho', () => {
     expect(w.findComponent({ name: 'PrepareTestDialog' }).props('visible')).toBe(true)
     expect(testBtn(w)!.attributes('aria-busy')).toBe('true')
     expect(testBtn(w)!.text()).toContain('Preparando o teste')
+  })
+})
+
+describe('editor de fluxos: segregação entre autor e publicador (M24)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const publisherIsAuthor = new ApiError({ title: 'Publicação por outra pessoa', status: 403, code: 'publisher_is_author', detail: 'Você alterou este rascunho, e a regra da organização exige que outra pessoa o publique. Podem publicar: Paula Publicadora.' })
+
+  async function publishWith(publishResult: () => unknown) {
+    const w = await render(mine)
+    const base = vi.mocked(api).getMockImplementation()!
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (String(path).endsWith('/validate')) return { valid: true, problems: [] }
+      if (String(path).endsWith('/publish')) return publishResult()
+      return base(path, opts)
+    })
+    await w.find('.editor-head-actions').findAll('button').find((b) => b.text().includes('Publicar'))!.trigger('click')
+    await flushPromises()
+    // M03: o diálogo de publicação confirma pelo botão dele
+    expect(w.findComponent({ name: 'PublishDialog' }).props('visible')).toBe(true)
+    w.findComponent({ name: 'PublishDialog' }).vm.$emit('confirm')
+    await flushPromises()
+    return w
+  }
+
+  it('recusada porque a pessoa alterou o rascunho: aviso na tela com quem pode publicar, sem toast e sem seguir', async () => {
+    const w = await publishWith(() => { throw publisherIsAuthor })
+    const note = w.find('[role="alert"]')
+    expect(note.text()).toContain('Publicação por outra pessoa.')
+    expect(note.text()).toContain('Podem publicar: Paula Publicadora.')
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('o aviso fecha pelo botão', async () => {
+    const w = await publishWith(() => { throw publisherIsAuthor })
+    await w.find('[aria-label="Fechar aviso"]').trigger('click')
+    expect(w.text()).not.toContain('Publicação por outra pessoa.')
   })
 })

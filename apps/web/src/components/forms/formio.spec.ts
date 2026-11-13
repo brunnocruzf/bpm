@@ -152,15 +152,30 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(display.indexOf('tm-sec-display-1')).toBe(display.indexOf('labelPosition') - 1)
   })
 
-  it('a paleta: grupo "Atalhos prontos" no lugar de "TMSA", primeiro e aberto, sem o grupo de recursos do Form.io e sem título em inglês', () => {
+  it('a paleta: Básicos (aberto), Dados automáticos e um grupo por pacote, sem o grupo de recursos do Form.io e sem título em inglês', () => {
     const b = formio.builderOptions().builder as any
-    expect(b.tmsa).toMatchObject({ title: 'Atalhos prontos', default: true })
-    expect(b.tmsa.weight).toBeLessThan(0)
+    expect(b.basic).toMatchObject({ title: 'Básicos', default: true })
+    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid'])
+    expect(Object.keys(b.auto.components)).toEqual(['autoUser', 'autoArea', 'autoDate', 'autoSequence'])
+    expect(b.pkgAx.title).toBe('AX 2012')
+    expect(Object.keys(b.pkgAx.components)).toEqual(['axlookup'])
+    expect(Object.keys(b.pkgActionPlan.components)).toEqual(['actionPlan'])
+    expect(b.tmsa).toBeUndefined()
     expect(b.resource).toBe(false)
     expect(b.premium).toBe(false)
     expect(JSON.stringify(b)).not.toMatch(/TMSA|Existing Resource/)
-    const titles = ['basic', 'advanced', 'layout', 'data'].map((g) => b[g].title)
-    expect(titles).toEqual(['Básicos', 'Avançados', 'Layout', 'Dados'])
+    expect(['basic', 'auto', 'advanced', 'layout'].map((g) => b[g].title)).toEqual(['Básicos', 'Dados automáticos', 'Avançados', 'Layout'])
+  })
+
+  it('M05: organização sem pacotes ativos não vê nenhum componente do AX nem o plano de ação', () => {
+    const none = formio.builderOptions({ packages: [] }).builder as any
+    expect(none.pkgAx).toBeUndefined()
+    expect(none.pkgActionPlan).toBeUndefined()
+    expect(JSON.stringify(none)).not.toMatch(/axlookup|actionPlan/)
+
+    const onlyAx = formio.builderOptions({ packages: ['ax2012'] }).builder as any
+    expect(onlyAx.pkgAx).toBeDefined()
+    expect(onlyAx.pkgActionPlan).toBeUndefined()
   })
 
   it('o repetidor, a barra de ações do campo e a janela são modelos nossos, em português', () => {
