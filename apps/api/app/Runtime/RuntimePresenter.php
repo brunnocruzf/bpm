@@ -11,11 +11,13 @@ use App\Models\AuditEvent;
 use App\Models\BpmGroup;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
+use App\Models\InstanceComment;
 use App\Models\ProcessInstance;
 use App\Models\TaskDraft;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Support\SensitiveData;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class RuntimePresenter
@@ -80,6 +82,7 @@ class RuntimePresenter
                 'createdAt' => $s->created_at->toIso8601String(),
             ])->all(),
             'history' => $this->history($i, $user),
+            'comments' => app(InstanceComments::class)->present($i, $user),
             'attachments' => $i->attachments()->orderBy('created_at')->get()->map(fn ($a) => AttachmentService::present($a))->all(),
             'supplierActions' => $this->actions->present($i, true),
             'diagram' => [
@@ -116,6 +119,8 @@ class RuntimePresenter
             'canClaim' => Access::canClaim($user, $t),
             'canRelease' => $t->status === TaskProjection::CLAIMED && $t->candidate_group !== null && ($t->assignee_id === $user->id || Permissions::allows($user, Permissions::PROCESSES_MANAGE)),
             'canReassign' => in_array($t->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && Permissions::allows($user, Permissions::PROCESSES_MANAGE),
+            'canPass' => TaskPassing::block($user, $t) === null,
+            'canReturn' => TaskReturn::canReturn($user, $t),
         ];
         if ($withInstance) {
             $i = $t->instance;
@@ -155,6 +160,11 @@ class RuntimePresenter
         $submission = $t->status === TaskProjection::COMPLETED || $t->status === TaskProjection::COMPLETING
             ? FormSubmission::where('task_projection_id', $t->id)->latest('created_at')->first() : null;
         $mode = $stage->configValue('actionPlan.mode');
+        // M09: etapa reaberta por devolução abre com as respostas anteriores (a nova resposta é uma revisão)
+        $returnedFrom = TaskReturn::reopenInfo($t);
+        if ($returnedFrom && ! $submission) {
+            $prefill = [...$prefill, ...(TaskReturn::previousAnswers($t) ?? [])];
+        }
 
         return [
             ...$this->taskSummary($t, $user),
@@ -167,6 +177,8 @@ class RuntimePresenter
             'actionPlan' => $mode ? ['mode' => $mode, 'actions' => $this->actions->present($instance)] : null,
             'attachments' => $instance->attachments()->where('task_projection_id', $t->id)->get()->map(fn ($a) => AttachmentService::present($a))->all(),
             'timeline' => $this->timeline($instance),
+            'passedByYou' => TaskPassing::passedBy($user, $t),
+            'returnedFrom' => $returnedFrom,
         ];
     }
 
@@ -266,15 +278,24 @@ class RuntimePresenter
     /** @return list<array<string,mixed>> */
     public function timeline(ProcessInstance $i): array
     {
+        /** @var list<array{at:string,type:string,title:string,detail:string,taskId?:string,commentId?:string}> $events */
         $events = [[
             'at' => $i->started_at->toIso8601String(), 'type' => 'started',
             'title' => "Solicitação {$i->number} aberta", 'detail' => trim($i->requester_name.($i->requester_area ? ' · '.$i->requester_area : '')),
         ]];
+        $reopened = AuditEvent::where('process_instance_id', $i->id)->where('action', 'task.reopened')->pluck('entity_id')->flip();
+        $moving = EngineCommand::where('process_instance_id', $i->id)->where('command', EngineCommand::MOVE)
+            ->whereNotIn('state', [EngineCommand::CONFIRMED, EngineCommand::FAILED])->pluck('task_projection_id')->flip();
         foreach ($i->tasks()->with('assignee', 'completedByUser')->get() as $t) {
-            $events[] = [
-                'at' => ($t->engine_created_at ?? $t->created_at)->toIso8601String(), 'type' => 'task_created', 'taskId' => $t->id,
-                'title' => "Etapa \"{$t->name}\" disponível", 'detail' => $t->candidate_group ? 'Grupo: '.$this->groupName($t->candidate_group) : 'Responsável direto',
-            ];
+            if (! isset($reopened[$t->id])) { // a reaberta aparece como "Etapa … reaberta" (task.reopened)
+                $events[] = [
+                    'at' => ($t->engine_created_at ?? $t->created_at)->toIso8601String(), 'type' => 'task_created', 'taskId' => $t->id,
+                    'title' => "Etapa \"{$t->name}\" disponível", 'detail' => $t->candidate_group ? 'Grupo: '.$this->groupName($t->candidate_group) : 'Responsável direto',
+                ];
+            }
+            if (isset($moving[$t->id])) {
+                continue; // devolução em processamento: o "Solicitação devolvida" já está na linha do tempo
+            }
             if ($t->status === TaskProjection::COMPLETED || $t->status === TaskProjection::COMPLETING) {
                 $events[] = [
                     'at' => ($t->completed_at ?? $t->updated_at)->toIso8601String(), 'type' => $t->status === TaskProjection::COMPLETING ? 'task_processing' : 'task_completed', 'taskId' => $t->id,
@@ -291,10 +312,35 @@ class RuntimePresenter
             'supplier_action.completed' => 'Ação do plano concluída', 'integration.completed' => 'Integração executada', 'integration.failed' => 'Falha de integração (nova tentativa agendada)',
             'engine.command_failed' => 'Falha ao comunicar com o engine',
             'instance.cancel_requested' => 'Cancelamento pedido', 'instance.cancelled' => 'Solicitação cancelada',
+            'task.returned' => 'Solicitação devolvida', 'task.reopened' => 'Etapa reaberta',
         ];
         foreach (AuditEvent::where('process_instance_id', $i->id)->whereIn('action', array_keys($labels))->orderBy('occurred_at')->get() as $e) {
             $detail = $e->action === 'instance.cancel_requested' ? trim(($e->actor_name ?? '').' · Motivo: '.($e->data['reason'] ?? ''), ' ·') : ($e->actor_name ?? '');
-            $events[] = ['at' => $e->occurred_at->toIso8601String(), 'type' => $e->action, 'title' => $labels[$e->action], 'detail' => $detail];
+            $title = $labels[$e->action];
+            if ($e->action === 'task.reassigned' && ($e->data['by'] ?? null) === 'self') { // M13
+                $title = 'Tarefa passada a um colega';
+                $detail = 'de '.($e->data['fromName'] ?? $e->actor_name).' para '.($e->data['toName'] ?? '').' · Motivo: "'.($e->data['justification'] ?? '').'"';
+            } elseif ($e->action === 'task.returned') { // M09
+                $detail = ($e->actor_name ?? '').' · de "'.($e->data['fromStageName'] ?? '').'" para "'.($e->data['toStageName'] ?? '').'" · Motivo: "'.($e->data['reason'] ?? '').'"';
+            } elseif ($e->action === 'task.reopened') {
+                $name = TaskProjection::whereKey($e->entity_id)->value('name') ?? '';
+                $title = "Etapa \"{$name}\" reaberta";
+                $detail = match (true) {
+                    ! empty($e->data['previous']) => $e->data['toName'].', que a concluiu antes',
+                    ! empty($e->data['toName']) => (string) $e->data['toName'],
+                    default => 'Grupo: '.$this->groupName($e->data['group'] ?? null),
+                };
+            }
+            $events[] = ['at' => $e->occurred_at->toIso8601String(), 'type' => $e->action, 'title' => $title, 'detail' => $detail];
+        }
+        foreach (InstanceComment::where('process_instance_id', $i->id)->whereNull('hidden_at')->orderBy('created_at')->get() as $comment) {
+            $events[] = [
+                'at' => Carbon::parse((string) $comment->created_at)->toIso8601String(),
+                'type' => 'instance.commented',
+                'title' => 'Comentário de '.$comment->author_name,
+                'detail' => mb_strimwidth($comment->body, 0, 180, '…'),
+                'commentId' => $comment->id,
+            ];
         }
         if ($i->ended_at) {
             $events[] = ['at' => $i->ended_at->toIso8601String(), 'type' => 'ended', 'title' => 'Solicitação encerrada', 'detail' => StageCatalog::END_RESULTS[$i->result] ?? (string) $i->result];

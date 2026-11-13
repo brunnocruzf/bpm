@@ -115,3 +115,38 @@ describe('Prazo (M14)', () => {
     expect('slaValue' in lastConfig(wrapper)).toBe(false)
   })
 })
+
+describe('Ações do executor', () => {
+  const passBox = (w: ReturnType<typeof render>) => w.findAll('.o4-chk').find((l) => l.text().includes('O responsável pode passar a tarefa'))!
+
+  it('liga e desliga "O responsável pode passar a tarefa" (M13); desligado remove a chave', async () => {
+    const wrapper = render()
+    await passBox(wrapper).find('input').setValue(true)
+    expect(lastConfig(wrapper).allowPass).toBe(true)
+
+    await passBox(wrapper).find('input').setValue(false)
+    expect('allowPass' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
+  })
+
+  it('liga "Permite devolver à etapa anterior" (M09), acima da de passar; desligado remove a chave', async () => {
+    const wrapper = render()
+    const boxes = wrapper.findAll('.o4-chk')
+    expect(boxes.map((b) => b.find('b').text())).toEqual(['Permite devolver à etapa anterior', 'O responsável pode passar a tarefa'])
+
+    await boxes[0]!.find('input').setValue(true)
+    expect(lastConfig(wrapper).allowReturn).toBe(true)
+    await boxes[0]!.find('input').setValue(false)
+    expect('allowReturn' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
+  })
+
+  it('fica desabilitada quando o responsável é definido por regra', () => {
+    const box = passBox(render({ assignment: { mode: 'requester_manager', fallbackGroup: 'PONTO_GESTOR' } }))
+
+    expect(box.find('input').attributes('disabled')).toBeDefined()
+    expect(box.text()).toContain('Indisponível quando o responsável é definido por regra')
+  })
+
+  it('não aparece na etapa de abertura', () => {
+    expect(render({}, { isOpening: true }).find('.o4-exec').exists()).toBe(false)
+  })
+})

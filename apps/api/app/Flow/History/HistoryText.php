@@ -366,6 +366,8 @@ final class HistoryText
             'notifyAssignee' => 'Alterou o e-mail ao responsável da etapa '.$label.'.',
             'notifyOnComplete', 'notify' => 'Alterou quem é avisado na etapa '.$label.'.',
             'actionPlan' => 'Alterou o plano de ação da etapa '.$label.'.',
+            'allowPass' => (empty($new['allowPass']) ? 'Deixou de permitir' : 'Permitiu').' que o responsável passe a tarefa da etapa '.$label.' a um colega.',
+            'allowReturn' => 'Na etapa '.$label.', '.(empty($new['allowReturn']) ? 'deixou de permitir' : 'permitiu').' devolver a solicitação a uma etapa anterior.',
             'operation' => 'Mudou a integração da etapa '.$label.'.',
             'duration', 'mode', 'dateField' => 'Mudou o tempo de espera da etapa '.$label.'.',
             'result', 'terminate' => 'Mudou o resultado do fim '.$label.'.',

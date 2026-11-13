@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Attachment;
+use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
+use App\Runtime\Access;
 use App\Runtime\AttachmentService;
 use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
@@ -25,12 +27,17 @@ class AttachmentController extends ApiController
             'taskId' => ['nullable', 'uuid'],
             'fieldKey' => ['nullable', 'string', 'max:64'],
             'supplierActionId' => ['nullable', 'uuid'],
+            'processInstanceId' => ['nullable', 'uuid'],
         ]);
         $task = $request->input('taskId') ? TaskProjection::with('stage')->find($request->input('taskId')) : null;
         if ($request->input('taskId') && ! $task) {
             throw ApiProblem::notFound('Tarefa não encontrada.');
         }
-        $attachment = $this->service->upload($request->file('file'), $this->user(), $task, $request->input('fieldKey'), null);
+        $instance = $request->input('processInstanceId') ? ProcessInstance::find($request->input('processInstanceId')) : null;
+        if ($request->input('processInstanceId') && (! $instance || ! Access::canViewInstance($this->user(), $instance))) {
+            throw ApiProblem::notFound('Solicitação não encontrada ou sem permissão.');
+        }
+        $attachment = $this->service->upload($request->file('file'), $this->user(), $task, $request->input('fieldKey'), null, $instance);
 
         return response()->json([
             ...AttachmentService::present($attachment),

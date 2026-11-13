@@ -60,6 +60,7 @@ export const TASK_STATUS: Record<string, { label: string; tone: string }> = {
   completing: { label: 'Processando', tone: 'amber' },
   completed: { label: 'Concluída', tone: 'green' },
   cancelled: { label: 'Cancelada', tone: 'neutral' },
+  returned: { label: 'Devolvida', tone: 'neutral' },
 }
 
 /** Classificação administrativa de contas locais (não concede acesso). */

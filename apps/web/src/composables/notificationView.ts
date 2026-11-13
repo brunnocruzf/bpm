@@ -2,7 +2,10 @@ import type { UserNotification } from '@/api/types'
 
 const ICONS: Record<string, string> = {
   task_assigned: 'pi-inbox',
-  task_reassigned: 'pi-users-arrows',
+  // o PrimeIcons 7 não tem users-arrows; é o mesmo ícone do botão Reatribuir
+  task_reassigned: 'pi-arrow-right-arrow-left',
+  task_passed: 'pi-arrow-right-arrow-left',
+  task_returned: 'pi-reply',
   task_reminder: 'pi-clock',
   task_overdue: 'pi-clock',
   task_escalated: 'pi-exclamation-triangle',

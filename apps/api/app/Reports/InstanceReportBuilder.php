@@ -10,6 +10,7 @@ use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\BpmGroup;
 use App\Models\FormSubmission;
+use App\Models\InstanceComment;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\TaskProjection;
@@ -39,7 +40,7 @@ class InstanceReportBuilder
     }
 
     /**
-     * @param  array{mode:string, stages?:list<string>}  $params  mode: summary | stages | full
+     * @param  array{mode:string, stages?:list<string>, includeComments?:bool}  $params  mode: summary | stages | full
      */
     public function build(ProcessInstance $instance, User $viewer, array $params): ReportDocument
     {
@@ -79,6 +80,14 @@ class InstanceReportBuilder
             ['Etapa(s) atual(is)', $openTasks->isEmpty() ? '—' : $openTasks->map(fn ($t) => $t->name.' ('.$this->group($t->candidate_group).')')->implode('; ')],
         ];
         $doc->heading('Resumo', 2)->keyValues($summary);
+
+        if (($params['includeComments'] ?? false) === true) {
+            $comments = InstanceComment::where('process_instance_id', $instance->id)->whereNull('hidden_at')->orderBy('created_at')->get();
+            $doc->heading('Comentários', 2)->table(
+                [['label' => 'Data/hora', 'width' => 0.18], ['label' => 'Autor', 'width' => 0.2], ['label' => 'Comentário']],
+                $comments->map(fn ($comment) => [$this->dt(Carbon::parse((string) $comment->created_at)), $comment->author_name, $comment->body])->all() ?: [['—', '—', 'Nenhum comentário.']],
+            );
+        }
 
         // Linha do tempo e histórico de atribuição (atores capturados no momento do evento).
         $actions = array_keys(array_filter(AuditCatalog::EVENTS, fn ($e) => in_array($e[0], ['runtime', 'engine', 'integration'], true)));
@@ -249,8 +258,9 @@ class InstanceReportBuilder
         $d = $e->data ?? [];
 
         return match ($e->action) {
-            'task.reassigned' => 'Reatribuída'.(isset($d['justification']) ? ': '.$d['justification'] : ''),
+            'task.reassigned' => (($d['by'] ?? null) === 'self' ? 'Passada a um colega' : 'Reatribuída').(isset($d['justification']) ? ': '.$d['justification'] : ''),
             'task.completed' => 'Revisão '.($d['revision'] ?? 1),
+            'task.returned' => 'Devolvida para '.($d['toStageName'] ?? '—').': '.($d['reason'] ?? '—'),
             'instance.branch_taken' => ($d['gateway'] ?? '').' → '.($d['path'] ?? ''),
             'instance.ended' => 'Resultado: '.($d['result'] ?? '—'),
             'instance.cancel_requested', 'instance.cancelled' => 'Motivo: '.($d['reason'] ?? '—'),

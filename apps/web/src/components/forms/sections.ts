@@ -30,6 +30,7 @@ export const SECTIONS: Record<string, Section[]> = {
   api: [
     { title: 'Identificação', anchors: ['key'] },
     { title: 'Dados sensíveis', anchors: ['properties.tmsaSensitive'] },
+    { title: 'Busca global', anchors: ['properties.tmsaSearchable'] },
     { title: 'Propriedades', anchors: ['properties'] },
   ],
 }

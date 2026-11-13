@@ -101,7 +101,7 @@ class TaskService
             }
             $previous = $task->assignee_id;
             $task->update(['status' => TaskProjection::CLAIMED, 'assignee_id' => $target->id, 'claimed_at' => now(), 'reminded_at' => null, 'row_version' => $task->row_version + 1]);
-            $event = AuditLogger::record('task.reassigned', 'task_projection', $task->id, ['from' => $previous, 'to' => $target->id, 'toName' => $target->name, 'justification' => $justification], $task->process_instance_id);
+            $event = AuditLogger::record('task.reassigned', 'task_projection', $task->id, ['by' => 'manager', 'from' => $previous, 'to' => $target->id, 'toName' => $target->name, 'justification' => $justification], $task->process_instance_id);
             // política da etapa: avisar o novo responsável (idempotente por tarefa + destinatário)
             app(Notifier::class)->taskAssigned($task, 'reassigned', $event->id);
 
@@ -174,6 +174,7 @@ class TaskService
                 'created_at' => now('UTC'),
             ]);
             $instance->update(['data' => array_merge($instance->data ?? [], $processed->contextPatch())]);
+            InstanceSearch::indexSubmission($instance, $stage->form->schema, $processed->data); // M11
             $this->attachments->linkToInstance($instance, $processed->data);
 
             if ($stage->configValue('actionPlan.mode') === 'capture') {

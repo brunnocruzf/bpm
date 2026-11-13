@@ -55,11 +55,14 @@ class ReportService
             }
         }
 
-        return $this->create('instance', ['mode' => $mode, 'stages' => $stages], 'pdf', $user, $idempotencyKey, $instance);
+        return $this->create('instance', ['mode' => $mode, 'stages' => $stages, 'includeComments' => (bool) ($input['includeComments'] ?? false)], 'pdf', $user, $idempotencyKey, $instance);
     }
 
-    /** @param array<string,mixed> $input */
-    public function requestOperational(string $type, User $user, array $input, string $format, ?string $idempotencyKey): ReportJob
+    /**
+     * @param  array<string,mixed>  $input
+     * @param  array<string,mixed>  $extra  parâmetros internos (ex.: scheduleRunId do M16)
+     */
+    public function requestOperational(string $type, User $user, array $input, string $format, ?string $idempotencyKey, array $extra = []): ReportJob
     {
         Gate::forUser($user)->authorize('createOperational', ReportJob::class);
         if (! array_key_exists($type, OperationalReports::TYPES)) {
@@ -69,7 +72,7 @@ class ReportService
             throw ApiProblem::validation(['format' => ['Formato não permitido.']]);
         }
 
-        return $this->create($type, ['filters' => $this->operational->validateFilters((array) ($input['filters'] ?? []))], $format, $user, $idempotencyKey);
+        return $this->create($type, ['filters' => $this->operational->validateFilters((array) ($input['filters'] ?? [])), ...$extra], $format, $user, $idempotencyKey);
     }
 
     /** @param array<string,mixed> $params */
@@ -144,7 +147,9 @@ class ReportService
             $disk = (string) config('bpm.reports.disk');
             $key = 'reports/'.now()->format('Y/m').'/'.$job->id.'.'.$artifact->extension;
             Storage::disk($disk)->put($key, $artifact->bytes);
-            $hours = (int) ($this->settings->value(app(AuditRetentionSettings::class))['reportArtifactHours'] ?? 24);
+            $hours = ! empty($job->parameters['scheduledReport'])
+                ? (int) config('bpm.reports.scheduled_artifact_hours', 7 * 24)
+                : (int) ($this->settings->value(app(AuditRetentionSettings::class))['reportArtifactHours'] ?? 24);
             $job->update([
                 'status' => ReportJob::READY, 'progress' => 100, 'renderer' => $renderer->name(),
                 'artifact_disk' => $disk, 'artifact_key' => $key, 'artifact_name' => $doc->fileName.'.'.$artifact->extension,
@@ -153,6 +158,7 @@ class ReportService
                 'error_code' => null, 'error_message' => null,
             ]);
             AuditLogger::record('report.generated', 'report_job', $job->id, ['type' => $job->report_type, 'format' => $job->format, 'renderer' => $renderer->name(), 'size' => strlen($artifact->bytes), 'sha256' => substr(hash('sha256', $artifact->bytes), 0, 16)], $job->process_instance_id);
+            app(ReportScheduler::class)->jobFinished($job); // M16: agendado → e-mail com o link
         } catch (ReportRenderException $e) {
             $this->fail($job, $e->errorCode, $e->getMessage(), $e->transient);
         } catch (Throwable $e) {
@@ -171,6 +177,7 @@ class ReportService
         }
         $job->update(['status' => ReportJob::FAILED, 'error_code' => $code, 'error_message' => mb_substr($message, 0, 500), 'finished_at' => now()]);
         AuditLogger::record('report.failed', 'report_job', $job->id, ['code' => $code, 'internal' => $internal], $job->process_instance_id, outcome: 'failure');
+        app(ReportScheduler::class)->jobFinished($job);
     }
 
     private function claim(string $id): ?ReportJob

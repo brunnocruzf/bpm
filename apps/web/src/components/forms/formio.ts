@@ -361,7 +361,49 @@ const MULTIPLE_VALUE_TYPES = ['select', 'file']
 const FILE_HIDDEN = ['storage', 'url', 'dir', 'fileKey', 'options', 'webcam', 'webcamSize', 'privateDownload', 'uploadOnly', 'fileNameTemplate', 'useMultipartUpload', 'multipart', 'urlRequestOptions']
 
 // marcação de dado sensível: mascarado em relatórios para quem não tem a permissão data.sensitive
-const SENSITIVE_FIELD = { type: 'checkbox', input: true, key: 'properties.tmsaSensitive', weight: 1, label: 'Campo sensível (mascarar em relatórios para quem não tem permissão)', tooltip: 'CPF, telefone e campos com dados pessoais já são tratados como sensíveis pelo nome/tipo.' }
+const SENSITIVE_FIELD = {
+  type: 'checkbox', input: true, key: 'properties.tmsaSensitive', weight: 1, label: 'Campo sensível (mascarar em relatórios para quem não tem permissão)', tooltip: 'CPF, telefone e campos com dados pessoais já são tratados como sensíveis pelo nome/tipo.',
+  // M11: campo pesquisável não pode ser sensível; desmarque a busca para marcar este
+  logic: [{
+    name: 'pesquisavel', trigger: { type: 'javascript', javascript: 'result = ["true","1","sim","yes"].indexOf(String((data.properties || {}).tmsaSearchable || "").toLowerCase()) >= 0' },
+    actions: [
+      { name: 'bloquear', type: 'property', property: { label: 'Disabled', value: 'disabled', type: 'boolean' }, state: true },
+      { name: 'ajuda', type: 'property', property: { label: 'Description', value: 'description', type: 'string' }, text: 'Campos sensíveis não podem ser pesquisáveis. Para marcar este campo como sensível, desmarque “Pesquisável na busca global”.' },
+    ],
+  }],
+}
+
+/**
+ * Mesma regra de App\Support\SensitiveData: marcado como sensível, tipo telefone ou uma parte da chave (separada por
+ * "_" ou maiúscula) entre cpf, cnpj, rg, telefone, celular, phone, senha e password.
+ */
+export function isSensitiveComponent(c: { key?: string; type?: string; properties?: Record<string, unknown> }) {
+  const flag = String(c.properties?.tmsaSensitive ?? '').toLowerCase()
+  const tokens = String(c.key ?? '').split(/_|(?<=[a-z0-9])(?=[A-Z])/).map((t) => t.toLowerCase())
+  return ['true', '1', 'sim', 'yes'].includes(flag) || c.type === 'phoneNumber' || tokens.some((t) => SENSITIVE_TOKENS.includes(t))
+}
+const SENSITIVE_TOKENS = ['cpf', 'cnpj', 'rg', 'telefone', 'celular', 'phone', 'senha', 'password']
+export const SENSITIVE_TRIGGER = [
+  'var flag = String((data.properties || {}).tmsaSensitive || "").toLowerCase();',
+  'var tokens = String(data.key || "").split(/_|(?<=[a-z0-9])(?=[A-Z])/).map(function (t) { return t.toLowerCase(); });',
+  `result = ["true", "1", "sim", "yes"].indexOf(flag) >= 0 || data.type === "phoneNumber" || tokens.some(function (t) { return ${JSON.stringify(SENSITIVE_TOKENS)}.indexOf(t) >= 0; });`,
+].join(' ')
+
+// M11: o valor do campo acha a solicitação na busca do topo; o editor de formulário roda a lógica com `data` = o campo
+const SEARCHABLE_FIELD = {
+  type: 'checkbox', input: true, key: 'properties.tmsaSearchable', weight: 2, label: 'Pesquisável na busca global',
+  description: 'O valor deste campo passa a achar a solicitação na busca do topo, para quem pode ver a solicitação.',
+  logic: [{
+    name: 'sensivel',
+    // texto fixo (o Form.io avalia a string): a mesma regra de isSensitiveComponent
+    trigger: { type: 'javascript', javascript: SENSITIVE_TRIGGER },
+    actions: [
+      { name: 'bloquear', type: 'property', property: { label: 'Disabled', value: 'disabled', type: 'boolean' }, state: true },
+      { name: 'desmarcar', type: 'value', value: 'value = false' },
+      { name: 'ajuda', type: 'property', property: { label: 'Description', value: 'description', type: 'string' }, text: 'Este campo é sensível (marcado como sensível ou pelo nome ou tipo, como CPF e telefone) e por isso não pode ser pesquisável.' },
+    ],
+  }],
+}
 
 export const EDITABLE_TYPES = ['textfield', 'textarea', 'number', 'checkbox', 'selectboxes', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'currency', 'datagrid', 'panel', 'columns', 'fieldset', 'well', 'content', 'htmlelement', 'axlookup', 'file']
 
@@ -376,7 +418,7 @@ export function editFormOverrides(type: string) {
     { key: 'layout', ignore: true },
     ...Object.entries(tabs).map(([key, hidden]) => ({
       key,
-      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD] : []), ...(key === 'conditional' ? [CONDITIONS_FIELD] : [])],
+      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD, SEARCHABLE_FIELD] : []), ...(key === 'conditional' ? [CONDITIONS_FIELD] : [])],
     })),
   ]
 }

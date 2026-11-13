@@ -337,7 +337,7 @@ export interface TaskSummary {
   id: string
   name: string
   stageKey: string
-  status: 'open' | 'claimed' | 'completing' | 'completed' | 'cancelled'
+  status: 'open' | 'claimed' | 'completing' | 'completed' | 'cancelled' | 'returned'
   candidateGroup: string | null
   candidateGroupName: string | null
   assignee: { id: string; name: string } | null
@@ -352,6 +352,10 @@ export interface TaskSummary {
   canClaim: boolean
   canRelease: boolean
   canReassign: boolean
+  /** M13: quem assumiu pode passar a tarefa a um colega do mesmo grupo */
+  canPass?: boolean
+  /** M09: a etapa permite devolver e quem pergunta pode executá-la */
+  canReturn?: boolean
   instance?: { id: string; number: string; flowKey: string; flowName: string; requesterName: string; requesterArea: string | null; startedAt: string; status: string }
 }
 
@@ -379,6 +383,20 @@ export interface AnalyticsTrend { date: string; opened: number; completed: numbe
 export interface TimelineEvent { at: string; type: string; title: string; detail: string; taskId?: string }
 
 export interface AttachmentInfo { id: string; name: string; size: number; type: string; fieldKey: string | null; avStatus: string; taskId: string | null; supplierActionId: string | null; uploadedAt: string }
+
+export interface InstanceComment {
+  id: string
+  author: { id: string; name: string }
+  body: string
+  createdAt: string
+  hidden: boolean
+  hiddenBy: { name: string; reason: string; at: string } | null
+  attachments: AttachmentInfo[]
+  canHide: boolean
+}
+
+export interface CommentPerson { id: string; name: string; area: string | null }
+export interface InstanceCommentsResponse { data: InstanceComment[]; people: CommentPerson[] }
 
 export interface HistoryEntry {
   id: string
@@ -419,6 +437,51 @@ export interface TaskDetail extends TaskSummary {
   attachments: AttachmentInfo[]
   timeline: TimelineEvent[]
   history: HistoryEntry[]
+  /** M13: a última passagem foi feita por quem pergunta e a tarefa segue aberta com outra pessoa */
+  passedByYou?: { toName: string; at: string } | null
+  /** M09: a tarefa foi reaberta por uma devolução */
+  returnedFrom?: { fromStageName: string; byName: string; reason: string; at: string } | null
+}
+
+/** M09: etapa humana já concluída para onde a solicitação pode voltar (GET /tasks/{id}/return-targets) */
+export interface ReturnTarget {
+  stageKey: string
+  stageName: string
+  completedByName: string | null
+  completedAt: string | null
+  /** quem concluiu antes, se ainda ativo; null = a tarefa vai para o grupo */
+  reopensTo: { id: string; name: string } | null
+  groupName: string | null
+  available: boolean
+  unavailableReason: 'parallel_open' | 'parallel_branch' | 'integration' | null
+  unavailableText: string | null
+}
+
+/** M13: colega ativo do grupo candidato (GET /tasks/{id}/colleagues) */
+export interface TaskColleague { id: string; name: string; area: string | null; openTasks: number }
+
+/** M11: solicitação achada pela busca global (GET /search) */
+export interface SearchResult {
+  id: string
+  number: string
+  flowKey: string
+  flowName: string
+  requesterName: string
+  status: string
+  startedAt: string
+  /** etapas em aberto */
+  currentStages: string[]
+  /** onde o termo foi achado: protocolo, solicitante ou um campo marcado como pesquisável */
+  match: { kind: 'number' | 'requester' | 'field'; label: string | null; value: string } | null
+}
+
+export interface SearchResponse {
+  query: string
+  data: SearchResult[]
+  /** scope=top conta só até 100: acima disso total = 100 e totalCapped = true */
+  meta: { page: number; total: number; totalCapped: boolean; lastPage: number }
+  /** só na página 1: até 5 fluxos cujo nome contém o termo */
+  flows: { key: string; name: string; runningCount: number }[]
 }
 
 export interface InstanceDetail extends InstanceSummary {
@@ -429,6 +492,7 @@ export interface InstanceDetail extends InstanceSummary {
   diagram: { bpmnXml: string | null; activeElements: string[]; completedElements: string[]; endElement: string | null }
   pendingCommands: { id: string; command: string; state: string; attempts: number }[]
   history: HistoryEntry[]
+  comments?: InstanceComment[]
   /** N01: se o usuário pode cancelar e o pedido registrado (opcionais até a API entregar) */
   cancel?: CancelInfo
   cancellation?: Cancellation | null
@@ -709,7 +773,7 @@ export interface ReportJobView {
 // ---------- Notificações (N08) ----------
 export interface UserNotification {
   id: string
-  type: 'task_assigned' | 'task_reassigned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
+  type: 'task_assigned' | 'task_reassigned' | 'task_passed' | 'task_returned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
   title: string
   /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado" */
   subtitle: string | null

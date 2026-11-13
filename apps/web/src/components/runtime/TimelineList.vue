@@ -4,7 +4,7 @@ import { fmtDateTime } from '@/composables/format'
 
 defineProps<{ events: TimelineEvent[] }>()
 
-const tone = (t: string) => (t === 'task_created' || t === 'task_processing' ? 'pending' : t === 'task_cancelled' || t.startsWith('integration.failed') ? 'muted' : '')
+const tone = (t: string) => (t === 'task_created' || t === 'task_processing' || t === 'task.reopened' ? 'pending' : t === 'task.returned' ? 'warn' : t === 'task_cancelled' || t.startsWith('integration.failed') ? 'muted' : '')
 </script>
 
 <template>

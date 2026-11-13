@@ -26,6 +26,7 @@ class InAppNotifier
         'task.escalated' => 'task_escalated',
         'instance.cancelled' => 'instance_cancelled',
         'instance.ended' => 'instance_ended',
+        'instance.comment_mentioned' => 'instance_comment_mentioned',
     ];
 
     public function __construct(private readonly TeamsNotifier $teams) {}
@@ -46,29 +47,49 @@ class InAppNotifier
         }
     }
 
+    /**
+     * Sino (e Teams) com título próprio, sem depender de um e-mail: a tarefa passada por um colega (M13)
+     * avisa no sino mesmo com o e-mail da etapa desligado.
+     */
+    public function direct(string $userId, string $type, string $title, string $instanceId, ?string $taskId, string $dedupeKey): ?UserNotification
+    {
+        try {
+            return $this->store($userId, $type, $instanceId, $taskId, $dedupeKey, $title);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
     private function create(NotificationMessage $message, ?string $type): ?UserNotification
     {
         $type ??= self::TYPES[$message->event] ?? null;
         if (! $type || ! $message->recipient_user_id || ! $message->process_instance_id || $message->test_original !== null) {
             return null; // sem pessoa, sem referência ou e-mail de teste de rascunho
         }
-        $user = User::find($message->recipient_user_id);
+
+        return $this->store($message->recipient_user_id, $type, $message->process_instance_id, $message->task_projection_id, (string) ($message->idempotency_key ?: $message->id));
+    }
+
+    private function store(string $userId, string $type, string $instanceId, ?string $taskId, string $raw, ?string $title = null): ?UserNotification
+    {
+        $user = User::find($userId);
         if (! $user || $user->is_active === false) {
             return null;
         }
-        $instance = ProcessInstance::with('catalog')->find($message->process_instance_id);
-        $task = $message->task_projection_id ? TaskProjection::find($message->task_projection_id) : null;
+        $instance = ProcessInstance::with('catalog')->find($instanceId);
+        $task = $taskId ? TaskProjection::find($taskId) : null;
         if (! $instance || $instance->is_test) {
             return null;
         }
-        $raw = (string) ($message->idempotency_key ?: $message->id);
         $key = 'n:'.$user->id.':'.(strlen($raw) > 150 ? hash('sha256', $raw) : $raw);
         if ($existing = UserNotification::where('dedupe_key', $key)->first()) {
             return $existing;
         }
         $stage = $task->name ?? '';
         $notification = UserNotification::create([
-            'user_id' => $user->id, 'type' => $type, 'title' => mb_substr($this->title($type, $stage), 0, 200),
+            'user_id' => $user->id, 'type' => $type, 'title' => mb_substr($title ?? $this->title($type, $stage), 0, 200),
             'subtitle' => mb_substr($instance->number.' · '.($instance->catalog->name ?? ''), 0, 300),
             'process_instance_id' => $instance->id, 'task_projection_id' => $task?->id, 'dedupe_key' => $key,
             'expires_at' => now('UTC')->addDays(max(1, (int) config('bpm.notifications.center_days', 90))),
@@ -91,6 +112,7 @@ class InAppNotifier
             'task_escalated' => 'Tarefa escalonada por prazo: '.$stage,
             'instance_cancelled' => 'Solicitação cancelada',
             'instance_ended' => 'Solicitação encerrada',
+            'instance_comment_mentioned' => 'Mencionou você',
             default => 'Notificação',
         };
     }

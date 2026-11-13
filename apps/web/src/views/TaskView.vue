@@ -12,6 +12,8 @@ import ActionPlanPanel from '@/components/runtime/ActionPlanPanel.vue'
 import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
 import ReassignDialog from '@/components/runtime/ReassignDialog.vue'
+import PassTaskDialog from '@/components/runtime/PassTaskDialog.vue'
+import ReturnTaskDialog from '@/components/runtime/ReturnTaskDialog.vue'
 import StageHistory from '@/components/runtime/StageHistory.vue'
 
 const props = defineProps<{ id: string }>()
@@ -26,6 +28,10 @@ const sending = ref(false)
 const processing = ref(false)
 const draftSavedAt = ref<string | null>(null)
 const reassigning = ref(false)
+const passing = ref(false)
+const returningOpen = ref(false)
+/** M09: etapa de destino enquanto o engine confirma a devolução */
+const returnedTo = ref<string | null>(null)
 // Mantém na tela o que foi enviado enquanto o engine confirma (evita parecer perda de dados).
 const submittedData = ref<Record<string, any> | null>(null)
 let idempotencyKey = newId()
@@ -63,6 +69,21 @@ async function release() {
   } catch (e) {
     notify.error(e)
   }
+}
+
+async function passed(toName: string) {
+  if (toName) {
+    notify.success(`Tarefa passada para ${toName}.`)
+    session.refreshCounters()
+  }
+  await load()
+}
+
+function returned(stageName: string) {
+  if (!stageName) return load()
+  returnedTo.value = stageName
+  processing.value = true
+  startPoll()
 }
 
 async function saveDraft() {
@@ -107,7 +128,12 @@ function startPoll() {
     tries++
     try {
       const t = await api<TaskDetail>(`/tasks/${props.id}`)
-      if (t.status === 'completed') {
+      if (t.status === 'returned') {
+        window.clearInterval(poll)
+        session.refreshCounters()
+        notify.success(returnedTo.value ? `Solicitação ${t.instance?.number} devolvida para "${returnedTo.value}".` : `Solicitação ${t.instance?.number} devolvida.`)
+        router.push({ name: 'instance', params: { id: t.instance!.id } })
+      } else if (t.status === 'completed') {
         window.clearInterval(poll)
         session.refreshCounters()
         notify.success(`Etapa "${t.name}" concluída na solicitação ${t.instance?.number}.`)
@@ -117,7 +143,10 @@ function startPoll() {
         processing.value = false
         submittedData.value = null
         task.value = t
-        notify.error(new Error('O engine recusou a conclusão. A etapa foi reaberta; tente novamente ou acione o suporte.'))
+        notify.error(new Error(returnedTo.value
+          ? 'O engine recusou a devolução. A etapa continua aqui; tente novamente ou acione o suporte.'
+          : 'O engine recusou a conclusão. A etapa foi reaberta; tente novamente ou acione o suporte.'))
+        returnedTo.value = null
       } else if (tries > 40) {
         window.clearInterval(poll)
         notify.info('O processamento está demorando. A solicitação continuará assim que o engine responder.', 'Processando')
@@ -152,15 +181,23 @@ onBeforeUnmount(() => window.clearInterval(poll))
       <div class="tm-actions">
         <button v-if="task.canClaim" class="tm-btn" @click="claim"><i class="pi pi-user-plus" /> Assumir</button>
         <button v-if="task.canRelease" class="tm-btn ghost" @click="release">Devolver ao grupo</button>
+        <button v-if="task.canReturn && !processing" class="tm-btn" @click="returningOpen = true"><i class="pi pi-reply" aria-hidden="true" /> Devolver à etapa anterior</button>
+        <button v-if="task.canPass" class="tm-btn" @click="passing = true"><i class="pi pi-arrow-right-arrow-left" aria-hidden="true" /> Passar a um colega</button>
         <button v-if="task.canReassign" class="tm-btn ghost" @click="reassigning = true"><i class="pi pi-arrow-right-arrow-left" /> Reatribuir</button>
         <span v-if="task.assignee" class="tm-pill neutral"><i class="pi pi-user" /> {{ task.assignee.name }}</span>
       </div>
     </div>
 
     <ReassignDialog v-if="task.canReassign" v-model:visible="reassigning" :task="task" @done="load" />
+    <PassTaskDialog v-if="task.canPass" v-model:visible="passing" :task="task" @done="passed" />
+    <ReturnTaskDialog v-if="task.canReturn" v-model:visible="returningOpen" :task="task" @done="returned" />
 
-    <div v-if="processing" class="tm-note warn"><span class="tm-spinner" /><span><strong>Processando.</strong> Sua resposta foi registrada; o engine está avançando o processo. A tela será atualizada automaticamente.</span></div>
+    <div v-if="processing && returnedTo" class="tm-note warn"><span class="tm-spinner" /><span><strong>Processando.</strong> A devolução para "{{ returnedTo }}" foi registrada; o engine está movendo a solicitação. A tela será atualizada automaticamente.</span></div>
+    <div v-else-if="processing" class="tm-note warn"><span class="tm-spinner" /><span><strong>Processando.</strong> Sua resposta foi registrada; o engine está avançando o processo. A tela será atualizada automaticamente.</span></div>
+    <div v-else-if="task.passedByYou" class="tm-note o4-passed"><i class="pi pi-info-circle" aria-hidden="true" /><span><strong>Você passou esta tarefa para {{ task.passedByYou.toName }}</strong> em {{ fmtDateTime(task.passedByYou.at) }}. Você continua vendo a solicitação, mas não pode mais executá-la.</span></div>
     <div v-else-if="!task.canWork && task.status !== 'completed'" class="tm-note"><i class="pi pi-info-circle" /><span>Somente leitura: {{ task.canClaim ? 'assuma a tarefa para preenchê-la.' : 'esta tarefa está com outra pessoa ou pertence a outro grupo.' }}</span></div>
+
+    <div v-if="task.returnedFrom && !processing" class="tm-note warn o4-passed"><i class="pi pi-reply" aria-hidden="true" /><span><strong>Devolvida por {{ task.returnedFrom.byName }}</strong> em {{ fmtDateTime(task.returnedFrom.at) }}, a partir de "{{ task.returnedFrom.fromStageName }}". Motivo: "{{ task.returnedFrom.reason }}"</span></div>
 
     <div class="tm-grid-2" style="margin-top:12px">
       <div>

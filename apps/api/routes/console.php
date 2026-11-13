@@ -22,6 +22,7 @@ use App\Models\StartDraft;
 use App\Models\UserNotification;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
+use App\Reports\ReportScheduler;
 use App\Reports\ReportService;
 use App\Runtime\SlaWatch;
 use App\Runtime\VirusScanner;
@@ -124,6 +125,13 @@ Artisan::command('bpm:directory-photos {--force : Ignora os filtros de atividade
     $t = $photos->refreshBatch($limit, force: (bool) $this->option('force'));
     $this->info("Fotos: {$t['checked']} verificada(s), {$t['updated']} atualizada(s), {$t['unchanged']} sem mudança, {$t['skipped']} ignorada(s), {$t['errors']} erro(s); {$purged} removida(s) por política.");
 })->purpose('Atualiza as fotos do Entra ID (por etag) dos usuários ativos e apaga as de quem não precisa mais (--force para revisitar todos, ignorando atividade recente)');
+
+Artisan::command('bpm:reports-schedule', function (ReportScheduler $scheduler) {
+    $n = $scheduler->runDue();
+    if ($n > 0) {
+        $this->info("$n agendamento(s) de relatório enviado(s).");
+    }
+})->purpose('Envia os relatórios agendados vencidos (M16)');
 
 Artisan::command('bpm:reports-expire', function (ReportService $reports) {
     $n = $reports->expire();
@@ -368,6 +376,7 @@ Schedule::command('bpm:attachments-rescan')->everyFiveMinutes()->withoutOverlapp
 Schedule::command('bpm:directory-photos')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();
+Schedule::command('bpm:reports-schedule')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
 Schedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();

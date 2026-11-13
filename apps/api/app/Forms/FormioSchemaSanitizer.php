@@ -2,7 +2,9 @@
 
 namespace App\Forms;
 
+use App\Runtime\InstanceSearch;
 use App\Support\ApiProblem;
+use App\Support\SensitiveData;
 
 /**
  * Normaliza e restringe schemas Form.io produzidos pelo Builder.
@@ -171,6 +173,10 @@ class FormioSchemaSanitizer
 
         if (isset($c['properties'])) {
             $c['properties'] = $this->sanitizeProperties((array) $c['properties'], $ref, $label);
+            // M11: valor de campo sensível nunca entra na busca global
+            if (InstanceSearch::searchable($c) && SensitiveData::isSensitive($c)) {
+                $this->errors[$ref][] = "O campo \"$label\" é sensível e não pode ser pesquisável.";
+            }
         }
 
         if (in_array($type, FormioSchema::INPUTS, true)) {

@@ -94,6 +94,7 @@ class InstanceService
                     ? CarbonImmutable::now('UTC')->addDays((int) $version->settings['targetDurationDays'])
                     : null,
             ]);
+            InstanceSearch::indexInstance($instance); // M11
 
             $variables = [];
             if ($opening && $opening->form) {
@@ -119,6 +120,7 @@ class InstanceService
                     'created_at' => now('UTC'),
                 ]);
                 $instance->update(['data' => $processed->contextPatch()]);
+                InstanceSearch::indexSubmission($instance, $opening->form->schema, $processed->data);
                 $this->attachments->linkToInstance($instance, $processed->data);
                 $variables = $processed->engineVariables();
             }

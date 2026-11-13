@@ -107,6 +107,10 @@ return [
         'name' => env('BPM_ORGANIZATION_NAME', 'TMSA'),
     ],
 
+    'comments' => [
+        'days' => (int) env('BPM_INSTANCE_COMMENT_DAYS', 30),
+    ],
+
     /*
     | Versão da release (Versionamento Semântico 2.0.0; ADR-0023). O build da imagem grava a tag vX.Y.Z publicada
     | (ARG APP_VERSION); fora de um build de release vale "dev". Sai em /api/v1/health e no info.version do
@@ -204,6 +208,7 @@ return [
         'disk' => env('BPM_REPORTS_DISK', env('BPM_ATTACHMENTS_DISK', 'attachments_local')),
         'max_rows' => (int) env('BPM_REPORTS_MAX_ROWS', 20000),
         'max_bytes' => (int) env('BPM_REPORTS_MAX_BYTES', 25 * 1024 * 1024),
+        'scheduled_artifact_hours' => 7 * 24,
         'timeout' => (int) env('BPM_REPORTS_TIMEOUT', 120),
         'carbone' => [
             // Desabilitado até aprovação jurídica/segurança da licença (ADR-0011).
