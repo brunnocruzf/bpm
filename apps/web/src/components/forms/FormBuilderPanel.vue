@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { FormSchema } from '@/api/types'
 import { useConfirm } from 'primevue/useconfirm'
 import { useSession } from '@/stores/session'
@@ -18,6 +18,7 @@ const emit = defineEmits<{ change: [schema: FormSchema]; editing: [open: boolean
 
 const session = useSession()
 const confirm = useConfirm()
+const noPackages = computed(() => Array.isArray(session.meta?.formPackages) && session.meta.formPackages.length === 0)
 
 // a lixeira do componente e o "Remover campo" da janela pedem a confirmação do sistema, e não o confirm do navegador
 const askRemove = ({ label, children }: { label: string; children: number }) => new Promise<boolean>((resolve) => {
@@ -57,7 +58,7 @@ async function create() {
   setStrictEvaluation(false)
   // o construtor avalia JavaScript do schema: ele entra sem o que executaria código (ver formJson.ts)
   const schema = clone({ ...props.schema, components: sanitizeForBuilder(props.schema.components ?? []).components })
-  builder = await (Formio as any).builder(el.value, schema, builderOptions())
+  builder = await (Formio as any).builder(el.value, schema, builderOptions({ packages: session.meta?.formPackages }))
   stopObserving?.()
   stopObserving = observeBuilder(el.value)
   const notify = () => emit('change', { display: 'form', components: clone(builder.schema?.components ?? []) })
@@ -111,9 +112,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <div v-if="!readOnly && noPackages" class="tm-note pkg-empty" role="status">
+    <i class="pi pi-box" aria-hidden="true" />
+    <span class="pkg-empty-text">Sem pacotes ativos nesta organização.</span>
+    <RouterLink v-if="session.can('settingsManage')" :to="{ name: 'settings-form-packages' }">Ativar pacotes</RouterLink>
+  </div>
   <div ref="el" class="tm-builder" />
 </template>
 
 <style scoped>
 .tm-builder { min-height: 320px; }
+.pkg-empty { margin: 0 0 8px; align-items: center; gap: 6px; }
+.pkg-empty-text { margin-right: 4px; }
 </style>

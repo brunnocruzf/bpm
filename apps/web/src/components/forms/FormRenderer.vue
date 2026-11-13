@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { FormSchema } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { Formio, PT_BR, fileService, setStrictEvaluation, setUploadContext, setupFormio } from './formio'
+import type { LookupContext } from './lookupContext'
 import { plainTextInputs, sanitizeForBuilder } from './formJson'
 
 const props = withDefaults(defineProps<{
@@ -10,6 +11,9 @@ const props = withDefaults(defineProps<{
   data?: Record<string, any>
   readOnly?: boolean
   taskId?: string
+  /** abertura (flowKey) ou rascunho (flowKey + version): contexto das consultas fora de uma tarefa (M19) */
+  flowKey?: string
+  version?: number
   /** pré-visualização do designer (permite avaliações internas do Form.io) */
   preview?: boolean
 }>(), { data: () => ({}), readOnly: false, preview: false })
@@ -27,7 +31,8 @@ async function create() {
   if (!el.value) return
   setupFormio(session.meta)
   setStrictEvaluation(!props.preview)
-  setUploadContext({ taskId: props.taskId })
+  // somente leitura (histórico) não envia arquivo: não pode apagar o taskId do formulário que está sendo preenchido
+  if (!props.readOnly) setUploadContext({ taskId: props.taskId })
   form?.destroy?.(true)
   el.value.innerHTML = ''
   // a pré-visualização do designer avalia JavaScript: o schema entra sem o que executaria código. Na execução,
@@ -41,6 +46,7 @@ async function create() {
     noAlerts: true,
     fileService: fileService(),
     buttonSettings: { showSubmit: false, showCancel: false },
+    bpmContext: { taskId: props.taskId, flowKey: props.flowKey, version: props.version } satisfies LookupContext,
   })
   form.submission = { data: clone(props.data) }
   form.on('change', () => emit('change', clone(form.submission?.data ?? {})))

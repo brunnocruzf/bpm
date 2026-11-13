@@ -7,11 +7,14 @@ import { useBranding } from '@/stores/branding'
 import { auth } from '@/auth'
 import { releaseVersion } from '@/release'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
+import { canOpen } from '@/permissions'
 
 const session = useSession()
 const brand = useBranding()
 const route = useRoute()
 const router = useRouter()
+// o menu mostra só o que a pessoa pode abrir: a mesma regra do guarda do roteador (meta.permission)
+const canSee = (name: string) => canOpen(session.can, router.resolve({ name }))
 const sidebarOpen = ref(false)
 const knowledgeOpen = ref(false)
 const userMenu = ref()
@@ -102,17 +105,17 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
         <RouterLink class="tm-side-item tm-side-sub" :class="{ active: activeCategory === 'Todas' }" :to="{ name: 'catalog' }"><i class="pi pi-folder" />Todas</RouterLink>
         <RouterLink v-for="c in categories" :key="c" class="tm-side-item tm-side-sub" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" />{{ c }}</RouterLink>
       </nav>
-      <nav v-if="session.can('reportsInstance') || session.can('reportsOperational')">
+      <nav v-if="canSee('reports') || canSee('audit')">
         <div class="tm-side-label">Análise</div>
-        <RouterLink class="tm-side-item" :class="{ active: route.name === 'reports' }" :to="{ name: 'reports' }"><i class="pi pi-chart-bar" />Relatórios</RouterLink>
-        <RouterLink v-if="session.can('auditRead')" class="tm-side-item" :class="{ active: route.name === 'audit' }" :to="{ name: 'audit' }"><i class="pi pi-shield" />Auditoria</RouterLink>
+        <RouterLink v-if="canSee('reports')" class="tm-side-item" :class="{ active: route.name === 'reports' }" :to="{ name: 'reports' }"><i class="pi pi-chart-bar" />Relatórios</RouterLink>
+        <RouterLink v-if="canSee('audit')" class="tm-side-item" :class="{ active: route.name === 'audit' }" :to="{ name: 'audit' }"><i class="pi pi-shield" />Auditoria</RouterLink>
       </nav>
-      <nav v-if="session.can('admin') || session.can('design') || session.can('audit') || session.can('processesManage')">
+      <nav v-if="canSee('admin-groups') || canSee('admin-integrations')">
         <div class="tm-side-label">Administração</div>
-        <RouterLink class="tm-side-item" :class="{ active: route.name === 'admin-groups' }" :to="{ name: 'admin-groups' }"><i class="pi pi-users" />Usuários e grupos</RouterLink>
-        <RouterLink v-if="session.can('admin') || session.can('audit') || session.can('processesManage')" class="tm-side-item" :class="{ active: route.name === 'admin-integrations' }" :to="{ name: 'admin-integrations' }"><i class="pi pi-sitemap" />Integrações e entregas</RouterLink>
+        <RouterLink v-if="canSee('admin-groups')" class="tm-side-item" :class="{ active: route.name === 'admin-groups' }" :to="{ name: 'admin-groups' }"><i class="pi pi-users" />Usuários e grupos</RouterLink>
+        <RouterLink v-if="canSee('admin-integrations')" class="tm-side-item" :class="{ active: route.name === 'admin-integrations' }" :to="{ name: 'admin-integrations' }"><i class="pi pi-sitemap" />Integrações e entregas</RouterLink>
       </nav>
-      <nav v-if="session.can('settingsManage')" aria-label="Configurações">
+      <nav v-if="canSee('settings')" aria-label="Configurações">
         <div class="tm-side-label">Configurações</div>
         <RouterLink class="tm-side-item" :class="{ active: String(route.name ?? '').startsWith('settings') }" :to="{ name: 'settings' }"><i class="pi pi-cog" />Configurações</RouterLink>
       </nav>

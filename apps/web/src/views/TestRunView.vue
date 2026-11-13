@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
     <!-- abrir a solicitação de teste (pronto, falta abrir) -->
     <section v-else-if="test.status === 'ready' && test.startForm" class="tm-panel run-card" aria-label="Abrir solicitação de teste">
       <div class="tm-panel-head"><div><div class="tm-panel-title">Abrir solicitação de teste</div><div class="tm-panel-caption">Etapa "{{ test.startForm.stageName }}": preencha como a pessoa que abre o fluxo. Nada vai para o fluxo real.</div></div></div>
-      <div class="run-body"><FormRenderer ref="startRenderer" :schema="test.startForm.schema" /></div>
+      <div class="run-body"><FormRenderer ref="startRenderer" :schema="test.startForm.schema" :flow-key="flowKey" :version="test.draftVersion" /></div>
       <div class="run-foot"><button class="tm-btn primary" :disabled="busy" @click="startTest"><i class="pi pi-bolt" aria-hidden="true" /> Iniciar teste</button></div>
     </section>
 

@@ -216,7 +216,7 @@ function onDrawerKey(e: KeyboardEvent) {
           <template v-if="schemas[formKey]">
             <div v-if="mode === 'forms' && preview" class="preview-sheet">
               <div class="tm-note" style="margin-top:0"><i class="pi pi-eye" /><span>Pré-visualização: campos automáticos e consultas AX são preenchidos pelo servidor na execução real.</span></div>
-              <FormRenderer :schema="pending[formKey] ?? schemas[formKey]" preview />
+              <FormRenderer :schema="pending[formKey] ?? schemas[formKey]" :flow-key="version.catalog.key" :version="version.version" preview />
             </div>
             <FormBuilderPanel
               v-else

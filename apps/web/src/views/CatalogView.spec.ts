@@ -5,6 +5,7 @@ import CatalogView from './CatalogView.vue'
 
 vi.mock('@/composables/notify', () => ({ useNotify: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/stores/session', () => ({ useSession: () => ({ photoUrl: 'blob:minha-foto', can: () => true, meta: { categories: ['Qualidade'] } }) }))
+vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/api/http', async (importOriginal) => ({ ...await importOriginal<typeof import('@/api/http')>(), api: vi.fn(), apiBlob: vi.fn() }))
 
@@ -93,5 +94,24 @@ describe('catálogo: Em edição por', () => {
   it('tela média: minha edição usa "você"', async () => {
     const w = await render([item({ draftEditor: { id: 'u1', name: 'Brunno', since: '2026-11-11T17:32:00Z', mine: true } })], false)
     expect(w.find('tbody .tm-pill.brand').text()).toBe('Em edição por você')
+  })
+})
+
+describe('catálogo: rascunho de abertura (M08)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('mostra o cartão "Você começou uma solicitação" e troca Iniciar por Continuar', async () => {
+    const w = await render([item({ startDraft: { savedAt: new Date().toISOString() } }), item({ id: '2', key: 'outro', name: 'Outro fluxo' })])
+    expect(w.text()).toContain('Você começou uma solicitação de Item Reprovado no Recebimento')
+    expect(w.text()).toContain('apagada em 30 dias se não for enviada')
+    expect(w.text()).not.toContain('Outro fluxo começou')
+    expect(w.findAll('a').filter((a) => a.text().includes('Continuar')).length).toBe(2)
+    expect(w.findAll('a').filter((a) => a.text().includes('Iniciar')).length).toBe(1)
+  })
+
+  it('sem rascunho não mostra o cartão', async () => {
+    const w = await render([item({ startDraft: null })])
+    expect(w.text()).not.toContain('Você começou')
+    expect(w.text()).toContain('Iniciar')
   })
 })

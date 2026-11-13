@@ -19,6 +19,7 @@ import { CONDITIONS_FIELD, registerConditionsField } from './conditionalField'
 import { FILLMAP_FIELD, registerFillMapField } from './fillMapField'
 import { addSections } from './sections'
 import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
+import { lookupQuery } from './lookupContext'
 
 let initialized = false
 let uploadContext: { taskId?: string } = {}
@@ -270,7 +271,7 @@ function registerAxLookup(meta: Meta | null) {
       status.className = 'tm-axlookup-status'
       status.textContent = `Consultando ${system}...`
       try {
-        const res = await api<{ found: boolean; data: Record<string, any>; transport: string }>(`/lookups/${self.component.lookupSource}`, { query: { value } })
+        const res = await api<{ found: boolean; data: Record<string, any>; transport: string }>(`/lookups/${self.component.lookupSource}`, { query: { value, ...lookupQuery(self) } })
         if (!res.found) {
           status.className += ' warn'
           status.textContent = `"${value}" não foi encontrado no ${system}.`
@@ -391,8 +392,37 @@ const actionPlanGrid = {
   ],
 }
 
-/** Opções do Builder: apenas componentes certificados + grupo TMSA. */
-export function builderOptions() {
+/**
+ * M05: pacotes de componentes que a organização pode ativar. Desativar só tira os componentes da paleta; formulários que já
+ * os usam continuam abrindo, validando e sendo editados (o FormioSchemaSanitizer segue aceitando os tipos).
+ */
+export const FORM_PACKAGES = [
+  { key: 'ax2012', title: 'AX 2012', group: 'pkgAx', components: ['axlookup'] },
+  { key: 'action-plan', title: 'Plano de ação', group: 'pkgActionPlan', components: ['actionPlan'] },
+] as const
+export type FormPackageKey = (typeof FORM_PACKAGES)[number]['key']
+
+/** Informações de paleta de um componente nativo, só com o título trocado (o esquema continua o do Form.io). */
+function nativeInfo(type: string, title: string) {
+  const info = (Components as any).components?.[type]?.builderInfo
+  return info ? { ...info, title } : true
+}
+
+/**
+ * Opções do Builder: apenas componentes certificados. A paleta tem Básicos, Dados automáticos e um grupo por pacote ativo;
+ * sem `packages` entram todos os pacotes (organização que ainda não configurou nada continua como antes).
+ */
+export function builderOptions(opts: { packages?: readonly string[] } = {}) {
+  const active = new Set(opts.packages ?? FORM_PACKAGES.map((p) => p.key))
+  const yesNo = { title: 'Sim / Não', key: 'yesNo', icon: 'toggle-on', schema: { type: 'radio', label: 'Pergunta?', key: 'pergunta', input: true, inline: true, values: [{ label: 'Sim', value: 'sim' }, { label: 'Não', value: 'nao' }] } }
+  const packageGroups = Object.fromEntries(FORM_PACKAGES.filter((p) => active.has(p.key)).map((p, i) => [p.group, {
+    title: p.title,
+    weight: 20 + i,
+    default: false,
+    components: p.key === 'ax2012'
+      ? { axlookup: true }
+      : { actionPlan: { title: 'Plano de ação (repetidor)', key: 'actionPlan', icon: 'list-check', schema: actionPlanGrid } },
+  }]))
   return {
     language: 'pt',
     i18n: PT_BR,
@@ -407,35 +437,44 @@ export function builderOptions() {
       resource: false,
       basic: {
         title: 'Básicos',
-        default: false,
-        components: { password: false, button: false, textfield: true, textarea: true, number: true, checkbox: true, selectboxes: true, select: true, radio: true },
-      },
-      advanced: {
-        title: 'Avançados',
-        components: {
-          email: true, phoneNumber: true, datetime: true, currency: true, url: false, tags: false, address: false, day: false,
-          time: { title: 'Hora', key: 'time', icon: 'clock', schema: { type: 'time', label: 'Hora', key: 'hora', input: true, inputType: 'time', format: 'HH:mm', dataFormat: 'HH:mm' } },
-          survey: false, signature: false,
-          file: { title: 'Arquivo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
-        },
-      },
-      layout: { title: 'Layout', components: { panel: true, columns: true, fieldset: true, well: true, htmlelement: true, content: true, table: false, tabs: false } },
-      data: { title: 'Dados', components: { datagrid: true, hidden: false, container: false, datamap: false, editgrid: false, tree: false } },
-      tmsa: {
-        // o nome da organização não fica fixo: o mesmo build serve à TMSA e à IMS
-        title: 'Atalhos prontos',
-        weight: -10,
+        weight: 0,
         default: true,
         components: {
-          axlookup: true,
-          yesNo: { title: 'Sim / Não', key: 'yesNo', icon: 'toggle-on', schema: { type: 'radio', label: 'Pergunta?', key: 'pergunta', input: true, inline: true, values: [{ label: 'Sim', value: 'sim' }, { label: 'Não', value: 'nao' }] } },
+          password: false, button: false,
+          textfield: nativeInfo('textfield', 'Texto'),
+          textarea: nativeInfo('textarea', 'Área de texto'),
+          number: nativeInfo('number', 'Número'),
+          datetime: nativeInfo('datetime', 'Data e hora'),
+          select: nativeInfo('select', 'Lista'),
+          yesNo,
+          file: { title: 'Anexo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
+          datagrid: nativeInfo('datagrid', 'Tabela'),
+        },
+      },
+      auto: {
+        title: 'Dados automáticos',
+        weight: 10,
+        default: false,
+        components: {
           autoUser: { title: 'Usuário logado', key: 'autoUser', icon: 'person-badge', schema: { type: 'textfield', label: 'Emissor', key: 'emissor', input: true, disabled: true, description: 'Preenchido automaticamente pelo sistema.', properties: { tmsaAuto: 'user.name' } } },
           autoArea: { title: 'Área do usuário', key: 'autoArea', icon: 'building', schema: { type: 'textfield', label: 'Área', key: 'areaUsuario', input: true, disabled: true, description: 'Preenchido automaticamente pelo sistema.', properties: { tmsaAuto: 'user.area' } } },
           autoDate: { title: 'Data atual', key: 'autoDate', icon: 'calendar-check', schema: { type: 'datetime', label: 'Data', key: 'dataRegistro', input: true, disabled: true, enableTime: false, format: 'dd/MM/yyyy', properties: { tmsaAuto: 'now.date' } } },
           autoSequence: { title: 'Número sequencial anual', key: 'autoSequence', icon: 'hash', schema: { type: 'textfield', label: 'Número', key: 'numeroDocumento', input: true, disabled: true, description: 'Gerado ao concluir (ex.: DOC-000001/26). Ajuste a chave em Propriedades: tmsaAuto = sequence:DOC.', properties: { tmsaAuto: 'sequence:DOC' } } },
-          actionPlan: { title: 'Plano de ação (repetidor)', key: 'actionPlan', icon: 'list-check', schema: actionPlanGrid },
         },
       },
+      ...packageGroups,
+      advanced: {
+        title: 'Avançados',
+        weight: 100,
+        components: {
+          checkbox: true, selectboxes: true, radio: true,
+          email: true, phoneNumber: true, currency: true, url: false, tags: false, address: false, day: false,
+          time: { title: 'Hora', key: 'time', icon: 'clock', schema: { type: 'time', label: 'Hora', key: 'hora', input: true, inputType: 'time', format: 'HH:mm', dataFormat: 'HH:mm' } },
+          survey: false, signature: false,
+        },
+      },
+      layout: { title: 'Layout', weight: 200, components: { panel: true, columns: true, fieldset: true, well: true, htmlelement: true, content: true, table: false, tabs: false } },
+      data: false,
     },
     editForm: Object.fromEntries(EDITABLE_TYPES.map((t) => [t, editFormOverrides(t)])),
   }

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api/http'
-import type { InstanceDetail, TimelineEvent } from '@/api/types'
+import type { CancelResult, InstanceDetail, TimelineEvent } from '@/api/types'
 import { useNotify } from '@/composables/notify'
-import { fmtDate, fmtDateTime } from '@/composables/format'
+import { fmtDate, fmtDateTime, fmtDayNum, fmtTime } from '@/composables/format'
 import StatusPill from '@/components/StatusPill.vue'
 import BpmnViewer from '@/components/runtime/BpmnViewer.vue'
 import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
 import StageHistory from '@/components/runtime/StageHistory.vue'
+import CancelInstanceDialog from '@/components/runtime/CancelInstanceDialog.vue'
 import InstanceReportDialog from '@/components/reports/InstanceReportDialog.vue'
 import { useSession } from '@/stores/session'
 
@@ -35,6 +36,15 @@ let poll: number | undefined
 
 const openTasks = computed(() => inst.value?.tasks.filter((t) => ['open', 'claimed', 'completing'].includes(t.status)) ?? [])
 const failed = computed(() => inst.value?.pendingCommands.filter((c) => c.state === 'FAILED') ?? [])
+// N01: pedido registrado, engine ainda encerrando; e o cancelamento concluído
+const cancelling = computed(() => inst.value?.cancellation?.status === 'requested')
+const cancelled = computed(() => inst.value?.cancellation?.status === 'done' ? inst.value.cancellation : null)
+const cancelOpen = ref(false)
+const closedByCancel = computed(() => inst.value?.tasks.filter((t) => t.status === 'cancelled') ?? [])
+function onCancelled(res: CancelResult) {
+  notify.success(res.message)
+  void load()
+}
 
 async function load() {
   try {
@@ -45,8 +55,9 @@ async function load() {
     inst.value = detail
     timeline.value = tl.data
     window.clearTimeout(poll)
-    // Enquanto o engine processa (start/conclusão/integração/timer), atualiza sozinho.
-    if (detail.processing || detail.status === 'running') poll = window.setTimeout(load, detail.processing ? 2000 : 15000)
+    // Enquanto o engine processa (start/conclusão/integração/timer/cancelamento), atualiza sozinho.
+    const busy = detail.processing || detail.cancellation?.status === 'requested'
+    if (busy || detail.status === 'running') poll = window.setTimeout(load, busy ? 2000 : 15000)
   } catch (e) {
     notify.error(e)
   }
@@ -64,21 +75,26 @@ onBeforeUnmount(() => window.clearTimeout(poll))
   </div>
 
   <template v-if="inst">
-    <div class="tm-heading">
-      <div>
+    <div class="tm-heading instance-heading">
+      <div class="instance-heading-text">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <h1>{{ inst.number }}</h1>
-          <StatusPill :status="inst.status" />
+          <span v-if="cancelling" class="tm-pill amber"><span class="tm-spinner small" aria-hidden="true" /> Cancelando…</span>
+          <StatusPill v-else :status="inst.status" />
           <span v-if="inst.resultLabel" class="tm-pill brand">{{ inst.resultLabel }}</span>
           <span v-if="inst.processing" class="tm-processing"><span class="tm-spinner" /> Processando</span>
         </div>
         <p class="tm-subtitle">{{ inst.flow.name }} · versão {{ inst.version }} · aberta por <b>{{ inst.requesterName }}</b>{{ inst.requesterArea ? ` (${inst.requesterArea})` : '' }} em {{ fmtDateTime(inst.startedAt) }}</p>
       </div>
       <div class="tm-actions">
+        <button v-if="inst.cancel?.allowed && !cancelling" class="tm-btn danger-outline" @click="cancelOpen = true"><i class="pi pi-times-circle" aria-hidden="true" /> Cancelar solicitação</button>
         <button v-if="session.can('reportsInstance')" class="tm-btn" @click="openReport()"><i class="pi pi-print" aria-hidden="true" /> Relatório / imprimir</button>
         <button class="tm-btn" @click="load"><i class="pi pi-refresh" /> Atualizar</button>
       </div>
     </div>
+
+    <div v-if="cancelling" class="tm-note warn" role="status" style="margin-top:0"><span class="tm-spinner small" aria-hidden="true" /><span><strong>Cancelamento registrado.</strong> O engine está encerrando a solicitação; a tela atualiza sozinha. Enquanto isso, ninguém consegue concluir a etapa aberta.</span></div>
+    <div v-else-if="cancelled" class="tm-note err" style="margin-top:0"><i class="pi pi-times-circle" aria-hidden="true" /><span><strong>Cancelada por {{ cancelled.byName }} em {{ fmtDayNum(cancelled.cancelledAt ?? cancelled.requestedAt) }} {{ fmtTime(cancelled.cancelledAt ?? cancelled.requestedAt) }}.</strong> Motivo: "{{ cancelled.reason }}"</span></div>
 
     <div v-if="failed.length" class="tm-note err" style="margin-top:0"><i class="pi pi-exclamation-triangle" /><span><strong>Falha de comunicação com o engine.</strong> {{ failed.length }} comando(s) aguardam reconciliação pela administração. Nenhum dado foi perdido.</span></div>
 
@@ -88,6 +104,11 @@ onBeforeUnmount(() => window.clearTimeout(poll))
       <div class="tm-metric"><div class="tm-metric-label">Idade</div><div class="tm-metric-value">{{ inst.ageDays }} d</div></div>
       <div class="tm-metric"><div class="tm-metric-label">{{ inst.endedAt ? 'Encerrada em' : 'Anexos' }}</div><div class="tm-metric-value" style="font-size:17px">{{ inst.endedAt ? fmtDate(inst.endedAt) : inst.attachments.length }}</div></div>
     </div>
+
+    <section v-if="cancelled && !openTasks.length" class="tm-panel" style="margin-bottom:14px">
+      <div class="tm-panel-head"><div class="tm-panel-title">Etapas atuais</div></div>
+      <p class="tm-panel-body tm-muted" style="margin:0">Nenhuma etapa em aberto.<template v-if="closedByCancel.length"> {{ closedByCancel.map((t) => `"${t.name}"`).join(', ') }} {{ closedByCancel.length === 1 ? 'foi encerrada' : 'foram encerradas' }} pelo cancelamento.</template></p>
+    </section>
 
     <section v-if="openTasks.length" class="tm-panel" style="margin-bottom:14px">
       <div class="tm-panel-head"><div class="tm-panel-title">Etapas atuais</div></div>
@@ -138,5 +159,11 @@ onBeforeUnmount(() => window.clearTimeout(poll))
   </template>
   <div v-else class="tm-panel tm-empty">Carregando solicitação...</div>
 
+  <CancelInstanceDialog v-if="inst" v-model:visible="cancelOpen" :instance="inst" @done="onCancelled" />
   <InstanceReportDialog v-if="inst" v-model:visible="reportOpen" :instance-id="inst.id" :number="inst.number" :stages="reportStages" :initial-stage="reportStage" />
 </template>
+
+<style scoped>
+/* o texto do cabeçalho encolhe para os botões (Cancelar, Relatório, Atualizar) não quebrarem de linha */
+.instance-heading-text { flex: 1; min-width: 0; }
+</style>

@@ -6,6 +6,8 @@ import type { CatalogItem } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
 import Menu from 'primevue/menu'
+import SplitButton from 'primevue/splitbutton'
+import { useConfirm } from 'primevue/useconfirm'
 import { fmtDayNum, fmtTime } from '@/composables/format'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useUserPhotos } from '@/components/admin/users/photos'
@@ -13,6 +15,7 @@ import { releaseDraftEdit } from '@/composables/useEditLock'
 import NewFlowDialog from '@/components/NewFlowDialog.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
+import PackageImportDialog from '@/components/PackageImportDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,6 +26,10 @@ const loading = ref(true)
 const search = ref('')
 const category = ref((route.query.category as string) || 'Todas')
 const showNew = ref(false)
+const showImport = ref(false)
+// importar pacote é do designer; quem não pode vê só o "Novo fluxo", sem a seta
+const canImport = computed(() => session.can('design'))
+const newFlowItems = [{ label: 'Importar pacote…', icon: 'pi pi-upload', command: () => { showImport.value = true } }]
 // fluxo nunca publicado e sem solicitações pode ser excluído (o servidor confirma as regras)
 const deleting = ref<CatalogItem | null>(null)
 
@@ -40,6 +47,39 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+// M08: rascunhos de abertura do próprio usuário (a API só devolve os que ele pode abrir e que não expiraram)
+const confirm = useConfirm()
+const startDrafts = computed(() => items.value.filter((f) => f.startDraft && f.canStart !== false))
+const discarding = ref<string | null>(null)
+function draftWhen(iso: string) {
+  const d = new Date(iso)
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000)
+  const day = diff === 0 ? 'hoje' : diff === 1 ? 'ontem' : `em ${d.toLocaleDateString('pt-BR')}`
+  return `${day} às ${fmtTime(iso)}`
+}
+function draftDaysLeft(iso: string) {
+  const days = Math.max(0, 30 - Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
+  return days === 1 ? '1 dia' : `${days} dias`
+}
+function discardStartDraft(f: CatalogItem) {
+  confirm.require({
+    header: 'Descartar rascunho?',
+    message: `O rascunho da solicitação de ${f.name} será apagado.`,
+    acceptLabel: 'Descartar',
+    rejectLabel: 'Manter',
+    acceptClass: 'p-button-danger',
+    accept: async () => {
+      discarding.value = f.key
+      try {
+        await api(`/flows/${f.key}/start-draft`, { method: 'DELETE' })
+        items.value = items.value.map((i) => (i.key === f.key ? { ...i, startDraft: null } : i))
+        notify.success('Rascunho descartado.')
+      } catch (e) { notify.error(e) } finally { discarding.value = null }
+    },
+  })
 }
 
 watch(() => route.query.category, (c) => { category.value = (c as string) || 'Todas' })
@@ -109,8 +149,32 @@ function versionStatus(f: CatalogItem) {
       <h1>Processos de negócio</h1>
       <p class="tm-subtitle">Encontre um fluxo para iniciar uma solicitação, acompanhar as que estão em andamento ou consultar respostas.</p>
     </div>
-    <button v-if="session.can('design')" class="tm-btn primary" @click="showNew = true"><i class="pi pi-plus" /> Novo fluxo</button>
+    <div v-if="session.can('design')" class="tm-actions">
+      <SplitButton
+        v-if="canImport"
+        class="new-flow-split"
+        label="Novo fluxo"
+        icon="pi pi-plus"
+        :model="newFlowItems"
+        :button-props="{ type: 'button' }"
+        :menu-button-props="{ 'aria-label': 'Mais opções para novo fluxo' }"
+        @click="showNew = true"
+      />
+      <button v-else class="tm-btn primary" @click="showNew = true"><i class="pi pi-plus" /> Novo fluxo</button>
+    </div>
   </div>
+
+  <section v-if="startDrafts.length" class="draft-cards" aria-label="Solicitações começadas">
+    <div v-for="f in startDrafts" :key="f.key" class="draft-card">
+      <i class="pi pi-pencil draft-icon" aria-hidden="true" />
+      <div class="draft-text">
+        <strong>Você começou uma solicitação de {{ f.name }}</strong>
+        <div class="tm-hint">Salva {{ draftWhen(f.startDraft!.savedAt) }} · apagada em {{ draftDaysLeft(f.startDraft!.savedAt) }} se não for enviada</div>
+      </div>
+      <button class="tm-btn small ghost" type="button" :disabled="discarding === f.key" @click="discardStartDraft(f)"><i class="pi pi-trash" /> Descartar</button>
+      <RouterLink class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> Continuar</RouterLink>
+    </div>
+  </section>
 
   <div class="tm-toolbar">
     <div class="tm-toolbar-left">
@@ -171,7 +235,7 @@ function versionStatus(f: CatalogItem) {
           </td>
           <td>
             <div class="acts">
-              <RouterLink v-if="f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> Iniciar</RouterLink>
+              <RouterLink v-if="f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
               <template v-if="wide">
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
@@ -192,10 +256,27 @@ function versionStatus(f: CatalogItem) {
   </div>
 
   <NewFlowDialog v-model:visible="showNew" />
+  <PackageImportDialog v-model:visible="showImport" @imported="load" />
   <DeleteFlowDialog v-if="deleting" :flow="deleting" mode="flow" @close="deleting = null" @deleted="() => { deleting = null; load() }" />
 </template>
 
 <style scoped>
+/* SplitButton com o visual do botão primário do app: seta com borda clara à esquerda, cantos só nas pontas */
+.new-flow-split :deep(.p-splitbutton-button),
+.new-flow-split :deep(.p-splitbutton-dropdown) {
+  height: 36px; border: 1px solid var(--brand); background: var(--brand); color: var(--on-brand);
+  font-size: 12px; font-weight: 650; box-shadow: 0 3px 8px var(--brand-shadow); gap: 8px;
+}
+.new-flow-split :deep(.p-splitbutton-button) { border-radius: 8px 0 0 8px; padding: 0 14px; }
+.new-flow-split :deep(.p-splitbutton-dropdown) { border-radius: 0 8px 8px 0; width: 32px; padding: 0; border-left-color: rgb(255 255 255 / 0.45); }
+.new-flow-split :deep(.p-splitbutton-button:hover),
+.new-flow-split :deep(.p-splitbutton-dropdown:hover) { background: var(--brand-hover); border-color: var(--brand-hover); border-left-color: rgb(255 255 255 / 0.45); }
+
+.draft-cards { display: grid; gap: 8px; margin: 0 0 14px; }
+.draft-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--accent, #0e7490); border-radius: 8px; background: #fff; }
+.draft-icon { color: var(--accent, #0e7490); }
+.draft-text { flex: 1; min-width: 0; }
+@media (max-width: 700px) { .draft-card { flex-wrap: wrap; } }
 .catalog-table { table-layout: fixed; width: 100%; min-width: 0; }
 /* nenhuma célula invade a vizinha: o que não cabe quebra (versão) ou corta com reticências (nomes) */
 .catalog-table td { overflow: hidden; }

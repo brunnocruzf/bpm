@@ -3,6 +3,7 @@ import { ApiError } from './api/http'
 import { auth } from './auth'
 import { useSession } from './stores/session'
 import { docsRoutes } from './docs/catalog'
+import { canOpen } from './permissions'
 
 const routes: RouteRecordRaw[] = [
   // portal de documentação de integrações: pública, antes do layout autenticado
@@ -25,17 +26,18 @@ const routes: RouteRecordRaw[] = [
     component: () => import('./layouts/AppShell.vue'),
     children: [
       { path: '', name: 'catalog', component: () => import('./views/CatalogView.vue') },
-      { path: 'flows/:flowKey/edit', name: 'flow-editor', component: () => import('./views/FlowEditorView.vue'), props: true },
-      { path: 'flows/:flowKey/tests/:id', name: 'flow-test', component: () => import('./views/TestRunView.vue'), props: true },
-      { path: 'flows/:flowKey/start', name: 'flow-start', component: () => import('./views/StartView.vue'), props: true },
+      // quem vê cada tela (meta.permission: basta uma da lista) — mesma regra do menu, ver permissions.ts
+      { path: 'flows/:flowKey/edit', name: 'flow-editor', component: () => import('./views/FlowEditorView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },
+      { path: 'flows/:flowKey/tests/:id', name: 'flow-test', component: () => import('./views/TestRunView.vue'), props: true, meta: { permission: 'design' } },
+      { path: 'flows/:flowKey/start', name: 'flow-start', component: () => import('./views/StartView.vue'), props: true, meta: { permission: 'start' } },
       { path: 'flows/:flowKey/results', name: 'flow-results', component: () => import('./views/ResultsView.vue'), props: true },
       { path: 'tasks', name: 'inbox', component: () => import('./views/InboxView.vue') },
       { path: 'tasks/:id', name: 'task', component: () => import('./views/TaskView.vue'), props: true },
       { path: 'instances/:id', name: 'instance', component: () => import('./views/InstanceView.vue'), props: true },
       { path: 'monitor', name: 'monitor', component: () => import('./views/MonitorView.vue') },
-      { path: 'admin/groups', name: 'admin-groups', component: () => import('./views/admin/AdminGroupsView.vue') },
-      { path: 'admin/integrations', name: 'admin-integrations', component: () => import('./views/admin/AdminIntegrationsView.vue') },
-      { path: 'reports', name: 'reports', component: () => import('./views/ReportsView.vue') },
+      { path: 'admin/groups', name: 'admin-groups', component: () => import('./views/admin/AdminGroupsView.vue'), meta: { permission: ['admin', 'design', 'settingsManage', 'processesManage'] } },
+      { path: 'admin/integrations', name: 'admin-integrations', component: () => import('./views/admin/AdminIntegrationsView.vue'), meta: { permission: ['admin', 'audit', 'processesManage'] } },
+      { path: 'reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { permission: ['reportsInstance', 'reportsOperational'] } },
       { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: 'auditRead' } },
       {
         path: 'settings',
@@ -52,6 +54,9 @@ const routes: RouteRecordRaw[] = [
           { path: 'backups', name: 'settings-backups', component: () => import('./views/settings/BackupSettings.vue') },
           { path: 'backups/review', name: 'settings-backups-review', component: () => import('./views/settings/BackupReview.vue') },
           { path: 'attachments-storage', name: 'settings-attachments-storage', component: () => import('./views/settings/AttachmentStorageSettings.vue') },
+          { path: 'publishing', name: 'settings-publishing', component: () => import('./views/settings/PublishingSettings.vue') },
+          { path: 'form-packages', name: 'settings-form-packages', component: () => import('./views/settings/FormPackagesSettings.vue') },
+          { path: 'calendars', name: 'settings-calendars', component: () => import('./views/settings/BusinessCalendarsSettings.vue') },
         ],
       },
       { path: ':pathMatch(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
@@ -79,10 +84,7 @@ router.beforeEach(async (to) => {
       return entry
     }
   }
-  // conveniência de navegação: a autorização real é feita pela API (403/404)
-  const permission = to.matched.map((r) => r.meta.permission as string | undefined).find(Boolean)
-  if (permission && !session.can(permission as any)) {
-    return { name: 'not-found' }
-  }
+  // conveniência de navegação: a autorização real é feita pela API (403/404); a mesma regra monta o menu
+  if (!canOpen(session.can, to)) return { name: 'not-found' }
   return true
 })

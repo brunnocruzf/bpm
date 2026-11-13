@@ -5,7 +5,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
 import Menu from 'primevue/menu'
-import { api, ApiError, errorMessage, saveBlob } from '@/api/http'
+import { api, apiBlob, ApiError, errorMessage, saveBlob } from '@/api/http'
 import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
@@ -17,6 +17,7 @@ import { fmtTime } from '@/composables/format'
 import { fmtDateTime, STAGE_TYPE_LABELS } from '@/composables/format'
 import StatusPill from '@/components/StatusPill.vue'
 import StagesWorkspace from '@/components/editor/StagesWorkspace.vue'
+import PublishDialog from '@/components/editor/PublishDialog.vue'
 import EditLockPill from '@/components/editor/EditLockPill.vue'
 import EditLockBanner from '@/components/editor/EditLockBanner.vue'
 import EditIdleNotice from '@/components/editor/EditIdleNotice.vue'
@@ -54,7 +55,8 @@ const status = ref('Rascunho não publicado')
 const preview = ref(false)
 const showLibrary = ref(false)
 const library = ref<{ id: string; title: string; formKey: string; flowName: string; version: number; fieldCount: number }[]>([])
-const settings = reactive({ name: '', category: '', description: '', instancePrefix: '', initiatorGroups: [] as string[] })
+const settings = reactive({ name: '', category: '', description: '', instancePrefix: '', initiatorGroups: [] as string[], targetDurationDays: null as number | null, calendarId: null as string | null })
+const calendars = ref<{ id: string; name: string; isDefault: boolean }[]>([])
 let deployPoll: number | undefined
 /** formKey do formulário aberto no diálogo "JSON do formulário" */
 const jsonFormKey = ref<string | null>(null)
@@ -102,8 +104,15 @@ watch(lock.mode, (m) => {
 })
 
 /** Erro de qualquer chamada: o 423 reconcilia a tela com a edição do servidor, e a mensagem dele aparece. */
+// M24: publicação recusada porque a pessoa alterou o rascunho; o aviso fica na tela (o detail diz quem pode publicar)
+const publishBlocked = ref<string | null>(null)
+
 function fail(e: unknown, title?: string) {
   lock.handleError(e)
+  if (e instanceof ApiError && e.code === 'publisher_is_author') {
+    publishBlocked.value = e.problem.detail || e.problem.title
+    return
+  }
   notify.error(e, title)
 }
 
@@ -439,6 +448,20 @@ function downloadRecoveredXml() {
   const xml = recovery.value?.draft.xml
   if (xml) saveBlob(new Blob([xml], { type: 'application/xml' }), flowKey.value + '-v' + version.value?.version + '-recuperado.bpmn')
 }
+// painel "Pacote do processo" (aba Configurações): versão escolhida para exportar; vazio = a versão aberta
+const exportVersion = ref<number | null>(null)
+const exportTarget = computed(() => exportVersion.value ?? version.value?.version ?? null)
+const exportVersionLabel = (v: VersionRow) => `${v.status === 'draft' ? 'Rascunho' : 'Publicada'} v${v.version}`
+async function downloadPackage() {
+  const target = exportTarget.value
+  if (target == null) return
+  try {
+    const result = await apiBlob(`/definitions/${flowKey.value}/versions/${target}/package`)
+    const hash = result.headers?.get('X-Package-Hash')
+    saveBlob(result.blob, result.fileName ?? `${flowKey.value}-v${target}.bpmpkg`)
+    notify.success(hash ? `Pacote gerado. Hash: ${hash.slice(0, 16)}…` : 'Pacote gerado.')
+  } catch (e) { notify.error(e, 'Não foi possível exportar o pacote') }
+}
 
 // ---------- Testar rascunho ----------
 // o gate do servidor é o de editar o fluxo (designer ou admin), com ou sem a edição exclusiva; quem só publica não testa
@@ -536,6 +559,7 @@ function afterDelete() {
 
 async function load(versionNumber?: number) {
   busy.value = true
+  publishBlocked.value = null
   try {
     const res = await api<{ flow: CatalogItem; versions: VersionRow[] }>(`/flows/${flowKey.value}`)
     flow.value = res.flow
@@ -543,7 +567,8 @@ async function load(versionNumber?: number) {
     const v = versionNumber ?? res.flow.draftVersion ?? res.versions[res.versions.length - 1]?.version ?? 1
     applyVersion(await api<Version>(`/definitions/${flowKey.value}/versions/${v}`))
     problems.value = version.value?.validation?.problems ?? []
-    Object.assign(settings, { name: res.flow.name, category: res.flow.category, description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [] })
+    Object.assign(settings, { name: res.flow.name, category: res.flow.category, description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [], targetDurationDays: version.value?.settings?.targetDurationDays ?? res.flow.targetDurationDays ?? null, calendarId: (res.flow as CatalogItem & { calendarId?: string | null }).calendarId ?? null })
+    try { calendars.value = (await api<{ data: { id: string; name: string; isDefault: boolean }[] }>('/business-calendars')).data } catch { calendars.value = [] }
   } catch (e) {
     fail(e)
   } finally {
@@ -581,7 +606,7 @@ async function ensureSchema(formKey?: string | null) {
 }
 watch([stage, tab], () => ensureSchema(stage.value?.form?.formKey), { immediate: true })
 
-async function mutate(fn: () => Promise<Version | { version: Version }>, ok?: string) {
+async function mutate(fn: () => Promise<Version | { version: Version }>, ok?: string, failTitle?: string | ((e: unknown) => string | undefined)) {
   busy.value = true
   try {
     const res: any = await fn()
@@ -589,7 +614,7 @@ async function mutate(fn: () => Promise<Version | { version: Version }>, ok?: st
     if (ok) notify.success(ok)
     return res
   } catch (e) {
-    fail(e)
+    fail(e, typeof failTitle === 'function' ? failTitle(e) : failTitle)
   } finally {
     busy.value = false
   }
@@ -604,7 +629,9 @@ async function addStage(type: StageType) {
 
 const updateStage = (attrs: Record<string, unknown>) => {
   const key = selectedKey.value
-  return mutate(() => api(`${base.value}/stages/${key}`, { method: 'PATCH', body: attrs }))
+  // erro de campo do prazo não é falha genérica: o título diz onde olhar
+  const failTitle = (e: unknown) => (e instanceof ApiError && e.status === 422 && /prazo/i.test(`${e.problem.detail ?? ''} ${e.problem.title ?? ''}`) ? 'Prazo inválido' : undefined)
+  return mutate(() => api(`${base.value}/stages/${key}`, { method: 'PATCH', body: attrs }), undefined, failTitle)
 }
 const setTransitions = (t: { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[]) =>
   mutate(() => api(`${base.value}/stages/${selectedKey.value}/transitions`, { method: 'PUT', body: { transitions: t } }), 'Roteamento salvo.')
@@ -703,17 +730,24 @@ async function publish() {
   if (canTest.value) {
     try { running = (await api<{ data: { status: string }[] }>(base.value + '/tests')).data.filter((t) => !['completed', 'stopped', 'failed'].includes(t.status)).length } catch { /* sem aviso */ }
   }
-  confirm.require({
-    header: `Publicar v${version.value?.version}`,
-    message: 'A publicação congela BPMN, etapas e formulários desta versão. Instâncias novas usarão esta versão; as em andamento continuam na versão original.' + (running ? ` Publicar encerra ${running} ${running === 1 ? 'teste em andamento' : 'testes em andamento'}.` : ''),
-    acceptLabel: running ? 'Publicar e encerrar testes' : 'Publicar', rejectLabel: 'Cancelar',
-    accept: async () => {
-      await mutate(() => api(`${base.value}/publish`, { method: 'POST' }), 'Versão publicada. Implantação no engine em andamento.')
-      if (localKey.value) void deleteLocalDraft(localKey.value)
-      startDeployPoll()
-      load(version.value?.version)
-    },
-  })
+  // M03: o diálogo traz o resumo e a aba Mudanças; publicar só acontece no botão dele
+  runningTests.value = running
+  showPublish.value = true
+}
+
+const showPublish = ref(false)
+const runningTests = ref(0)
+async function confirmPublish() {
+  publishBlocked.value = null
+  // recusada (inclusive pela segregação autor/publicador): nada muda, o rascunho local fica
+  if (!(await mutate(() => api(`${base.value}/publish`, { method: 'POST' }), 'Versão publicada. Implantação no engine em andamento.'))) {
+    showPublish.value = false
+    return
+  }
+  showPublish.value = false
+  if (localKey.value) void deleteLocalDraft(localKey.value)
+  startDeployPoll()
+  load(version.value?.version)
 }
 
 function startDeployPoll() {
@@ -764,9 +798,15 @@ async function saveSettings() {
   try {
     const res = await api<{ flow: CatalogItem }>(`/flows/${flowKey.value}`, {
       method: 'PATCH',
-      body: { name: settings.name, category: settings.category, description: settings.description || null, instancePrefix: settings.instancePrefix, initiatorGroups: settings.initiatorGroups.length ? settings.initiatorGroups : null },
+      body: { name: settings.name, category: settings.category, description: settings.description || null, instancePrefix: settings.instancePrefix, initiatorGroups: settings.initiatorGroups.length ? settings.initiatorGroups : null, calendarId: settings.calendarId },
+    })
+    const settingsResult = await api<{ settings?: { targetDurationDays: number | null }; lockVersion?: number }>(`/definitions/${flowKey.value}/versions/${version.value?.version}/settings`, {
+      method: 'PATCH',
+      body: { targetDurationDays: settings.targetDurationDays, lockVersion: version.value?.lockVersion },
     })
     flow.value = res.flow
+    settings.targetDurationDays = settingsResult.settings?.targetDurationDays ?? settings.targetDurationDays
+    if (version.value && settingsResult.lockVersion !== undefined) version.value.lockVersion = settingsResult.lockVersion
     notify.success('Configurações do fluxo salvas.')
   } catch (e) {
     fail(e)
@@ -892,6 +932,13 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
+  <PublishDialog v-if="version && flow" v-model:visible="showPublish" :base="base" :flow-name="flow.name" :version="version.version" :running="runningTests" :busy="busy" @confirm="confirmPublish" />
+  <div v-if="publishBlocked" class="tm-note warn" role="alert" style="margin:-6px 0 14px">
+    <i class="pi pi-users" aria-hidden="true" />
+    <span><b>Publicação por outra pessoa.</b> {{ publishBlocked }}</span>
+    <span class="tm-actions"><button class="tm-btn small" aria-label="Fechar aviso" @click="publishBlocked = null"><i class="pi pi-times" aria-hidden="true" /></button></span>
+  </div>
+
   <EditLockBanner
     v-if="version && (readOnlyDraft || (editable && lock.mode.value !== 'mine'))"
     :mode="lock.mode.value"
@@ -999,6 +1046,7 @@ onBeforeUnmount(() => {
     <TestsTab
       v-else-if="tab === 'tests' && canTest"
       :base="base"
+      :flow-key="flowKey"
       :busy="draftTest.phase.value !== 'idle'"
       @run="runTest"
       @open="(id) => router.push({ name: 'flow-test', params: { flowKey, id } })"
@@ -1014,12 +1062,29 @@ onBeforeUnmount(() => {
           <div class="tm-field"><label>Área / categoria</label><select v-model="settings.category" :disabled="!session.can('design')"><option v-for="c in session.meta?.categories" :key="c">{{ c }}</option></select></div>
           <div class="tm-field"><label>Descrição</label><textarea v-model="settings.description" :disabled="!session.can('design')" maxlength="240" /></div>
           <div class="tm-field"><label>Prefixo do número da solicitação</label><input v-model="settings.instancePrefix" :disabled="!session.can('design')" maxlength="6" /><div class="tm-hint">Ex.: {{ settings.instancePrefix || 'IRR' }}-000001/26 (sequência anual transacional).</div></div>
+          <div class="tm-field"><label for="flow-target-duration">Meta de duração da solicitação</label><div class="deadline-row"><input id="flow-target-duration" v-model.number="settings.targetDurationDays" type="number" min="1" max="3650" :disabled="!session.can('design')" /><span class="tm-input-suffix">dias</span></div><div class="tm-hint">Exibe a duração total esperada da solicitação e alimenta os indicadores de desempenho.</div></div>
+          <div class="tm-field"><label for="flow-calendar">Calendário útil</label><select id="flow-calendar" v-model="settings.calendarId" :disabled="!session.can('design')"><option :value="null">Sem calendário associado</option><option v-for="c in calendars" :key="c.id" :value="c.id">{{ c.name }}{{ c.isDefault ? ' (padrão)' : '' }}</option></select><div class="tm-hint">Obrigatório para etapas com prazo em horas ou dias úteis.</div></div>
           <div class="tm-field">
             <label>Quem pode abrir solicitações (botão Iniciar)</label>
             <MultiSelect v-model="settings.initiatorGroups" :options="session.meta?.groups ?? []" option-label="name" option-value="key" placeholder="Qualquer usuário com papel Iniciador" display="chip" style="width:100%" :disabled="!session.can('design')" />
           </div>
           <div class="tm-hint" style="margin-bottom:10px">Chave técnica: <code>{{ flowKey }}</code> (id do processo no BPMN)</div>
           <button v-if="session.can('design')" class="tm-btn primary" @click="saveSettings">Salvar configurações</button>
+        </div>
+      </section>
+      <div class="settings-col">
+      <section v-if="session.can('design') || session.can('audit')" class="tm-panel">
+        <div class="tm-panel-head"><div class="tm-panel-title">Pacote do processo</div></div>
+        <div class="tm-panel-body">
+          <strong>Exportar este fluxo</strong>
+          <div class="tm-hint" style="margin:4px 0 10px">O pacote não leva membros de grupos, endereços de integração, senhas nem solicitações já abertas.</div>
+          <div class="tm-field">
+            <label for="export-version">Versão</label>
+            <select id="export-version" :value="exportTarget" @change="exportVersion = Number(($event.target as HTMLSelectElement).value)">
+              <option v-for="v in versions.filter((x) => x.status === 'draft' || x.status === 'published')" :key="v.version" :value="v.version">{{ exportVersionLabel(v) }}</option>
+            </select>
+          </div>
+          <button class="tm-btn" :disabled="busy || exportTarget == null" @click="downloadPackage"><i class="pi pi-download" aria-hidden="true" /> Exportar pacote</button>
         </div>
       </section>
       <section class="tm-panel">
@@ -1037,6 +1102,7 @@ onBeforeUnmount(() => {
           </tbody>
         </table>
       </section>
+      </div>
     </div>
 
     <!-- montado na primeira visita e mantido: trocar de aba só esconde -->
@@ -1139,7 +1205,11 @@ onBeforeUnmount(() => {
 .more-item.danger { color: #b3261e; }
 .more-label { display: block; font-size: 13px; font-weight: 600; }
 .more-hint { display: block; margin-top: 2px; color: #667788; font-size: 11px; font-weight: 400; max-width: 240px; white-space: normal; }
+.settings-col { display: grid; gap: 14px; min-width: 0; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.deadline-row { display: flex; align-items: center; gap: 8px; }
+.deadline-row input { flex: 1; min-width: 0; }
+.tm-input-suffix { color: var(--muted); font-size: 12px; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } }
 .problems { margin-bottom: 14px; }
 .problems ul { list-style: none; margin: 0; padding: 6px 14px 12px; max-height: 190px; overflow: auto; }
