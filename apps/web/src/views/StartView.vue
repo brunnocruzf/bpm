@@ -95,8 +95,11 @@ async function submit() {
       </section>
       <aside class="tm-panel tm-panel-body" style="font-size:12px;color:#526677;line-height:1.6">
         <strong style="color:#2c3e50">Como funciona</strong>
-        <p>Ao enviar, o sistema gera o número da solicitação (sequência anual), registra seus dados como solicitante e inicia o processo no engine.</p>
-        <p>Campos marcados como "AX" são consultados no sistema corporativo; use <b>Consultar</b> para conferir. O servidor repete a consulta ao salvar e registra origem e horário.</p>
+        <ol style="margin:6px 0 0;padding-left:18px">
+          <li>Preencha o formulário e clique em <b>Abrir solicitação</b>.</li>
+          <li>O sistema gera o número da solicitação e registra você como solicitante.</li>
+          <li>O fluxo é iniciado e você acompanha cada etapa na tela da solicitação.</li>
+        </ol>
       </aside>
     </div>
   </template>
