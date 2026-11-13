@@ -26,6 +26,7 @@ class Notifier
     public function __construct(
         private readonly RecipientResolver $recipients,
         private readonly SettingsRepository $settings,
+        private readonly InAppNotifier $inApp,
     ) {}
 
     /** E-mail de convite/reset: o conteúdo com token fica cifrado no outbox. */
@@ -109,6 +110,7 @@ class Notifier
                 'body' => NotificationTemplate::render($template['body'], $vars),
                 'process_instance_id' => $instance->id,
                 'task_projection_id' => $task->id,
+                '_bell' => $reason === 'reassigned' ? 'task_reassigned' : null,
             ], $causationId);
         }
 
@@ -300,6 +302,8 @@ class Notifier
         if ($key && ($existing = NotificationMessage::where('idempotency_key', $key)->first())) {
             return $existing; // mesma instância + tarefa + destinatário + tipo: não duplica
         }
+        $bell = $attrs['_bell'] ?? null; // tipo explícito da notificação interna (N08); não é coluna do outbox
+        unset($attrs['_bell']);
         if (! empty($attrs['process_instance_id']) && ProcessInstance::whereKey($attrs['process_instance_id'])->where('is_test', true)->exists()) {
             $attrs = $this->toTester($attrs);
         }
@@ -318,6 +322,8 @@ class Notifier
         if ($message->state === NotificationMessage::QUEUED) {
             SendNotification::dispatch($message->id)->onQueue('notifications')->afterCommit();
         }
+        // sino e Teams: mesmos destinatários, mesmo ponto; o e-mail não depende deles
+        $this->inApp->fromMessage($message, $bell);
 
         return $message;
     }

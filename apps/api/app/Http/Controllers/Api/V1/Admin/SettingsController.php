@@ -17,6 +17,7 @@ use App\Models\NotificationMessage;
 use App\Notifications\EmailLayout;
 use App\Notifications\EmailLayoutRenderer;
 use App\Notifications\Notifier;
+use App\Notifications\TeamsNotifier;
 use App\Reports\CarboneReportRenderer;
 use App\Settings\SettingsRepository;
 use App\Settings\SettingType;
@@ -31,6 +32,7 @@ use App\Settings\Types\EntraAuthSettings;
 use App\Settings\Types\FormPackagesSettings;
 use App\Settings\Types\PublishingSettings;
 use App\Settings\Types\ReportSettings;
+use App\Settings\Types\TeamsSettings;
 use App\Storage\StorageProbe;
 use App\Storage\StorageTargetService;
 use App\Support\ApiProblem;
@@ -60,6 +62,7 @@ class SettingsController extends ApiController
         'backups' => BackupSettings::class,
         'publishing' => PublishingSettings::class,
         'form-packages' => FormPackagesSettings::class,
+        'teams' => TeamsSettings::class,
     ];
 
     public function __construct(private readonly SettingsRepository $settings) {}
@@ -142,6 +145,20 @@ class SettingsController extends ApiController
         }
 
         return response((string) $assets->contents($asset), 200, ['Content-Type' => $asset->content_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'"]);
+    }
+
+    /** Mensagem de teste do Teams: só para quem pediu, com texto que diz que é teste. */
+    public function testTeams(TeamsNotifier $teams): JsonResponse
+    {
+        $this->authorizeSettings();
+        if ($teams->connection() === null) {
+            throw ApiProblem::conflict('Ligue o Teams e escolha uma conexão antes de enviar a mensagem de teste.', 'teams_disabled');
+        }
+        if (! $this->user()->entra_oid) {
+            throw ApiProblem::conflict('Sua conta não está ligada ao Entra ID, então não dá para receber mensagens no Teams.', 'no_entra_account');
+        }
+
+        return response()->json($teams->sendTest($this->user()));
     }
 
     public function resetBranding(): JsonResponse

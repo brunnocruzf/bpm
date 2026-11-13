@@ -54,6 +54,31 @@ class RestCaller
     }
 
     /**
+     * Chamada avulsa a um caminho da conexão (sem endpoint cadastrado): usada por canais fixos do produto, como o Teams.
+     * Mesma política de rede, autenticação e interpretação de erros das demais chamadas.
+     *
+     * @param  array<string,mixed>  $body
+     * @return array{status:int, json:mixed, text:?string, durationMs:int, url:string, contentType:?string}
+     */
+    public function sendJson(IntegrationConnection $c, string $method, string $path, array $body): array
+    {
+        if (! $c->enabled) {
+            throw new IntegrationUnavailable("Conexão {$c->key} desabilitada.", 'not_configured');
+        }
+        $url = rtrim($c->base_url, '/').'/'.ltrim($path, '/');
+        TargetPolicy::assertAllowed($url, connection: true);
+        $timeout = $c->timeout_seconds ?: (int) config('bpm.integrations.default_timeout', 15);
+        $started = microtime(true);
+        $response = $this->send($c, $method, $url, [], [], $body, $timeout);
+        if ($response->status() === 401) {
+            $this->forgetToken($c); // token expirado: renova uma vez
+            $response = $this->send($c, $method, $url, [], [], $body, $timeout);
+        }
+
+        return $this->interpret($response, (int) round((microtime(true) - $started) * 1000), $url);
+    }
+
+    /**
      * Teste da conexão: política de rede → obtenção do token (login/OAuth2) ou presença da credencial →
      * chamada REAL de verificação (GET no "caminho de verificação", se configurado). Sem caminho de
      * verificação, credenciais fixas ficam como "não verificadas" (nunca um sucesso presumido).

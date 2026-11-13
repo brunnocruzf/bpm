@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\LookupController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
+use App\Http\Controllers\Api\V1\NotificationCenterController;
 use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\ReportController;
@@ -84,6 +85,9 @@ Route::prefix('v1')->group(function () {
         Route::put('me/views/default', [UserViewController::class, 'setDefault']);
         Route::patch('me/views/{id}', [UserViewController::class, 'update'])->whereUuid('id');
         Route::delete('me/views/{id}', [UserViewController::class, 'destroy'])->whereUuid('id');
+        Route::get('me/notifications', [NotificationCenterController::class, 'index']);
+        Route::get('me/notifications/summary', [NotificationCenterController::class, 'summary']);
+        Route::post('me/notifications/read', [NotificationCenterController::class, 'read']);
         Route::get('me/photo', [UserPhotoController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('meta', [SessionController::class, 'meta']);
@@ -253,11 +257,12 @@ Route::prefix('v1')->group(function () {
 
         // Configurações (settings.manage). Segredos são somente escrita.
         Route::prefix('admin/settings')->group(function () {
-            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages';
+            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
             Route::get('/', [SettingsController::class, 'index']);
             Route::post('branding/assets', [SettingsController::class, 'uploadAsset'])->middleware('throttle:20,1');
             Route::get('branding/assets/{id}', [SettingsController::class, 'previewAsset'])->whereUuid('id');
             Route::post('branding/reset', [SettingsController::class, 'resetBranding']);
+            Route::post('teams/test', [SettingsController::class, 'testTeams'])->middleware('throttle:10,1');
             Route::post('entra/auth/validate', [SettingsController::class, 'validateEntraAuth'])->middleware('throttle:10,1');
             Route::post('entra/auth/token-test', [SettingsController::class, 'tokenTest'])->middleware('throttle:10,1');
             Route::post('entra/auth/activate', [SettingsController::class, 'activateEntraAuth']);

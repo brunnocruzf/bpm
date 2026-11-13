@@ -105,6 +105,9 @@ final class AuditCatalog
         'notification.skipped' => ['notification', 'Notificação descartada (sem destinatário)'],
         'notification.manual_retry' => ['notification', 'Notificação reprocessada manualmente'],
         'notification.test_sent' => ['notification', 'E-mail de teste enviado'],
+        'notification.teams_sent' => ['notification', 'Notificação enviada ao Teams'],
+        'notification.teams_failed' => ['notification', 'Envio ao Teams falhou'],
+        'notification.teams_test' => ['notification', 'Mensagem de teste enviada ao Teams'],
         // Identidade
         'auth.login' => ['identity', 'Acesso à aplicação'],
         'auth.login_blocked' => ['identity', 'Acesso bloqueado'],

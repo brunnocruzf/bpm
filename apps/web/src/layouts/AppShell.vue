@@ -6,10 +6,13 @@ import { useSession } from '@/stores/session'
 import { useBranding } from '@/stores/branding'
 import { auth } from '@/auth'
 import { releaseVersion } from '@/release'
+import NotificationBell from '@/components/NotificationBell.vue'
+import { useNotifications } from '@/stores/notifications'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
 import { canOpen } from '@/permissions'
 
 const session = useSession()
+const notifications = useNotifications()
 const brand = useBranding()
 const route = useRoute()
 const router = useRouter()
@@ -48,8 +51,9 @@ let timer: number | undefined
 onMounted(() => {
   // contador "Minhas tarefas" atualizado periodicamente
   timer = window.setInterval(() => session.refreshCounters(), 30000)
+  notifications.start()
 })
-onBeforeUnmount(() => window.clearInterval(timer))
+onBeforeUnmount(() => { window.clearInterval(timer); notifications.stop() })
 watch(() => route.fullPath, () => { sidebarOpen.value = false })
 </script>
 
@@ -71,6 +75,7 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       <input v-model="search" placeholder="Buscar solicitação por número (ex.: IRR-000001/26)..." aria-label="Buscar solicitação" />
     </form>
     <div class="tm-top-actions">
+      <NotificationBell />
       <div class="tm-user-name"><strong>{{ session.me?.name }}</strong>{{ session.me?.groups.map((g) => g.name).join(', ') || session.me?.area }}</div>
       <button class="tm-avatar" :title="methodLabel" :aria-label="`Menu de ${session.me?.name ?? 'usuário'}`" @click="(e) => userMenu.toggle(e)"><img v-if="session.photoUrl" :src="session.photoUrl" alt="" class="tm-avatar-img" /><template v-else>{{ session.initials }}</template></button>
       <Menu ref="userMenu" :model="menuItems" popup />
