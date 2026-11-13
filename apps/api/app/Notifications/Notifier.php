@@ -115,6 +115,65 @@ class Notifier
         return $out;
     }
 
+    /** Enfileira lembrete ou aviso de vencimento sem incluir dados do formulário. */
+    public function taskDeadline(TaskProjection $task, string $kind): void
+    {
+        $instance = $task->instance()->with('catalog')->first();
+        if (! $instance) {
+            return;
+        }
+        // M15: aplicar a preferência de canal e de lembretes do destinatário neste ponto.
+        $recipients = $this->recipients->forTask($task);
+        $isOverdue = $kind === 'overdue';
+        $vars = ['responsavel' => '', 'protocolo' => $instance->number, 'fluxo' => $instance->catalog->name, 'etapa' => $task->name,
+            'prazo' => $task->due_at?->setTimezone((string) config('bpm.sequences.timezone'))->format('d/m/Y H:i') ?? 'data não disponível', 'link' => $this->url("/tasks/{$task->id}")];
+        $subjectTemplate = ($isOverdue ? 'Prazo vencido: ' : 'Lembrete de prazo: ').'{{etapa}} — {{protocolo}}';
+        $bodyTemplate = $isOverdue
+            ? 'Olá, {{responsavel}}. O prazo da tarefa da solicitação {{protocolo}} ({{fluxo}}), na etapa {{etapa}}, venceu em {{prazo}}. Consulte a tarefa: {{link}}'
+            : 'Olá, {{responsavel}}. A tarefa da solicitação {{protocolo}} ({{fluxo}}), na etapa {{etapa}}, vence em {{prazo}}. Consulte a tarefa: {{link}}';
+        foreach ($recipients as $recipient) {
+            $vars['responsavel'] = $recipient['name'];
+            $this->enqueue([
+                'idempotency_key' => "task.deadline:{$kind}:{$task->id}:v{$task->row_version}:{$recipient['key']}",
+                'event' => $isOverdue ? 'task.overdue_notified' : 'task.reminder_sent',
+                'recipient' => $recipient['key'], 'recipient_user_id' => $recipient['userId'],
+                'recipient_address' => $recipient['address'], 'recipient_name' => $recipient['name'],
+                'subject' => NotificationTemplate::render($subjectTemplate, $vars, true), 'body' => NotificationTemplate::render($bodyTemplate, $vars),
+                'process_instance_id' => $instance->id, 'task_projection_id' => $task->id,
+            ]);
+        }
+    }
+
+    /** Aviso de escalonamento N03; nenhum dado do formulário entra no e-mail. */
+    public function taskEscalation(TaskProjection $task, int $level, ?string $groupKey = null, ?User $user = null): void
+    {
+        $task->loadMissing('instance.catalog', 'stage', 'assignee.manager');
+        $instance = $task->instance;
+        if (! $instance) {
+            return;
+        }
+        $link = $this->url("/tasks/{$task->id}");
+        $subject = "Escalonamento do prazo: {$task->name} — {$instance->number}";
+        $deliver = function (string $recipient, ?string $name, ?string $address, ?string $userId) use ($task, $instance, $level, $subject, $link): void {
+            $active = $address !== null && $address !== '';
+            $body = 'Olá, '.($name ?: 'equipe').". O prazo da tarefa da solicitação {$instance->number} ({$instance->catalog->name}), na etapa {$task->name}, venceu. Este aviso foi enviado conforme a regra de escalonamento. Consulte a tarefa: {$link}";
+            $this->enqueue([
+                'idempotency_key' => "task.escalation:{$task->id}:{$level}:{$recipient}", 'event' => 'task.escalated',
+                'recipient' => $recipient, 'recipient_user_id' => $userId, 'recipient_address' => $address,
+                'recipient_name' => $name, 'subject' => $subject, 'body' => $body,
+                'state' => $active ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED,
+                'error_code' => $active ? null : 'no_recipient', 'process_instance_id' => $instance->id, 'task_projection_id' => $task->id,
+            ]);
+        };
+        if ($user) {
+            $deliver('user:'.$user->id, $user->name, $user->email, $user->id);
+        } elseif ($groupKey) {
+            $this->toGroup($groupKey, 'task.escalated', $subject,
+                "Olá, equipe. O prazo da tarefa da solicitação {$instance->number} ({$instance->catalog->name}), na etapa {$task->name}, venceu. Este aviso foi enviado conforme a regra de escalonamento. Consulte a tarefa: {$link}",
+                $instance->id, "task.escalation:{$task->id}:{$level}:group:{$groupKey}");
+        }
+    }
+
     /** @param list<string> $groups */
     public function stageCompleted(TaskProjection $task, array $groups): void
     {
@@ -139,6 +198,9 @@ class Notifier
         foreach ($groups as $group) {
             $this->toGroup($group, 'instance.ended', $subject, $body, $instance->id, "instance.ended:{$instance->id}:group:$group");
         }
+        if ($instance->cancelled_by !== null) {
+            return; // cancelada no BPM: o solicitante já recebeu o e-mail do cancelamento, com o motivo
+        }
         $requester = User::find($instance->requester_id);
         $active = $requester && $requester->is_active !== false && $requester->email;
         $this->enqueue([
@@ -148,6 +210,44 @@ class Notifier
             'subject' => $subject, 'body' => $body, 'state' => $active ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED,
             'error_code' => $active ? null : 'no_recipient', 'process_instance_id' => $instance->id,
         ]);
+    }
+
+    /**
+     * Solicitação cancelada (N01): avisa o solicitante e os responsáveis das etapas que estavam abertas, menos quem cancelou.
+     *
+     * @param  list<string>  $openTaskIds
+     */
+    public function instanceCancelled(ProcessInstance $instance, array $openTaskIds): void
+    {
+        $instance->loadMissing('catalog');
+        $by = User::find($instance->cancelled_by);
+        $subject = "[{$this->brand()['orgName']}] {$instance->number} cancelada";
+        $body = "A solicitação {$instance->number} ({$instance->catalog->name}) foi cancelada por ".($by->name ?? 'um usuário').".\n\n"
+            ."Motivo: {$instance->cancel_reason}\n\nAs etapas em aberto foram encerradas e não precisam mais ser feitas.\n\n"
+            .'Consulte (login necessário): '.$this->url("/instances/{$instance->id}");
+
+        $recipients = [];
+        $requester = User::find($instance->requester_id);
+        if ($requester) {
+            $recipients['user:'.$requester->id] = ['key' => 'user:'.$requester->id, 'userId' => $requester->id, 'address' => $requester->is_active !== false ? $requester->email : null, 'name' => $requester->name];
+        }
+        foreach (TaskProjection::whereIn('id', $openTaskIds)->get() as $task) {
+            foreach ($this->recipients->forTask($task) as $r) {
+                $recipients[$r['key']] ??= $r;
+            }
+        }
+        unset($recipients['user:'.$instance->cancelled_by]);
+
+        foreach ($recipients as $r) {
+            $this->enqueue([
+                'idempotency_key' => "instance.cancelled:{$instance->id}:{$r['key']}",
+                'event' => 'instance.cancelled', 'recipient' => $r['key'], 'recipient_user_id' => $r['userId'] ?? null,
+                'recipient_address' => $r['address'], 'recipient_name' => $r['name'],
+                'subject' => mb_substr($subject, 0, 200), 'body' => $body,
+                'state' => $r['address'] ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED,
+                'error_code' => $r['address'] ? null : 'no_recipient', 'process_instance_id' => $instance->id,
+            ]);
+        }
     }
 
     public function toGroup(string $groupKey, string $event, string $subject, string $body, ?string $instanceId, ?string $key = null): void

@@ -301,7 +301,8 @@ class For784FlowTest extends TestCase
     {
         $this->seedIdentity();
         $this->directory();
-        $lookup = fn (string $value) => $this->as('cq')->getJson('/api/v1/lookups/employee?value='.$value);
+        $ctx = $this->lookupContext('employee');
+        $lookup = fn (string $value) => $this->as('designer')->getJson('/api/v1/lookups/employee?value='.$value.$ctx);
 
         foreach (['4085', '004085', '014085'] as $value) {
             $lookup($value)->assertOk()->assertJsonPath('found', true)->assertJsonPath('transport', 'BPM:usuarios')

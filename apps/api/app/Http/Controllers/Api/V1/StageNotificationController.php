@@ -14,6 +14,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\BrandingSettings;
 use App\Support\ApiProblem;
 use App\Support\Masker;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +32,21 @@ class StageNotificationController extends ApiController
         }
         $stage = $this->stage($key, $v, $stageKey);
         $cfg = (array) ($stage->configValue('notifyAssignee') ?? []);
-        $template = NotificationTemplate::validate($request->query('subject') ?: ($cfg['subject'] ?? null), $request->query('body') ?: ($cfg['body'] ?? null));
+        $kind = (string) $request->query('kind', 'assigned');
+        if (! in_array($kind, ['assigned', 'reminder', 'overdue'], true)) {
+            throw ApiProblem::validation(['kind' => ['Tipo de prévia inválido.']]);
+        }
+        $reminders = (array) ($stage->configValue('reminders') ?? []);
+        $subject = $request->query('subject') ?: ($cfg['subject'] ?? null);
+        $body = $request->query('body') ?: ($cfg['body'] ?? null);
+        if ($kind === 'reminder') {
+            $subject = 'Lembrete de prazo: {{etapa}} — {{protocolo}}';
+            $body = 'Olá, {{responsavel}}. A tarefa da solicitação {{protocolo}} ({{fluxo}}), na etapa {{etapa}}, vence em {{prazo}}. Consulte a tarefa: {{link}}';
+        } elseif ($kind === 'overdue') {
+            $subject = 'Prazo vencido: {{etapa}} — {{protocolo}}';
+            $body = 'Olá, {{responsavel}}. O prazo da tarefa da solicitação {{protocolo}} ({{fluxo}}), na etapa {{etapa}}, venceu em {{prazo}}. Consulte a tarefa: {{link}}';
+        }
+        $template = NotificationTemplate::validate($subject, $body);
         $vars = $this->sampleVars($stage, $settings);
         $admin = Permissions::allows($this->user(), Permissions::SETTINGS_MANAGE) || Permissions::allows($this->user(), Permissions::PROCESSES_MANAGE);
 
@@ -46,7 +61,7 @@ class StageNotificationController extends ApiController
         }
 
         return response()->json([
-            'enabled' => (bool) ($cfg['enabled'] ?? false),
+            'enabled' => $kind === 'assigned' ? (bool) ($cfg['enabled'] ?? false) : ($kind === 'overdue' ? (bool) ($reminders['overdue'] ?? false) : (bool) ($reminders['enabled'] ?? false)),
             'subject' => NotificationTemplate::render($template['subject'], $vars, true),
             'body' => NotificationTemplate::render($template['body'], $vars),
             'placeholders' => collect(NotificationTemplate::PLACEHOLDERS)->map(fn ($label, $k) => ['key' => $k, 'label' => $label])->values(),
@@ -86,6 +101,21 @@ class StageNotificationController extends ApiController
     {
         $catalog = $stage->definitionVersion->catalog;
         $brand = $settings->value(app(BrandingSettings::class));
+        $slaValue = $stage->configValue('slaValue');
+        $slaUnit = (string) $stage->configValue('slaUnit', 'days');
+        if ($slaValue === null || $slaValue === '') {
+            $slaValue = $stage->configValue('slaDays');
+            $slaUnit = 'days';
+        }
+        $sampleDeadline = CarbonImmutable::parse('2026-11-20 18:00', 'America/Sao_Paulo');
+        if (is_numeric($slaValue) && (int) $slaValue > 0 && in_array($slaUnit, ['hours', 'days'], true)) {
+            $sampleDeadline = CarbonImmutable::parse('2026-11-13 18:00', 'America/Sao_Paulo');
+            if ($slaUnit === 'hours') {
+                $sampleDeadline = $sampleDeadline->addHours((int) $slaValue);
+            } elseif ($slaUnit === 'days') {
+                $sampleDeadline = $sampleDeadline->addDays((int) $slaValue);
+            }
+        }
 
         return [
             'organizacao' => (string) $brand['orgName'],
@@ -94,7 +124,7 @@ class StageNotificationController extends ApiController
             'etapa' => $stage->name,
             'grupo' => AssignmentRule::of($stage) ? 'Responsável direto' : ($stage->lane ? (BpmGroup::where('key', $stage->lane)->value('name') ?? $stage->lane) : '—'),
             'responsavel' => 'Nome do responsável',
-            'prazo' => $stage->configValue('slaDays') ? now()->addDays((int) $stage->configValue('slaDays'))->format('d/m/Y') : 'não definido',
+            'prazo' => $sampleDeadline->format('d/m/Y H:i').' (exemplo)',
             'link' => rtrim((string) config('app.frontend_url', config('app.url')), '/').'/tasks/(id-da-tarefa)',
         ];
     }

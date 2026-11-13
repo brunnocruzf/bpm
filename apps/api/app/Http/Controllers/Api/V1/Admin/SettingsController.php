@@ -28,6 +28,8 @@ use App\Settings\Types\CategoriesSettings;
 use App\Settings\Types\DirectorySyncSettings;
 use App\Settings\Types\EmailSettings;
 use App\Settings\Types\EntraAuthSettings;
+use App\Settings\Types\FormPackagesSettings;
+use App\Settings\Types\PublishingSettings;
 use App\Settings\Types\ReportSettings;
 use App\Storage\StorageProbe;
 use App\Storage\StorageTargetService;
@@ -56,6 +58,8 @@ class SettingsController extends ApiController
         'attachments-storage' => AttachmentStorageSettings::class,
         'categories' => CategoriesSettings::class,
         'backups' => BackupSettings::class,
+        'publishing' => PublishingSettings::class,
+        'form-packages' => FormPackagesSettings::class,
     ];
 
     public function __construct(private readonly SettingsRepository $settings) {}
@@ -123,13 +127,19 @@ class SettingsController extends ApiController
         $request->validate(['kind' => ['required', 'in:logo_main,logo_compact,favicon'], 'file' => ['required', 'file']]);
         $asset = $assets->upload($request->file('file'), (string) $request->input('kind'), $this->user());
 
-        return response()->json(['id' => $asset->id, 'kind' => $asset->kind, 'width' => $asset->width, 'height' => $asset->height, 'type' => $asset->content_type, 'size' => $asset->size], 201);
+        return response()->json(['id' => $asset->id, 'kind' => $asset->kind, 'width' => $asset->width, 'height' => $asset->height, 'type' => $asset->content_type, 'size' => $asset->size, 'avStatus' => $asset->av_status], 201);
     }
 
     public function previewAsset(string $id, BrandingAssetService $assets): Response
     {
         $this->authorizeSettings();
         $asset = BrandingAsset::find($id) ?? throw ApiProblem::notFound();
+        if ($asset->av_status === 'infected') {
+            throw ApiProblem::forbidden('O arquivo foi bloqueado pelo antivírus.');
+        }
+        if (config('bpm.attachments.scan_policy', 'optional') !== 'optional' && in_array($asset->av_status, ['pending', 'not_scanned'], true)) {
+            throw new ApiProblem(409, 'Anexo em verificação', 'O anexo está em verificação pelo antivírus. Tente novamente mais tarde.', 'attachment_scan_pending');
+        }
 
         return response((string) $assets->contents($asset), 200, ['Content-Type' => $asset->content_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'"]);
     }

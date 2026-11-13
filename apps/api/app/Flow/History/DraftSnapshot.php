@@ -40,6 +40,7 @@ final class DraftSnapshot
                 'condition' => $t->condition, 'isDefault' => (bool) $t->is_default, 'label' => $t->label, 'position' => (int) $t->position,
             ]);
         }
+        $out['settings'] = self::canon((array) ($version->settings ?? []));
         $out['order'] = $order;
         ksort($out);
 

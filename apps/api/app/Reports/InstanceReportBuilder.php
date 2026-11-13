@@ -253,6 +253,7 @@ class InstanceReportBuilder
             'task.completed' => 'Revisão '.($d['revision'] ?? 1),
             'instance.branch_taken' => ($d['gateway'] ?? '').' → '.($d['path'] ?? ''),
             'instance.ended' => 'Resultado: '.($d['result'] ?? '—'),
+            'instance.cancel_requested', 'instance.cancelled' => 'Motivo: '.($d['reason'] ?? '—'),
             'integration.failed' => 'Falha: '.($d['reason'] ?? '—'),
             'engine.task_completed', 'engine.instance_started' => ! empty($d['reconciled']) ? 'Confirmado por reconciliação' : 'Confirmado pelo engine',
             default => $e->outcome && $e->outcome !== 'success' ? 'Resultado: '.$e->outcome : '',

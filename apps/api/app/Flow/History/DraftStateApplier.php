@@ -18,6 +18,9 @@ final class DraftStateApplier
     public function apply(ProcessDefinitionVersion $version, array $map): void
     {
         $vid = $version->id;
+        if (array_key_exists('settings', $map)) {
+            $version->forceFill(['settings' => (array) ($map['settings'] ?? [])])->save();
+        }
         $entries = fn (string $prefix) => array_filter($map, fn ($k) => str_starts_with((string) $k, $prefix), ARRAY_FILTER_USE_KEY);
         $stages = $entries('stage:');
         $forms = $entries('form:');

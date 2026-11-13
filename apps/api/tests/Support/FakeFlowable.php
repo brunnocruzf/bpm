@@ -104,7 +104,7 @@ class FakeFlowable
             }
             $this->endProcess($id, null, $query['deleteReason'] ?? 'deleted');
 
-            return Http::response(null, 204);
+            return $this->maybeLose('delete', null, 204);
         }
         if ($method === 'GET' && $path === 'service/runtime/process-instances') {
             $found = array_values(array_filter($this->instances, fn ($i) => $i['businessKey'] === ($query['businessKey'] ?? '') && ! $i['ended']));

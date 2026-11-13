@@ -2,15 +2,14 @@
 
 namespace App\Integrations;
 
-use App\Flow\StageCatalog;
-use App\Forms\FieldCatalog;
 use App\Models\IntegrationBinding;
+use App\Packages\IntegrationPackages;
 use Throwable;
 
 /**
  * Operações do BPM que podem ser ligadas a um endpoint do catálogo (Integrações → Mapeamentos):
- *  - fixas do PO 159: consultas dos formulários (FieldCatalog) e a tarefa de integração do AX (StageCatalog),
- *    que usam o transporte configurado (MOCK) enquanto não há vínculo ativo;
+ *  - fixas de um pacote de integração (ex.: AX 2012 e o PO 159): consultas dos formulários e tarefa de integração,
+ *    que usam o transporte configurado do pacote (MOCK) enquanto não há vínculo ativo;
  *  - personalizadas ("map:<chave>"), criadas pelo administrador: consulta nos formulários (fonte do
  *    componente Consulta AX) ou etapa automática do fluxo (integração executada). Sem vínculo ativo, falham.
  */
@@ -19,16 +18,19 @@ final class BpmOperations
     public const LOOKUP_INPUT = ['value' => 'Valor digitado no formulário'];
 
     /**
+     * Com $onlyActive, as operações dos pacotes de integração desativados não entram (lista do catálogo); a execução
+     * continua resolvendo todas.
+     *
      * @return list<array{operation:string,label:string,kind:string,inputs:array<string,string>,outputs:array<string,string>,custom:bool,description:?string,lookupSource?:string,serviceOperation?:string}>
      */
-    public static function all(): array
+    public static function all(bool $onlyActive = false): array
     {
         $ops = [];
-        foreach (FieldCatalog::LOOKUP_SOURCES as $key => $def) {
+        foreach (IntegrationPackages::lookupSources($onlyActive) as $key => $def) {
             $ops[] = ['operation' => $def['operation'], 'label' => 'Consulta nos formulários: '.$def['label'], 'kind' => 'lookup', 'inputs' => self::LOOKUP_INPUT,
                 'outputs' => $def['fields'], 'custom' => false, 'description' => null, 'lookupSource' => $key];
         }
-        foreach (StageCatalog::SERVICE_OPERATIONS as $key => $def) {
+        foreach (IntegrationPackages::serviceOperations($onlyActive) as $key => $def) {
             $ops[] = ['operation' => $def['axOperation'], 'label' => 'Tarefa de integração: '.$def['label'], 'kind' => 'write', 'inputs' => array_combine($def['inputs'], $def['inputs']),
                 'outputs' => array_combine($def['outputs'], $def['outputs']), 'custom' => false, 'description' => null, 'serviceOperation' => $key];
         }
@@ -52,10 +54,10 @@ final class BpmOperations
         return null;
     }
 
-    /** Operação fixa (tem transporte configurado, MOCK por padrão)? */
+    /** Operação fixa de um pacote de integração (tem transporte configurado, MOCK por padrão)? */
     public static function isFixed(string $operation): bool
     {
-        return array_key_exists($operation, (array) config('bpm.ax.transports'));
+        return IntegrationPackages::owning($operation) !== null;
     }
 
     /**

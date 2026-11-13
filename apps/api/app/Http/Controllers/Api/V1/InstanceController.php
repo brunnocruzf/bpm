@@ -10,6 +10,7 @@ use App\Models\TaskProjection;
 use App\Runtime\Access;
 use App\Runtime\GridFilters;
 use App\Runtime\Idempotency;
+use App\Runtime\InstanceCancellation;
 use App\Runtime\InstanceService;
 use App\Runtime\RuntimePresenter;
 use App\Support\ApiProblem;
@@ -105,6 +106,27 @@ class InstanceController extends ApiController
         $instance = $this->visible($id);
 
         return response()->json($this->presenter->instanceDetail($instance, $this->user()));
+    }
+
+    /** POST /process-instances/{id}/cancel — exige Idempotency-Key (N01). */
+    public function cancel(Request $request, string $id, InstanceCancellation $cancellation): JsonResponse
+    {
+        $instance = $this->visible($id);
+        $user = $this->user();
+
+        return Idempotency::run($request, $user, 'instance.cancel:'.$instance->id, function () use ($request, $instance, $user, $cancellation) {
+            $data = $request->validate([
+                'reason' => ['required', 'string', 'min:10', 'max:500'],
+                'confirmIntegrations' => ['sometimes', 'boolean'],
+            ], ['reason.required' => 'Informe o motivo do cancelamento.', 'reason.min' => 'Descreva o motivo com pelo menos 10 caracteres.', 'reason.max' => 'O motivo pode ter até 500 caracteres.']);
+            $instance = $cancellation->request($instance, $user, trim($data['reason']), (bool) ($data['confirmIntegrations'] ?? false));
+
+            return [202, [
+                'instance' => $this->presenter->instanceSummary($instance),
+                'cancellation' => $cancellation->present($instance),
+                'message' => 'Cancelamento pedido. A solicitação será encerrada em instantes.',
+            ]];
+        }, required: true);
     }
 
     public function timeline(string $id): JsonResponse

@@ -23,9 +23,14 @@ use Illuminate\Support\Carbon;
  * @property string|null $result
  * @property string|null $end_stage_key
  * @property Carbon $started_at
+ * @property Carbon|null $due_at
  * @property Carbon|null $ended_at
  * @property Carbon|null $synced_at
  * @property bool $is_test
+ * @property Carbon|null $cancel_requested_at
+ * @property string|null $cancelled_by
+ * @property string|null $cancel_reason
+ * @property Carbon|null $cancelled_at
  */
 class ProcessInstance extends Model
 {
@@ -46,7 +51,7 @@ class ProcessInstance extends Model
     protected $fillable = [
         'catalog_id', 'definition_version_id', 'number', 'sequence_year', 'sequence_value', 'engine_process_instance_id',
         'requester_id', 'requester_name', 'requester_area', 'status', 'result', 'end_stage_key', 'data',
-        'started_at', 'ended_at', 'synced_at', 'is_test',
+        'started_at', 'due_at', 'ended_at', 'synced_at', 'is_test', 'cancel_requested_at', 'cancelled_by', 'cancel_reason', 'cancelled_at',
     ];
 
     /**
@@ -65,8 +70,11 @@ class ProcessInstance extends Model
             'is_test' => 'boolean',
             'data' => 'array',
             'started_at' => 'datetime',
+            'due_at' => 'datetime',
             'ended_at' => 'datetime',
             'synced_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 

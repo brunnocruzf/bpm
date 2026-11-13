@@ -4,8 +4,8 @@ namespace App\Engine;
 
 use App\Backup\RuntimeState;
 use App\Flow\StageCatalog;
-use App\Integrations\Ax\AxGateway;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\OperationGateway;
 use App\Jobs\SyncInstanceProjection;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
@@ -24,7 +24,7 @@ class ExternalJobWorker
 {
     public function __construct(
         private readonly FlowableRestClient $engine,
-        private readonly AxGateway $ax,
+        private readonly OperationGateway $gateway,
         private readonly RuntimeState $state,
     ) {}
 
@@ -52,7 +52,7 @@ class ExternalJobWorker
             try {
                 $input = array_intersect_key($instance->data ?? [], array_flip($operation['inputs']));
                 $key = implode(':', [$instance->id, $stage->element_id, $job['correlationId'] ?? $job['id']]);
-                $result = $this->ax->execute($operation['axOperation'], $input, $key, $instance->id);
+                $result = $this->gateway->execute($operation['axOperation'], $input, $key, $instance->id);
                 $outputs = array_intersect_key($result, array_flip($operation['outputs']));
 
                 DB::transaction(function () use ($instance, $outputs, $stage) {

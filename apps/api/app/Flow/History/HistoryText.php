@@ -57,6 +57,7 @@ final class HistoryText
             'transitions_changed' => self::transitions($b, $a, $snap),
             'form_saved' => self::formSaved($b, $a, $snap),
             'form_copied' => self::formSaved($b, $a, $snap, copied: true),
+            'settings_updated' => 'Alterou a meta de prazo do fluxo.',
             'diagram_imported' => self::diagram($b, $a, $before, $after),
             default => 'Alterou o rascunho.',
         };
@@ -77,6 +78,9 @@ final class HistoryText
             }
         }
         if ($key === null) {
+            if (array_key_exists('settings', $a + $b)) {
+                return [null, 'as configurações do fluxo'];
+            }
             foreach (array_keys($a + $b) as $k) {
                 if (str_starts_with((string) $k, 'form:')) {
                     $key = ($after[$k]['stageKey'] ?? $before[$k]['stageKey'] ?? null);
@@ -141,6 +145,12 @@ final class HistoryText
                 }
                 foreach (self::fieldChanges($old['schema'], $new['schema']) as $c) {
                     $out[] = $c;
+                }
+            } elseif ($kind === 'settings') {
+                $beforeDays = $old['targetDurationDays'] ?? null;
+                $afterDays = $new['targetDurationDays'] ?? null;
+                if ($beforeDays !== $afterDays) {
+                    $out[] = ['label' => 'Meta de prazo do fluxo', 'before' => $beforeDays === null ? null : $beforeDays.' dias', 'after' => $afterDays === null ? null : $afterDays.' dias'];
                 }
             }
         }
@@ -333,7 +343,18 @@ final class HistoryText
     /** Frase do item de configuração que mudou; vários de uma vez = frase geral. */
     private static function configChange(array $old, array $new, string $label): string
     {
+        // o saneamento grava o padrão "nada ao vencer o prazo": não é uma escolha de quem editou
+        foreach ([&$old, &$new] as &$config) {
+            if (($config['onDue'] ?? null) === 'none') {
+                unset($config['onDue']);
+            }
+        }
+        unset($config);
         $changed = array_values(array_filter(array_unique([...array_keys($old), ...array_keys($new)]), fn ($k) => json_encode($old[$k] ?? null) !== json_encode($new[$k] ?? null)));
+        // prazo em dias (legado) e prazo com valor e unidade (M14) são o mesmo item: mudar o prazo mexe em mais de uma chave
+        if ($changed !== [] && array_diff($changed, ['slaDays', 'slaValue', 'slaUnit']) === []) {
+            return 'Mudou o prazo da etapa '.$label.' de '.(self::slaText($old) ?? 'sem prazo').' para '.(self::slaText($new) ?? 'sem prazo').'.';
+        }
         if (count($changed) !== 1) {
             return 'Alterou a configuração da etapa '.$label.'.';
         }
@@ -349,6 +370,24 @@ final class HistoryText
             'duration', 'mode', 'dateField' => 'Mudou o tempo de espera da etapa '.$label.'.',
             'result', 'terminate' => 'Mudou o resultado do fim '.$label.'.',
             default => 'Alterou a configuração da etapa '.$label.'.',
+        };
+    }
+
+    /** "5 dias úteis", "8 horas" ou null sem prazo (aceita o legado slaDays). @param array<string,mixed> $config */
+    private static function slaText(array $config): ?string
+    {
+        $value = $config['slaValue'] ?? $config['slaDays'] ?? null;
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $n = (int) $value;
+        $one = $n === 1;
+
+        return $n.' '.match ($config['slaUnit'] ?? 'days') {
+            'hours' => $one ? 'hora' : 'horas',
+            'business_hours' => $one ? 'hora útil' : 'horas úteis',
+            'business_days' => $one ? 'dia útil' : 'dias úteis',
+            default => $one ? 'dia' : 'dias',
         };
     }
 

@@ -164,8 +164,13 @@ class BpmnGenerator
                 if ($s->form) {
                     $w->writeAttribute('flowable:formKey', $s->form->form_key);
                 }
-                if (! empty($config['slaDays'])) {
-                    $w->writeAttribute('flowable:dueDate', 'P'.(int) $config['slaDays'].'D');
+                $slaValue = $config['slaValue'] ?? $config['slaDays'] ?? null;
+                if ($slaValue !== null && $slaValue !== '') {
+                    $unit = $config['slaUnit'] ?? 'days';
+                    if (in_array($unit, ['hours', 'days'], true)) {
+                        $duration = $unit === 'hours' ? 'PT'.(int) $slaValue.'H' : 'P'.(int) $slaValue.'D';
+                        $w->writeAttribute('flowable:dueDate', $duration);
+                    }
                 }
                 if ($s->description) {
                     $w->writeElement('documentation', $s->description);

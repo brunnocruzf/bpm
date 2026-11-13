@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Flow\StageCatalog;
 use App\Identity\EmployeeDirectory;
-use App\Integrations\Ax\AxGateway;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\OperationGateway;
 use App\Integrations\Rest\HostResolver;
 use App\Integrations\Rest\TargetPolicy;
 use App\Models\AuditEvent;
@@ -172,9 +172,9 @@ class IntegrationCatalogTest extends TestCase
             ['path' => 'contato.email', 'label' => 'E-mail', 'sensitive' => true], ['path' => 'contato.fone', 'label' => 'Telefone', 'sensitive' => true],
         ], 'responseIsList' => true, 'lookup' => ['expose' => true, 'inputParam' => 'CPF_CNPJ', 'fields' => ['codigo', 'nome']]])->assertOk();
 
-        $this->as('cq')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181')->assertOk()
+        $this->as('designer')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181'.$this->lookupContext('api:ListaFornCNPJ', 'ctx_api'))->assertOk()
             ->assertJsonPath('found', true)->assertJsonPath('data.nome', 'Fornecedor Teste')->assertJsonPath('transport', 'REST:apidax');
-        $this->as('cq')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181')->assertOk();
+        $this->as('designer')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181'.$this->lookupContext('api:ListaFornCNPJ', 'ctx_api'))->assertOk();
         $this->assertCount(1, Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/v1/User/login')), 'token em cache: um único login');
         $this->assertCount(2, Http::recorded(fn (Request $r) => str_contains($r->url(), '/v1/Fornecedores/')));
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/v1/Fornecedores/11222333000181') && $r->header('Authorization')[0] === 'Bearer tok-servico-123');
@@ -184,8 +184,8 @@ class IntegrationCatalogTest extends TestCase
             'endpointId' => $e->id, 'enabled' => true, 'inputMap' => ['CPF_CNPJ' => 'input:value'],
             'outputMap' => ['supplierName' => 'nome', 'contactName' => 'contato.nome', 'phone' => 'contato.fone', 'email' => 'contato.email'],
         ])->assertOk();
-        $this->assertSame('REST:apidax', app(AxGateway::class)->transportName('supplier.lookup'));
-        $this->as('cq')->getJson('/api/v1/lookups/supplier?value=11222333000181')->assertOk()
+        $this->assertSame('REST:apidax', app(OperationGateway::class)->transportName('supplier.lookup'));
+        $this->as('designer')->getJson('/api/v1/lookups/supplier?value=11222333000181'.$this->lookupContext('supplier', 'ctx_supplier'))->assertOk()
             ->assertJsonPath('data.supplierName', 'Fornecedor Teste')->assertJsonPath('data.email', 'contato@teste.example');
 
         // log mascarado: sem CNPJ, e-mail ou telefone reais
@@ -197,7 +197,7 @@ class IntegrationCatalogTest extends TestCase
 
         // vínculo ativo com endpoint desligado: falha (nunca volta para o MOCK em silêncio)
         $e->refresh()->update(['enabled' => false]);
-        $this->as('cq')->getJson('/api/v1/lookups/supplier?value=11222333000181')->assertStatus(503);
+        $this->as('designer')->getJson('/api/v1/lookups/supplier?value=11222333000181'.$this->lookupContext('supplier', 'ctx_supplier'))->assertStatus(503);
     }
 
     public function test_writes_need_approval_are_idempotent_and_uncertain_results_require_reconciliation(): void
@@ -220,7 +220,7 @@ class IntegrationCatalogTest extends TestCase
             'inputMap' => ['body:transferId' => 'input:numeroOcdev', 'body:lines[].itemId' => 'input:codigoItem', 'body:inventLocationIdTo' => 'const:BLOQ'],
             'outputMap' => ['numeroDiarioTransferencia' => 'transferId'],
         ])->assertOk();
-        $ax = app(AxGateway::class);
+        $ax = app(OperationGateway::class);
 
         try {
             $ax->execute('transferAndBlock', ['numeroOcdev' => 'OCD-1', 'codigoItem' => 'IT-9'], 'key-1');
@@ -476,7 +476,7 @@ class IntegrationCatalogTest extends TestCase
         $serverOnly = fn (string $key) => collect($sources[$key]['fields'])->where('serverOnly', true)->pluck('key')->all();
         $this->assertSame(EmployeeDirectory::USER_REFS, $serverOnly(EmployeeDirectory::SOURCE));
         $this->assertSame([], $serverOnly('tpr'));
-        $this->as('cq')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181')->assertOk()
+        $this->as('designer')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181'.$this->lookupContext('map:fornecedorPorCnpj', 'ctx_map'))->assertOk()
             ->assertJsonPath('data.nomeFornecedor', 'Fornecedor Mapeado')->assertJsonPath('data.contatoFornecedor', 'Maria Contato')->assertJsonPath('transport', 'REST:apidax');
 
         // etapa automática do fluxo: lê dados do processo, grava as saídas (escrita idempotente)
@@ -489,7 +489,7 @@ class IntegrationCatalogTest extends TestCase
         $this->assertSame(['numeroPedido', 'codigoItem'], $op['inputs']);
         $this->assertSame(['numeroOrdem'], $op['outputs']);
         $this->assertTrue($op['active']);
-        $ax = app(AxGateway::class);
+        $ax = app(OperationGateway::class);
         $this->assertSame(['numeroOrdem' => 'OT-500'], $ax->execute('map:criarOrdem', ['numeroPedido' => 'PED-1', 'codigoItem' => 'IT-1'], 'key-map-1'));
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/CriarOrdemTransferencia') && ($r->data()['transferId'] ?? null) === 'PED-1'
             && ($r->data()['lines'][0]['itemId'] ?? null) === 'IT-1' && ($r->data()['inventLocationIdTo'] ?? null) === 'BLOQ');
@@ -508,7 +508,8 @@ class IntegrationCatalogTest extends TestCase
         $taskKey = collect($v['stages'])->firstWhere('type', 'service_task')['key'];
         $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem']])->assertOk();
         $ops = collect($this->as('admin')->getJson($url)->json('data'))->keyBy('operation');
-        $this->assertSame(['forms' => 1, 'stages' => 0], $ops['map:fornecedorPorCnpj']['usage']);
+        // 2 formulários: o deste fluxo e o rascunho que deu contexto à consulta acima (M19)
+        $this->assertSame(['forms' => 2, 'stages' => 0], $ops['map:fornecedorPorCnpj']['usage']);
         $this->assertSame(['forms' => 0, 'stages' => 1], $ops['map:criarOrdem']['usage']);
         $this->assertNull($ops['supplier.lookup']['usage']);
         $this->as('admin')->deleteJson("$url/map:fornecedorPorCnpj")->assertStatus(409)->assertJsonPath('code', 'binding_in_use');
@@ -527,7 +528,7 @@ class IntegrationCatalogTest extends TestCase
         $this->assertSame(1, $calls);
         $this->as('designer')->postJson("$base/validate")->assertOk()->assertJsonFragment(['code' => 'service_operation_inactive']);
         $this->as('admin')->putJson("$url/map:fornecedorPorCnpj", [...$lookup, 'enabled' => false])->assertOk();
-        $inactive = $this->as('cq')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181')->assertStatus(503);
+        $inactive = $this->as('designer')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181'.$this->lookupContext('map:fornecedorPorCnpj', 'ctx_map'))->assertStatus(503);
         $this->assertStringContainsString('não está ativa', (string) $inactive->json('detail'));
         $this->as('admin')->getJson('/api/v1/admin/integrations')->assertOk()->assertJsonFragment(['operation' => 'map:fornecedorPorCnpj', 'transport' => 'INATIVO', 'custom' => true]);
 

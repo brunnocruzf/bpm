@@ -129,6 +129,124 @@ components:
         mine: { type: boolean, description: "true só se a aba do pedido (X-Edit-Session) é a que tem a edição" }
         sameUserOtherSession: { type: boolean, description: "A mesma pessoa tem a edição em outra aba" }
         canTakeOver: { type: boolean, description: "Quem pergunta pode assumir: própria outra aba, ou processes.manage e papel de edição para a de outra pessoa" }
+    PackagePreview:
+      type: object
+      properties:
+        package: { type: object, properties: { fileName: { type: string }, hash: { type: string }, formatVersion: { type: integer }, productVersion: { type: string }, exportedAt: { type: string, nullable: true }, author: { type: string }, integrity: { type: string, enum: [ok] } } }
+        flow: { type: object, properties: { key: { type: string }, name: { type: string }, category: { type: string }, prefix: { type: string }, sourceVersion: { type: integer, nullable: true } } }
+        counts: { type: object, properties: { stages: { type: integer }, forms: { type: integer }, notifications: { type: integer }, scenarios: { type: integer } } }
+        destination:
+          type: object
+          properties:
+            flowExists: { type: boolean }
+            flow: { type: object, nullable: true, properties: { key: { type: string }, name: { type: string } } }
+            hasDraft: { type: boolean }
+            nextVersion: { type: integer, nullable: true }
+            defaultMode: { type: string, enum: [new_version, new_flow] }
+            newVersionBlockedReason: { type: string, nullable: true }
+            suggestedKey: { type: string }
+        notIncluded: { type: array, items: { type: string } }
+        groups:
+          type: object
+          properties:
+            missing: { type: array, items: { type: object, properties: { key: { type: string }, name: { type: string }, usedIn: { type: integer }, options: { type: array, items: { type: string } }, default: { type: string } } } }
+            present: { type: array, items: { type: object, properties: { key: { type: string }, name: { type: string }, usedIn: { type: integer }, existingName: { type: string } } } }
+        operations:
+          type: object
+          properties:
+            missing: { type: array, items: { type: object, properties: { operation: { type: string }, label: { type: string }, kind: { type: string, enum: [lookup, task] }, usedIn: { type: integer }, expects: { type: object, properties: { inputs: { type: array, items: { type: string } }, outputs: { type: array, items: { type: string } } } }, candidates: { type: array, items: { type: object, properties: { operation: { type: string }, label: { type: string }, matches: { type: boolean } } } }, options: { type: array, items: { type: string } }, default: { type: string } } } }
+            present: { type: array, items: { type: object, properties: { operation: { type: string }, label: { type: string }, existingLabel: { type: string }, matches: { type: boolean } } } }
+        pendingCount: { type: integer }
+    PackageApplyResult:
+      type: object
+      properties:
+        flow: { type: object }
+        version: { type: object }
+        mode: { type: string, enum: [new_version, new_flow] }
+        created: { type: object, properties: { groups: { type: integer }, scenarios: { type: integer } } }
+        pending: { type: object, properties: { groups: { type: array, items: { type: object } }, operations: { type: array, items: { type: object } } } }
+        validation: { type: object, properties: { errors: { type: integer }, warnings: { type: integer } } }
+        edit: { type: object, nullable: true }
+    TestScenarioRun:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [queued, running, passed, failed, outdated, error] }
+        situation: { type: string, enum: [running, passed, failed, outdated, error] }
+        message: { type: string, nullable: true }
+        startedAt: { type: string, nullable: true }
+        endedAt: { type: string, nullable: true }
+        draftVersion: { type: integer, nullable: true }
+        progress: { type: object, properties: { done: { type: integer }, total: { type: integer } } }
+        expectedPath: { type: array, items: { $ref: '#/components/schemas/ScenarioPathEntry' } }
+        actualPath: { type: array, nullable: true, items: { $ref: '#/components/schemas/ScenarioPathEntry' } }
+        divergesAt: { type: integer, nullable: true }
+        expectedResult: { type: string, nullable: true }
+        actualResult: { type: string, nullable: true }
+    ScenarioPathEntry:
+      type: object
+      properties:
+        stageKey: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [task, integration, timer, end] }
+        differs: { type: boolean }
+    TestScenario:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        createdBy: { type: object, properties: { id: { type: string, nullable: true }, name: { type: string, nullable: true } } }
+        createdAt: { type: string }
+        sourceVersion: { type: integer, nullable: true }
+        steps: { type: integer }
+        expected: { type: object, properties: { summary: { type: string, description: "ex.: 11 etapas · resultado: concluído" }, stages: { type: integer }, result: { type: string, nullable: true }, resultLabel: { type: string, nullable: true }, finalStatus: { type: string }, path: { type: array, items: { $ref: '#/components/schemas/ScenarioPathEntry' } } } }
+        situation: { type: string, enum: [never, running, passed, failed, outdated, error] }
+        run: { allOf: [{ $ref: '#/components/schemas/TestScenarioRun' }], nullable: true }
+    TestScenarioList:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/TestScenario' } }
+        summary: { type: object, properties: { total: { type: integer }, passed: { type: integer }, failed: { type: integer }, outdated: { type: integer }, running: { type: integer }, error: { type: integer }, never: { type: integer } } }
+        limit: { type: integer }
+        draftVersion: { type: integer, nullable: true }
+        running: { type: boolean }
+        lastRunAt: { type: string, nullable: true }
+        blockPublishOnFailingScenarios: { type: boolean }
+
+    VersionDiffItem:
+      type: object
+      required: [kind, title, detail, incompatible]
+      properties:
+        kind: { type: string, enum: [added, removed, changed, route_changed, field_added, field_removed, field_required, text_changed] }
+        title: { type: string, description: "Etapa, formulário e campo pelo nome (ex.: \"Análise prévia · Código do item\")" }
+        detail: { type: string, description: "Frase de negócio: o que mudou (ex.: \"Responsável: GEF → Comitê · Prazo: 3 dias → 5 dias úteis\")" }
+        incompatible: { type: boolean }
+        stageKey: { type: string, nullable: true }
+        formKey: { type: string, nullable: true }
+    VersionDiff:
+      type: object
+      required: [version, against, summary, sections]
+      properties:
+        version: { type: integer }
+        against: { type: integer, nullable: true, description: "Versão comparada; null na primeira versão (sem versão anterior)" }
+        summary:
+          type: object
+          required: [added, removed, changed, incompatible]
+          properties:
+            added: { type: integer, description: "added + field_added" }
+            removed: { type: integer, description: "removed + field_removed" }
+            changed: { type: integer, description: "changed, route_changed, field_required e text_changed" }
+            incompatible: { type: integer }
+        sections:
+          type: array
+          description: "Sempre as três, na ordem: stages (inclui caminhos e a meta de prazo do fluxo), forms, notifications"
+          items:
+            type: object
+            required: [key, items]
+            properties:
+              key: { type: string, enum: [stages, forms, notifications] }
+              items: { type: array, items: { $ref: '#/components/schemas/VersionDiffItem' } }
+
     HistoryItem:
       type: object
       description: "Evento do histórico do rascunho. `summary` é a frase completa em português, sem horário: a tela insere a hora de `reverts.at` (\"Desfez a alteração de HH:MM: ...\") e de `restoredTo.at` (\"Voltou o rascunho ao estado de HH:MM e desfez N alterações.\")."
@@ -267,6 +385,35 @@ components:
         excludeRequester: { type: boolean }
         excludeFields: { type: array, items: { type: string } }
         requiredUnless: { type: object, additionalProperties: true, description: Campo e valor em que o envio não exige responsável }
+    BusinessCalendar:
+      type: object
+      required: [id, name, timezone, weekdays, windows, holidays, isDefault]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 120 }
+        timezone: { type: string, description: Identificador IANA, por exemplo America/Sao_Paulo }
+        weekdays: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 1, maximum: 7, description: Dia ISO, segunda=1 e domingo=7 } }
+        windows: { type: array, minItems: 1, maxItems: 6, items: { type: object, required: [start, end], properties: { start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }, end: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } } } }
+        holidays: { type: array, items: { type: object, required: [date, kind, name], properties: { id: { type: string, format: uuid }, date: { type: string, format: date }, kind: { type: string, enum: [fixed, annual] }, name: { type: string } } } }
+        isDefault: { type: boolean }
+    EscalationLevel:
+      type: object
+      required: [trigger, action]
+      properties:
+        trigger:
+          type: object
+          required: [mode]
+          properties:
+            mode: { type: string, enum: [at_due, business_hours_after] }
+            value: { type: integer, minimum: 1, maximum: 8760, description: Obrigatório em business_hours_after }
+        action:
+          type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [notify, reassign, route] }
+            recipient: { type: string, enum: [manager, group, owner], description: Só notify; owner aguarda M20 }
+            groupKey: { type: string, description: Grupo de destino/contingência }
+            targetKey: { type: string, description: Etapa humana ou fim deste fluxo }
     Stage:
       type: object
       properties:
@@ -279,6 +426,14 @@ components:
           type: object
           properties:
             assignment: { $ref: '#/components/schemas/AssignmentRule' }
+            slaDays: { type: [integer, 'null'], minimum: 1, maximum: 365, deprecated: true, description: Lido como dias para manter compatibilidade com fluxos existentes }
+            slaValue: { type: [integer, 'null'], minimum: 1, maximum: 8760, description: Prazo novo em horas ou dias; usar com slaUnit e sem slaDays }
+            slaUnit: { type: string, enum: [hours, days, business_hours, business_days], description: Unidades úteis usam o calendário do fluxo (N03) }
+            escalation: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/EscalationLevel' } }
+            onDue: { type: string, enum: [none, route, auto_complete], description: Ação M02 ao vencer o prazo }
+            dueTargetKey: { type: string, description: Rota dentro do mesmo fluxo }
+            dueAnswers: { type: object, additionalProperties: true, description: Respostas fixas definidas pelo designer para auto_complete }
+            reminders: { description: "Só em user_task com slaDays ou slaValue; ausente = desligado", oneOf: [{ $ref: '#/components/schemas/StageReminders' }, { type: 'null' }] }
         form: { type: [object, 'null'], properties: { formKey: { type: string }, title: { type: string }, fieldCount: { type: integer } } }
         outgoing:
           type: array
@@ -296,6 +451,10 @@ components:
         status: { type: string, enum: [draft, published, retired, suspended] }
         lockVersion: { type: integer }
         hash: { type: [string, 'null'] }
+        settings:
+          type: object
+          properties:
+            targetDurationDays: { type: [integer, 'null'], minimum: 1, maximum: 3650, description: Meta total da solicitação em dias }
         engineDeployed: { type: boolean }
         stages: { type: array, items: { $ref: '#/components/schemas/Stage' } }
         userFields:
@@ -317,6 +476,7 @@ components:
         requesterName: { type: string }
         requesterArea: { type: [string, 'null'] }
         startedAt: { type: string, format: date-time }
+        dueAt: { type: [string, 'null'], format: date-time, description: Meta total calculada na abertura pela versão publicada }
         status: { type: string, enum: [starting, running, completed, cancelled, error] }
         result: { type: [string, 'null'] }
         processing: { type: boolean, description: Comando ao engine ainda não confirmado }
@@ -357,6 +517,82 @@ components:
           properties:
             lookups: { type: object }
         attachments: { type: array, items: { type: object } }
+    CancelInfo:
+      type: object
+      description: "Só no detalhe da solicitação (GET /process-instances/{id}): se o usuário pode cancelar e por quê não (N01)"
+      required: [allowed, blockedReason, completedIntegrations]
+      properties:
+        allowed: { type: boolean }
+        blockedReason:
+          type: [string, 'null']
+          description: "Por que não pode: closed (encerrada ou cancelada), cancelling (pedido em andamento), test (solicitação de teste: use Encerrar teste), stage_completed (solicitante, já há etapa concluída além da abertura), requester_disabled (o fluxo não deixa o solicitante cancelar), forbidden (sem direito)"
+          enum: [closed, cancelling, test, stage_completed, requester_disabled, forbidden, null]
+        completedIntegrations:
+          type: array
+          description: Integrações de escrita já concluídas; com itens, o cancelamento exige confirmIntegrations=true e não desfaz nada no sistema externo
+          items:
+            type: object
+            required: [name, stageName, at]
+            properties:
+              name: { type: string, description: Nome da operação }
+              stageName: { type: string }
+              at: { type: string, format: date-time }
+    Cancellation:
+      type: object
+      description: Pedido de cancelamento registrado; status requested enquanto o engine não confirma
+      required: [status, requestedAt, byName, reason]
+      properties:
+        status: { type: string, enum: [requested, done] }
+        requestedAt: { type: string, format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        byName: { type: string }
+        reason: { type: string }
+    StartDraft:
+      type: object
+      description: Rascunho do formulário de abertura (M08); um por usuário e por fluxo, expira 30 dias depois do último salvamento
+      required: [flowKey, version, currentVersion, versionChanged, droppedFields, data, savedAt, expiresAt]
+      properties:
+        flowKey: { type: string }
+        version: { type: integer, description: Versão publicada em que o rascunho foi salvo }
+        currentVersion: { type: integer, description: Versão publicada agora }
+        versionChanged: { type: boolean, description: "true quando version ≠ currentVersion: avisar; data já vem só com os campos que ainda existem" }
+        droppedFields:
+          type: array
+          description: Campos preenchidos no rascunho que a versão atual não tem mais (vazio quando versionChanged é false)
+          items: { type: object, required: [key, label], properties: { key: { type: string }, label: { type: string } } }
+        data: { type: object }
+        savedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    UserView:
+      type: object
+      description: "Visão salva de uma grade (M10), pessoal. As abas de Tarefas (escopos) são as visões prontas; não há visão pronta no servidor"
+      required: [id, screen, name, query, isDefault, warnings]
+      properties:
+        id: { type: string, format: uuid }
+        screen: { type: string, enum: [tasks, my-requests, monitor] }
+        name: { type: string, maxLength: 60 }
+        query:
+          type: object
+          description: "Parâmetros da grade, como na URL (valores string): scope, flow, q, number, stage, assignee, requester, status, age, due, completedFrom, completedTo, sort, dir. Só as chaves aceitas pela tela"
+          additionalProperties: { type: string }
+        isDefault: { type: boolean }
+        warnings:
+          type: array
+          description: "Partes ignoradas ao aplicar: flow_missing (o fluxo do filtro não existe mais ou não está visível)"
+          items: { type: object, required: [code, message], properties: { code: { type: string, enum: [flow_missing, group_missing] }, message: { type: string } } }
+    StageReminders:
+      type: object
+      description: "Prazo e avisos da etapa humana (N02), em Stage.config.reminders. Só vale com slaDays. Fica na versão: mudar exige publicar"
+      required: [enabled, before, overdue]
+      properties:
+        enabled: { type: boolean, description: Lembrete antes do vencimento }
+        before:
+          type: object
+          required: [mode, value]
+          properties:
+            mode: { type: string, enum: [percent, hours] }
+            value: { type: integer, description: "percent: 10 a 95 do prazo decorrido (padrão 80); hours: 1 a 720 horas antes do vencimento" }
+        overdue: { type: boolean, description: Aviso no vencimento }
 paths:
   /health:
     get: { security: [], summary: "Liveness e versão da release (version: X.Y.Z do SemVer, ou dev fora de um build de release; ADR-0023)", responses: { '200': { description: OK } } }
@@ -368,6 +604,48 @@ paths:
     get: { summary: "Usuário atual, papéis, grupos, permissões, foto (photo.version | null) e método do login (auth.method: entra | demo | superadmin)", responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Problem' } } }
   /me/photo:
     get: { summary: "Foto do próprio usuário importada do Entra ID (image/webp; ETag; 404 sem foto ou recurso desligado)", responses: { '200': { description: OK }, '304': { description: Not Modified }, '404': { $ref: '#/components/responses/Problem' } } }
+  /me/views:
+    get:
+      summary: "Visões salvas do usuário numa grade (M10), com a padrão marcada (isDefault; no máximo uma por tela; nenhuma = a tela abre como hoje)"
+      parameters: [{ name: screen, in: query, required: true, schema: { type: string, enum: [tasks, my-requests, monitor] } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/UserView' } } } } } } }
+        '403': { description: "monitor sem permissão de ver todas as solicitações", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+    post:
+      summary: "Salva a combinação atual com um nome (até 30 por tela). Chaves de query fora da lista da tela são recusadas"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [screen, name, query], properties: { screen: { type: string, enum: [tasks, my-requests, monitor] }, name: { type: string, minLength: 1, maxLength: 60 }, query: { type: object, additionalProperties: { type: string } }, isDefault: { type: boolean } } }
+      responses:
+        '201': { description: Criada, content: { application/json: { schema: { $ref: '#/components/schemas/UserView' } } } }
+        '409': { description: "view_name_taken (nome repetido na tela) | view_limit (30 por tela)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /me/views/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      summary: "Renomeia, troca a combinação ou marca como padrão (só visões salvas do próprio usuário; de outro usuário → 404)"
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 60 }, query: { type: object, additionalProperties: { type: string } }, isDefault: { type: boolean } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/UserView' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete: { summary: "Exclui a visão salva (se era a padrão, a tela fica sem padrão)", responses: { '204': { description: Excluída }, '404': { $ref: '#/components/responses/Problem' } } }
+  /me/views/default:
+    put:
+      summary: "Escolhe a visão padrão da tela entre as salvas; viewId null = sem padrão"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [screen, viewId], properties: { screen: { type: string, enum: [tasks, my-requests, monitor] }, viewId: { type: [string, 'null'], format: uuid } } }
+      responses: { '204': { description: OK }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /admin/managed-users/{id}/photo:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get: { summary: "Foto de um usuário (settings.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
@@ -388,10 +666,107 @@ paths:
   /auth/logout:
     post: { summary: "Saída auditada; revoga a sessão SuperAdmin atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
-    get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores", responses: { '200': { description: OK } } }
+    get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
+  /definitions/{key}/versions/{version}/diff:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+      - { name: against, in: query, required: false, schema: { type: integer, minimum: 1 }, description: "Versão base da comparação. Padrão: a última publicada antes desta (para o rascunho, a vigente). Igual à própria versão = 422; inexistente = 404." }
+    get:
+      summary: "M03: o que muda desta versão em relação a outra (rascunho x publicada), por chave estável (etapa, formulário, campo)"
+      description: "Leitura, mesmo acesso de definições (designer, publicador, administrador, auditor). Renomear etapa ou campo é alteração, não remover e adicionar. Sem versão anterior: against null, listas vazias e summary zerado. incompatible marca o que não se aplicaria sozinho a solicitação em andamento (etapa removida, tipo da etapa trocado, caminho que passou a levar a outro destino ou deixou de existir), para a migração entre versões (N14). Textos já em linguagem de negócio, sem chaves técnicas."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionDiff' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/versions/{version}/diff.pdf:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+      - { name: against, in: query, required: false, schema: { type: integer, minimum: 1 } }
+    get:
+      summary: "M03: a mesma comparação em PDF (registro de publicação), com a marca da organização"
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/versions/{version}/package:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "N06: exporta a versão (publicada ou rascunho) como pacote .bpmpkg (ZIP)"
+      description: "Quem lê definições. Leva etapas e rotas, formulários, textos de notificação, grupos referenciados (chave e nome, sem membros), referências a integrações (operação e contrato esperado, sem endereço nem credencial) e os cenários de teste (M04). manifest.json traz formato (1), versão do produto, autor, data e o hash de cada arquivo e do conjunto. Auditoria flow.package_exported com o hash. O cabeçalho X-Package-Hash repete o hash."
+      responses:
+        '200': { description: ZIP, content: { application/zip: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /flows/import/preview:
+    post:
+      summary: "N06: confere um pacote sem gravar nada (tela de conferência)"
+      description: "multipart com o arquivo em `file`. Só designer ou administrador (403 package_import_forbidden: \"Importar pacotes exige permissão de designer. Peça a quem administra o BPM.\"). Recusas 422 package_invalid (não é pacote), package_tampered (hash não confere), package_too_new (formato mais novo), package_form_invalid (formulário recusado pelo saneador, com o motivo), 413 package_too_large (limite BPM_PACKAGE_MAX_BYTES, 20 MB). Devolve o que será criado, o destino (nova versão de fluxo existente ou fluxo novo; hasDraft bloqueia nova versão), o que não viaja, os grupos e as operações de integração que faltam, cada um com as opções (criar grupo vazio, mapear, deixar pendente) e, para operações, os candidatos do destino com matches (bate com o contrato)."
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PackagePreview' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /flows/import/apply:
+    post:
+      summary: "N06: cria um RASCUNHO a partir do pacote (nunca publica)"
+      description: "multipart: file (o mesmo arquivo conferido), target (JSON: {mode: new_version|new_flow, key?, name?, prefix?, category?}), resolutions (JSON: {groups: {CHAVE: {action: create_empty|map|pending, to?}}, operations: {operação: {action: map|pending, to?}}}; o que faltar sem escolha fica pendente), expectedHash (opcional, hash da conferência; diferente = 409 package_changed) e sessionId (opcional: o rascunho já sai com a edição exclusiva). Todo formulário passa pelo FormioSchemaSanitizer e a configuração de cada etapa pelo mesmo saneamento do editor. 409 draft_exists (o fluxo já tem rascunho), 409 duplicate_key. A resposta traz as pendências e quantos erros e avisos a validação do rascunho já aponta (pendência vira erro de validação até ser resolvida). Auditoria flow.package_imported com o hash."
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file, target], properties: { file: { type: string, format: binary }, target: { type: string }, resolutions: { type: string }, expectedHash: { type: string }, sessionId: { type: string } } } } } }
+      responses:
+        '201': { description: Rascunho criado, content: { application/json: { schema: { $ref: '#/components/schemas/PackageApplyResult' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/test-scenarios:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      summary: "M04: cenários de teste do fluxo, com a situação de cada um contra o rascunho aberto"
+      description: "Leitura: quem lê definições. Cada consulta avança em um passo a reexecução em andamento (a tela consulta a cada poucos segundos enquanto running=true). situation: never | running | passed | failed | outdated | error. run traz expectedPath e actualPath (stageKey, name, kind task|integration|timer|end, differs) e divergesAt (índice do primeiro passo diferente) e message com a diferença em texto."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TestScenarioList' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      summary: "M04: guarda um teste de rascunho (aberto e não encerrado) como cenário"
+      description: "{testId, name (3 a 120, único no fluxo), replaceId?} — replaceId atualiza o cenário existente. Guarda a abertura, as respostas de cada etapa (sem anexos), as respostas e falhas simuladas das integrações, os tempos avançados e o caminho e resultado esperados. Limite por fluxo (BPM_DRAFT_SCENARIO_MAX, 30): 409 scenario_limit. 409 scenario_not_ready, scenario_unsupported (teste anterior aos cenários). Só quem pode editar (403 scenario_forbidden)."
+      responses:
+        '201': { description: Criado, content: { application/json: { schema: { $ref: '#/components/schemas/TestScenario' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/test-scenarios/run:
+    post:
+      summary: "M04: reexecuta os cenários (todos ou ids) contra o rascunho aberto, sem interação"
+      description: "{ids?: uuid[]}. 202 com a lista no estado inicial. Cenário com etapa que deixou de existir ou mudou de tipo vira outdated na hora (não é falha). Os demais rodam um de cada vez, como teste de rascunho isolado que é apagado ao terminar: nenhuma solicitação real, e-mails só para quem roda, AX nunca chamado. 409 scenarios_running, version_not_draft, no_scenarios; 422 draft_invalid."
+      responses:
+        '202': { description: Iniciado, content: { application/json: { schema: { $ref: '#/components/schemas/TestScenarioList' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/test-scenarios/{id}/accept:
+    post:
+      summary: "M04: adota o caminho e o resultado obtidos na última reexecução que falhou como o esperado"
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TestScenario' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+  /definitions/{key}/test-scenarios/{id}:
+    delete:
+      summary: "M04: exclui o cenário"
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Excluído }
   /catalog/processes:
     get:
-      summary: "Catálogo permitido ao usuário. Cada item traz `draftEditor` ({id, name, since, mine} ou null): quem está com a edição do rascunho (só para quem lê definições)"
+      summary: "Catálogo permitido ao usuário. Cada item traz `draftEditor` ({id, name, since, mine} ou null): quem está com a edição do rascunho (só para quem lê definições), e `startDraft` ({savedAt} ou null): o rascunho de abertura do próprio usuário naquele fluxo, para \"Continuar de onde parei\" (M08)"
       parameters: [{ name: category, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }]
       responses: { '200': { description: OK } }
   /flows:
@@ -413,8 +788,8 @@ paths:
       responses: { '201': { description: Criado }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /flows/{key}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
-    get: { summary: "Fluxo e versões", responses: { '200': { description: OK } } }
-    patch: { summary: "Atualiza nome/categoria/descrição/prefixo/grupos iniciadores", responses: { '200': { description: OK } } }
+    get: { summary: "Fluxo e versões. `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)", responses: { '200': { description: OK } } }
+    patch: { summary: "Atualiza dados, grupos iniciadores, `requesterCanCancel` e `calendarId` (a troca de calendário vale para tarefas novas; prazos existentes não são recalculados)", requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, category: { type: string }, description: { type: [string, 'null'] }, instancePrefix: { type: string }, initiatorGroups: { type: array, items: { type: string } }, requesterCanCancel: { type: boolean }, calendarId: { type: [string, 'null'], format: uuid } } } } } }, responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
     delete:
       summary: "Exclui fluxo NUNCA publicado (só rascunho, sem solicitações); confirmação ?confirm=<identificador>. Publicado → 409 flow_published"
       parameters: [{ name: confirm, in: query, required: true, schema: { type: string } }]
@@ -422,6 +797,29 @@ paths:
   /flows/{key}/start-form:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
     get: { summary: "Formulário de abertura da versão publicada (com pré-preenchimento do servidor)", responses: { '200': { description: OK } } }
+  /flows/{key}/start-draft:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      summary: "Rascunho de abertura do usuário neste fluxo (M08); draft null se não há. Só o dono vê; nunca entra em relatório"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [draft], properties: { draft: { oneOf: [{ $ref: '#/components/schemas/StartDraft' }, { type: 'null' }] } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      summary: "Salva (cria ou substitui) o rascunho, sem validar o formulário. Anexos citados em data ficam ligados ao rascunho e não são apagados como órfãos. Exige poder abrir o fluxo (403). Renova a expiração para 30 dias"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [data], properties: { data: { type: object }, auto: { type: boolean, description: "true no salvamento automático (só muda a auditoria)" } } }
+      responses:
+        '200': { description: Salvo, content: { application/json: { schema: { type: object, required: [draft], properties: { draft: { $ref: '#/components/schemas/StartDraft' } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: "Descarta o rascunho; anexos não usados voltam à limpeza de órfãos. 204 também quando não havia rascunho. Abrir a solicitação (POST /process-instances) apaga o rascunho sozinho, mantendo os anexos usados"
+      responses: { '204': { description: Descartado } }
   /flows/{key}/submissions:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
     get: { summary: "Resultados/respostas filtradas por autorização", responses: { '200': { description: OK } } }
@@ -440,6 +838,47 @@ paths:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get: { summary: "Versão com etapas, rotas, campos, validação e `edit` (estado da edição exclusiva; leitura nunca é bloqueada)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } } } }
     delete: { summary: "Descarta o rascunho de um fluxo já publicado (exige a edição; versões publicadas são imutáveis → 409 not_draft)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '204': { description: Descartado }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+  /definitions/{key}/versions/{version}/settings:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/EditSession' }]
+    patch:
+      summary: Atualiza configurações versionadas do rascunho. M14 permite definir a meta total em dias ou limpar com null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [targetDurationDays], properties: { targetDurationDays: { type: [integer, 'null'], minimum: 1, maximum: 3650 }, lockVersion: { type: integer } } }
+      responses:
+        '200': { description: Versão atualizada com `settings.targetDurationDays` e estado da edição }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+  /business-calendars:
+    get:
+      summary: Lista calendários úteis (settings.manage)
+      responses: { '200': { description: '{ data: BusinessCalendar[] }' }, '403': { $ref: '#/components/responses/Problem' } }
+    post:
+      summary: Cria calendário útil e seus feriados; o primeiro calendário passa a ser o padrão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [{ $ref: '#/components/schemas/BusinessCalendar' }], required: [name, timezone, weekdays, windows, holidays] }
+      responses: { '201': { description: '{ calendar: BusinessCalendar }' }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /business-calendars/default:
+    put:
+      summary: Define calendário padrão da organização (settings.manage)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [calendarId], properties: { calendarId: { type: string, format: uuid } } } } } }
+      responses: { '200': { description: '{ calendar: BusinessCalendar }' }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /business-calendars/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      summary: Atualiza calendário; mudanças só calculam vencimentos de tarefas novas (settings.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessCalendar' } } } }
+      responses: { '200': { description: '{ calendar: BusinessCalendar }' }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+    delete:
+      summary: Exclui calendário sem fluxos vinculados (settings.manage)
+      responses: { '204': { description: Excluído }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
   /definitions/{key}/versions/{version}/edit-lock:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get: { summary: "Lê o estado da edição exclusiva (o front consulta a cada 20 s no modo somente leitura)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: "{ edit: EditState|null }" } } }
@@ -618,17 +1057,40 @@ paths:
     get: { summary: "Indicadores (em andamento, aguardando, concluídas no mês, % no prazo)", responses: { '200': { description: OK } } }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+  /process-instances/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "Cancela a solicitação (N01): grava pedido, auditoria e CANCEL no outbox na mesma transação. Exige Idempotency-Key (mesma chave e corpo devolvem a mesma resposta). Solicitante: só se o fluxo permite e nenhuma etapa além da abertura foi concluída; processes.manage: a qualquer momento. Nada é desfeito em sistema externo"
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,160}$' } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+                confirmIntegrations: { type: boolean, description: Obrigatório (true) quando cancel.completedIntegrations não está vazio }
+      responses:
+        '202': { description: Aceito; o engine encerra a instância, content: { application/json: { schema: { type: object, required: [instance, cancellation, message], properties: { instance: { $ref: '#/components/schemas/InstanceSummary' }, cancellation: { $ref: '#/components/schemas/Cancellation' }, message: { type: string } } } } } }
+        '400': { description: "idempotency_key_required | idempotency_key_invalid", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '403': { description: "cancel_forbidden (com blockedReason: stage_completed | requester_disabled | forbidden)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "instance_closed (já encerrada ou cancelada) | cancel_pending (pedido já em andamento) | test_instance (use Encerrar teste) | integrations_confirmation_required (com completedIntegrations)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { description: "validation_failed (reason) | idempotency_key_reused", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /process-instances/{id}/timeline:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Linha do tempo filtrada", responses: { '200': { description: OK } } }
+    get: { summary: "Linha do tempo filtrada. Eventos novos: instance.cancel_requested e instance.cancelled (motivo em data.reason; N01), task.reminder_sent e task.overdue_notified (N02)", responses: { '200': { description: OK } } }
   /submissions/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Submissão com schema da época (somente leitura)", responses: { '200': { description: OK } } }
   /tasks:
     get:
       summary: Inbox
-      parameters: [{ name: scope, in: query, schema: { type: string, enum: [mine, groups, started, completed] } }]
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [mine, groups, started, completed] }, description: "mine: atribuídas a mim e a fila sem responsável dos meus grupos" }
       responses: { '200': { description: OK } }
   /tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -659,12 +1121,12 @@ paths:
     post: { summary: "Conclui uma ação do plano (30.1) com observações e evidências", responses: { '200': { description: OK } } }
   /attachments:
     post:
-      summary: Upload (extensão, MIME real, tamanho e antivírus validados)
+      summary: "Upload (extensão, MIME real e tamanho); avStatus é clean, infected, pending ou not_scanned. Com scan_policy=required, not_scanned é aceito como pending e não pode ser baixado até a rotina confirmar clean"
       requestBody:
         content:
           multipart/form-data:
             schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, taskId: { type: string, format: uuid }, fieldKey: { type: string } } }
-      responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } }
+      responses: { '201': { description: "Criado; inclui avStatus" }, '422': { $ref: '#/components/responses/Problem' } }
   /attachments/{id}/url:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -685,12 +1147,21 @@ paths:
                   type: { type: string }
                   previewable: { type: boolean }
         '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "attachment_scan_pending: O anexo está em verificação pelo antivírus. Tente novamente mais tarde.", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '422': { $ref: '#/components/responses/Problem' }
   /lookups/{source}:
     get:
-      summary: Consulta AX sob demanda (tpr, item, purchaseOrder, supplier)
-      parameters: [{ name: source, in: path, required: true, schema: { type: string } }, { name: value, in: query, required: true, schema: { type: string } }]
-      responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/Problem' } }
+      summary: "Consulta AX sob demanda (tpr, item, purchaseOrder, supplier). Exige o contexto (M19): taskId (o usuário pode trabalhar na tarefa) ou flowKey (abertura da versão publicada, o usuário pode abrir o fluxo) ou flowKey + version (editor e teste de rascunho, quem lê definições). O formulário do contexto precisa ter um campo ligado a esta fonte, inclusive dentro de grade"
+      parameters:
+        - { name: source, in: path, required: true, schema: { type: string } }
+        - { name: value, in: query, required: true, schema: { type: string } }
+        - { name: taskId, in: query, schema: { type: string, format: uuid } }
+        - { name: flowKey, in: query, schema: { type: string } }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 }, description: Só com flowKey }
+      responses:
+        '200': { description: OK }
+        '403': { description: "lookup_context_required (sem taskId nem flowKey) | lookup_forbidden (sem direito no contexto ou o formulário não usa esta fonte)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '503': { $ref: '#/components/responses/Problem' }
   /admin/managed-users:
     get:
       summary: "Lista identidades (settings.manage); filtros no servidor"
@@ -849,8 +1320,8 @@ paths:
       - name: slug
         in: path
         required: true
-        description: Seção de configuração (aceita barras)
-        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, email, audit-retention, reports, attachments-storage] }
+        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages] }
+        description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. O padrão, enquanto nada for gravado: todos ativos na TMSA e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
     get: { summary: "Lê a configuração (segredos substituídos por metadados)", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Setting' } } } } } }
     put:
       summary: Grava nova versão (validação server-side; segredos somente escrita; auditoria com diff redigido)
@@ -858,12 +1329,12 @@ paths:
       responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' }, '403': { $ref: '#/components/responses/Problem' } }
   /admin/settings/branding/assets:
     post:
-      summary: Upload de logo/favicon (PNG/WebP; SVG recusado; recodificado; antivírus)
+      summary: "Upload de logo/favicon (PNG/WebP; SVG recusado; recodificado); avStatus clean, infected, pending ou not_scanned conforme a política de antivírus"
       requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { kind: { type: string, enum: [logo_main, logo_compact, favicon] }, file: { type: string, format: binary } } } } } }
-      responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } }
+      responses: { '201': { description: "Criado; inclui avStatus" }, '422': { $ref: '#/components/responses/Problem' } }
   /admin/settings/branding/assets/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Pré-visualização autenticada de imagem (inclusive rascunho)", responses: { '200': { description: Imagem } } }
+    get: { summary: "Pré-visualização autenticada de imagem (inclusive rascunho); 409 attachment_scan_pending enquanto não houver scan limpo", responses: { '200': { description: Imagem }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/settings/branding/reset:
     post: { summary: "Restaura o tema padrão (auditado)", responses: { '200': { description: OK } } }
   /admin/settings/entra/auth/validate:
@@ -1005,7 +1476,10 @@ paths:
     post: { summary: "Reprocessa mensagem com falha (dead-letter)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/stages/{stageKey}/notification-preview:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/StageKey' }]
-    get: { summary: "Pré-visualiza o e-mail da etapa com dados de exemplo (destinatários só para administradores). Com regra de atribuição, assignment traz modo e contingência, e os destinatários são os da contingência", responses: { '200': { description: OK } } }
+    get:
+      summary: "Pré-visualiza o e-mail da etapa com dados de exemplo (destinatários só para administradores). Com regra de atribuição, assignment traz modo e contingência, e os destinatários são os da contingência. kind=reminder|overdue (N02): texto fixo do lembrete ou do aviso de vencimento (subject/body da query são ignorados; enabled reflete config.reminders)"
+      parameters: [{ name: kind, in: query, schema: { type: string, enum: [assigned, reminder, overdue], default: assigned } }]
+      responses: { '200': { description: OK } }
   /definitions/{key}/versions/{version}/stages/{stageKey}/notification-test:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/StageKey' }]
     post: { summary: "E-mail de teste da etapa (settings.manage)", responses: { '202': { description: Enfileirado } } }

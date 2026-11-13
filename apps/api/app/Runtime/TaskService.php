@@ -100,7 +100,7 @@ class TaskService
                 throw ApiProblem::conflict('A tarefa não está mais aberta.', 'task_unavailable');
             }
             $previous = $task->assignee_id;
-            $task->update(['status' => TaskProjection::CLAIMED, 'assignee_id' => $target->id, 'claimed_at' => now(), 'row_version' => $task->row_version + 1]);
+            $task->update(['status' => TaskProjection::CLAIMED, 'assignee_id' => $target->id, 'claimed_at' => now(), 'reminded_at' => null, 'row_version' => $task->row_version + 1]);
             $event = AuditLogger::record('task.reassigned', 'task_projection', $task->id, ['from' => $previous, 'to' => $target->id, 'toName' => $target->name, 'justification' => $justification], $task->process_instance_id);
             // política da etapa: avisar o novo responsável (idempotente por tarefa + destinatário)
             app(Notifier::class)->taskAssigned($task, 'reassigned', $event->id);
@@ -138,6 +138,9 @@ class TaskService
             }
 
             $instance = ProcessInstance::whereKey($task->process_instance_id)->lockForUpdate()->firstOrFail();
+            if ($instance->cancel_requested_at !== null) {
+                throw ApiProblem::conflict('O cancelamento desta solicitação foi pedido; a etapa não precisa mais ser concluída.', 'instance_cancelling');
+            }
             $stage = $task->stage()->with('form')->firstOrFail();
             if (! $stage->form) {
                 throw ApiProblem::conflict('Etapa sem formulário associado.', 'form_missing');

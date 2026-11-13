@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $engine_created_at
  * @property Carbon|null $claimed_at
  * @property Carbon|null $completed_at
+ * @property Carbon|null $reminded_at
+ * @property Carbon|null $overdue_notified_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -59,6 +61,8 @@ class TaskProjection extends Model
             'engine_created_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',
+            'reminded_at' => 'datetime',
+            'overdue_notified_at' => 'datetime',
             'row_version' => 'integer',
         ];
     }

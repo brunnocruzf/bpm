@@ -41,6 +41,7 @@ class RuntimePresenter
             'requesterName' => $i->requester_name,
             'requesterArea' => $i->requester_area,
             'startedAt' => $i->started_at->toIso8601String(),
+            'dueAt' => $i->due_at?->toIso8601String(),
             'endedAt' => $i->ended_at?->toIso8601String(),
             'status' => $i->status,
             'result' => $i->result,
@@ -88,6 +89,8 @@ class RuntimePresenter
                 'endElement' => $i->end_stage_key,
             ],
             'pendingCommands' => EngineCommand::where('process_instance_id', $i->id)->whereNotIn('state', [EngineCommand::CONFIRMED])->get(['id', 'command', 'state', 'attempts'])->toArray(),
+            'cancel' => app(InstanceCancellation::class)->info($i, $user),
+            'cancellation' => app(InstanceCancellation::class)->present($i),
         ];
     }
 
@@ -124,6 +127,7 @@ class RuntimePresenter
                 'requesterName' => $i->requester_name,
                 'requesterArea' => $i->requester_area,
                 'startedAt' => $i->started_at->toIso8601String(),
+                'dueAt' => $i->due_at?->toIso8601String(),
                 'status' => $i->status,
             ];
         }
@@ -286,9 +290,11 @@ class RuntimePresenter
             'task.claimed' => 'Tarefa assumida', 'task.released' => 'Tarefa liberada', 'task.reassigned' => 'Tarefa reatribuída',
             'supplier_action.completed' => 'Ação do plano concluída', 'integration.completed' => 'Integração executada', 'integration.failed' => 'Falha de integração (nova tentativa agendada)',
             'engine.command_failed' => 'Falha ao comunicar com o engine',
+            'instance.cancel_requested' => 'Cancelamento pedido', 'instance.cancelled' => 'Solicitação cancelada',
         ];
         foreach (AuditEvent::where('process_instance_id', $i->id)->whereIn('action', array_keys($labels))->orderBy('occurred_at')->get() as $e) {
-            $events[] = ['at' => $e->occurred_at->toIso8601String(), 'type' => $e->action, 'title' => $labels[$e->action], 'detail' => $e->actor_name ?? ''];
+            $detail = $e->action === 'instance.cancel_requested' ? trim(($e->actor_name ?? '').' · Motivo: '.($e->data['reason'] ?? ''), ' ·') : ($e->actor_name ?? '');
+            $events[] = ['at' => $e->occurred_at->toIso8601String(), 'type' => $e->action, 'title' => $labels[$e->action], 'detail' => $detail];
         }
         if ($i->ended_at) {
             $events[] = ['at' => $i->ended_at->toIso8601String(), 'type' => 'ended', 'title' => 'Solicitação encerrada', 'detail' => StageCatalog::END_RESULTS[$i->result] ?? (string) $i->result];

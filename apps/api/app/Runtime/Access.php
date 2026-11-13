@@ -2,6 +2,7 @@
 
 namespace App\Runtime;
 
+use App\Authorization\Permissions;
 use App\Models\DraftTest;
 use App\Models\FormSubmission;
 use App\Models\ProcessCatalog;
@@ -68,6 +69,44 @@ final class Access
         }
 
         return self::visibleInstances($user)->whereKey($instance->id)->exists();
+    }
+
+    public static function canCancel(User $user, ProcessInstance $instance): bool
+    {
+        return self::cancelBlock($user, $instance) === null;
+    }
+
+    /**
+     * Por que o usuário não cancela a solicitação (N01), ou null se pode: closed, cancelling e test respondem 409;
+     * stage_completed, requester_disabled e forbidden respondem 403. Quem a vê é conferido antes (404).
+     */
+    public static function cancelBlock(User $user, ProcessInstance $instance): ?string
+    {
+        if ($instance->is_test) {
+            return 'test'; // o "parar teste" encerra
+        }
+        if (in_array($instance->status, [ProcessInstance::COMPLETED, ProcessInstance::CANCELLED], true)) {
+            return 'closed';
+        }
+        if ($instance->cancel_requested_at !== null) {
+            return 'cancelling';
+        }
+        if (Permissions::allows($user, Permissions::PROCESSES_MANAGE)) {
+            return null;
+        }
+        if ($instance->requester_id !== $user->id) {
+            return 'forbidden';
+        }
+        if (! $instance->catalog->requester_can_cancel) {
+            return 'requester_disabled';
+        }
+        // a abertura é a primeira submissão; outra etapa concluída (ou em conclusão) já tirou a solicitação das mãos do solicitante
+        $opening = FormSubmission::where('process_instance_id', $instance->id)->orderBy('created_at')->value('stage_version_id');
+        $advanced = TaskProjection::where('process_instance_id', $instance->id)
+            ->whereIn('status', [TaskProjection::COMPLETED, TaskProjection::COMPLETING])
+            ->when($opening, fn ($q) => $q->where('stage_version_id', '!=', $opening))->exists();
+
+        return $advanced ? 'stage_completed' : null;
     }
 
     /** @return Builder<ProcessInstance> */

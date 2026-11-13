@@ -6,9 +6,9 @@ use App\Audit\AuditDiff;
 use App\Authorization\Permissions;
 use App\Forms\FieldCatalog;
 use App\Http\Controllers\Api\V1\ApiController;
-use App\Integrations\Ax\AxGateway;
 use App\Integrations\BpmOperations;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\OperationGateway;
 use App\Integrations\Rest\JsonPaths;
 use App\Integrations\Rest\OpenApiImporter;
 use App\Integrations\Rest\RestCaller;
@@ -259,14 +259,14 @@ class IntegrationCatalogController extends ApiController
             $b = $rows->get($op['operation']);
 
             return [...$op, 'inputs' => (object) $op['inputs'], 'outputs' => (object) $op['outputs'],
-                'configuredTransport' => $op['custom'] ? null : AxGateway::configuredTransport($op['operation']),
+                'configuredTransport' => $op['custom'] ? null : OperationGateway::configuredTransport($op['operation']),
                 'usage' => $op['custom'] ? $this->customUsage($op['operation'], $op['kind']) : null,
                 'binding' => $b ? [
                     'endpointId' => $b->endpoint_id, 'endpointKey' => $b->endpoint?->key, 'endpointName' => $b->endpoint?->name, 'connection' => $b->endpoint?->connection->name,
                     'enabled' => $b->enabled, 'inputMap' => (object) ($b->input_map ?? []), 'outputMap' => (object) ($b->output_map ?? []), 'updatedAt' => $b->updated_at?->toIso8601String(),
                     'usable' => $b->endpoint && $b->endpoint->enabled && $b->endpoint->connection->enabled,
                 ] : null];
-        }, BpmOperations::all())]);
+        }, BpmOperations::all(true))]);
     }
 
     /** Novo mapeamento: operação do BPM criada pelo administrador (consulta nos formulários ou etapa automática do fluxo). */
