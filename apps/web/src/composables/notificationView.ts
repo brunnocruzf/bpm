@@ -1,0 +1,37 @@
+import type { UserNotification } from '@/api/types'
+
+const ICONS: Record<string, string> = {
+  task_assigned: 'pi-inbox',
+  task_reassigned: 'pi-users-arrows',
+  task_reminder: 'pi-clock',
+  task_overdue: 'pi-clock',
+  task_escalated: 'pi-exclamation-triangle',
+  instance_cancelled: 'pi-times-circle',
+  instance_ended: 'pi-check-circle',
+}
+export const notificationIcon = (n: UserNotification) => ICONS[n.type] ?? 'pi-bell'
+
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** "agora", "há 5 min", "há 2 h", "ontem" ou "11 de nov." */
+export function relativeTime(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  const min = Math.floor((now.getTime() - d.getTime()) / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000)
+  if (days === 0) return `há ${Math.floor(min / 60)} h`
+  if (days === 1) return 'ontem'
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
+}
+
+/** Título do grupo por dia: "Hoje", "Ontem" ou "11 de nov." */
+export function dayGroup(iso: string, now = new Date()): string {
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86400000)
+  if (days === 0) return 'Hoje'
+  if (days === 1) return 'Ontem'
+  return new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
+}
+
+export const clockTime = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })

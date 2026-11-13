@@ -282,3 +282,27 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 
 // confirmações do sistema: largura de leitura, mesmo com mensagem longa (Descartar alterações, Remover este campo)
 .p-confirmdialog { width: min(440px, calc(100vw - 32px)); }
+
+/* N08 — sino e central de notificações */
+.o4-bellwrap { position: relative; display: inline-flex; }
+.o4-bell { position: relative; }
+.o4-bell.open { background: #fdeee6; }
+.o4-badge { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; border-radius: 999px; background: #b42318; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.o4-npanel { position: absolute; right: 0; top: calc(100% + 8px); width: min(400px, calc(100vw - 24px)); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(23, 34, 48, 0.2); z-index: 70; text-align: left; overflow: hidden; }
+.o4-nhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: #172230; }
+.o4-n { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; color: #172230; text-decoration: none; border-bottom: 1px solid #eef2f6; }
+.o4-n:hover { background: #f9fbfc; }
+.o4-n.unread { background: #fff8f4; }
+.o4-n-ic { width: 30px; height: 30px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #e25f22; flex: none; }
+.o4-n-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.o4-n-t b { font-size: 13px; line-height: 1.35; }
+.o4-n-t small { font-size: 12px; color: #53677a; margin-top: 2px; }
+.o4-n-w { font-size: 11px; color: #5f7385; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.o4-dot { width: 8px; height: 8px; border-radius: 50%; background: #e25f22; display: inline-block; }
+.o4-nfoot { padding: 10px 14px; text-align: center; font-size: 13px; }
+.o4-nfoot a { font-weight: 700; color: var(--brand-text); }
+.o4-sempty { display: flex; gap: 12px; align-items: flex-start; padding: 16px 14px; font-size: 13px; color: #43586a; line-height: 1.5; }
+.o4-sempty i { font-size: 18px; color: #8aa0b2; margin-top: 2px; }
+.o4-nlist .o4-n { padding: 12px 16px; }
+.o4-ng { padding: 10px 16px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #5f7385; background: #f7f9fb; border-bottom: 1px solid #eef2f6; }
+.o4-more { padding: 12px; text-align: center; }

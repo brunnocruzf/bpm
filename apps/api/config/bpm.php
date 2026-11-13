@@ -315,6 +315,14 @@ return [
     | Pacotes de processo (.bpmpkg, N06): tamanho do arquivo, quantidade de arquivos e tamanho já descompactado
     | (proteção contra ZIP malicioso). A importação nunca publica.
     */
+    'notifications' => [
+        // central de notificações (sino, N08): dias até a notificação ser apagada
+        'center_days' => max(1, (int) env('BPM_NOTIFICATION_CENTER_DAYS', 90)),
+    ],
+    'teams' => [
+        // tipo de atividade declarado no manifesto do aplicativo do Teams da organização (parâmetros: titulo e detalhe)
+        'activity_type' => env('BPM_TEAMS_ACTIVITY_TYPE', 'bpmNotification'),
+    ],
     'packages' => [
         'max_bytes' => (int) env('BPM_PACKAGE_MAX_BYTES', 20 * 1024 * 1024),
         'max_files' => 400,

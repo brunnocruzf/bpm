@@ -213,6 +213,25 @@ components:
         lastRunAt: { type: string, nullable: true }
         blockPublishOnFailingScenarios: { type: boolean }
 
+    UserNotification:
+      type: object
+      required: [id, type, title, reference, url, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [task_assigned, task_reassigned, task_reminder, task_overdue, task_escalated, instance_cancelled, instance_ended] }
+        title: { type: string, description: "ex.: Nova tarefa: 11 — Gerar RACF" }
+        subtitle: { type: string, nullable: true, description: "número · nome do fluxo" }
+        reference: { type: object, properties: { kind: { type: string, enum: [task, instance] }, taskId: { type: string, nullable: true }, instanceId: { type: string } } }
+        url: { type: string }
+        readAt: { type: string, nullable: true }
+        createdAt: { type: string }
+    NotificationList:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/UserNotification' } }
+        unreadCount: { type: integer }
+        meta: { type: object, properties: { page: { type: integer }, perPage: { type: integer }, total: { type: integer }, lastPage: { type: integer } } }
+
     VersionDiffItem:
       type: object
       required: [kind, title, detail, incompatible]
@@ -764,6 +783,36 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '204': { description: Excluído }
+  /me/notifications:
+    get:
+      summary: "N08: central de notificações (sino) do usuário logado"
+      description: "Só as notificações de solicitações a que o usuário ainda tem acesso (perder o acesso esconde a notificação e tira o número do contador). Criadas no mesmo ponto e para os mesmos destinatários do e-mail; guardam só título, tipo e referência (nunca dado de formulário) e expiram em BPM_NOTIFICATION_CENTER_DAYS (90). url é o caminho do SPA: /tasks/{id} quando o usuário ainda pode trabalhar na tarefa, senão /instances/{id}."
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, unread], default: all } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationList' } } } }
+  /me/notifications/summary:
+    get:
+      summary: "N08: só o número de não lidas (consulta periódica do sino)"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { unreadCount: { type: integer } } } } } }
+  /me/notifications/read:
+    post:
+      summary: "N08: marca como lidas (ids ou all). Id de outra pessoa é ignorado"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: string, format: uuid }, maxItems: 200 }, all: { type: boolean } }, description: "Um dos dois: ids ou all=true (os dois, ou nenhum, é 422)" } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { updated: { type: integer }, unreadCount: { type: integer } } } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/settings/teams/test:
+    post:
+      summary: "N08: envia UMA mensagem de teste, só para quem pediu (settings.manage)"
+      description: "200 com ok=false e a mensagem de erro em português quando a conexão falha. 409 teams_disabled (Teams desligado ou sem conexão) ou no_entra_account (o usuário não tem conta do Entra)."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, message: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /catalog/processes:
     get:
       summary: "Catálogo permitido ao usuário. Cada item traz `draftEditor` ({id, name, since, mine} ou null): quem está com a edição do rascunho (só para quem lê definições), e `startDraft` ({savedAt} ou null): o rascunho de abertura do próprio usuário naquele fluxo, para \"Continuar de onde parei\" (M08)"
@@ -1320,8 +1369,8 @@ paths:
       - name: slug
         in: path
         required: true
-        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages] }
-        description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. O padrão, enquanto nada for gravado: todos ativos na TMSA e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
+        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages, teams] }
+        description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. teams (N08): PUT { enabled: boolean, connectionId: uuid|null }; ligar exige uma conexão habilitada do catálogo com OAuth2 client credentials (422). value = { enabled, connectionId, connection, eligibleConnections, preview }; desligado por padrão; os mesmos avisos do e-mail vão também ao Teams, aos mesmos destinatários; falha no Teams nunca impede o e-mail nem o sino. form-packages: O padrão, enquanto nada for gravado: todos ativos na TMSA e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
     get: { summary: "Lê a configuração (segredos substituídos por metadados)", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Setting' } } } } } }
     put:
       summary: Grava nova versão (validação server-side; segredos somente escrita; auditoria com diff redigido)

@@ -19,6 +19,7 @@ use App\Models\BrandingAsset;
 use App\Models\IntegrationConnection;
 use App\Models\ProcessInstance;
 use App\Models\StartDraft;
+use App\Models\UserNotification;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
 use App\Reports\ReportService;
@@ -144,6 +145,13 @@ Artisan::command('bpm:draft-tests-cleanup', function (DraftTestService $tests) {
         $this->info("Testes de rascunho: {$r['expired']} expirado(s), {$r['removed']} removido(s)");
     }
 })->purpose('Encerra e apaga os testes de rascunho vencidos (BPM_DRAFT_TEST_RETENTION_DAYS) e as implantações de teste sem uso');
+
+Artisan::command('bpm:notification-center-expire', function () {
+    $n = UserNotification::where('expires_at', '<=', now('UTC'))->delete();
+    if ($n) {
+        $this->info("Notificações do sino apagadas por expiração: $n");
+    }
+})->purpose('Apaga as notificações do sino com mais de BPM_NOTIFICATION_CENTER_DAYS dias (N08)');
 
 Artisan::command('bpm:audit-retention', function (AuditRetentionService $retention) {
     $r = $retention->run();
@@ -362,6 +370,7 @@ Schedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping(
 Schedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();
 Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
 Schedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
+Schedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();

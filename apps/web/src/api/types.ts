@@ -703,3 +703,26 @@ export interface ReportJobView {
   errorCode: string | null; error: string | null; fileName: string | null; size: number | null; rows: number | null
   createdAt: string; finishedAt: string | null; expiresAt: string | null
 }
+
+// ---------- Notificações (N08) ----------
+export interface UserNotification {
+  id: string
+  type: 'task_assigned' | 'task_reassigned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
+  title: string
+  /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado" */
+  subtitle: string | null
+  reference: { kind: 'task' | 'instance'; taskId: string | null; instanceId: string }
+  /** caminho do SPA: a tarefa, se a pessoa ainda pode trabalhar nela, senão a solicitação */
+  url: string
+  readAt: string | null
+  createdAt: string
+}
+export interface UserNotificationList { data: UserNotification[]; unreadCount: number; meta: { page: number; perPage: number; total: number; lastPage: number } }
+export interface TeamsConnection { id: string; name: string; system: string }
+export interface TeamsSettingValue {
+  enabled: boolean
+  connectionId: string | null
+  connection: TeamsConnection | null
+  eligibleConnections: TeamsConnection[]
+  preview: { title: string; subtitle: string; due: string; action: string; note: string }
+}
