@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AssignCorrelationId;
 use App\Http\Middleware\HoldDuringRestore;
+use App\Http\Middleware\SafeModeGate;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyLocalCookieCsrf;
 use App\Support\ApiProblem;
@@ -38,6 +39,11 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Assinatura dos canais privados do tempo real (ADR-0028): POST /api/v1/broadcasting/auth, com o mesmo login da API.
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', [
+        'prefix' => 'api/v1',
+        'middleware' => ['api', 'auth:api', 'throttle:api', SafeModeGate::class],
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(HoldDuringRestore::class);
         $middleware->prepend(AssignCorrelationId::class);

@@ -48,6 +48,10 @@ class SessionController extends ApiController
             'photo' => ($v = $photos->version($user)) && $photos->enabled() ? ['version' => $v] : null,
             // método do login atual (entra | demo | superadmin) e, para o SuperAdmin, a expiração da sessão
             'auth' => request()->attributes->get('bpm.auth', ['method' => AuthMethods::ENTRA]),
+            // tempo real (ADR-0028): chave pública e prefixo do WebSocket; null = desligado, a tela só consulta de tempos em tempos
+            'realtime' => config('bpm.realtime.enabled') && config('broadcasting.default') !== 'null'
+                ? ['key' => (string) config('broadcasting.connections.reverb.key'), 'path' => (string) config('bpm.realtime.path')]
+                : null,
         ]);
     }
 

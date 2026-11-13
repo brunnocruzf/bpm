@@ -323,6 +323,19 @@ return [
         // tipo de atividade declarado no manifesto do aplicativo do Teams da organização (parâmetros: titulo e detalhe)
         'activity_type' => env('BPM_TEAMS_ACTIVITY_TYPE', 'bpmNotification'),
     ],
+    /*
+    | Tempo real (ADR-0028): o servidor WebSocket (Reverb) só avisa "chegou notificação"; o conteúdo continua vindo da API.
+    | Desligado, nada é publicado e a tela volta à consulta periódica do sino. As credenciais do Reverb são derivadas do
+    | APP_KEY (App\Realtime\Credentials), então não há segredo novo para cadastrar por organização.
+    */
+    'realtime' => [
+        'enabled' => filter_var(env('BPM_REALTIME_ENABLED', false), FILTER_VALIDATE_BOOL),
+        // prefixo público do WebSocket no proxy de borda (o nginx remove o prefixo antes de falar com o Reverb)
+        'path' => '/'.trim((string) env('BPM_REALTIME_PATH', 'ws'), '/'),
+        // hosts autorizados a abrir o WebSocket (cabeçalho Origin), separados por vírgula; vazio = qualquer um.
+        // O canal é privado: sem a assinatura da API (que exige o login) ninguém assina nada.
+        'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('BPM_REALTIME_ALLOWED_ORIGINS', ''))))) ?: ['*'],
+    ],
     'packages' => [
         'max_bytes' => (int) env('BPM_PACKAGE_MAX_BYTES', 20 * 1024 * 1024),
         'max_files' => 400,
