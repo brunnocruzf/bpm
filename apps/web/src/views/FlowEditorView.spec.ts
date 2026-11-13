@@ -35,21 +35,23 @@ const version = (e: unknown) => ({
 })
 const flow = { id: '1', key: 'irr', name: 'Item Reprovado', category: 'Qualidade', description: null, status: 'active', instancePrefix: 'IRR', publishedVersion: null, latestVersion: { version: 4, status: 'draft' }, hasDraft: true, draftVersion: 4, instances: 0, openInstances: 0, updatedAt: null }
 
-const stubs = { RouterLink: RouterLinkStub, StatusPill: true, StageList: true, StageSettings: true, FormBuilderPanel: true, FormRenderer: true, FormJsonDialog: true, DeleteFlowDialog: true, MultiSelect: true, Dialog: true }
+const stubs = { RouterLink: RouterLinkStub, StatusPill: true, StageList: true, StageSettings: true, FormBuilderPanel: true, FormRenderer: true, FormJsonDialog: true, DeleteFlowDialog: true, MultiSelect: true, Dialog: true,
+  // o menu Mais (PrimeVue Menu, em popup) vira lista simples: o teste vê e aciona os itens
+  Menu: { name: 'Menu', props: ['model'], methods: { toggle() {} }, template: '<ul class="more-menu"><li v-for="(i, n) in model" :key="n" :class="{ danger: i.danger, sep: i.separator }" @click="i.command && i.command()">{{ i.label }}</li></ul>' } }
 
 // a tela escuta o teclado da janela: cada teste desmonta a sua para os atalhos não vazarem
 const mounted: { unmount: () => void }[] = []
 afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
 /** `lockResult`: o que o servidor responde ao tentar tomar a edição ao abrir o rascunho; `formPut`: resposta ao salvar formulário. */
-async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 })) {
+async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 }), over: { flow?: Record<string, unknown>; status?: string } = {}) {
   vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
     if (path.includes('/forms/') && opts?.method === 'PUT') return formPut()
     if (path.endsWith('/edit-lock') && opts?.method === 'POST') return lockResult()
     if (path.endsWith('/edit-lock')) return { edit: edit() }
-    if (path === '/flows/irr') return { flow, versions: [{ version: 4, status: 'draft' }] }
+    if (path === '/flows/irr') return { flow: { ...flow, ...over.flow }, versions: [{ version: 4, status: over.status ?? 'draft' }] }
     if (path.includes('/forms/')) return { schema: { components: [] } }
-    if (path.includes('/versions/4')) return version(edit())
+    if (path.includes('/versions/4')) return { ...version(edit()), status: over.status ?? 'draft' }
     return null
   })
   const w = mount(FlowEditorView, { props: { flowKey: 'irr' }, global: { stubs, directives: { tooltip: {} } } })
@@ -62,12 +64,78 @@ const topButtons = (w: Awaited<ReturnType<typeof render>>) => w.find('.editor-to
 describe('editor de fluxos: edição exclusiva', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('com a edição: mostra Salvar, Validar, Publicar, Liberar edição e Descartar', async () => {
+  it('com a edição: Salvar, Validar, Testar e Excluir na barra; Liberar e o aviso da edição junto da etiqueta; versão e Publicar à direita', async () => {
     const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }))
-    const labels = topButtons(w).join('|')
-    for (const t of ['Salvar rascunho', 'Validar', 'Publicar', 'Liberar edição']) expect(labels).toContain(t)
-    expect(labels).toContain('Excluir fluxo')
+    const bar = w.find('.editor-bar').findAll('button').map((b) => b.text()).join('|')
+    for (const t of ['Salvar rascunho', 'Validar', 'Testar rascunho', 'Excluir fluxo']) expect(bar).toContain(t)
+    for (const t of ['Publicar', 'Liberar edição']) expect(bar).not.toContain(t)
+    const title = w.find('.editor-title-row')
+    expect(title.text()).toContain('Você está com a edição desde')
+    expect(title.findAll('button').map((b) => b.text())).toContain('Liberar edição')
+    // o aviso subiu: a faixa de baixo não repete
+    expect(w.findAll('.tm-note.compact').filter((n) => n.text().includes('Você está com a edição')).length).toBe(0)
+    expect(w.find('[role="group"][aria-label="Ações do rascunho"]').exists()).toBe(true)
+    const head = w.find('.editor-head-actions')
+    expect(head.find('select[aria-label="Versão"]').exists()).toBe(true)
+    expect(head.text()).toContain('Publicar')
     expect(w.find('.editor-top').text()).toContain('Em edição por você')
+  })
+
+  it('cabendo, Excluir/Descartar fica na ponta direita, sem "Mais"; sem espaço, vai para "Mais"', async () => {
+    const observers: (() => void)[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb) } observe() {} unobserve() {} disconnect() {} })
+    try {
+      const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }))
+      const bar = w.find('.editor-bar').element as HTMLElement
+      // a barra precisa de 800 px com tudo à vista
+      let space = 1000
+      const collapsed = () => w.find('[aria-haspopup="menu"]').exists()
+      Object.defineProperty(bar, 'clientWidth', { configurable: true, get: () => space })
+      Object.defineProperty(bar, 'scrollWidth', { configurable: true, get: () => Math.max(space, collapsed() ? 600 : 800) })
+      const resize = async () => { observers.forEach((cb) => cb()); await flushPromises() }
+      const labels = () => w.find('.editor-bar').findAll('button').map((b) => b.text())
+
+      await resize()
+      expect(collapsed()).toBe(false)
+      const at = (t: string) => labels().findIndex((l) => l.includes(t))
+      expect(at('Excluir fluxo')).toBe(labels().length - 1)
+
+      space = 700
+      await resize()
+      expect(collapsed()).toBe(true)
+      expect(labels().join('|')).not.toContain('Excluir fluxo')
+      const items = w.find('.more-menu').findAll('li')
+      expect(items.map((i) => i.text())).toEqual(['Excluir fluxo'])
+      expect(items[0]!.classes()).toContain('danger')
+
+      space = 900
+      await resize()
+      expect(collapsed()).toBe(false)
+      expect(labels().join('|')).toContain('Excluir fluxo')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Salvar fica desabilitado sem alterações pendentes', async () => {
+    const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }))
+    const save = w.find('.editor-bar').findAll('button').find((b) => b.text().includes('Salvar rascunho'))!
+    expect(save.attributes('disabled')).toBeDefined()
+  })
+
+  it('fluxo já publicado: oferece Descartar rascunho, e não Excluir fluxo', async () => {
+    const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }), undefined, { flow: { publishedVersion: 3 } })
+    const bar = w.find('.editor-bar').text()
+    expect(bar).toContain('Descartar rascunho')
+    expect(bar).not.toContain('Excluir fluxo')
+  })
+
+  it('versão publicada: Versão e Nova versão ao lado do título, sem a barra do rascunho', async () => {
+    const w = await render(() => ({ edit: edit() }), undefined, { status: 'published', flow: { publishedVersion: 4, hasDraft: false, draftVersion: null } })
+    expect(w.find('.editor-head-actions').text()).toContain('Nova versão')
+    expect(w.find('.editor-bar').exists()).toBe(false)
+    const labels = topButtons(w).join('|')
+    for (const t of ['Salvar rascunho', 'Validar', 'Testar', 'Publicar', 'Liberar', 'Mais']) expect(labels).not.toContain(t)
   })
 
   it('outra pessoa com a edição: somente leitura, sem nenhum botão de escrita', async () => {
@@ -262,15 +330,13 @@ describe('editor de fluxos: Testar rascunho', () => {
   const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
   const testBtn = (w: Awaited<ReturnType<typeof render>>) => w.find('.editor-top').findAll('button').find((b) => b.text().includes('Testar rascunho') || b.text().includes('antes de testar') || b.text().includes('Preparando o teste'))
 
-  it('o botão fica entre Validar e Publicar, com ícone pi-bolt e o texto visível', async () => {
+  it('o botão fica logo depois de Validar no grupo do rascunho, com ícone pi-bolt e o texto visível', async () => {
     const w = await render(mine)
-    const labels = w.find('.editor-top').findAll('button').map((b) => b.text())
+    const labels = w.find('[role="group"]').findAll('button').map((b) => b.text())
     const v = labels.findIndex((t) => t.includes('Validar'))
     const t = labels.findIndex((t) => t.includes('Testar rascunho'))
-    const p = labels.findIndex((t) => t.includes('Publicar'))
     expect(v).toBeGreaterThan(-1)
-    expect(t).toBeGreaterThan(v)
-    expect(p).toBeGreaterThan(t)
+    expect(t).toBe(v + 1)
     expect(testBtn(w)!.find('i').classes()).toContain('pi-bolt')
     expect(testBtn(w)!.attributes('disabled')).toBeUndefined()
   })
