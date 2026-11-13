@@ -35,6 +35,9 @@ class EngineCommand extends Model
 
     public const COMPLETE = 'COMPLETE';
 
+    /** Cancelamento pedido pelo usuário (N01): encerra a instância no engine. */
+    public const CANCEL = 'CANCEL';
+
     public const PENDING = 'PENDING';
 
     public const SENDING = 'SENDING';

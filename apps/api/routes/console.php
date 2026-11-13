@@ -15,20 +15,26 @@ use App\Identity\DirectorySyncService;
 use App\Identity\UserPhotoService;
 use App\Integrations\Rest\OpenApiImporter;
 use App\Models\Attachment;
+use App\Models\BrandingAsset;
 use App\Models\IntegrationConnection;
 use App\Models\ProcessInstance;
+use App\Models\StartDraft;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
 use App\Reports\ReportService;
+use App\Runtime\SlaWatch;
+use App\Runtime\VirusScanner;
 use App\Settings\SecretStore;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\AttachmentStorageSettings;
 use App\Storage\AttachmentStorage;
 use App\Storage\Azure\AzureBlobClient;
+use App\Support\AuditLogger;
 use App\Support\Masker;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 
@@ -85,6 +91,13 @@ Artisan::command('bpm:notifications', function (NotificationSender $sender) {
         $this->info("Notificações processadas: $n");
     }
 })->purpose('Processa notificações vencidas do outbox (retry/backoff)');
+
+Artisan::command('bpm:sla-watch', function (SlaWatch $watch) {
+    $count = $watch->run();
+    if ($count) {
+        $this->info("Avisos de prazo registrados: $count");
+    }
+})->purpose('Enfileira lembretes, avisos de vencimento e escalonamentos das tarefas (N02/N03)');
 
 Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delta)} {--full}', function (DirectorySyncService $sync) {
     if ($this->option('now') || $this->option('full')) {
@@ -162,7 +175,8 @@ Artisan::command('bpm:secrets-rotate', function (SecretStore $secrets) {
 
 Artisan::command('bpm:cleanup-orphans', function () {
     $ttl = (int) config('bpm.attachments.orphan_ttl_hours', 24);
-    $orphans = Attachment::whereNull('process_instance_id')->whereNull('task_projection_id')->where('created_at', '<', now()->subHours($ttl))->get();
+    StartDraft::where('expires_at', '<=', now())->delete();
+    $orphans = Attachment::whereNull('process_instance_id')->whereNull('task_projection_id')->whereNull('start_draft_id')->where('created_at', '<', now()->subHours($ttl))->get();
     $removed = 0;
     foreach ($orphans as $a) {
         try {
@@ -175,6 +189,91 @@ Artisan::command('bpm:cleanup-orphans', function () {
     }
     $this->info("Anexos órfãos removidos: $removed de ".$orphans->count());
 })->purpose('Remove anexos enviados e nunca vinculados a uma solicitação');
+
+Artisan::command('bpm:attachments-rescan', function (VirusScanner $scanner, AttachmentStorage $storage) {
+    if (config('bpm.attachments.scan_policy', 'optional') === 'optional') {
+        return;
+    }
+    $scanned = 0;
+    foreach (Attachment::whereIn('av_status', ['pending', 'not_scanned'])->orderBy('created_at')->limit(100)->get() as $attachment) {
+        $tempPath = tempnam(sys_get_temp_dir(), 'bpm-av-');
+        try {
+            $source = $storage->disk($attachment->disk)->readStream($attachment->object_key);
+            if (! is_resource($source)) {
+                throw new RuntimeException('Falha ao abrir arquivo para verificacao.');
+            }
+            $target = fopen($tempPath, 'wb');
+            stream_copy_to_stream($source, $target);
+            fclose($source);
+            fclose($target);
+            $result = $scanner->scan($tempPath);
+            if ($result === 'not_scanned') {
+                Log::critical('Scanner obrigatorio indisponivel; arquivo permanece bloqueado.', ['attachment_id' => $attachment->id]);
+                if (Cache::add('bpm:attachment-scan-alert', true, 3600)) {
+                    app(Notifier::class)->adminAlert('attachment-scan-required', 'Antivírus obrigatório indisponível', 'O antivírus não respondeu. Os anexos continuam bloqueados; verifique o serviço e aguarde a próxima verificação automática.');
+                }
+
+                continue;
+            }
+            $attachment->update(['av_status' => $result]);
+            if ($result === 'infected') {
+                $quarantine = 'quarantine/'.$attachment->id.'/'.basename($attachment->object_key);
+                try {
+                    $storage->disk($attachment->disk)->move($attachment->object_key, $quarantine);
+                    $attachment->update(['object_key' => $quarantine]);
+                } catch (Throwable $e) {
+                    Log::critical('Falha ao isolar anexo infectado.', ['attachment_id' => $attachment->id, 'reason' => Masker::error($e)]);
+                }
+                AuditLogger::record('attachment.rejected_infected', 'attachment', $attachment->id, ['source' => 'rescan'], $attachment->process_instance_id);
+            }
+            $scanned++;
+        } catch (Throwable $e) {
+            Log::critical('Falha ao verificar arquivo sob politica obrigatoria.', ['attachment_id' => $attachment->id, 'reason' => Masker::error($e)]);
+        } finally {
+            @unlink($tempPath);
+        }
+    }
+    if ($scanned) {
+        $this->info("Anexos verificados: $scanned");
+    }
+    foreach (BrandingAsset::whereIn('av_status', ['pending', 'not_scanned'])->limit(100)->get() as $asset) {
+        $tempPath = tempnam(sys_get_temp_dir(), 'bpm-av-');
+        try {
+            $source = $storage->disk($asset->disk)->readStream($asset->object_key);
+            if (! is_resource($source)) {
+                throw new RuntimeException('Falha ao abrir arquivo para verificacao.');
+            }
+            $target = fopen($tempPath, 'wb');
+            stream_copy_to_stream($source, $target);
+            fclose($source);
+            fclose($target);
+            $result = $scanner->scan($tempPath);
+            if ($result === 'not_scanned') {
+                Log::critical('Scanner obrigatorio indisponivel; marca permanece bloqueada.', ['branding_asset_id' => $asset->id]);
+                if (Cache::add('bpm:attachment-scan-alert', true, 3600)) {
+                    app(Notifier::class)->adminAlert('attachment-scan-required', 'Antivírus obrigatório indisponível', 'O antivírus não respondeu. Os anexos e as imagens da marca continuam bloqueados; verifique o serviço.');
+                }
+
+                continue;
+            }
+            $asset->update(['av_status' => $result]);
+            if ($result === 'infected') {
+                $quarantine = 'quarantine/'.$asset->id.'/'.basename($asset->object_key);
+                try {
+                    $storage->disk($asset->disk)->move($asset->object_key, $quarantine);
+                    $asset->update(['object_key' => $quarantine]);
+                } catch (Throwable $e) {
+                    Log::critical('Falha ao isolar imagem infectada.', ['branding_asset_id' => $asset->id, 'reason' => Masker::error($e)]);
+                }
+            }
+            $scanned++;
+        } catch (Throwable $e) {
+            Log::critical('Falha ao verificar imagem sob politica obrigatoria.', ['branding_asset_id' => $asset->id, 'reason' => Masker::error($e)]);
+        } finally {
+            @unlink($tempPath);
+        }
+    }
+})->purpose('Verifica arquivos pendentes quando a politica de antivirus e obrigatoria');
 
 Artisan::command('bpm:storage-azure-init', function (SettingsRepository $settings, SecretStore $secrets) {
     if (app()->environment('production')) {
@@ -255,7 +354,9 @@ Schedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneS
 Schedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
+Schedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:cleanup-orphans')->hourly()->onOneServer();
+Schedule::command('bpm:attachments-rescan')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:directory-photos')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();

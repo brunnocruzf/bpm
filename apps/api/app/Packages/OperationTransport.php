@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Integrations\Ax;
+namespace App\Packages;
 
-interface AxTransport
+/** Transporte de uma operação fixa de um pacote de integração (simulado ou real). */
+interface OperationTransport
 {
     public function name(): string;
 

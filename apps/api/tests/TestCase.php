@@ -4,10 +4,14 @@ namespace Tests;
 
 use App\Engine\EngineCommandProcessor;
 use App\Flow\DraftEditLocks;
+use App\Flow\FlowBlueprint;
+use App\Forms\FormioBuilder;
 use App\Models\DraftEditLock;
 use App\Models\EngineCommand;
 use App\Models\NotificationMessage;
+use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
+use App\Models\ProcessStageVersion;
 use App\Models\ReportJob;
 use App\Models\User;
 use App\Notifications\NotificationSender;
@@ -55,6 +59,25 @@ abstract class TestCase extends BaseTestCase
             DraftEditLock::whereKey($v->id)->delete(); // quem editava saiu do editor
         }
         app(DraftEditLocks::class)->acquire($v, $this->dev($username), $session);
+    }
+
+    /**
+     * Rascunho de fluxo cujo formulário usa a fonte de consulta: devolve o contexto para GET /lookups de quem lê
+     * definições (M19: a consulta exige o formulário que a usa). Exige seedIdentity().
+     */
+    protected function lookupContext(string $source, string $flowKey = 'consulta_ctx'): string
+    {
+        ProcessCatalog::where('key', $flowKey)->exists() || FlowBlueprint::create([
+            'key' => $flowKey, 'name' => 'Consulta', 'category' => 'Teste', 'prefix' => 'CON',
+            'stages' => [
+                ['key' => 'inicio', 'name' => 'Início', 'type' => ProcessStageVersion::START, 'lane' => 'CQ'],
+                ['key' => 'abrir', 'name' => 'Abrir', 'type' => ProcessStageVersion::USER_TASK, 'lane' => 'CQ', 'form' => ['components' => [FormioBuilder::lookup('valor', 'Valor', $source, [])]]],
+                ['key' => 'fim', 'name' => 'Fim', 'type' => ProcessStageVersion::END],
+            ],
+            'transitions' => [['inicio', 'abrir'], ['abrir', 'fim']],
+        ], $this->dev('designer'));
+
+        return "&flowKey={$flowKey}&version=1";
     }
 
     /** Envia as notificações vencidas do outbox de e-mail (jobs são descartados pela fila "null"). */

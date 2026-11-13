@@ -10,6 +10,7 @@ use App\Flow\FlowPresenter;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
+use App\Models\StartDraft;
 use App\Runtime\Access;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
@@ -40,10 +41,12 @@ class FlowController extends ApiController
         $open = ProcessInstance::real()->whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
         $catalogs = $query->get();
         $editors = $designer ? $locks->draftEditors($catalogs->pluck('id')->all(), $user) : [];
+        $startDrafts = StartDraft::where('user_id', $user->id)->whereIn('catalog_id', $catalogs->pluck('id'))->where('expires_at', '>', now())->get()->keyBy('catalog_id');
         $items = $catalogs->map(fn (ProcessCatalog $c) => [
             ...FlowPresenter::catalog($c, (int) ($totals[$c->id] ?? 0), (int) ($open[$c->id] ?? 0)),
             'canStart' => $c->publishedVersion?->isDeployed() && Access::canStart($user, $c),
             'draftEditor' => $editors[$c->id] ?? null,
+            'startDraft' => Access::canStart($user, $c) && isset($startDrafts[$c->id]) ? ['savedAt' => $startDrafts[$c->id]->saved_at->toIso8601String()] : null,
         ]);
 
         return response()->json(['data' => $items]);
@@ -113,8 +116,11 @@ class FlowController extends ApiController
             'instancePrefix' => ['sometimes', 'string', 'regex:/^[A-Za-z]{2,6}$/'],
             'initiatorGroups' => ['sometimes', 'nullable', 'array'],
             'initiatorGroups.*' => ['string', 'exists:bpm_groups,key'],
+            'requesterCanCancel' => ['sometimes', 'boolean'],
+            'blockPublishOnFailingScenarios' => ['sometimes', 'boolean'],
+            'calendarId' => ['sometimes', 'nullable', 'uuid', 'exists:business_calendar,id'],
         ]);
-        $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups']);
+        $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
         $catalog->fill(array_filter([
             'name' => $data['name'] ?? null,
             'category' => $data['category'] ?? null,
@@ -125,6 +131,15 @@ class FlowController extends ApiController
         }
         if (array_key_exists('initiatorGroups', $data)) {
             $catalog->initiator_groups = $data['initiatorGroups'] ?: null;
+        }
+        if (array_key_exists('requesterCanCancel', $data)) {
+            $catalog->requester_can_cancel = (bool) $data['requesterCanCancel']; // vale na hora, inclusive para solicitações em andamento (N01)
+        }
+        if (array_key_exists('blockPublishOnFailingScenarios', $data)) {
+            $catalog->block_publish_on_failing_scenarios = (bool) $data['blockPublishOnFailingScenarios']; // M04
+        }
+        if (array_key_exists('calendarId', $data)) {
+            $catalog->calendar_id = $data['calendarId'];
         }
         $catalog->save();
         AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);

@@ -175,7 +175,7 @@ class TaskAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('gestorId', $submission->payload);
         $this->assertStringNotContainsString($chefe->id, (string) json_encode($submission->metadata), 'os metadados são devolvidos em Resultados');
 
-        $this->as('solicitante')->getJson('/api/v1/lookups/employee?value=4085')->assertOk()
+        $this->as('solicitante')->getJson('/api/v1/lookups/employee?value=4085&flowKey='.self::FLOW)->assertOk()
             ->assertJsonPath('data.name', 'Colaborador')->assertJsonMissingPath('data.userId')->assertJsonMissingPath('data.managerUserId');
     }
 

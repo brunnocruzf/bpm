@@ -46,7 +46,7 @@ final class IntegrationLog
 
     private const EVENT_LABELS = [
         'email.test' => 'E-mail de teste', 'task.assigned' => 'Notificação de etapa (nova tarefa)', 'stage.completed' => 'Aviso de etapa concluída',
-        'instance.ended' => 'Solicitação encerrada', 'admin.alert' => 'Alerta para administradores',
+        'instance.ended' => 'Solicitação encerrada', 'instance.cancelled' => 'Solicitação cancelada', 'admin.alert' => 'Alerta para administradores',
     ];
 
     private const STATE_LABELS = ['queued' => 'Na fila', 'sending' => 'Enviando', 'sent' => 'Aceito pelo provedor', 'retrying' => 'Aguardando nova tentativa', 'failed' => 'Falhou (dead-letter)', 'skipped' => 'Descartado'];

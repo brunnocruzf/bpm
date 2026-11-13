@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Integrations\Ax;
+namespace App\Packages\Ax2012;
 
 use App\Integrations\IntegrationUnavailable;
+use App\Packages\OperationTransport;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
  *  - valores iniciados por "NAOEXISTE" → não encontrado;
  *  - valores iniciados por "INDISPONIVEL" → simula AX fora do ar.
  */
-class MockAxTransport implements AxTransport
+class MockAxTransport implements OperationTransport
 {
     private const CUSTOMERS = ['Cliente Exemplo Ltda (fictício)', 'Montadora Demonstração S.A. (fictício)', 'Indústria Modelo Ltda (fictício)'];
 

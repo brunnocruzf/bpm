@@ -77,6 +77,9 @@ class BrandingAssetService
         if ($av === 'infected') {
             throw ApiProblem::validation(['file' => ['Arquivo recusado pelo antivírus.']]);
         }
+        if ($av === 'not_scanned' && config('bpm.attachments.scan_policy', 'optional') !== 'optional') {
+            $av = 'pending';
+        }
 
         $bytes = $this->reencode((string) file_get_contents($file->getRealPath()), $info[2]);
         $type = $info[2] === IMAGETYPE_WEBP && function_exists('imagewebp') ? 'image/webp' : 'image/png';
@@ -120,6 +123,9 @@ class BrandingAssetService
         $av = $this->scanner->scan($file->getRealPath());
         if ($av === 'infected') {
             throw ApiProblem::validation(['file' => ['Arquivo recusado pelo antivírus.']]);
+        }
+        if ($av === 'not_scanned' && config('bpm.attachments.scan_policy', 'optional') !== 'optional') {
+            $av = 'pending';
         }
         $bytes = IcoCodec::encode($source['image']);
         foreach ($frames as $f) {

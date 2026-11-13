@@ -5,7 +5,6 @@ namespace App\Flow;
 use App\Engine\EngineCommandDispatcher;
 use App\Engine\FlowableRestClient;
 use App\Engine\ProjectionSync;
-use App\Integrations\Ax\MockAxTransport;
 use App\Jobs\SyncInstanceProjection;
 use App\Models\DraftTest;
 use App\Models\EngineCommand;
@@ -13,6 +12,7 @@ use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Packages\IntegrationPackages;
 use App\Runtime\InstanceService;
 use App\Runtime\TaskService;
 use App\Support\ApiProblem;
@@ -136,6 +136,8 @@ class DraftTestService
         $snapshot = ProcessDefinitionVersion::findOrFail($test->snapshot_version_id);
         $instance = $this->instances->open($user, $test->catalog, $snapshot, $data, test: true);
         $test->update(['process_instance_id' => $instance->id, 'status' => DraftTest::PROCESSING, 'started_at' => now()]);
+        // o registro de tudo o que o testador fez, em ordem, é o que "Guardar como cenário" (M04) repete depois
+        $this->addSimulation($test, ['kind' => 'started', 'data' => $data]);
 
         return $this->refresh($test->fresh());
     }
@@ -148,6 +150,7 @@ class DraftTestService
         $task = TaskProjection::whereKey($taskId)->where('process_instance_id', $test->process_instance_id)->first()
             ?? throw ApiProblem::notFound('Etapa não encontrada neste teste.');
         $this->tasks->complete($user, $task, $data, $rowVersion, asTester: true);
+        $this->addSimulation($test, ['kind' => 'task_completed', 'stageKey' => $task->stage_key, 'stageName' => $task->name, 'data' => $data]);
 
         return $this->refresh($test->fresh());
     }
@@ -375,7 +378,7 @@ class DraftTestService
         DB::transaction(function () use ($instance, $values, $test, $pending, $user) {
             $locked = ProcessInstance::whereKey($instance->id)->lockForUpdate()->first();
             $locked->update(['data' => array_merge($locked->data ?? [], $values)]);
-            $this->addSimulation($test, ['kind' => 'ax_resolved', 'jobId' => $pending['jobId'], 'stageKey' => $pending['stageKey'], 'stageName' => $pending['stageName'], 'outputs' => array_keys($values)]);
+            $this->addSimulation($test, ['kind' => 'ax_resolved', 'jobId' => $pending['jobId'], 'stageKey' => $pending['stageKey'], 'stageName' => $pending['stageName'], 'outputs' => array_keys($values), 'values' => $values]);
             AuditLogger::record('integration.completed', 'process_instance', $instance->id, ['operation' => $pending['operation']['key'], 'outputs' => array_keys($values), 'simulated' => true], $instance->id, $user);
         });
         $this->engine->completeJob($jobId, $workerId, $values);
@@ -438,7 +441,9 @@ class DraftTestService
     private function mockDefaults(string $axOperation, array $input, string $jobId): array
     {
         try {
-            return app(MockAxTransport::class)->execute($axOperation, $input, 'draft-test-preview:'.$jobId);
+            $package = IntegrationPackages::owning($axOperation);
+
+            return $package ? $package->transportFor($axOperation)->execute($axOperation, $input, 'draft-test-preview:'.$jobId) : [];
         } catch (Throwable) {
             return [];
         }

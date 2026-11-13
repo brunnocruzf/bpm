@@ -4,6 +4,7 @@ namespace App\Engine;
 
 use App\Audit\AuditContext;
 use App\Flow\AssignmentRule;
+use App\Models\BusinessCalendar;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessInstance;
@@ -12,6 +13,7 @@ use App\Models\ProcessTransitionVersion;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
 use App\Runtime\AssignmentResolver;
+use App\Runtime\BusinessTimeCalculator;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use Carbon\CarbonImmutable;
@@ -52,6 +54,17 @@ class ProjectionSync
                     continue;
                 }
                 $assignment = $this->assignments->forTask($stage, $instance);
+                $createdAt = ! empty($et['createTime']) ? CarbonImmutable::parse($et['createTime']) : CarbonImmutable::now('UTC');
+                $unit = (string) ($stage->config['slaUnit'] ?? 'days');
+                $value = (int) ($stage->config['slaValue'] ?? $stage->config['slaDays'] ?? 0);
+                $dueAt = ! empty($et['dueDate']) ? CarbonImmutable::parse($et['dueDate']) : null;
+                if ($value > 0 && in_array($unit, ['business_hours', 'business_days'], true)) {
+                    $calendar = $instance->catalog->calendar ?? BusinessCalendar::where('is_default', true)->first();
+                    if ($calendar) {
+                        $calendar->loadMissing('holidays');
+                        $dueAt = app(BusinessTimeCalculator::class)->dueAt($createdAt, $value, $unit, $calendar);
+                    }
+                }
                 $task = TaskProjection::create([
                     'process_instance_id' => $instance->id,
                     'engine_task_id' => (string) $et['id'],
@@ -62,8 +75,8 @@ class ProjectionSync
                     'assignee_id' => $assignment['assigneeId'],
                     'status' => $assignment['assigneeId'] ? TaskProjection::CLAIMED : TaskProjection::OPEN,
                     'claimed_at' => $assignment['assigneeId'] ? now() : null,
-                    'due_at' => ! empty($et['dueDate']) ? CarbonImmutable::parse($et['dueDate']) : null,
-                    'engine_created_at' => ! empty($et['createTime']) ? CarbonImmutable::parse($et['createTime']) : now(),
+                    'due_at' => $dueAt,
+                    'engine_created_at' => $createdAt,
                 ]);
                 $created[] = $task;
                 // Entrada na etapa: o engine já confirmou a tarefa (nunca antes da transição BPMN).

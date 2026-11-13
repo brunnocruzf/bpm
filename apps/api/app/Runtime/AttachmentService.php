@@ -63,6 +63,9 @@ class AttachmentService
             AuditLogger::record('attachment.rejected_infected', 'attachment', null, ['name' => $file->getClientOriginalName()], $task?->process_instance_id);
             throw ApiProblem::validation(['file' => ['O arquivo foi bloqueado pelo antivírus.']]);
         }
+        if ($av === 'not_scanned' && config('bpm.attachments.scan_policy', 'optional') !== 'optional') {
+            $av = 'pending';
+        }
 
         $storage = app(AttachmentStorage::class);
         $disk = $storage->currentDisk();

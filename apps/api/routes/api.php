@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\UserManagementController;
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AttachmentController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BusinessCalendarController;
 use App\Http\Controllers\Api\V1\DefinitionController;
 use App\Http\Controllers\Api\V1\DraftEditLockController;
 use App\Http\Controllers\Api\V1\DraftHistoryController;
@@ -22,13 +23,18 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\LookupController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
+use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ResultsController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\StageNotificationController;
+use App\Http\Controllers\Api\V1\StartDraftController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TestScenarioController;
 use App\Http\Controllers\Api\V1\UserPhotoController;
+use App\Http\Controllers\Api\V1\UserViewController;
+use App\Http\Controllers\Api\V1\VersionDiffController;
 use App\Http\Middleware\SafeModeGate;
 use Illuminate\Support\Facades\Route;
 
@@ -73,25 +79,49 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware(['auth:api', 'throttle:api', SafeModeGate::class])->group(function () {
         Route::get('me', [SessionController::class, 'me']);
+        Route::get('me/views', [UserViewController::class, 'index']);
+        Route::post('me/views', [UserViewController::class, 'store']);
+        Route::put('me/views/default', [UserViewController::class, 'setDefault']);
+        Route::patch('me/views/{id}', [UserViewController::class, 'update'])->whereUuid('id');
+        Route::delete('me/views/{id}', [UserViewController::class, 'destroy'])->whereUuid('id');
         Route::get('me/photo', [UserPhotoController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('meta', [SessionController::class, 'meta']);
+        Route::get('business-calendars', [BusinessCalendarController::class, 'index']);
+        Route::post('business-calendars', [BusinessCalendarController::class, 'store']);
+        Route::put('business-calendars/default', [BusinessCalendarController::class, 'setDefault']);
+        Route::patch('business-calendars/{id}', [BusinessCalendarController::class, 'update'])->whereUuid('id');
+        Route::delete('business-calendars/{id}', [BusinessCalendarController::class, 'destroy'])->whereUuid('id');
 
         // Catálogo e fluxos
         Route::get('catalog/processes', [FlowController::class, 'catalog']);
         Route::post('flows', [FlowController::class, 'store']);
+        Route::post('flows/import/preview', [PackageController::class, 'preview'])->middleware('throttle:20,1');
+        Route::post('flows/import/apply', [PackageController::class, 'apply'])->middleware('throttle:10,1');
         Route::get('flows/{key}', [FlowController::class, 'show']);
         Route::patch('flows/{key}', [FlowController::class, 'update']);
         Route::delete('flows/{key}', [FlowController::class, 'destroy'])->middleware('throttle:20,1');
         Route::get('flows/{key}/start-form', [InstanceController::class, 'startForm']);
+        Route::get('flows/{key}/start-draft', [StartDraftController::class, 'show']);
+        Route::put('flows/{key}/start-draft', [StartDraftController::class, 'save'])->middleware('throttle:60,1');
+        Route::delete('flows/{key}/start-draft', [StartDraftController::class, 'destroy']);
         Route::get('flows/{key}/submissions', [ResultsController::class, 'index']);
         Route::get('form-library', [DefinitionController::class, 'formLibrary']);
 
         // Definições / versões (designer)
         Route::get('definitions/{key}/versions', [DefinitionController::class, 'versions']);
         Route::post('definitions/{key}/versions', [DefinitionController::class, 'createDraft']);
+        Route::get('definitions/{key}/test-scenarios', [TestScenarioController::class, 'index']);
+        Route::post('definitions/{key}/test-scenarios', [TestScenarioController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('definitions/{key}/test-scenarios/run', [TestScenarioController::class, 'run'])->middleware('throttle:10,1');
+        Route::post('definitions/{key}/test-scenarios/{id}/accept', [TestScenarioController::class, 'accept'])->whereUuid('id');
+        Route::delete('definitions/{key}/test-scenarios/{id}', [TestScenarioController::class, 'destroy'])->whereUuid('id');
         Route::prefix('definitions/{key}/versions/{version}')->whereNumber('version')->group(function () {
             Route::get('/', [DefinitionController::class, 'show']);
+            Route::patch('settings', [DefinitionController::class, 'updateSettings']);
+            Route::get('package', [PackageController::class, 'export'])->middleware('throttle:20,1');
+            Route::get('diff', [VersionDiffController::class, 'show']);
+            Route::get('diff.pdf', [VersionDiffController::class, 'pdf'])->middleware('throttle:20,1');
             Route::get('edit-lock', [DraftEditLockController::class, 'show']);
             Route::post('edit-lock', [DraftEditLockController::class, 'acquire']);
             Route::delete('edit-lock', [DraftEditLockController::class, 'destroy']);
@@ -143,6 +173,7 @@ Route::prefix('v1')->group(function () {
         Route::get('process-instances/metrics', [InstanceController::class, 'metrics']);
         Route::get('process-instances/{id}', [InstanceController::class, 'show'])->whereUuid('id');
         Route::get('process-instances/{id}/timeline', [InstanceController::class, 'timeline'])->whereUuid('id');
+        Route::post('process-instances/{id}/cancel', [InstanceController::class, 'cancel'])->whereUuid('id')->middleware('throttle:20,1');
         Route::get('submissions/{id}', [ResultsController::class, 'show'])->whereUuid('id');
         Route::post('process-instances/{id}/reports', [ReportController::class, 'storeForInstance'])->whereUuid('id')->middleware('throttle:20,1');
 
@@ -222,7 +253,7 @@ Route::prefix('v1')->group(function () {
 
         // Configurações (settings.manage). Segredos são somente escrita.
         Route::prefix('admin/settings')->group(function () {
-            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups';
+            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages';
             Route::get('/', [SettingsController::class, 'index']);
             Route::post('branding/assets', [SettingsController::class, 'uploadAsset'])->middleware('throttle:20,1');
             Route::get('branding/assets/{id}', [SettingsController::class, 'previewAsset'])->whereUuid('id');

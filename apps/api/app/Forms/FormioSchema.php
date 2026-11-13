@@ -79,6 +79,25 @@ final class FormioSchema
     }
 
     /**
+     * O formulário tem um campo "axlookup" ligado à fonte (em qualquer nível, inclusive dentro de datagrid)?
+     *
+     * @param  list<array<string,mixed>>  $components
+     */
+    public static function usesLookupSource(array $components, string $source): bool
+    {
+        foreach ($components as $component) {
+            if (($component['type'] ?? '') === 'axlookup' && ($component['lookupSource'] ?? null) === $source) {
+                return true;
+            }
+            if (self::usesLookupSource(self::children($component), $source)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Mapa key => metadados de cada campo do formulário (inclui filhos de datagrid em 'children').
      *
      * @param  array<string,mixed>  $schema

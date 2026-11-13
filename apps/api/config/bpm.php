@@ -243,6 +243,10 @@ return [
         // Testar rascunho: dias até o teste expirar e testes em andamento por pessoa e fluxo
         'test_retention_days' => max(1, (int) env('BPM_DRAFT_TEST_RETENTION_DAYS', 14)),
         'test_max_running' => max(1, (int) env('BPM_DRAFT_TEST_MAX_RUNNING', 3)),
+        // cenários de teste (M04): limite por fluxo, passos de uma reexecução e tempo máximo de cada uma
+        'scenario_max' => max(1, (int) env('BPM_DRAFT_SCENARIO_MAX', 30)),
+        'scenario_max_ticks' => 900,
+        'scenario_timeout_minutes' => 10,
     ],
 
     'sequences' => [
@@ -253,6 +257,7 @@ return [
     ],
 
     'attachments' => [
+        'scan_policy' => env('BPM_ATTACHMENT_SCAN_POLICY', 'optional'),
         'disk' => env('BPM_ATTACHMENTS_DISK', 'attachments_local'),
         'max_kb' => (int) env('BPM_ATTACHMENTS_MAX_KB', 20480),
         'allowed_extensions' => ['pdf', 'png', 'jpg', 'jpeg', 'xlsx', 'xls', 'docx', 'doc', 'csv', 'txt', 'xml', 'zip'],
@@ -306,6 +311,15 @@ return [
         ],
     ],
 
+    /*
+    | Pacotes de processo (.bpmpkg, N06): tamanho do arquivo, quantidade de arquivos e tamanho já descompactado
+    | (proteção contra ZIP malicioso). A importação nunca publica.
+    */
+    'packages' => [
+        'max_bytes' => (int) env('BPM_PACKAGE_MAX_BYTES', 20 * 1024 * 1024),
+        'max_files' => 400,
+        'max_uncompressed_bytes' => (int) env('BPM_PACKAGE_MAX_UNCOMPRESSED_BYTES', 100 * 1024 * 1024),
+    ],
     'designer' => [
         'max_components' => 300,
         'max_depth' => 6,

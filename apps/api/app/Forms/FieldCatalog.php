@@ -5,11 +5,13 @@ namespace App\Forms;
 use App\Identity\EmployeeDirectory;
 use App\Integrations\BpmOperations;
 use App\Models\IntegrationEndpoint;
+use App\Packages\FormPackages;
+use App\Packages\IntegrationPackages;
 
 /**
  * Catálogo de extensões TMSA permitidas nos formulários:
  *  - properties.tmsaAuto: campo preenchido pelo servidor (nunca pelo cliente);
- *  - componente "axlookup": consulta ao AX com preenchimento de campos destino.
+ *  - componente "axlookup": consulta a um sistema externo com preenchimento de campos destino.
  */
 final class FieldCatalog
 {
@@ -35,29 +37,6 @@ final class FieldCatalog
     /** Prefixo das consultas publicadas no catálogo de integrações (endpoint GET exposto aos formulários). */
     public const API_PREFIX = 'api:';
 
-    public const LOOKUP_SOURCES = [
-        'tpr' => [
-            'label' => 'TPR → Cliente',
-            'operation' => 'tpr.lookup',
-            'fields' => ['customerCode' => 'Código do cliente', 'customerName' => 'Cliente'],
-        ],
-        'item' => [
-            'label' => 'Código do item → Material',
-            'operation' => 'item.lookup',
-            'fields' => ['itemDescription' => 'Descrição do material', 'unit' => 'Unidade'],
-        ],
-        'purchaseOrder' => [
-            'label' => 'Ordem de compra',
-            'operation' => 'purchaseOrder.lookup',
-            'fields' => ['supplierCode' => 'Código do fornecedor', 'supplierName' => 'Fornecedor', 'status' => 'Situação da OC'],
-        ],
-        'supplier' => [
-            'label' => 'Código do fornecedor → Contato',
-            'operation' => 'supplier.lookup',
-            'fields' => ['supplierName' => 'Fornecedor', 'contactName' => 'Contato', 'phone' => 'Telefone', 'email' => 'E-mail'],
-        ],
-    ];
-
     /**
      * Consultas internas: leem o próprio banco do BPM (sem integração externa nem vínculo em Mapeamentos).
      *
@@ -76,14 +55,14 @@ final class FieldCatalog
     }
 
     /**
-     * Fontes fixas + consultas internas + endpoints publicados como consulta ("api:<identificador>") + consultas
+     * Fontes dos pacotes de integração (resolvem mesmo com o pacote desativado) + consultas internas + endpoints publicados como consulta ("api:<identificador>") + consultas
      * criadas em Integrações → Mapeamentos ("map:<chave>").
      *
      * @return array<string, array{label:string, operation:string, fields:array<string,string>, system?:string}>
      */
-    public static function lookupSources(): array
+    public static function lookupSources(bool $onlyActive = false): array
     {
-        $sources = self::LOOKUP_SOURCES + self::internalLookupSources() + BpmOperations::customLookupSources();
+        $sources = IntegrationPackages::lookupSources($onlyActive) + self::internalLookupSources() + BpmOperations::customLookupSources();
         try {
             foreach (IntegrationEndpoint::with('connection')->where('enabled', true)->where('method', 'GET')->get() as $e) {
                 $cfg = (array) ($e->lookup ?? []);
@@ -117,7 +96,8 @@ final class FieldCatalog
     public static function describe(): array
     {
         $lookups = [];
-        foreach (self::lookupSources() as $key => $def) {
+        // o catálogo do editor só oferece as fontes dos pacotes ativos; o que já está em formulários continua resolvendo
+        foreach (self::lookupSources(true) as $key => $def) {
             // serverOnly: o dado fica só no servidor (nunca vai ao navegador): os IDs internos da consulta de colaborador
             $lookups[] = ['key' => $key, 'label' => $def['label'], 'system' => $def['system'] ?? 'AX', 'fields' => array_map(
                 fn ($k, $v) => ['key' => $k, 'label' => $v, 'serverOnly' => $key === EmployeeDirectory::SOURCE && in_array($k, EmployeeDirectory::USER_REFS, true)],
@@ -130,6 +110,7 @@ final class FieldCatalog
             'autoPatterns' => ['sequence:<CHAVE>', 'counter:<CHAVE>', self::REQUESTER_MATCHES.'<referência>'],
             'lookupSources' => $lookups,
             'componentTypes' => FormioSchema::allowedTypes(),
+            'formPackages' => FormPackages::active(),
         ];
     }
 }

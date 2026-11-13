@@ -5,6 +5,7 @@ namespace App\Flow;
 use App\Forms\FieldCatalog;
 use App\Forms\FormioSchema;
 use App\Models\BpmGroup;
+use App\Models\BusinessCalendar;
 use App\Models\ProcessStageVersion as Stage;
 use App\Models\ProcessTransitionVersion;
 use InvalidArgumentException;
@@ -66,8 +67,10 @@ class FlowValidator
             switch ($s->stage_type) {
                 case Stage::USER_TASK:
                     $this->validateHuman($s, $groups);
+                    $this->validateDeadlineActions($s, $g, $groups);
                     $this->validateAssignment($s, $g, $groups, $fields);
                     $this->validateFormConditions($s, $g, $fields);
+                    $this->validateLookupSources($s);
                     break;
                 case Stage::EXCLUSIVE_GATEWAY:
                     $this->validateExclusive($s, $outs, $fields, $g);
@@ -164,6 +167,69 @@ class FlowValidator
         if ($sla !== null && $sla !== '' && (! is_numeric($sla) || (int) $sla < 1 || (int) $sla > 365)) {
             $this->error('sla_invalid', "\"{$s->name}\": prazo (SLA) deve ser entre 1 e 365 dias.", $s);
         }
+        $slaValue = $s->configValue('slaValue');
+        $slaUnit = $s->configValue('slaUnit');
+        if ($slaValue !== null && $slaValue !== '' && (
+            ! is_numeric($slaValue)
+            || (int) $slaValue < 1
+            || (in_array($slaUnit, ['hours', 'business_hours'], true) && (int) $slaValue > 8760)
+            || (in_array($slaUnit, ['days', 'business_days'], true) && (int) $slaValue > 365)
+            || ! in_array($slaUnit, ['hours', 'days', 'business_hours', 'business_days'], true)
+            || ($sla !== null && $sla !== '')
+        )) {
+            $this->error('sla_invalid', "O prazo da etapa “{$s->name}” deve ser de 1 a 8.760 horas ou de 1 a 365 dias.", $s);
+        }
+        if (in_array($slaUnit, ['business_hours', 'business_days'], true)
+            && ! $s->definitionVersion->catalog->calendar_id
+            && ! BusinessCalendar::where('is_default', true)->exists()) {
+            $this->error('calendar_required', "Associe um calendário ao fluxo para usar prazos em dias ou horas úteis na etapa “{$s->name}”.", $s);
+        }
+    }
+
+    private function validateDeadlineActions(Stage $stage, FlowGraph $graph, array $groups): void
+    {
+        $onDue = (string) $stage->configValue('onDue', 'none');
+        if ($onDue !== 'none' && ! $stage->configValue('slaValue') && ! $stage->configValue('slaDays')) {
+            $this->error('sla_required', "A etapa “{$stage->name}” precisa de um prazo para definir uma ação ao vencer.", $stage);
+        }
+        if ($onDue === 'route') {
+            $target = $graph->byKey((string) $stage->configValue('dueTargetKey'));
+            if (! $target || ! in_array($target->stage_type, [Stage::USER_TASK, Stage::END], true)) {
+                $this->error('due_target', 'A ação ao vencer o prazo deve seguir para uma etapa humana ou um fim deste fluxo.', $stage);
+            }
+        }
+        if ($onDue === 'auto_complete') {
+            $components = FormioSchema::dataComponents((array) ($stage->form?->schema['components'] ?? []));
+            $allowed = array_column($components, 'key');
+            $answers = (array) $stage->configValue('dueAnswers', []);
+            foreach (array_keys($answers) as $key) {
+                if (! in_array($key, $allowed, true)) {
+                    $this->error('due_answers', "A resposta automática de “{$stage->name}” contém um campo que não existe no formulário.", $stage);
+                    break;
+                }
+            }
+            foreach ($components as $component) {
+                if (! empty($component['validate']['required']) && ! array_key_exists($component['key'], $answers)) {
+                    $this->error('due_answers_required', "Defina uma resposta automática para o campo obrigatório “{$component['label']}” da etapa “{$stage->name}”.", $stage);
+                    break;
+                }
+            }
+        }
+        foreach ((array) $stage->configValue('escalation', []) as $index => $level) {
+            $action = (array) ($level['action'] ?? []);
+            if (($action['type'] ?? null) === 'reassign' && ! in_array($action['groupKey'] ?? null, $groups, true)) {
+                $this->error('escalation_group', "O grupo de contingência do escalonamento {$index} não existe.", $stage);
+            }
+            if (($action['type'] ?? null) === 'notify' && ($action['recipient'] ?? null) === 'group' && ! in_array($action['groupKey'] ?? null, $groups, true)) {
+                $this->error('escalation_group', "O grupo de notificação do escalonamento {$index} não existe.", $stage);
+            }
+            if (($action['type'] ?? null) === 'route') {
+                $target = $graph->byKey((string) ($action['targetKey'] ?? ''));
+                if (! $target || ! in_array($target->stage_type, [Stage::USER_TASK, Stage::END], true)) {
+                    $this->error('due_target', 'A rota do escalonamento deve levar a uma etapa humana ou a um fim deste fluxo.', $stage);
+                }
+            }
+        }
     }
 
     private function validateAssignment(Stage $s, FlowGraph $g, array $groups, array $fields): void
@@ -219,6 +285,24 @@ class FlowValidator
      *
      * @param  array<string, array<string,mixed>>  $fields  campos de todos os formulários do fluxo
      */
+    /** Consulta de formulário ligada a uma fonte que não existe neste ambiente (ex.: pacote importado com operação pendente). */
+    private function validateLookupSources(Stage $s): void
+    {
+        $sources = null;
+        $walk = function (array $components) use (&$walk, &$sources, $s): void {
+            foreach ($components as $c) {
+                if (($c['type'] ?? '') === 'axlookup') {
+                    $sources ??= FieldCatalog::lookupSources();
+                    if (! isset($sources[(string) ($c['lookupSource'] ?? '')])) {
+                        $this->error('lookup_source', 'O campo “'.($c['label'] ?? $c['key'] ?? 'consulta').'” do formulário de “'.$s->name.'” consulta uma fonte que não existe neste ambiente. Mapeie a consulta em Integrações → Mapeamentos ou troque o campo.', $s);
+                    }
+                }
+                $walk(FormioSchema::children($c));
+            }
+        };
+        $walk((array) ($s->form?->schema['components'] ?? []));
+    }
+
     private function validateFormConditions(Stage $s, FlowGraph $g, array $fields): void
     {
         if (! $s->form) {

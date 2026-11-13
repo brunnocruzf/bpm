@@ -29,7 +29,8 @@ class PublicController extends Controller
         $assets = [];
         foreach ((array) $b['logos'] as $slot => $id) {
             $asset = $id ? BrandingAsset::find($id) : null;
-            $assets[$slot] = $asset ? '/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12) : null;
+            $usable = $asset && $asset->av_status !== 'infected' && (config('bpm.attachments.scan_policy', 'optional') === 'optional' || $asset->av_status === 'clean');
+            $assets[$slot] = $usable ? '/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12) : null;
         }
         $setting = $this->settings->get(BrandingSettings::KEY);
 
@@ -48,6 +49,12 @@ class PublicController extends Controller
             throw ApiProblem::notFound();
         }
         $asset = BrandingAsset::find($id) ?? throw ApiProblem::notFound();
+        if ($asset->av_status === 'infected') {
+            throw ApiProblem::notFound();
+        }
+        if (config('bpm.attachments.scan_policy', 'optional') !== 'optional' && $asset->av_status !== 'clean') {
+            throw new ApiProblem(409, 'Anexo em verificação', 'O anexo está em verificação pelo antivírus. Tente novamente mais tarde.', 'attachment_scan_pending');
+        }
         $bytes = Storage::disk($asset->disk)->get($asset->object_key) ?? throw ApiProblem::notFound();
 
         return response($bytes, 200, [

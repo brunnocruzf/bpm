@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $current_published_version_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property bool $requester_can_cancel
+ * @property string|null $calendar_id
  */
 class ProcessCatalog extends Model
 {
@@ -29,11 +31,11 @@ class ProcessCatalog extends Model
 
     protected $table = 'process_catalog';
 
-    protected $fillable = ['key', 'name', 'category', 'description', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by'];
+    protected $fillable = ['key', 'name', 'category', 'description', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id'];
 
     protected function casts(): array
     {
-        return ['initiator_groups' => 'array'];
+        return ['initiator_groups' => 'array', 'requester_can_cancel' => 'boolean', 'block_publish_on_failing_scenarios' => 'boolean'];
     }
 
     /** @return HasMany<ProcessDefinitionVersion, $this> */
@@ -47,6 +49,12 @@ class ProcessCatalog extends Model
     public function publishedVersion(): BelongsTo
     {
         return $this->belongsTo(ProcessDefinitionVersion::class, 'current_published_version_id');
+    }
+
+    /** @return BelongsTo<BusinessCalendar, $this> */
+    public function calendar(): BelongsTo
+    {
+        return $this->belongsTo(BusinessCalendar::class, 'calendar_id');
     }
 
     public function latestVersion(): ?ProcessDefinitionVersion

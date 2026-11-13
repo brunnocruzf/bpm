@@ -113,6 +113,30 @@ class DefinitionController extends ApiController
         return response()->json([...FlowPresenter::version($version), 'edit' => $this->locks->state($version, $this->user(), DraftEditLockController::sessionHeader($request))]);
     }
 
+    /** PATCH .../settings — meta total do fluxo, versionada com o rascunho (M14). */
+    public function updateSettings(Request $request, string $key, string $v): JsonResponse
+    {
+        $version = $this->writable($request, $key, $v);
+        $data = $request->validate([
+            'targetDurationDays' => ['present', 'nullable', 'integer', 'min:1', 'max:3650'],
+            'lockVersion' => ['sometimes', 'integer'],
+        ]);
+        StageService::assertDraft($version, isset($data['lockVersion']) ? (int) $data['lockVersion'] : null);
+        $this->recorded($version, 'settings', 'settings_updated', function () use ($version, $data) {
+            $settings = (array) ($version->settings ?? []);
+            if ($data['targetDurationDays'] === null) {
+                unset($settings['targetDurationDays']);
+            } else {
+                $settings['targetDurationDays'] = (int) $data['targetDurationDays'];
+            }
+            $version->forceFill(['settings' => $settings, 'updated_by' => $this->user()->id]);
+            $version->lock_version++;
+            $version->save();
+        });
+
+        return response()->json([...FlowPresenter::version($version->fresh()), 'edit' => $this->locks->state($version->fresh(), $this->user(), DraftEditLockController::sessionHeader($request))]);
+    }
+
     public function addStage(Request $request, string $key, string $v, StageService $service): JsonResponse
     {
         $version = $this->writable($request, $key, $v);

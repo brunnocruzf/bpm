@@ -10,6 +10,7 @@ use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
+use App\Runtime\InstanceCancellation;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
@@ -131,6 +132,16 @@ class EngineCommandProcessor
 
                 return ['completed' => true];
             })(),
+            EngineCommand::CANCEL => (function () use ($c) {
+                $engineId = ProcessInstance::whereKey($c->process_instance_id)->value('engine_process_instance_id');
+                if (! $engineId) {
+                    return ['cancelled' => true, 'local' => true]; // o START não chegou ao engine
+                }
+                // o motivo fica só no BPM (pode ter dado pessoal); já encerrada no engine: ok
+                $this->engine->deleteProcessInstance((string) $engineId, 'Cancelada no BPM');
+
+                return ['cancelled' => true];
+            })(),
             default => throw new EngineRejected("Comando desconhecido {$c->command}."),
         };
     }
@@ -151,6 +162,13 @@ class EngineCommandProcessor
                     return ['completed' => true, 'reconciled' => true];
                 }
                 throw new EngineRejected('Tarefa inexistente no engine; reconciliação manual necessária.', 404);
+            })(),
+            // resposta perdida: encerrada no histórico = aplicado; senão reenvia (excluir é idempotente)
+            EngineCommand::CANCEL => (function () use ($c) {
+                $engineId = ProcessInstance::whereKey($c->process_instance_id)->value('engine_process_instance_id');
+                $historic = $engineId ? $this->engine->historicProcess((string) $engineId) : null;
+
+                return $historic && ! empty($historic['endTime']) ? ['cancelled' => true, 'reconciled' => true] : null;
             })(),
             default => null,
         };
@@ -181,6 +199,16 @@ class EngineCommandProcessor
                     $task->update(['status' => TaskProjection::COMPLETED, 'completed_at' => $task->completed_at ?? now(), 'row_version' => $task->row_version + 1]);
                     $instance = $task->instance;
                     AuditLogger::record('engine.task_completed', 'task_projection', $task->id, ['reconciled' => $result['reconciled'] ?? false], $task->process_instance_id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key]);
+                    break;
+                case EngineCommand::CANCEL:
+                    $instance = ProcessInstance::findOrFail($c->process_instance_id);
+                    $instance->update(['cancelled_at' => now()]);
+                    if (! empty($result['local'])) {
+                        InstanceCancellation::closeLocally($instance);
+                    }
+                    AuditLogger::record('instance.cancelled', 'process_instance', $instance->id, ['reason' => $instance->cancel_reason, 'reconciled' => $result['reconciled'] ?? false],
+                        $instance->id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key, 'object_name' => $instance->number]);
+                    $this->notifier->instanceCancelled($instance, (array) ($c->payload['openTaskIds'] ?? []));
                     break;
             }
         });
@@ -235,6 +263,10 @@ class EngineCommandProcessor
                 if ($task && $task->status === TaskProjection::COMPLETING) {
                     $task->update(['status' => $task->assignee_id ? TaskProjection::CLAIMED : TaskProjection::OPEN, 'completed_at' => null, 'completed_by' => null, 'row_version' => $task->row_version + 1]);
                 }
+            }
+            if ($c->command === EngineCommand::CANCEL && $c->process_instance_id) {
+                // o engine recusou: a solicitação segue em andamento e o cancelamento pode ser pedido de novo
+                ProcessInstance::whereKey($c->process_instance_id)->whereNull('cancelled_at')->update(['cancel_requested_at' => null, 'cancelled_by' => null, 'cancel_reason' => null]);
             }
             AuditLogger::record('engine.command_failed', 'engine_command', $c->id, ['command' => $c->command, 'error' => $message], $c->process_instance_id, outcome: 'failure', context: ['outbox_id' => $c->id, 'task_id' => $c->task_projection_id]);
         });

@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Integrations\Ax;
+namespace App\Packages\Ax2012;
 
 use App\Integrations\IntegrationUnavailable;
+use App\Packages\OperationTransport;
 
 /**
  * Placeholder para REST_FACADE, AIF_WCF e SQL_READONLY_VIEW.
@@ -10,7 +11,7 @@ use App\Integrations\IntegrationUnavailable;
  * foram recebidos; por decisão de arquitetura, nenhum contrato é inventado.
  * Ao receber OpenAPI/WSDL/views aprovadas, implementar um transporte dedicado.
  */
-class UnconfiguredAxTransport implements AxTransport
+class UnconfiguredAxTransport implements OperationTransport
 {
     public function __construct(private readonly string $transport) {}
 

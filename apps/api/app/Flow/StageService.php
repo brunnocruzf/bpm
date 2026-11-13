@@ -133,6 +133,7 @@ class StageService
                 $stage->description = $attrs['description'] !== null ? mb_substr(strip_tags((string) $attrs['description']), 0, 2000) : null;
             }
             if (array_key_exists('config', $attrs)) {
+                $this->assertSlaConfig($stage, (array) $attrs['config']);
                 $stage->config = $this->sanitizeConfig($stage->stage_type, (array) $attrs['config']);
             }
             $stage->save();
@@ -390,8 +391,8 @@ class StageService
         };
     }
 
-    /** @return array<string,mixed> */
-    private function sanitizeConfig(string $type, array $config): array
+    /** Configuração de etapa só com as chaves conhecidas do tipo (usada pelo editor e pela importação de pacote). @return array<string,mixed> */
+    public function sanitizeConfig(string $type, array $config): array
     {
         $groups = fn ($list) => array_values(array_filter(array_map('strval', (array) $list), fn ($g) => preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', $g)));
 
@@ -399,6 +400,13 @@ class StageService
             Stage::USER_TASK => array_filter([
                 'notifyAssignee' => $this->notifyAssigneeConfig($config['notifyAssignee'] ?? null),
                 'slaDays' => isset($config['slaDays']) && $config['slaDays'] !== '' ? (int) $config['slaDays'] : null,
+                'slaValue' => isset($config['slaValue']) && $config['slaValue'] !== '' ? (int) $config['slaValue'] : null,
+                'slaUnit' => in_array($config['slaUnit'] ?? null, ['hours', 'days', 'business_hours', 'business_days'], true) ? $config['slaUnit'] : null,
+                'escalation' => $this->escalationConfig($config['escalation'] ?? null),
+                'onDue' => in_array($config['onDue'] ?? 'none', ['none', 'route', 'auto_complete'], true) ? ($config['onDue'] ?? 'none') : 'none',
+                'dueTargetKey' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['dueTargetKey'] ?? '')) ? $config['dueTargetKey'] : null,
+                'dueAnswers' => is_array($config['dueAnswers'] ?? null) ? $config['dueAnswers'] : null,
+                'reminders' => $this->remindersConfig($config['reminders'] ?? null),
                 'notifyOnComplete' => $groups($config['notifyOnComplete'] ?? []) ?: null,
                 'actionPlan' => in_array($config['actionPlan']['mode'] ?? null, ['capture', 'execute'], true)
                     ? ['mode' => $config['actionPlan']['mode'], 'field' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['actionPlan']['field'] ?? '')) ? $config['actionPlan']['field'] : 'acoes']
@@ -418,6 +426,57 @@ class StageService
         };
     }
 
+    /** @param array<string,mixed> $config */
+    private function assertSlaConfig(Stage $stage, array $config): void
+    {
+        if ($stage->stage_type !== Stage::USER_TASK || ! array_key_exists('slaValue', $config)) {
+            return;
+        }
+        $unit = $config['slaUnit'] ?? null;
+        $value = filter_var($config['slaValue'], FILTER_VALIDATE_INT);
+        $max = in_array($unit, ['hours', 'business_hours'], true) ? 8760 : 365;
+        if ($value === false || $value < 1 || $value > $max || ! in_array($unit, ['hours', 'days', 'business_hours', 'business_days'], true) || (isset($config['slaDays']) && $config['slaDays'] !== '')) {
+            throw ApiProblem::validation(['config.slaValue' => ["O prazo da etapa “{$stage->name}” deve ser de 1 a 8.760 horas ou de 1 a 365 dias."]]);
+        }
+    }
+
+    /** @return list<array<string,mixed>>|null */
+    private function escalationConfig(mixed $escalations): ?array
+    {
+        if ($escalations === null || $escalations === []) {
+            return null;
+        }
+        if (! is_array($escalations) || count($escalations) > 3) {
+            throw ApiProblem::validation(['config.escalation' => ['Configure no máximo três níveis de escalonamento.']]);
+        }
+        $out = [];
+        foreach ($escalations as $i => $item) {
+            $trigger = (array) ($item['trigger'] ?? []);
+            $action = (array) ($item['action'] ?? []);
+            $mode = $trigger['mode'] ?? null;
+            $value = filter_var($trigger['value'] ?? null, FILTER_VALIDATE_INT);
+            if (! in_array($mode, ['at_due', 'business_hours_after'], true) || ($mode === 'business_hours_after' && ($value === false || $value < 1 || $value > 8760))) {
+                throw ApiProblem::validation(["config.escalation.$i.trigger" => ['Configure o gatilho no vencimento ou após um período de horas úteis.']]);
+            }
+            $type = $action['type'] ?? null;
+            $recipient = $action['recipient'] ?? null;
+            $group = $action['groupKey'] ?? null;
+            $target = $action['targetKey'] ?? null;
+            if (! in_array($type, ['notify', 'reassign', 'route'], true)
+                || ($type === 'notify' && (! in_array($recipient, ['manager', 'group', 'owner'], true) || ($recipient === 'group' && ! preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', (string) $group))))
+                || ($type === 'reassign' && ! preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', (string) $group))
+                || ($type === 'route' && ! preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) $target))) {
+                throw ApiProblem::validation(["config.escalation.$i.action" => ['Configure uma ação válida para o escalonamento.']]);
+            }
+            $out[] = [
+                'trigger' => ['mode' => $mode, ...($mode === 'business_hours_after' ? ['value' => (int) $value] : [])],
+                'action' => array_filter(['type' => $type, 'recipient' => $recipient, 'groupKey' => $group, 'targetKey' => $target], fn ($v) => $v !== null),
+            ];
+        }
+
+        return $out;
+    }
+
     /** @return array<string,mixed>|null regra de atribuição; modo group não guarda chave */
     private function assignmentConfig(mixed $rule): ?array
     {
@@ -426,6 +485,27 @@ class StageService
         }
 
         return AssignmentRule::normalize($rule);
+    }
+
+    /** @return array{enabled:bool,before:array{mode:string,value:int},overdue:bool}|null */
+    private function remindersConfig(mixed $reminders): ?array
+    {
+        if ($reminders === null) {
+            return null;
+        }
+        if (! is_array($reminders)) {
+            throw ApiProblem::validation(['config.reminders' => ['Configuração de lembretes inválida.']]);
+        }
+        $before = (array) ($reminders['before'] ?? []);
+        $mode = $before['mode'] ?? 'percent';
+        $value = filter_var($before['value'] ?? 80, FILTER_VALIDATE_INT);
+        $min = $mode === 'percent' ? 10 : 1;
+        $max = $mode === 'percent' ? 95 : 720;
+        if (! in_array($mode, ['percent', 'hours'], true) || $value === false || $value < $min || $value > $max) {
+            throw ApiProblem::validation(['config.reminders.before' => ['Informe antecedência entre 10 e 95% ou entre 1 e 720 horas.']]);
+        }
+
+        return ['enabled' => (bool) ($reminders['enabled'] ?? false), 'before' => ['mode' => $mode, 'value' => (int) $value], 'overdue' => (bool) ($reminders['overdue'] ?? true)];
     }
 
     /**

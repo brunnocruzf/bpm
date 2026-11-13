@@ -11,6 +11,7 @@ use App\Models\FormSubmission;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
+use App\Models\StartDraft;
 use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
@@ -48,7 +49,11 @@ class InstanceService
             throw ApiProblem::conflict('A versão publicada ainda está sendo implantada no engine. Tente novamente em instantes.', 'deploy_pending');
         }
 
-        return $this->open($user, $catalog, $version, $data);
+        $instance = $this->open($user, $catalog, $version, $data);
+        // enviada: o rascunho da abertura sai; anexos usados já foram para a solicitação e os outros voltam a ser órfãos (M08)
+        StartDraft::where('user_id', $user->id)->where('catalog_id', $catalog->id)->delete();
+
+        return $instance;
     }
 
     /**
@@ -85,6 +90,9 @@ class InstanceService
                 'status' => ProcessInstance::STARTING,
                 'data' => [],
                 'started_at' => now('UTC'),
+                'due_at' => ! $test && isset($version->settings['targetDurationDays'])
+                    ? CarbonImmutable::now('UTC')->addDays((int) $version->settings['targetDurationDays'])
+                    : null,
             ]);
 
             $variables = [];

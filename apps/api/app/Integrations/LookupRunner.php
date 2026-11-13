@@ -4,20 +4,20 @@ namespace App\Integrations;
 
 use App\Forms\FieldCatalog;
 use App\Identity\EmployeeDirectory;
-use App\Integrations\Ax\AxGateway;
 use App\Integrations\Rest\RestIntegration;
 use App\Models\IntegrationEndpoint;
+use App\Packages\IntegrationPackages;
 
 /**
  * Executa a consulta de um campo "axlookup" dos formulários:
- *  - fontes fixas do PO 159 (tpr, item, purchaseOrder, supplier) → AxGateway (vínculo REST ou MOCK);
- *  - fontes "map:<chave>" criadas em Mapeamentos → AxGateway (vínculo REST; inativo falha);
+ *  - fontes fixas dos pacotes de integração (ex.: AX 2012: tpr, item, purchaseOrder, supplier) → OperationGateway (vínculo REST ou MOCK);
+ *  - fontes "map:<chave>" criadas em Mapeamentos → OperationGateway (vínculo REST; inativo falha);
  *  - fontes "api:<identificador>" → endpoint de leitura publicado no catálogo de integrações;
  *  - fonte interna "employee" → cadastro de usuários do BPM (matrícula e gestor sincronizados do Entra).
  */
 class LookupRunner
 {
-    public function __construct(private readonly AxGateway $ax, private readonly RestIntegration $rest, private readonly EmployeeDirectory $employees) {}
+    public function __construct(private readonly OperationGateway $gateway, private readonly RestIntegration $rest, private readonly EmployeeDirectory $employees) {}
 
     /** @return array<string,mixed>|null */
     public function run(string $source, string $value, ?string $processInstanceId = null): ?array
@@ -29,7 +29,7 @@ class LookupRunner
             return $this->rest->lookup($this->endpoint($source), $value, $processInstanceId);
         }
 
-        return $this->ax->lookup($this->operation($source), $value, $processInstanceId);
+        return $this->gateway->lookup($this->operation($source), $value, $processInstanceId);
     }
 
     public function transportName(string $source): string
@@ -41,12 +41,12 @@ class LookupRunner
             return 'REST:'.$this->endpoint($source)->connection->key;
         }
 
-        return $this->ax->transportName($this->operation($source));
+        return $this->gateway->transportName($this->operation($source));
     }
 
     private function operation(string $source): string
     {
-        $def = FieldCatalog::LOOKUP_SOURCES[$source] ?? BpmOperations::customLookupSources()[$source] ?? null;
+        $def = IntegrationPackages::lookupSources()[$source] ?? BpmOperations::customLookupSources()[$source] ?? null;
 
         return $def['operation'] ?? throw new IntegrationUnavailable('Fonte de consulta inexistente.', 'not_configured');
     }
