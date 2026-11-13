@@ -412,6 +412,8 @@ class StageService
                     ? ['mode' => $config['actionPlan']['mode'], 'field' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['actionPlan']['field'] ?? '')) ? $config['actionPlan']['field'] : 'acoes']
                     : null,
                 'assignment' => $this->assignmentConfig($config['assignment'] ?? null),
+                'allowPass' => ($config['allowPass'] ?? null) === true ?: null, // M13
+                'allowReturn' => ($config['allowReturn'] ?? null) === true ?: null, // M09
             ], fn ($v) => $v !== null),
             Stage::SERVICE_TASK => ['operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null],
             Stage::TIMER => ($config['mode'] ?? 'duration') === 'date'

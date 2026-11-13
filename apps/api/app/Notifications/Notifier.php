@@ -5,8 +5,12 @@ namespace App\Notifications;
 use App\Jobs\SendNotification;
 use App\Models\BpmGroup;
 use App\Models\DraftTest;
+use App\Models\InstanceComment;
 use App\Models\NotificationMessage;
 use App\Models\ProcessInstance;
+use App\Models\ReportJob;
+use App\Models\ReportSchedule;
+use App\Models\ReportScheduleRun;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Settings\SettingsRepository;
@@ -66,15 +70,20 @@ class Notifier
         if (! $stage || empty($cfg['enabled'])) {
             return [];
         }
-        if ($reason === 'reassigned' && empty($cfg['onReassign'])) {
+        if (in_array($reason, ['reassigned', 'passed'], true) && empty($cfg['onReassign'])) {
             return [];
         }
         $instance = $task->instance()->with('catalog')->first();
         if (! $instance) {
             return [];
         }
-        $recipients = $this->recipients->forTask($task, (string) ($cfg['groupPolicy'] ?? 'members'), $reason === 'reassigned' ? $task->assignee_id : null);
-        $baseKey = "task.assigned:{$instance->id}:{$task->id}";
+        $recipients = $this->recipients->forTask($task, (string) ($cfg['groupPolicy'] ?? 'members'), $reason === 'created' ? null : $task->assignee_id);
+        // passagem pelo responsável (M13): cada passagem avisa de novo, mesmo quando a tarefa volta a quem já a teve
+        $baseKey = match ($reason) {
+            'passed' => "task.passed:{$causationId}",
+            'returned' => "task.returned:{$task->id}", // tarefa nova da etapa reaberta (M09)
+            default => "task.assigned:{$instance->id}:{$task->id}",
+        };
         if ($recipients === []) {
             return [$this->enqueue([
                 'idempotency_key' => "$baseKey:none",
@@ -110,11 +119,53 @@ class Notifier
                 'body' => NotificationTemplate::render($template['body'], $vars),
                 'process_instance_id' => $instance->id,
                 'task_projection_id' => $task->id,
-                '_bell' => $reason === 'reassigned' ? 'task_reassigned' : null,
+                '_bell' => match ($reason) {
+                    'reassigned' => 'task_reassigned', 'passed', 'returned' => false, default => null
+                }, // passed e returned: o sino sai em taskPassed e taskReturned
             ], $causationId);
         }
 
         return $out;
+    }
+
+    /**
+     * M09: etapa reaberta por devolução. O sino "Tarefa devolvida: {etapa}" vai sempre a quem a recebe (a pessoa que a
+     * concluiu antes ou o grupo); o e-mail segue a etapa ("Enviar e-mail ao responsável").
+     */
+    public function taskReturned(TaskProjection $task, string $eventId): void
+    {
+        foreach ($this->recipients->forTask($task) as $r) {
+            if ($r['userId'] ?? null) {
+                $this->inApp->direct($r['userId'], 'task_returned', 'Tarefa devolvida: '.$task->name, $task->process_instance_id, $task->id, 'task.returned:'.$task->id);
+            }
+        }
+        $this->taskAssigned($task, 'returned', $eventId);
+    }
+
+    /**
+     * M13: o colega que recebe a tarefa sempre tem o sino (e o Teams, quando ligado) "Tarefa passada a você por {nome}";
+     * o e-mail segue a etapa, como na reatribuição ("Enviar e-mail ao responsável" com "também ao reatribuir").
+     */
+    public function taskPassed(TaskProjection $task, User $from, string $eventId): void
+    {
+        $this->inApp->direct((string) $task->assignee_id, 'task_passed', 'Tarefa passada a você por '.$from->name.': '.$task->name,
+            $task->process_instance_id, $task->id, 'task.passed:'.$eventId);
+        $this->taskAssigned($task, 'passed', $eventId);
+    }
+
+    public function instanceCommentMentioned(ProcessInstance $instance, InstanceComment $comment, User $from, User $recipient): void
+    {
+        $this->enqueue([
+            'idempotency_key' => 'instance.comment.mentioned:'.$comment->id.':'.$recipient->id,
+            'event' => 'instance.comment_mentioned',
+            'recipient' => 'user:'.$recipient->id,
+            'recipient_user_id' => $recipient->id,
+            'recipient_address' => $recipient->email,
+            'recipient_name' => $recipient->name,
+            'subject' => $from->name.' mencionou você',
+            'body' => 'Você foi mencionado por '.$from->name.' na solicitação '.$instance->number.'. Consulte: '.$this->url('/instances/'.$instance->id),
+            'process_instance_id' => $instance->id,
+        ]);
     }
 
     /** Enfileira lembrete ou aviso de vencimento sem incluir dados do formulário. */
@@ -269,6 +320,31 @@ class Notifier
         ]);
     }
 
+    /**
+     * M16: relatório agendado pronto. Só o link (quem abre entra com a própria conta); nada do conteúdo vai no e-mail.
+     */
+    public function scheduledReport(ReportJob $job, ReportScheduleRun $run, User $user): NotificationMessage
+    {
+        $schedule = $run->schedule;
+        $tz = (string) config('bpm.sequences.timezone');
+        $from = $run->period_from->format('d/m');
+        $to = $run->period_to->format('d/m/Y');
+        $label = ReportSchedule::PERIODS[$schedule->period] ?? '';
+        $subject = '['.$this->brand()['orgName'].'] '.$schedule->name.' — '.($schedule->period === 'previous_week' ? 'semana de ' : '')."$from a $to";
+        $body = "O relatório {$schedule->name}, com o período {$run->period_from->format('d/m/Y')} a $to ($label), está pronto.\n\n"
+            ."Por segurança, o arquivo não vai anexado: abra pelo link e entre com a sua conta. Você vê só o que tem permissão de ver.\n\n"
+            .'Abrir relatório: '.$this->url("/reports?job={$job->id}")
+            .($job->expires_at ? "\nO arquivo fica disponível até ".$job->expires_at->setTimezone($tz)->format('d/m/Y H:i').'.' : '')
+            ."\n\nVocê recebe este e-mail porque {$schedule->created_by_name} incluiu você neste agendamento.";
+
+        return $this->enqueue([
+            'idempotency_key' => "report.scheduled:{$job->id}", 'event' => 'report.scheduled', 'recipient' => 'user:'.$user->id,
+            'recipient_user_id' => $user->id, 'recipient_address' => $user->email, 'recipient_name' => $user->name,
+            'subject' => mb_substr($subject, 0, 200), 'body' => $body,
+            'state' => $user->email ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED, 'error_code' => $user->email ? null : 'no_recipient',
+        ]);
+    }
+
     /** Alerta operacional para administradores ativos (credencial inválida, trava de segurança...). */
     public function adminAlert(string $key, string $subject, string $body): void
     {
@@ -323,7 +399,9 @@ class Notifier
             SendNotification::dispatch($message->id)->onQueue('notifications')->afterCommit();
         }
         // sino e Teams: mesmos destinatários, mesmo ponto; o e-mail não depende deles
-        $this->inApp->fromMessage($message, $bell);
+        if ($bell !== false) {
+            $this->inApp->fromMessage($message, $bell);
+        }
 
         return $message;
     }

@@ -26,7 +26,7 @@ async function render(overrides = {}) {
   const wrapper = mount(TaskView, {
     props: { id: 't1' },
     global: {
-      stubs: { RouterLink: RouterLinkStub, ActionPlanPanel: true, TimelineList: true, AttachmentList: true, StatusPill: true, ReassignDialog: { props: ['visible'], template: '<div class="reassign" :data-open="visible" />' } },
+      stubs: { RouterLink: RouterLinkStub, ActionPlanPanel: true, TimelineList: true, AttachmentList: true, StatusPill: true, ReassignDialog: { props: ['visible'], template: '<div class="reassign" :data-open="visible" />' }, PassTaskDialog: { props: ['visible'], template: '<div class="pass" :data-open="visible" />' }, ReturnTaskDialog: { props: ['visible'], emits: ['done'], template: '<button class="return" :data-open="visible" @click="$emit(\'done\', \'09 — Avaliação de urgência\')" />' } },
     },
   })
   await flushPromises()
@@ -83,5 +83,60 @@ describe('ações da tarefa', () => {
 
     expect(wrapper.find('.stage-history').exists()).toBe(false)
     expect(wrapper.find('.current-stage-title').exists()).toBe(false)
+  })
+
+  it('passar a um colega (M13) só aparece com canPass e abre o diálogo', async () => {
+    expect(buttons(await render())).not.toContain('Passar a um colega')
+
+    const wrapper = await render({ candidateGroup: 'GEF', candidateGroupName: 'GEF', canPass: true })
+    await wrapper.findAll('.tm-heading button').find((b) => b.text() === 'Passar a um colega')!.trigger('click')
+
+    expect(wrapper.find('.pass').attributes('data-open')).toBe('true')
+  })
+
+  it('quem passou a tarefa vê o aviso no lugar do somente leitura genérico (M13)', async () => {
+    const wrapper = await render({
+      status: 'claimed', canWork: false, assignee: { id: 'u2', name: 'Helena — GEF' },
+      passedByYou: { toName: 'Helena — GEF', at: '2026-11-13T13:04:00Z' },
+    })
+
+    expect(wrapper.find('.o4-passed').text()).toContain('Você passou esta tarefa para Helena — GEF')
+    expect(wrapper.find('.o4-passed').text()).toContain('Você continua vendo a solicitação, mas não pode mais executá-la.')
+    expect(wrapper.text()).not.toContain('Somente leitura')
+    expect(buttons(wrapper)).not.toContain('Passar a um colega')
+  })
+
+  it('devolver à etapa anterior (M09) só aparece com canReturn e abre o diálogo', async () => {
+    expect(buttons(await render())).not.toContain('Devolver à etapa anterior')
+
+    const wrapper = await render({ canReturn: true })
+    await wrapper.findAll('.tm-heading button').find((b) => b.text() === 'Devolver à etapa anterior')!.trigger('click')
+
+    expect(wrapper.find('.return').attributes('data-open')).toBe('true')
+  })
+
+  it('depois de devolver acompanha o engine e vai para a solicitação quando a tarefa fica devolvida (M09)', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await render({ canReturn: true })
+      vi.mocked(api).mockResolvedValue(task({ status: 'returned', canReturn: false }) as never)
+      await wrapper.find('.return').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('A devolução para "09 — Avaliação de urgência" foi registrada')
+      expect(buttons(wrapper)).not.toContain('Devolver à etapa anterior')
+      await vi.advanceTimersByTimeAsync(1600)
+
+      expect(notify.success).toHaveBeenCalledWith('Solicitação OCP-1 devolvida para "09 — Avaliação de urgência".')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a tarefa reaberta mostra quem devolveu e o motivo (M09)', async () => {
+    const wrapper = await render({ returnedFrom: { fromStageName: '11 — Gerar RACF', byName: 'Gisele — Gestão de processos', reason: 'Faltou a justificativa de urgência.', at: '2026-11-13T13:21:00Z' } })
+
+    expect(wrapper.text()).toContain('Devolvida por Gisele — Gestão de processos')
+    expect(wrapper.text()).toContain('a partir de "11 — Gerar RACF". Motivo: "Faltou a justificativa de urgência."')
   })
 })

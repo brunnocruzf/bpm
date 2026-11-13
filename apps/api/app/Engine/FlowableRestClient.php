@@ -150,6 +150,26 @@ class FlowableRestClient
         return true;
     }
 
+    /**
+     * M09: move a instância de uma atividade para outra (changeState). 404 = instância não existe mais.
+     *
+     * @param  list<string>  $cancelActivityIds
+     * @param  list<string>  $startActivityIds
+     */
+    public function changeState(string $processInstanceId, array $cancelActivityIds, array $startActivityIds): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/change-state', [
+            'cancelActivityIds' => $cancelActivityIds,
+            'startActivityIds' => $startActivityIds,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'change-state');
+
+        return true;
+    }
+
     /** @return array<string,mixed>|null */
     public function historicProcess(string $processInstanceId): ?array
     {

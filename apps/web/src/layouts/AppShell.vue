@@ -10,12 +10,13 @@ import NotificationBell from '@/components/NotificationBell.vue'
 import { useNotifications } from '@/stores/notifications'
 import { useNotify } from '@/composables/notify'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
+import GlobalSearch from '@/components/GlobalSearch.vue'
 import { canOpen } from '@/permissions'
 
 const session = useSession()
 const notifications = useNotifications()
-const brand = useBranding()
 const notify = useNotify()
+const brand = useBranding()
 const route = useRoute()
 const router = useRouter()
 // o menu mostra só o que a pessoa pode abrir: a mesma regra do guarda do roteador (meta.permission)
@@ -23,7 +24,6 @@ const canSee = (name: string) => canOpen(session.can, router.resolve({ name }))
 const sidebarOpen = ref(false)
 const knowledgeOpen = ref(false)
 const userMenu = ref()
-const search = ref('')
 const newCategoryOpen = ref(false)
 const envLabel = computed(() => import.meta.env.VITE_ENV_LABEL || brand.branding.appName)
 const version = releaseVersion()
@@ -43,11 +43,6 @@ const menuItems = computed(() => [
     { label: 'Sair', icon: 'pi pi-sign-out', command: async () => { const entry = auth.loginRoute(); await session.logout(); router.push({ name: entry }) } },
   ] },
 ])
-
-function goSearch() {
-  const q = search.value.trim()
-  if (q) router.push({ name: 'monitor', query: { q } })
-}
 
 let timer: number | undefined
 onMounted(() => {
@@ -73,10 +68,7 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
         </template>
       </RouterLink>
     </div>
-    <form class="tm-search" role="search" @submit.prevent="goSearch">
-      <i class="pi pi-search" />
-      <input v-model="search" placeholder="Buscar solicitação por número (ex.: IRR-000001/26)..." aria-label="Buscar solicitação" />
-    </form>
+    <GlobalSearch />
     <div class="tm-top-actions">
       <NotificationBell />
       <div class="tm-user-name"><strong>{{ session.me?.name }}</strong>{{ session.me?.groups.map((g) => g.name).join(', ') || session.me?.area }}</div>

@@ -80,7 +80,7 @@ beforeAll(async () => {
   lib = await import('@formio/js')
   formio = await import('./formio')
   for (const type of formio.EDITABLE_TYPES) if (type !== 'axlookup') raw[type] = editForm(type)
-  own = new Set(formio.EDITABLE_TYPES.flatMap((t) => formio.editFormOverrides(t).flatMap((tab: any) => (tab.components ?? []).flatMap((c: any) => [c.label, c.tooltip]))).filter(Boolean))
+  own = new Set(formio.EDITABLE_TYPES.flatMap((t) => formio.editFormOverrides(t).flatMap((tab: any) => (tab.components ?? []).flatMap((c: any) => [c.label, c.tooltip, c.description]))).filter(Boolean))
   formio.setupFormio({ lookupSources: sources } as any)
 }, 60_000)
 
@@ -145,7 +145,7 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(titles('checkbox', 'display')).toEqual(['Identificação', 'Como o campo aparece', 'Comportamento']) // sem prefixo nem máscara
     expect(titles('textfield', 'validation')).toEqual(['Obrigatoriedade', 'Tamanho do texto', 'Formato do texto', 'Mensagem de erro'])
     expect(titles('number', 'validation')).toEqual(['Obrigatoriedade', 'Valores', 'Mensagem de erro'])
-    expect(titles('textfield', 'api')).toEqual(['Identificação', 'Dados sensíveis', 'Propriedades'])
+    expect(titles('textfield', 'api')).toEqual(['Identificação', 'Dados sensíveis', 'Busca global', 'Propriedades'])
     // cada título vem logo antes do primeiro campo âncora
     const display = tab('textfield', 'display').map((c: any) => c.key)
     expect(display.indexOf('tm-sec-display-0')).toBe(display.indexOf('label') - 1)
@@ -259,5 +259,39 @@ describe('destino da Consulta AX', () => {
 
     expect(formio.lookupTarget({ root }, 'nome')).toBe(target)
     expect(root.getComponent).toHaveBeenCalledWith('nome')
+  })
+})
+
+describe('busca global: campo pesquisável x sensível (M11)', () => {
+  const cases: [Record<string, any>, boolean][] = [
+    [{ key: 'codigoItem', type: 'textfield' }, false],
+    [{ key: 'cargo', type: 'textfield' }, false],
+    [{ key: 'urgencia', type: 'textfield' }, false],
+    [{ key: 'cpfColaborador', type: 'textfield' }, true],
+    [{ key: 'numero_rg', type: 'textfield' }, true],
+    [{ key: 'contatoCelular', type: 'textfield' }, true],
+    [{ key: 'contato', type: 'phoneNumber' }, true],
+    [{ key: 'observacao', type: 'textarea', properties: { tmsaSensitive: true } }, true],
+    [{ key: 'observacao', type: 'textarea', properties: { tmsaSensitive: 'false' } }, false],
+  ]
+
+  it('segue a regra do servidor (partes da chave, tipo telefone ou marcação)', () => {
+    for (const [c, sensitive] of cases) expect(formio.isSensitiveComponent(c), c.key).toBe(sensitive)
+  })
+
+  it('o gatilho que o Form.io avalia dá o mesmo resultado da função', () => {
+    // eslint-disable-next-line no-new-func
+    const trigger = new Function('data', `var result; ${formio.SENSITIVE_TRIGGER}; return result`)
+    for (const [c, sensitive] of cases) expect(trigger(c), c.key).toBe(sensitive)
+  })
+
+  it('a aba API tem "Pesquisável na busca global", bloqueado e desmarcado quando o campo é sensível', () => {
+    const api = formio.editFormOverrides('textfield').find((t: any) => t.key === 'api') as any
+    const searchable = api.components.find((c: any) => c.key === 'properties.tmsaSearchable')
+    const sensitive = api.components.find((c: any) => c.key === 'properties.tmsaSensitive')
+    expect(searchable.label).toBe('Pesquisável na busca global')
+    expect(searchable.logic[0].trigger.javascript).toBe(formio.SENSITIVE_TRIGGER)
+    expect(searchable.logic[0].actions.map((a: any) => a.name)).toEqual(['bloquear', 'desmarcar', 'ajuda'])
+    expect(sensitive.logic[0].actions[0].property.value).toBe('disabled')
   })
 })

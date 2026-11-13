@@ -25,12 +25,15 @@ class AttachmentService
 {
     public function __construct(private readonly VirusScanner $scanner) {}
 
-    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null): Attachment
+    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null): Attachment
     {
         if ($task && ! Access::canWork($user, $task)) {
             throw ApiProblem::forbidden('Você não pode anexar arquivos nesta tarefa.');
         }
-        if (! $task && ! $user->hasRole('initiator')) {
+        if (! $task && ! $instance && ! $user->hasRole('initiator')) {
+            throw ApiProblem::forbidden();
+        }
+        if ($instance && ! Access::canViewInstance($user, $instance)) {
             throw ApiProblem::forbidden();
         }
 
@@ -90,7 +93,7 @@ class AttachmentService
             'size' => (int) $file->getSize(),
             'sha256' => hash_file('sha256', $file->getRealPath()),
             'uploader_id' => $user->id,
-            'process_instance_id' => $task?->process_instance_id,
+            'process_instance_id' => $task ? $task->process_instance_id : $instance?->id,
             'task_projection_id' => $task?->id,
             'supplier_action_id' => $supplierActionId,
             'field_key' => $fieldKey && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', $fieldKey) ? $fieldKey : null,

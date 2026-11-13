@@ -29,6 +29,8 @@ class FakeFlowable
 
     public int $completeCalls = 0;
 
+    public int $changeStateCalls = 0;
+
     /** @var list<string> operações que devem aplicar e depois "perder" a resposta */
     public array $loseResponseOnce = [];
 
@@ -105,6 +107,23 @@ class FakeFlowable
             $this->endProcess($id, null, $query['deleteReason'] ?? 'deleted');
 
             return $this->maybeLose('delete', null, 204);
+        }
+        if ($method === 'POST' && preg_match('~^service/runtime/process-instances/([^/]+)/change-state$~', $path, $m)) {
+            if (! isset($this->instances[$m[1]]) || $this->instances[$m[1]]['ended']) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            $this->changeStateCalls++;
+            foreach ($this->tasks as $id => $t) {
+                if ($t['processInstanceId'] === $m[1] && in_array($t['taskDefinitionKey'], (array) $request['cancelActivityIds'], true)) {
+                    unset($this->tasks[$id]);
+                    $this->history[$id] = $t + ['endTime' => now()->toIso8601String(), 'deleteReason' => 'Change activity to '.implode(',', (array) $request['startActivityIds'])];
+                }
+            }
+            foreach ((array) $request['startActivityIds'] as $key) {
+                $this->createTask($m[1], $key);
+            }
+
+            return $this->maybeLose('change-state', null, 200);
         }
         if ($method === 'GET' && $path === 'service/runtime/process-instances') {
             $found = array_values(array_filter($this->instances, fn ($i) => $i['businessKey'] === ($query['businessKey'] ?? '') && ! $i['ended']));

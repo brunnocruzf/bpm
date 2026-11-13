@@ -36,6 +36,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'instances/:id', name: 'instance', component: () => import('./views/InstanceView.vue'), props: true },
       { path: 'notifications', name: 'notifications', component: () => import('./views/NotificationsView.vue') },
       { path: 'monitor', name: 'monitor', component: () => import('./views/MonitorView.vue') },
+      { path: 'search', name: 'search', component: () => import('./views/SearchView.vue') },
       { path: 'admin/groups', name: 'admin-groups', component: () => import('./views/admin/AdminGroupsView.vue'), meta: { permission: ['admin', 'design', 'settingsManage', 'processesManage'] } },
       { path: 'admin/integrations', name: 'admin-integrations', component: () => import('./views/admin/AdminIntegrationsView.vue'), meta: { permission: ['admin', 'audit', 'processesManage'] } },
       { path: 'reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { permission: ['reportsInstance', 'reportsOperational'] } },

@@ -35,6 +35,8 @@ final class VersionDiff
         'operation' => 'Integração alterada', 'onDue' => 'O que ocorre ao vencer o prazo alterado', 'dueTargetKey' => 'O que ocorre ao vencer o prazo alterado', 'dueAnswers' => 'O que ocorre ao vencer o prazo alterado',
         'escalation' => 'Escalonamento alterado', 'reminders' => 'Lembretes alterados', 'duration' => 'Tempo de espera alterado', 'mode' => 'Tempo de espera alterado', 'dateField' => 'Tempo de espera alterado',
         'result' => 'Resultado do fim alterado', 'terminate' => 'Resultado do fim alterado',
+        'allowPass' => 'Opção de passar a tarefa a um colega alterada',
+        'allowReturn' => 'Opção de devolver à etapa anterior alterada',
     ];
 
     /** Chaves de prazo e de e-mail tratadas à parte (prazo no detalhe da etapa; e-mail na seção Notificações). */

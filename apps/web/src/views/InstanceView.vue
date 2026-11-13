@@ -8,6 +8,7 @@ import StatusPill from '@/components/StatusPill.vue'
 import BpmnViewer from '@/components/runtime/BpmnViewer.vue'
 import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
+import InstanceComments from '@/components/runtime/InstanceComments.vue'
 import StageHistory from '@/components/runtime/StageHistory.vue'
 import CancelInstanceDialog from '@/components/runtime/CancelInstanceDialog.vue'
 import InstanceReportDialog from '@/components/reports/InstanceReportDialog.vue'
@@ -17,7 +18,8 @@ const props = defineProps<{ id: string }>()
 const notify = useNotify()
 const inst = ref<InstanceDetail | null>(null)
 const timeline = ref<TimelineEvent[]>([])
-const tab = ref<'timeline' | 'attachments' | 'actions'>('timeline')
+const tab = ref<'timeline' | 'comments' | 'attachments' | 'actions'>('timeline')
+const commentCount = ref(0)
 const session = useSession()
 const reportOpen = ref(false)
 const reportStage = ref<string | null>(null)
@@ -53,6 +55,7 @@ async function load() {
       api<{ data: TimelineEvent[] }>(`/process-instances/${props.id}/timeline`),
     ])
     inst.value = detail
+    commentCount.value = detail.comments?.length ?? 0
     timeline.value = tl.data
     window.clearTimeout(poll)
     // Enquanto o engine processa (start/conclusão/integração/timer/cancelamento), atualiza sozinho.
@@ -138,12 +141,14 @@ onBeforeUnmount(() => window.clearTimeout(poll))
 
     <div class="tm-tabbar">
       <button class="tm-tab" :class="{ active: tab === 'timeline' }" @click="tab = 'timeline'">Linha do tempo</button>
+      <button class="tm-tab" :class="{ active: tab === 'comments' }" @click="tab = 'comments'">Comentários <span class="tm-tab-count">{{ commentCount }}</span></button>
       <button class="tm-tab" :class="{ active: tab === 'attachments' }" @click="tab = 'attachments'">Anexos <span class="tm-tab-count">{{ inst.attachments.length }}</span></button>
       <button v-if="inst.supplierActions.length" class="tm-tab" :class="{ active: tab === 'actions' }" @click="tab = 'actions'">Plano de ação <span class="tm-tab-count">{{ inst.supplierActions.filter((a) => a.status !== 'superseded').length }}</span></button>
     </div>
 
     <section class="tm-panel tm-panel-body">
       <TimelineList v-if="tab === 'timeline'" :events="timeline" />
+      <InstanceComments v-else-if="tab === 'comments'" :instance-id="inst.id" @loaded="commentCount = $event" />
       <AttachmentList v-else-if="tab === 'attachments'" :items="inst.attachments" />
       <table v-else class="tm-table" style="min-width:0">
         <thead><tr><th>Ação</th><th>Responsável</th><th>Prazo</th><th>Status</th><th>Concluída por</th></tr></thead>

@@ -301,6 +301,17 @@ function userFieldLabel(key: string) {
             </select>
           </div>
         </div>
+        <div v-if="!isOpening" class="tm-field o4-exec">
+          <label>Ações do executor</label>
+          <label class="o4-chk">
+            <input type="checkbox" :checked="!!config.allowReturn" :disabled="!editable" @change="setConfig('allowReturn', ($event.target as HTMLInputElement).checked || undefined)" />
+            <span><b>Permite devolver à etapa anterior</b><small>Quem executa pode devolver a solicitação a uma etapa humana já concluída, com um motivo.</small></span>
+          </label>
+          <label class="o4-chk" :class="{ off: assignmentMode !== 'group' }">
+            <input type="checkbox" :checked="!!config.allowPass" :disabled="!editable || assignmentMode !== 'group'" @change="setConfig('allowPass', ($event.target as HTMLInputElement).checked || undefined)" />
+            <span><b>O responsável pode passar a tarefa</b><small>{{ assignmentMode === 'group' ? 'Pode passar a um colega ativo do mesmo grupo, com uma justificativa.' : 'Indisponível quando o responsável é definido por regra em "Quem executa?".' }}</small></span>
+          </label>
+        </div>
         <div class="tm-field">
           <label>Notificar ao concluir</label>
           <MultiSelect :model-value="config.notifyOnComplete ?? []" :options="groups" option-label="name" option-value="key" placeholder="Nenhum grupo" :disabled="!editable" display="chip" style="width:100%" @update:model-value="(v) => setConfig('notifyOnComplete', v)" />

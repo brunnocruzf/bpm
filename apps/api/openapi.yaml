@@ -218,7 +218,7 @@ components:
       required: [id, type, title, reference, url, createdAt]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [task_assigned, task_reassigned, task_reminder, task_overdue, task_escalated, instance_cancelled, instance_ended] }
+        type: { type: string, enum: [task_assigned, task_reassigned, task_passed, task_returned, task_reminder, task_overdue, task_escalated, instance_cancelled, instance_ended] }
         title: { type: string, description: "ex.: Nova tarefa: 11 — Gerar RACF" }
         subtitle: { type: string, nullable: true, description: "número · nome do fluxo" }
         reference: { type: object, properties: { kind: { type: string, enum: [task, instance] }, taskId: { type: string, nullable: true }, instanceId: { type: string } } }
@@ -453,6 +453,8 @@ components:
             dueTargetKey: { type: string, description: Rota dentro do mesmo fluxo }
             dueAnswers: { type: object, additionalProperties: true, description: Respostas fixas definidas pelo designer para auto_complete }
             reminders: { description: "Só em user_task com slaDays ou slaValue; ausente = desligado", oneOf: [{ $ref: '#/components/schemas/StageReminders' }, { type: 'null' }] }
+            allowReturn: { type: boolean, description: "M09: quem executa pode devolver a solicitação a uma etapa humana já concluída, com motivo. Só user_task; ausente = desligado" }
+            allowPass: { type: boolean, description: "M13: o responsável pode passar a tarefa a um colega do mesmo grupo. Só user_task; ausente = desligado. Sem efeito com assignment (atribuição por regra, ADR-0020)" }
         form: { type: [object, 'null'], properties: { formKey: { type: string }, title: { type: string }, fieldCount: { type: integer } } }
         outgoing:
           type: array
@@ -505,7 +507,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        status: { type: string, enum: [open, claimed, completing, completed, cancelled] }
+        status: { type: string, enum: [open, claimed, completing, completed, cancelled, returned], description: "returned (M09): saiu da etapa por devolução, sem submissão. Durante a devolução a tarefa fica completing" }
         candidateGroup: { type: [string, 'null'], description: Nulo em tarefa atribuída diretamente a uma pessoa }
         dueAt: { type: [string, 'null'], format: date-time }
         rowVersion: { type: integer, description: ETag para concorrência otimista }
@@ -513,6 +515,126 @@ components:
         canClaim: { type: boolean }
         canRelease: { type: boolean, description: Falso em tarefa sem grupo }
         canReassign: { type: boolean, description: Exige processes.manage }
+        canReturn: { type: boolean, description: "M09: etapa com allowReturn, tarefa aberta ou assumida e quem pergunta pode executá-la. A lista de destinos pode vir vazia ou toda indisponível" }
+        canPass: { type: boolean, description: "M13: quem assumiu a tarefa, em etapa com allowPass e grupo candidato, pode passá-la a um colega" }
+    InstanceComment:
+      type: object
+      required: [id, author, body, createdAt, hidden, attachments, canHide]
+      properties:
+        id: { type: string, format: uuid }
+        author: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        hidden: { type: boolean }
+        hiddenBy: { type: [object, 'null'], properties: { name: { type: string }, reason: { type: string }, at: { type: string, format: date-time } } }
+        attachments: { type: array, items: { type: object } }
+        canHide: { type: boolean }
+    InstanceCommentPerson:
+      type: object
+      required: [id, name, area]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        area: { type: [string, 'null'] }
+    ReportScheduleInput:
+      type: object
+      required: [name, reportType, format, period, frequency, time, recipientIds]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        reportType: { type: string, description: "Chave de GET /reports/catalog (operational)" }
+        format: { type: string, enum: [xlsx, csv, pdf] }
+        flowKey: { type: [string, 'null'], description: null = todos os fluxos }
+        period: { type: string, enum: [previous_week, previous_month, last_7_days, last_30_days], description: "Calculado a cada envio, a partir da data do envio, e aplicado como abertura de/até" }
+        frequency: { type: string, enum: [weekly, monthly] }
+        weekday: { type: [integer, 'null'], minimum: 1, maximum: 7, description: "weekly: 1 = segunda … 7 = domingo" }
+        monthDay: { type: [integer, 'null'], minimum: 1, maximum: 28, description: monthly }
+        time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', description: Fuso da organização }
+        recipientIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+    ReportSchedule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        reportType: { type: string }
+        reportLabel: { type: string }
+        format: { type: string, enum: [xlsx, csv, pdf] }
+        flowKey: { type: [string, 'null'] }
+        flowName: { type: [string, 'null'] }
+        period: { type: string }
+        periodLabel: { type: string, examples: ['semana anterior'] }
+        frequency: { type: string, enum: [weekly, monthly] }
+        weekday: { type: [integer, 'null'] }
+        monthDay: { type: [integer, 'null'] }
+        time: { type: string }
+        recipients: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, eligible: { type: boolean, description: "Tem reports.operational agora; false = será pulado no próximo envio" } } } }
+        status: { type: string, enum: [active, paused] }
+        nextRunAt: { type: [string, 'null'], format: date-time }
+        lastRunAt: { type: [string, 'null'], format: date-time }
+        createdByName: { type: string }
+        canEdit: { type: boolean }
+    ReportScheduleRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        scheduledFor: { type: string, format: date-time }
+        periodFrom: { type: string, format: date }
+        periodTo: { type: string, format: date }
+        status: { type: string, enum: [sending, sent, partial, failed], description: "sent = todos; partial = parte (algum pulado ou falhou); failed = nenhum; sending = ainda gerando ou com nova tentativa de e-mail" }
+        sentCount: { type: integer }
+        recipientCount: { type: integer }
+        recipients: { type: array, items: { type: object, properties: { userId: { type: string, format: uuid }, name: { type: string }, status: { type: string, enum: [pending, sent, skipped, failed] }, reason: { type: [string, 'null'], examples: ['ficou sem permissão de relatórios operacionais'] } } } }
+    SearchResult:
+      type: object
+      required: [id, number, flowKey, flowName, requesterName, status, startedAt, currentStages, match]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        flowKey: { type: string }
+        flowName: { type: string }
+        requesterName: { type: string }
+        status: { type: string, enum: [starting, running, completed, cancelled, error] }
+        startedAt: { type: string, format: date-time }
+        currentStages: { type: array, items: { type: string }, description: Nomes das etapas em aberto }
+        match:
+          description: "Onde achou (prioridade: protocolo, solicitante, campo). label só em field"
+          oneOf: [{ type: object, required: [kind, label, value], properties: { kind: { type: string, enum: [number, requester, field] }, label: { type: [string, 'null'] }, value: { type: string } } }, { type: 'null' }]
+    TaskColleague:
+      type: object
+      required: [id, name, area, openTasks]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        area: { type: [string, 'null'] }
+        openTasks: { type: integer, description: Tarefas abertas ou assumidas atribuídas à pessoa }
+    ReturnTarget:
+      type: object
+      required: [stageKey, stageName, completedByName, completedAt, reopensTo, groupName, available, unavailableReason, unavailableText]
+      properties:
+        stageKey: { type: string }
+        stageName: { type: string }
+        completedByName: { type: [string, 'null'] }
+        completedAt: { type: [string, 'null'], format: date-time }
+        reopensTo: { description: "Quem concluiu a etapa antes, se ainda ativo e executor; null = vai ao grupo (groupName)", oneOf: [{ type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }, { type: 'null' }] }
+        groupName: { type: [string, 'null'] }
+        available: { type: boolean }
+        unavailableReason: { type: [string, 'null'], enum: [parallel_open, parallel_branch, integration, null] }
+        unavailableText: { type: [string, 'null'], description: "Texto pronto para a tela, ex.: 'Não disponível: depois dela já houve uma integração com outro sistema, e repeti-la repetiria o efeito.'" }
+    TaskReturnedFrom:
+      type: object
+      description: "M09 (GET /tasks/{id}): a tarefa nasceu de uma devolução; senão null"
+      required: [fromStageName, byName, reason, at]
+      properties:
+        fromStageName: { type: [string, 'null'] }
+        byName: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        at: { type: string, format: date-time }
+    TaskPassedByYou:
+      type: object
+      description: "M13 (GET /tasks/{id}): a última passagem foi feita por quem pergunta e a tarefa segue aberta com outra pessoa; senão null"
+      required: [toName, at]
+      properties:
+        toName: { type: string }
+        at: { type: string, format: date-time }
     HistoryEntry:
       type: object
       required: [id, kind, stageKey, stageName, authorName, createdAt, revision]
@@ -1141,9 +1263,137 @@ paths:
   /process-instances/{id}/timeline:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Linha do tempo filtrada. Eventos novos: instance.cancel_requested e instance.cancelled (motivo em data.reason; N01), task.reminder_sent e task.overdue_notified (N02)", responses: { '200': { description: OK } } }
+  /process-instances/{id}/comments:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "N09: comentários visíveis da solicitação, em ordem"
+      responses:
+        '200':
+          description: Comentários visíveis e pessoas que podem ser mencionadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, people]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InstanceComment' } }
+                  people: { type: array, items: { $ref: '#/components/schemas/InstanceCommentPerson' } }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      summary: "N09: adiciona comentário puro, com menções e anexos já enviados para a solicitação"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 5000 }
+                mentionedUserIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+                attachmentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comment]
+                properties:
+                  comment: { $ref: '#/components/schemas/InstanceComment' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "comments_closed | attachment_scan_pending", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /process-instances/{id}/comments/{commentId}/hide:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "N09: oculta comentário; somente processes.manage, com motivo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3, maxLength: 500 } } }
+      responses:
+        '200':
+          description: Comentário ocultado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comment]
+                properties:
+                  comment: { $ref: '#/components/schemas/InstanceComment' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /submissions/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Submissão com schema da época (somente leitura)", responses: { '200': { description: OK } } }
+  /search:
+    get:
+      summary: "M11: busca global. Acha solicitações pelo protocolo (exato ou prefixo), pelo nome do solicitante e pelos campos marcados como pesquisáveis (properties.tmsaSearchable = 'true'; campo sensível é recusado ao salvar o formulário). Sempre filtrada pelo que a pessoa pode ver; solicitações de teste nunca aparecem. Sem acento e sem diferença de caixa. Ordem: protocolo exato, prefixo de protocolo, depois as mais recentes. flows (só na página 1): fluxos cujo nome contém o termo, até 5, com runningCount = solicitações em andamento que a pessoa vê"
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 5, maximum: 50, default: 20 }, description: "20 no topo; 'Ver todos os resultados' pagina" }
+        - { name: scope, in: query, schema: { type: string, enum: [top, all], default: all }, description: "top (busca do topo): conta só até 100; acima disso total = 100 e totalCapped = true ('mais de 100'). all ('Ver todos'): contagem exata" }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [query, data, meta, flows]
+                properties:
+                  query: { type: string }
+                  data: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
+                  meta: { type: object, properties: { page: { type: integer }, total: { type: integer }, totalCapped: { type: boolean, description: "Só com scope=top: há mais de 100 resultados" }, lastPage: { type: integer } } }
+                  flows: { type: array, items: { type: object, required: [key, name, runningCount], properties: { key: { type: string }, name: { type: string }, runningCount: { type: integer } } } }
+        '422': { description: "validation_failed: q com menos de 3 caracteres ('Digite pelo menos 3 caracteres para buscar.')", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/Problem' }
+  /report-schedules:
+    get:
+      summary: "M16: relatórios agendados (reports.operational). Lista os que a pessoa criou; o administrador vê todos"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ReportSchedule' } } } } } } }
+        '403': { description: "Sem reports.operational: 'Agendar relatórios exige a permissão de relatórios operacionais.'", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    post:
+      summary: "M16: cria o agendamento. nextRunAt é calculado no fuso da organização"
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ReportScheduleInput' } } } }
+      responses:
+        '201': { description: Criado, content: { application/json: { schema: { $ref: '#/components/schemas/ReportSchedule' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { description: "validation_failed: name, reportType, format, flowKey, period, frequency, weekday, monthDay, time, recipientIds ('{nome} não tem permissão de relatórios operacionais.' | 'Destinatário não encontrado.' | 'Escolha de 1 a 20 destinatários.')", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /report-schedules/recipients:
+    get:
+      summary: "M16: quem pode receber (contas ativas com reports.operational), por nome"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, required: [id, name, area], properties: { id: { type: string, format: uuid }, name: { type: string }, area: { type: [string, 'null'] } } } } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /report-schedules/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      summary: "M16: edita (quem criou ou o administrador; os demais recebem 404). Ativo: nextRunAt é recalculado"
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ReportScheduleInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReportSchedule' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /report-schedules/{id}/pause:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { summary: "M16: pausa (nextRunAt = null)", responses: { '200': { description: ReportSchedule }, '404': { $ref: '#/components/responses/Problem' } } }
+  /report-schedules/{id}/resume:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { summary: "M16: retoma a partir do próximo horário da agenda (envio perdido não é recuperado)", responses: { '200': { description: ReportSchedule }, '404': { $ref: '#/components/responses/Problem' } } }
+  /report-schedules/{id}/runs:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "M16: histórico (até 50 envios, do mais recente). A situação de cada destinatário inclui a entrega do e-mail lida do outbox"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { schedule: { $ref: '#/components/schemas/ReportSchedule' }, data: { type: array, items: { $ref: '#/components/schemas/ReportScheduleRun' } } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
   /tasks:
     get:
       summary: Inbox
@@ -1152,7 +1402,7 @@ paths:
       responses: { '200': { description: OK } }
   /tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho, histórico e plano de ação", responses: { '200': { description: OK } } }
+    get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho, histórico e plano de ação. passedByYou: TaskPassedByYou ou null (M13); returnedFrom: TaskReturnedFrom ou null (M09), e em tarefa reaberta data vem com as respostas anteriores; na timeline, task.returned ('Solicitação devolvida', detalhe 'Nome · de \"X\" para \"Y\" · Motivo: \"…\"') e task.reopened ('Etapa \"Y\" reaberta', detalhe 'Nome, que a concluiu antes' ou 'Grupo: …'), e a tarefa reaberta não gera 'disponível'; na timeline, task.reassigned com data.by = self vem com o título 'Tarefa passada a um colega' e o detalhe 'de X para Y · Motivo: \"…\"'", responses: { '200': { description: OK } } }
   /tasks/{id}/claim:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Assume a tarefa", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
@@ -1162,6 +1412,50 @@ paths:
   /tasks/{id}/reassign:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Reatribui (processes.manage) com justificativa auditada. Com grupo, o destino precisa pertencer a ele; sem grupo, precisa ser elegível pela regra da etapa", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+  /tasks/{id}/colleagues:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "M13: colegas ativos do grupo candidato que executam tarefas, sem quem pergunta, por nome, com o número de tarefas abertas atribuídas a cada um"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/TaskColleague' } } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "task_pass_not_claimed | task_pass_disabled | task_pass_dynamic | task_pass_no_group (mesmos de POST pass)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /tasks/{id}/pass:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "M13: quem assumiu a tarefa a passa a um colega ativo do mesmo grupo. Audita task.reassigned com data.by = self; o colega recebe o sino task_passed e o e-mail da etapa quando notifyAssignee.onReassign está ligado. Quem passou continua vendo a solicitação, sem executar (TaskDetail.passedByYou)"
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [userId, justification], properties: { userId: { type: string, format: uuid }, justification: { type: string, minLength: 10, maxLength: 500 } } }
+      responses:
+        '200': { description: TaskSummary de quem passou (canWork false), content: { application/json: { schema: { $ref: '#/components/schemas/TaskSummary' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "task_pass_not_claimed (só quem assumiu a tarefa) | task_pass_disabled (etapa sem allowPass) | task_pass_dynamic (regra de atribuição, ADR-0020) | task_pass_no_group (tarefa sem grupo candidato)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { description: "validation_failed: userId (não é colega ativo do grupo) ou justification (10 a 500 caracteres)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /tasks/{id}/return-targets:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "M09: etapas humanas já concluídas nesta solicitação (a conclusão mais recente de cada uma, da mais recente para a mais antiga), sem a etapa atual, com disponibilidade e motivo"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ReturnTarget' } } } } } } }
+        '403': { description: "Quem pergunta não pode executar a etapa", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "task_return_disabled (etapa sem allowReturn)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /tasks/{id}/return:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "M09: devolve a solicitação a uma etapa já concluída. Audita task.returned (origem, destino, motivo) e grava o comando MOVE no outbox; a tarefa fica completing até o engine confirmar e então returned. A etapa de destino reabre (task.reopened) com as respostas anteriores (TaskDetail.data) para quem a concluiu antes, se ativo, senão para o grupo, com o sino task_returned. A nova resposta é uma revisão"
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [targetStageKey, reason], properties: { targetStageKey: { type: string }, reason: { type: string, minLength: 10, maxLength: 500 } } }
+      responses:
+        '202': { description: Aceito; processando no engine, content: { application/json: { schema: { type: object, required: [task, message], properties: { task: { $ref: '#/components/schemas/TaskSummary' }, message: { type: string } } } } } }
+        '403': { description: "Quem pergunta não pode executar a etapa", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: "task_return_disabled | task_return_unavailable (com unavailableReason: parallel_open, parallel_branch ou integration; detail = unavailableText) | task_unavailable (já concluída, devolvida ou fora do engine)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { description: "validation_failed: targetStageKey (não é etapa humana já concluída desta solicitação) ou reason (10 a 500 caracteres)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /tasks/{id}/draft:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put: { summary: "Salva rascunho (não validado)", responses: { '200': { description: OK } } }
@@ -1183,7 +1477,7 @@ paths:
       requestBody:
         content:
           multipart/form-data:
-            schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, taskId: { type: string, format: uuid }, fieldKey: { type: string } } }
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, taskId: { type: string, format: uuid }, processInstanceId: { type: string, format: uuid, description: "N09: anexo para comentário da solicitação" }, fieldKey: { type: string } } }
       responses: { '201': { description: "Criado; inclui avStatus" }, '422': { $ref: '#/components/responses/Problem' } }
   /attachments/{id}/url:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1556,7 +1850,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IdempotencyKey' }]
     post:
       summary: Relatório da solicitação (resumo, etapas selecionadas ou completo) a partir dos snapshots
-      requestBody: { content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [summary, stages, full] }, stages: { type: array, items: { type: string } } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [summary, stages, full] }, stages: { type: array, items: { type: string } }, includeComments: { type: boolean, default: false, description: "Inclui comentários não ocultos no relatório completo" } } } } } }
       responses: { '202': { description: Job na fila }, '404': { $ref: '#/components/responses/Problem' } }
   /reports/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]

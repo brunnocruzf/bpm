@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\DraftHistoryController;
 use App\Http\Controllers\Api\V1\DraftTestController;
 use App\Http\Controllers\Api\V1\FlowController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\InstanceCommentController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\LookupController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
@@ -27,11 +28,15 @@ use App\Http\Controllers\Api\V1\NotificationCenterController;
 use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ReportScheduleController;
 use App\Http\Controllers\Api\V1\ResultsController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\StageNotificationController;
 use App\Http\Controllers\Api\V1\StartDraftController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskPassController;
+use App\Http\Controllers\Api\V1\TaskReturnController;
 use App\Http\Controllers\Api\V1\TestScenarioController;
 use App\Http\Controllers\Api\V1\UserPhotoController;
 use App\Http\Controllers\Api\V1\UserViewController;
@@ -177,6 +182,9 @@ Route::prefix('v1')->group(function () {
         Route::get('process-instances/metrics', [InstanceController::class, 'metrics']);
         Route::get('process-instances/{id}', [InstanceController::class, 'show'])->whereUuid('id');
         Route::get('process-instances/{id}/timeline', [InstanceController::class, 'timeline'])->whereUuid('id');
+        Route::get('process-instances/{id}/comments', [InstanceCommentController::class, 'index'])->whereUuid('id');
+        Route::post('process-instances/{id}/comments', [InstanceCommentController::class, 'store'])->whereUuid('id')->middleware('throttle:30,1');
+        Route::post('process-instances/{id}/comments/{commentId}/hide', [InstanceCommentController::class, 'hide'])->whereUuid('id')->whereUuid('commentId');
         Route::post('process-instances/{id}/cancel', [InstanceController::class, 'cancel'])->whereUuid('id')->middleware('throttle:20,1');
         Route::get('submissions/{id}', [ResultsController::class, 'show'])->whereUuid('id');
         Route::post('process-instances/{id}/reports', [ReportController::class, 'storeForInstance'])->whereUuid('id')->middleware('throttle:20,1');
@@ -188,6 +196,20 @@ Route::prefix('v1')->group(function () {
         Route::get('reports/{id}', [ReportController::class, 'show'])->whereUuid('id');
         Route::get('reports/{id}/download', [ReportController::class, 'download'])->whereUuid('id')->middleware('throttle:60,1');
 
+        // Relatórios agendados (M16): reports.operational; edita quem criou ou o administrador
+        Route::prefix('report-schedules')->controller(ReportScheduleController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('recipients', 'recipients');
+            Route::post('/', 'store')->middleware('throttle:20,1');
+            Route::put('{id}', 'update')->whereUuid('id')->middleware('throttle:30,1');
+            Route::post('{id}/pause', 'pause')->whereUuid('id');
+            Route::post('{id}/resume', 'resume')->whereUuid('id');
+            Route::get('{id}/runs', 'runs')->whereUuid('id');
+        });
+
+        // Busca global (M11): só o que a pessoa pode ver
+        Route::get('search', [SearchController::class, 'index'])->middleware('throttle:60,1');
+
         // Tarefas
         Route::get('tasks', [TaskController::class, 'index']);
         Route::prefix('tasks/{id}')->whereUuid('id')->group(function () {
@@ -195,6 +217,10 @@ Route::prefix('v1')->group(function () {
             Route::post('claim', [TaskController::class, 'claim']);
             Route::post('release', [TaskController::class, 'release']);
             Route::post('reassign', [TaskController::class, 'reassign']);
+            Route::get('colleagues', [TaskPassController::class, 'colleagues']);
+            Route::post('pass', [TaskPassController::class, 'pass'])->middleware('throttle:30,1');
+            Route::get('return-targets', [TaskReturnController::class, 'targets']);
+            Route::post('return', [TaskReturnController::class, 'store'])->middleware('throttle:20,1');
             Route::put('draft', [TaskController::class, 'saveDraft']);
             Route::post('complete', [TaskController::class, 'complete']);
             Route::post('actions/{actionId}/complete', [TaskController::class, 'completeAction'])->whereUuid('actionId');

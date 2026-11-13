@@ -45,6 +45,9 @@ class TaskProjection extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Devolvida a uma etapa anterior (M09): saiu do engine pelo MOVE, sem submissão. */
+    public const RETURNED = 'returned';
+
     public const ACTIVE = [self::OPEN, self::CLAIMED, self::COMPLETING];
 
     protected $table = 'task_projection';

@@ -14,6 +14,7 @@ use App\Models\TaskProjection;
 use App\Notifications\Notifier;
 use App\Runtime\AssignmentResolver;
 use App\Runtime\BusinessTimeCalculator;
+use App\Runtime\TaskReturn;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use Carbon\CarbonImmutable;
@@ -54,6 +55,11 @@ class ProjectionSync
                     continue;
                 }
                 $assignment = $this->assignments->forTask($stage, $instance);
+                // M09: etapa reaberta por devolução vai a quem a concluiu antes, se ainda ativo
+                $return = TaskReturn::pendingFor($instance, $stage);
+                if ($return) {
+                    $assignment = TaskReturn::assignment($return, $assignment);
+                }
                 $createdAt = ! empty($et['createTime']) ? CarbonImmutable::parse($et['createTime']) : CarbonImmutable::now('UTC');
                 $unit = (string) ($stage->config['slaUnit'] ?? 'days');
                 $value = (int) ($stage->config['slaValue'] ?? $stage->config['slaDays'] ?? 0);
@@ -81,6 +87,11 @@ class ProjectionSync
                 $created[] = $task;
                 // Entrada na etapa: o engine já confirmou a tarefa (nunca antes da transição BPMN).
                 $event = AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('task.created', 'task_projection', $task->id, ['group' => $task->candidate_group, 'due' => $task->due_at?->toIso8601String()], $instance->id, context: ['object_name' => $task->name]));
+                if ($return) {
+                    AuditContext::as('engine/reconciliador', fn () => TaskReturn::reopened($task, $return, $event->id));
+
+                    continue; // reaberta: sem decisões a registrar e com aviso próprio
+                }
                 $this->recordAssignment($task, $assignment, $instance, $event->id);
                 foreach ($this->decisionsLeadingTo($stage, $stages) as $decision) {
                     AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('instance.branch_taken', 'process_stage_version', $decision['gatewayId'], ['gateway' => $decision['gateway'], 'path' => $decision['path'], 'target' => $stage->name, 'ambiguous' => $decision['ambiguous']], $instance->id, context: ['stage_key' => $stage->stage_key, 'task_id' => $task->id, 'causation_id' => $event->id]));
