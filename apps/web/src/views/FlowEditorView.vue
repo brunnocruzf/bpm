@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
+import Menu from 'primevue/menu'
 import { api, ApiError, errorMessage, saveBlob } from '@/api/http'
 import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
@@ -445,6 +446,22 @@ const canTest = computed(() => isDraft.value && session.can('design'))
 const draftTest = useDraftTest(() => base.value, async () => (Object.keys(pending).length ? await autosave() : true))
 const testBlocked = computed(() => errorCount.value > 0)
 const testLabel = computed(() => (draftTest.phase.value === 'saving' ? 'Salvando antes de testar…' : draftTest.phase.value === 'preparing' ? 'Preparando o teste…' : 'Testar rascunho'))
+// rótulo da barra estreita
+const testShort = computed(() => (draftTest.phase.value === 'saving' ? 'Salvando…' : draftTest.phase.value === 'preparing' ? 'Preparando…' : 'Testar'))
+
+// menu "Mais" da barra (só quando não cabe): descartar o rascunho ou excluir o fluxo, em vermelho
+const moreMenu = ref<InstanceType<typeof Menu> | null>(null)
+const moreBtn = ref<HTMLButtonElement | null>(null)
+const moreOpen = ref(false)
+const moreItems = computed(() => [
+  flow.value?.publishedVersion
+    ? { label: 'Descartar rascunho', icon: 'pi pi-trash', hint: 'Descarta só o rascunho; a versão publicada continua', danger: true, disabled: busy.value, command: () => { deleting.value = 'draft' } }
+    : { label: 'Excluir fluxo', icon: 'pi pi-trash', hint: 'O fluxo nunca foi publicado: pode ser excluído', danger: true, disabled: busy.value, command: () => { deleting.value = 'flow' } },
+])
+function onMoreHide() {
+  moreOpen.value = false
+  moreBtn.value?.focus()
+}
 async function runTest() {
   if (testBlocked.value) return
   const t = await draftTest.start()
@@ -473,6 +490,39 @@ const stage = computed(() => version.value?.stages.find((s) => s.key === selecte
 const humanStages = computed(() => version.value?.stages.filter((s) => s.type === 'user_task') ?? [])
 const errorCount = computed(() => problems.value.filter((p) => p.severity === 'error').length)
 const pendingCount = computed(() => Object.keys(pending).length)
+
+// Descartar (ou Excluir) fica à vista na barra enquanto cabe; com overflow, vai para "Mais" ('collapsed').
+// `fullWidth` guarda quanto a barra precisava com eles à vista, para saber quando voltam a caber.
+const bar = ref<HTMLElement | null>(null)
+const barMode = ref<'full' | 'collapsed'>('full')
+let fullWidth = 0
+function fitBar() {
+  const el = bar.value
+  if (!el) return
+  if (barMode.value === 'full') {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      fullWidth = el.scrollWidth
+      barMode.value = 'collapsed'
+    }
+  } else if (el.clientWidth >= fullWidth) {
+    barMode.value = 'full'
+    void nextTick(fitBar)
+  }
+}
+const barObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fitBar())
+watch(bar, (el, old) => {
+  if (old) barObserver?.unobserve(old)
+  if (el) barObserver?.observe(el)
+})
+// outro estado (com/sem edição, quem edita, fluxo publicado): outros botões; recomeça com tudo à vista
+watch(() => [editable.value, readOnlyDraft.value, lock.mode.value, flow.value?.publishedVersion], () => {
+  fullWidth = 0
+  barMode.value = 'full'
+  void nextTick(fitBar)
+})
+// mesmo estado com outro texto (contador do Salvar, rótulo do Testar): só confere de novo
+watch(() => [pendingCount.value, testLabel.value], () => void nextTick(fitBar))
+onBeforeUnmount(() => barObserver?.disconnect())
 
 // exclusão de rascunho: fluxo nunca publicado (inteiro) ou rascunho de fluxo já publicado
 const deleting = ref<'flow' | 'draft' | null>(null)
@@ -774,49 +824,76 @@ onBeforeUnmount(() => {
     <RouterLink to="/">Catálogo de fluxos</RouterLink><span class="sep">›</span><span>{{ flow?.name ?? flowKey }}</span>
   </div>
 
+  <!-- cabeçalho: título à esquerda, versão e passo final à direita; a barra do rascunho embaixo -->
   <div v-if="version" class="editor-top">
     <div class="editor-title">
       <button class="tm-btn icon" aria-label="Voltar" @click="router.push('/')"><i class="pi pi-angle-left" /></button>
-      <div>
-        <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
-          <h1>{{ flow?.name }}</h1>
-          <StatusPill kind="version" :status="version.status" :label="`${version.status === 'draft' ? 'Rascunho' : version.status === 'published' ? 'Publicado' : 'Substituída'} v${version.version}`" />
-          <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
-          <AutosaveStatus v-if="editable" :state="saveState" :local-count="localCount" />
-          <span v-if="version.status === 'published' && !version.engineDeployed" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
-        </div>
-        <p class="tm-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
+      <div class="editor-title-row">
+        <h1>{{ flow?.name }}</h1>
+        <StatusPill kind="version" :status="version.status" :label="`${version.status === 'draft' ? 'Rascunho' : version.status === 'published' ? 'Publicado' : 'Substituída'} v${version.version}`" />
+        <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
+        <!-- com a edição: a explicação e o "Liberar edição" ficam junto da etiqueta, no lugar da faixa de baixo -->
+        <template v-if="editable && lock.mode.value === 'mine'">
+          <button class="tm-btn small editor-release" :disabled="busy || lock.busy.value" v-tooltip.bottom="'Outra pessoa passa a poder editar'" @click="lock.releaseKeepViewing()"><i class="pi pi-lock-open" aria-hidden="true" /> Liberar edição</button>
+          <span class="editor-lock-note">Você está com a edição desde {{ fmtTime(lock.edit.value?.since) }} · libera após 15 min sem atividade · <button class="tm-link-btn" @click="switchTab('history')">histórico</button></span>
+        </template>
+        <span v-if="version.status === 'published' && !version.engineDeployed" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
       </div>
     </div>
-    <div class="tm-actions">
+    <p class="tm-subtitle editor-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
+    <!-- sempre no alto, à direita: qual versão está aberta e o passo final (publicar, nova versão ou voltar ao rascunho) -->
+    <div class="editor-head-actions">
       <select class="tm-select" :value="version.version" aria-label="Versão" @change="load(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="v in versions" :key="v.version" :value="v.version">v{{ v.version }} · {{ v.status === 'draft' ? 'rascunho' : v.status === 'published' ? 'publicada' : 'substituída' }}</option>
       </select>
-      <template v-if="editable">
-        <button class="tm-btn" :disabled="!pendingCount" @click="savePending().then((ok) => ok && notify.success('Rascunho salvo.'))"><i class="pi pi-save" /> Salvar rascunho<span v-if="pendingCount" class="tm-tab-count">{{ pendingCount }}</span></button>
-        <button class="tm-btn" :disabled="busy" @click="validate()"><i class="pi pi-check-square" /> Validar</button>
-        <button v-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /> {{ testLabel }}</button>
-        <button class="tm-btn" :disabled="busy || lock.busy.value" @click="lock.releaseKeepViewing()"><i class="pi pi-lock-open" aria-hidden="true" /> Liberar edição</button>
-      </template>
-      <template v-else-if="readOnlyDraft">
-        <button v-if="lock.mode.value !== 'free'" class="tm-btn" :class="{ primary: lock.notifyWhenFree.value }" :aria-pressed="lock.notifyWhenFree.value" @click="lock.notifyWhenFree.value = !lock.notifyWhenFree.value"><i class="pi pi-bell" aria-hidden="true" /> Avisar quando liberar</button>
-        <button v-if="lock.mode.value === 'free'" class="tm-btn primary" :disabled="lock.busy.value" @click="takeEdit()"><i class="pi pi-pencil" aria-hidden="true" /> Editar</button>
-        <button v-else-if="lock.mode.value === 'other-tab'" class="tm-btn warn" :disabled="lock.busy.value" @click="takeEdit(true)"><i class="pi pi-lock-open" aria-hidden="true" /> Continuar aqui</button>
-        <button v-else-if="lock.edit.value?.canTakeOver" class="tm-btn warn" :disabled="lock.busy.value" @click="showTakeover = true"><i class="pi pi-lock-open" aria-hidden="true" /> Assumir edição</button>
-      </template>
-      <button v-if="canTest && !editable" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /> {{ testLabel }}</button>
-      <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" /> Publicar</button>
-      <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" /> Nova versão</button>
-      <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)">Abrir rascunho v{{ flow?.draftVersion }}</button>
-      <template v-if="editable">
-        <button v-if="!flow?.publishedVersion" class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'O fluxo nunca foi publicado: pode ser excluído'" @click="deleting = 'flow'"><i class="pi pi-trash" /> Excluir fluxo</button>
-        <button v-else class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'Descarta só o rascunho; a versão publicada continua'" @click="deleting = 'draft'"><i class="pi pi-trash" /> Descartar rascunho</button>
-      </template>
+      <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" aria-hidden="true" /> Publicar</button>
+      <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" aria-hidden="true" /> Nova versão</button>
+      <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)"><i class="pi pi-pencil" aria-hidden="true" /> Abrir rascunho v{{ flow?.draftVersion }}</button>
+    </div>
+
+    <!-- barra do rascunho em uma linha só; "Mais" só aparece quando os botões não cabem -->
+    <div v-if="canTest" class="editor-bar-wrap">
+      <div ref="bar" class="editor-bar">
+        <div v-if="editable" class="tm-btn-group" role="group" aria-label="Ações do rascunho">
+          <button class="tm-btn" :disabled="!pendingCount" aria-label="Salvar rascunho" @click="savePending().then((ok) => ok && notify.success('Rascunho salvo.'))"><i class="pi pi-save" aria-hidden="true" /><span class="bar-long">Salvar rascunho</span><span class="bar-short">Salvar</span><span v-if="pendingCount" class="tm-tab-count">{{ pendingCount }}</span></button>
+          <button class="tm-btn" :disabled="busy" aria-label="Validar" @click="validate()"><i class="pi pi-check-square" aria-hidden="true" /><span class="bar-text">Validar</span></button>
+          <button v-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
+        </div>
+        <button v-else-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
+
+
+        <template v-if="readOnlyDraft">
+          <button v-if="lock.mode.value !== 'free'" class="tm-btn" :class="{ primary: lock.notifyWhenFree.value }" :aria-pressed="lock.notifyWhenFree.value" aria-label="Avisar quando liberar" @click="lock.notifyWhenFree.value = !lock.notifyWhenFree.value"><i class="pi pi-bell" aria-hidden="true" /><span class="bar-long">Avisar quando liberar</span><span class="bar-short">Avisar</span></button>
+          <button v-if="lock.mode.value === 'free'" class="tm-btn primary" :disabled="lock.busy.value" aria-label="Editar" @click="takeEdit()"><i class="pi pi-pencil" aria-hidden="true" /><span class="bar-text">Editar</span></button>
+          <button v-else-if="lock.mode.value === 'other-tab'" class="tm-btn warn" :disabled="lock.busy.value" aria-label="Continuar aqui" @click="takeEdit(true)"><i class="pi pi-lock-open" aria-hidden="true" /><span class="bar-text">Continuar aqui</span></button>
+          <button v-else-if="lock.edit.value?.canTakeOver" class="tm-btn warn" :disabled="lock.busy.value" aria-label="Assumir edição" @click="showTakeover = true"><i class="pi pi-lock-open" aria-hidden="true" /><span class="bar-long">Assumir edição</span><span class="bar-short">Assumir</span></button>
+        </template>
+
+        <span class="bar-fill" />
+        <AutosaveStatus v-if="editable" class="bar-autosave" :state="saveState" :local-count="localCount" />
+        <template v-if="editable && barMode === 'full'">
+          <button v-if="!flow?.publishedVersion" class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'O fluxo nunca foi publicado: pode ser excluído'" @click="deleting = 'flow'"><i class="pi pi-trash" aria-hidden="true" /> Excluir fluxo</button>
+          <button v-else class="tm-btn ghost danger" :disabled="busy" v-tooltip.bottom="'Descarta só o rascunho; a versão publicada continua'" @click="deleting = 'draft'"><i class="pi pi-trash" aria-hidden="true" /> Descartar rascunho</button>
+        </template>
+
+        <!-- não coube: Descartar/Excluir vai para o menu -->
+        <template v-if="editable && barMode === 'collapsed'">
+          <button ref="moreBtn" class="tm-btn ghost" aria-haspopup="menu" :aria-expanded="moreOpen" aria-controls="editor-more-menu" aria-label="Mais ações" @click="moreMenu?.toggle($event)"><i class="pi pi-ellipsis-h" aria-hidden="true" /><span class="bar-text">Mais</span></button>
+          <Menu id="editor-more-menu" ref="moreMenu" :model="moreItems" popup @show="moreOpen = true" @hide="onMoreHide">
+            <template #item="{ item, props: p }">
+              <a v-bind="p.action" class="more-item" :class="{ danger: item.danger }">
+                <i :class="item.icon" aria-hidden="true" />
+                <span><span class="more-label">{{ item.label }}</span><span class="more-hint">{{ item.hint }}</span></span>
+              </a>
+            </template>
+          </Menu>
+        </template>
+      </div>
     </div>
   </div>
 
   <EditLockBanner
-    v-if="version && readOnlyDraft || (version && editable)"
+    v-if="version && (readOnlyDraft || (editable && lock.mode.value !== 'mine'))"
     :mode="lock.mode.value"
     :edit="lock.edit.value"
     :lost="lock.lost.value"
@@ -1023,8 +1100,45 @@ onBeforeUnmount(() => {
 .dirty-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
 .test-hint { margin: -6px 0 10px; text-align: right; font-size: 12px; color: #87413a; }
 .undo-slot { margin-left: auto; align-self: center; flex: none; }
-.editor-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin: 0 0 12px; }
-.editor-title { display: flex; align-items: flex-start; gap: 12px; }
+/* cabeçalho em grade: título e versão/Publicar no alto, subtítulo, barra do rascunho embaixo */
+.editor-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title . actions" "sub sub sub" "bar bar bar"; column-gap: 16px; align-items: center; margin: 0 0 12px; }
+.editor-title { grid-area: title; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.editor-title > .tm-btn { flex-shrink: 0; }
+.editor-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; min-width: 0; }
+/* "Liberar edição" colado na etiqueta; o aviso vem depois, discreto, e é o que desce se faltar espaço */
+.editor-release { flex-shrink: 0; height: 28px; padding: 0 10px; }
+.editor-lock-note { color: #8794a1; font-size: 11px; }
+.editor-lock-note .tm-link-btn { font-size: 11px; font-weight: 600; }
+.editor-subtitle { grid-area: sub; margin-left: 46px; }
+.editor-head-actions { grid-area: actions; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.editor-bar-wrap { grid-area: bar; min-width: 0; margin-top: 12px; container-type: inline-size; }
+@media (max-width: 700px) {
+  .editor-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "sub" "actions" "bar"; }
+  .editor-head-actions { justify-self: start; margin: 10px 0 0 46px; }
+}
+/* barra do rascunho: uma linha em qualquer largura; a largura dela decide rótulos longos, curtos ou só ícones */
+.editor-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
+.editor-bar > *, .editor-bar .tm-btn { flex-shrink: 0; white-space: nowrap; }
+.editor-bar .tm-btn { gap: 6px; }
+.bar-fill { flex: 1 1 auto; min-width: 0; }
+.bar-autosave { flex-shrink: 1; min-width: 0; overflow: hidden; }
+.bar-autosave :deep(.tm-pill) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-short { display: none; }
+@container (max-width: 900px) {
+  .bar-long { display: none; }
+  .bar-short { display: inline; }
+  /* some o "Salvo às…"; avisos (não salvou, só neste navegador) continuam */
+  .bar-autosave :deep(.tm-pill.green) { display: none; }
+}
+@container (max-width: 560px) {
+  .editor-bar { gap: 6px; }
+  .bar-short, .bar-text { display: none; }
+}
+.more-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; color: #2c3e50; cursor: pointer; text-decoration: none; }
+.more-item .pi { margin-top: 2px; font-size: 13px; }
+.more-item.danger { color: #b3261e; }
+.more-label { display: block; font-size: 13px; font-weight: 600; }
+.more-hint { display: block; margin-top: 2px; color: #667788; font-size: 11px; font-weight: 400; max-width: 240px; white-space: normal; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } }
 .problems { margin-bottom: 14px; }
