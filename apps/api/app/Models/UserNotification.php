@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Events\UserNotificationCreated;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,9 @@ class UserNotification extends Model
     protected $table = 'user_notification';
 
     protected $fillable = ['user_id', 'type', 'title', 'subtitle', 'process_instance_id', 'task_projection_id', 'dedupe_key', 'read_at', 'expires_at', 'teams_state', 'teams_error', 'teams_sent_at'];
+
+    /** Tempo real (ADR-0028): toda notificação criada avisa o navegador da pessoa. */
+    protected $dispatchesEvents = ['created' => UserNotificationCreated::class];
 
     protected function casts(): array
     {

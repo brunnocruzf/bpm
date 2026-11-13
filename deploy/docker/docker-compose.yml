@@ -79,6 +79,12 @@ x-api-env: &api-env
   BPM_CARBONE_TOKEN: ${BPM_CARBONE_TOKEN:-}
   # Estado do backup (ADR-0021): o agente escreve, os demais só leem. A API segue respondendo enquanto os bancos são trocados.
   BPM_BACKUP_STATE_DIR: /state
+  # Tempo real (ADR-0028): API e worker publicam no serviço "reverb" (rede interna); o navegador abre o WebSocket em /ws.
+  # BPM_REALTIME_ENABLED=false desliga: a tela volta a consultar o sino a cada 30 s. As credenciais saem do APP_KEY.
+  BROADCAST_CONNECTION: reverb
+  BPM_REALTIME_ENABLED: ${BPM_REALTIME_ENABLED:-true}
+  BPM_REALTIME_ALLOWED_ORIGINS: ${BPM_REALTIME_ALLOWED_ORIGINS:-}
+  REVERB_HOST: reverb
 
 x-api-secrets: &api-secrets
   - bpm_secrets_key
@@ -266,6 +272,38 @@ services:
       resources:
         limits: { memory: 512m }
     networks: [backend, edge]
+    restart: unless-stopped
+
+  reverb:
+    # WebSocket do tempo real (ADR-0028): só avisa o navegador de que chegou algo novo; o conteúdo vem da API.
+    # Sem banco (cache em memória), sem cofre de segredos e sem porta publicada: o proxy de borda encaminha apenas /ws/app/*.
+    # Por não depender do Postgres, segue de pé quando os bancos são trocados numa restauração.
+    image: bpm-tmsa/api:dev
+    entrypoint: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    environment:
+      APP_NAME: ${BPM_APP_NAME:-BPM TMSA}
+      APP_ENV: ${APP_ENV:-local}
+      APP_KEY: ${APP_KEY:?defina APP_KEY no .env}
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CACHE_STORE: array
+      BROADCAST_CONNECTION: reverb
+      BPM_REALTIME_ENABLED: ${BPM_REALTIME_ENABLED:-true}
+      BPM_REALTIME_ALLOWED_ORIGINS: ${BPM_REALTIME_ALLOWED_ORIGINS:-}
+      REVERB_HOST: reverb
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "php -r '$$s = @fsockopen(\"127.0.0.1\", 8080, $$e, $$m, 2); exit($$s ? 0 : 1);'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { memory: 192m }
+    networks: [edge]
     restart: unless-stopped
 
   scheduler:

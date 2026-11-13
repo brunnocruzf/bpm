@@ -8,12 +8,14 @@ import { auth } from '@/auth'
 import { releaseVersion } from '@/release'
 import NotificationBell from '@/components/NotificationBell.vue'
 import { useNotifications } from '@/stores/notifications'
+import { useNotify } from '@/composables/notify'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
 import { canOpen } from '@/permissions'
 
 const session = useSession()
 const notifications = useNotifications()
 const brand = useBranding()
+const notify = useNotify()
 const route = useRoute()
 const router = useRouter()
 // o menu mostra só o que a pessoa pode abrir: a mesma regra do guarda do roteador (meta.permission)
@@ -51,7 +53,8 @@ let timer: number | undefined
 onMounted(() => {
   // contador "Minhas tarefas" atualizado periodicamente
   timer = window.setInterval(() => session.refreshCounters(), 30000)
-  notifications.start()
+  // sino em tempo real (ADR-0028): o WebSocket avisa na hora e o aviso na tela abre o destino; sem ele, consulta a cada 30 s
+  notifications.start({ userId: session.me?.id, realtime: session.me?.realtime, one: notify.notification, many: notify.newNotifications })
 })
 onBeforeUnmount(() => { window.clearInterval(timer); notifications.stop() })
 watch(() => route.fullPath, () => { sidebarOpen.value = false })

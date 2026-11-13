@@ -620,7 +620,7 @@ paths:
   /dev/users:
     get: { security: [], summary: "Perfis fictícios do acesso de visitante (404 com a demonstração desabilitada e sempre em produção)", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
   /me:
-    get: { summary: "Usuário atual, papéis, grupos, permissões, foto (photo.version | null) e método do login (auth.method: entra | demo | superadmin)", responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Usuário atual, papéis, grupos, permissões, foto (photo.version | null), método do login (auth.method: entra | demo | superadmin) e tempo real (realtime: {key, path} | null; ADR-0028)", responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Problem' } } }
   /me/photo:
     get: { summary: "Foto do próprio usuário importada do Entra ID (image/webp; ETag; 404 sem foto ou recurso desligado)", responses: { '200': { description: OK }, '304': { description: Not Modified }, '404': { $ref: '#/components/responses/Problem' } } }
   /me/views:
@@ -798,6 +798,15 @@ paths:
       summary: "N08: só o número de não lidas (consulta periódica do sino)"
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { unreadCount: { type: integer } } } } } }
+  /broadcasting/auth:
+    post:
+      summary: "ADR-0028: assina a inscrição no canal privado do tempo real (WebSocket/Reverb)"
+      description: "O navegador abre o WebSocket em {realtime.path}/app/{realtime.key} (campo realtime de GET /me) e pede aqui a assinatura do canal private-users.{id}. Só o próprio usuário assina o próprio canal (403 nos demais). O canal só carrega o evento notification.created com o id da notificação: título, destino e contagem continuam vindo de GET /me/notifications, que confere o acesso."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [socket_id, channel_name], properties: { socket_id: { type: string, example: "1234.5678" }, channel_name: { type: string, example: "private-users.00000000-0000-0000-0000-000000000000" } } } } } }
+      responses:
+        '200': { description: Assinatura (protocolo Pusher), content: { application/json: { schema: { type: object, properties: { auth: { type: string, description: "chave:assinatura" } } } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /me/notifications/read:
     post:
       summary: "N08: marca como lidas (ids ou all). Id de outra pessoa é ignorado"

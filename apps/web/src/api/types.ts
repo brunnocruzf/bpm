@@ -103,6 +103,8 @@ export interface Me {
   safeMode?: boolean
   /** foto importada do Entra ID (só a versão; os bytes vêm de /me/photo) */
   photo?: { version: string } | null
+  /** tempo real (ADR-0028): chave pública e prefixo do WebSocket; null/ausente = só a consulta periódica */
+  realtime?: { key: string; path: string } | null
   /** método do login atual; SuperAdmin traz a expiração absoluta da sessão */
   auth: { method: 'entra' | 'demo' | 'superadmin' | 'local'; expiresAt?: string; idleMinutes?: number }
 }
