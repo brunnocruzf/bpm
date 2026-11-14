@@ -6,6 +6,7 @@ use App\Engine\EngineCommandDispatcher;
 use App\Flow\StageCatalog;
 use App\Models\AuditEvent;
 use App\Models\EngineCommand;
+use App\Models\InstanceLink;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\TaskDraft;
@@ -51,7 +52,7 @@ class InstanceCancellation
 
     public function request(ProcessInstance $instance, User $user, string $reason, bool $confirmIntegrations): ProcessInstance
     {
-        $command = DB::transaction(function () use ($instance, $user, $reason, $confirmIntegrations) {
+        $commands = DB::transaction(function () use ($instance, $user, $reason, $confirmIntegrations) {
             $instance = ProcessInstance::with('catalog')->lockForUpdate()->findOrFail($instance->id);
             $this->assertAllowed($instance, $user);
             $integrations = $this->completedIntegrations($instance);
@@ -67,20 +68,56 @@ class InstanceCancellation
             $event = AuditLogger::record('instance.cancel_requested', 'process_instance', $instance->id,
                 ['reason' => $reason, 'integrationsKept' => count($integrations)], $instance->id, $user, context: ['object_name' => $instance->number]);
 
-            return EngineCommand::create([
-                'idempotency_key' => 'cancel:'.$instance->id,
-                'command' => EngineCommand::CANCEL,
-                'process_instance_id' => $instance->id,
-                'payload' => ['openTaskIds' => $open],
-                'state' => EngineCommand::PENDING,
-                'correlation_id' => Correlation::id(),
-                'causation_id' => $event->id,
-                'available_at' => now(),
-            ]);
+            $command = $this->command($instance, $open, $event->id);
+
+            // N12: cancelar a mãe cancela as filhas em andamento
+            return [$command, ...$this->cascade($instance, $user)];
         });
-        $this->dispatcher->dispatch($command);
+        foreach ($commands as $command) {
+            $this->dispatcher->dispatch($command);
+        }
 
         return $instance->fresh(['catalog', 'definitionVersion']);
+    }
+
+    /** @param list<string> $open */
+    private function command(ProcessInstance $instance, array $open, ?string $causationId): EngineCommand
+    {
+        return EngineCommand::create([
+            'idempotency_key' => 'cancel:'.$instance->id,
+            'command' => EngineCommand::CANCEL,
+            'process_instance_id' => $instance->id,
+            'payload' => ['openTaskIds' => $open],
+            'state' => EngineCommand::PENDING,
+            'correlation_id' => Correlation::id(),
+            'causation_id' => $causationId,
+            'available_at' => now(),
+        ]);
+    }
+
+    /**
+     * Cancela as solicitações filhas ainda em andamento (e as filhas delas), sem as checagens de quem pede.
+     *
+     * @return list<EngineCommand>
+     */
+    private function cascade(ProcessInstance $parent, User $user): array
+    {
+        $commands = [];
+        foreach (InstanceLink::where('parent_instance_id', $parent->id)->whereNotNull('child_instance_id')->get() as $link) {
+            $child = ProcessInstance::lockForUpdate()->find($link->child_instance_id);
+            if (! $child || $child->cancel_requested_at !== null || in_array($child->status, [ProcessInstance::COMPLETED, ProcessInstance::CANCELLED], true)) {
+                continue;
+            }
+            $open = TaskProjection::where('process_instance_id', $child->id)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->pluck('id')->all();
+            $reason = 'A solicitação mãe '.$parent->number.' foi cancelada.';
+            $child->update(['cancel_requested_at' => now(), 'cancelled_by' => $user->id, 'cancel_reason' => $reason]);
+            TaskDraft::whereIn('task_projection_id', $open)->delete();
+            $event = AuditLogger::record('instance.cancel_requested', 'process_instance', $child->id, ['reason' => $reason, 'integrationsKept' => 0, 'cascade' => true], $child->id, $user, context: ['object_name' => $child->number]);
+            $commands[] = $this->command($child, $open, $event->id);
+            array_push($commands, ...$this->cascade($child, $user));
+        }
+
+        return $commands;
     }
 
     /** Solicitação sem instância no engine (o START falhou): encerra só aqui. */

@@ -6,7 +6,7 @@ import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
 import Menu from 'primevue/menu'
 import { api, apiBlob, ApiError, errorMessage, saveBlob } from '@/api/http'
-import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
+import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageAddType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
 import { useEditLock } from '@/composables/useEditLock'
@@ -325,8 +325,9 @@ async function autosave(): Promise<boolean> {
   for (const key of keys) {
     const schema = pending[key]
     try {
-      const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${key}`, { method: 'PUT', body: { schema } })
+      const res = await api<{ schema: FormSchema; lockVersion: number; warnings?: FormSaveWarning[] }>(`${base.value}/forms/${key}`, { method: 'PUT', body: { schema } })
       schemas[key] = res.schema
+      await showFormWarnings(res.warnings)
       // se mudou de novo enquanto salvava, o pendente novo fica para o próximo salvamento
       if (pending[key] === schema) {
         delete pending[key]
@@ -620,10 +621,10 @@ async function mutate(fn: () => Promise<Version | { version: Version }>, ok?: st
   }
 }
 
-async function addStage(type: StageType) {
+async function addStage(type: StageAddType) {
   await savePending()
   const res: any = await mutate(() => api(`${base.value}/stages`, { method: 'POST', body: { type, after: selectedKey.value } }),
-    type === 'user_task' ? 'Nova etapa criada com formulário já associado.' : `${STAGE_TYPE_LABELS[type]} adicionado(a); não possui formulário.`)
+    type === 'user_task' ? 'Nova etapa criada com formulário já associado.' : type === 'multi_approval' ? 'Aprovação múltipla criada com formulário já associado.' : type === 'call_flow' ? 'Chamada de fluxo adicionada; escolha o fluxo chamado.' : `${STAGE_TYPE_LABELS[type]} adicionado(a); não possui formulário.`)
   if (res?.stage) selectedKey.value = res.stage.key
 }
 
@@ -667,12 +668,22 @@ function onBuilderChange(formKey: string, schema: FormSchema) {
   scheduleLocalCopy()
 }
 
+interface FormSaveWarning { code: string; stageKey: string; message: string }
+
+/** M12: o servidor desliga a "Aprovação simples" da etapa quando o formulário deixa de servir a ela e avisa aqui. */
+async function showFormWarnings(warnings: FormSaveWarning[] | undefined) {
+  if (!warnings?.length) return
+  for (const w of warnings) notify.warn(w.message, 'Aprovação simples desligada')
+  await reloadVersion()
+}
+
 async function saveForm(formKey: string, quiet = false) {
   const schema = pending[formKey]
   if (!schema || !version.value) return true
   try {
-    const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
+    const res = await api<{ schema: FormSchema; lockVersion: number; warnings?: FormSaveWarning[] }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
     schemas[formKey] = res.schema
+    showFormWarnings(res.warnings)
     delete pending[formKey]
     formStacks.delete(formKey)
     await reloadVersion()
@@ -694,8 +705,9 @@ async function savePending() {
 
 /** Salvar do diálogo "JSON do formulário": os erros do servidor voltam para o diálogo, que os lista por campo. */
 async function saveJson(formKey: string, schema: FormSchema) {
-  const res = await api<{ schema: FormSchema; lockVersion: number }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
+  const res = await api<{ schema: FormSchema; lockVersion: number; warnings?: FormSaveWarning[] }>(`${base.value}/forms/${formKey}`, { method: 'PUT', body: { schema } })
   schemas[formKey] = res.schema
+  showFormWarnings(res.warnings)
   delete pending[formKey]
   formStacks.delete(formKey)
   builderRev.value++
@@ -737,14 +749,19 @@ async function publish() {
 
 const showPublish = ref(false)
 const runningTests = ref(0)
-async function confirmPublish() {
+// N14: migração iniciada pela publicação (a faixa leva ao relatório)
+const migrationNotice = ref<{ id: string; total: number; toVersion: number } | null>(null)
+async function confirmPublish(opts: { migrate: boolean } = { migrate: false }) {
   publishBlocked.value = null
+  migrationNotice.value = null
   // recusada (inclusive pela segregação autor/publicador): nada muda, o rascunho local fica
-  if (!(await mutate(() => api(`${base.value}/publish`, { method: 'POST' }), 'Versão publicada. Implantação no engine em andamento.'))) {
-    showPublish.value = false
-    return
-  }
+  const res: { migration?: { id: string; toVersion: number; counts: { total: number } } | null } | undefined = await mutate(
+    () => api(`${base.value}/publish`, { method: 'POST', ...(opts.migrate ? { body: { migrate: true } } : {}) }),
+    opts.migrate ? 'Versão publicada. Implantação no engine e migração em andamento.' : 'Versão publicada. Implantação no engine em andamento.',
+  )
   showPublish.value = false
+  if (!res) return
+  if (res.migration) migrationNotice.value = { id: res.migration.id, total: res.migration.counts.total, toVersion: res.migration.toVersion }
   if (localKey.value) void deleteLocalDraft(localKey.value)
   startDeployPoll()
   load(version.value?.version)
@@ -886,6 +903,7 @@ onBeforeUnmount(() => {
       <select class="tm-select" :value="version.version" aria-label="Versão" @change="load(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="v in versions" :key="v.version" :value="v.version">v{{ v.version }} · {{ v.status === 'draft' ? 'rascunho' : v.status === 'published' ? 'publicada' : 'substituída' }}</option>
       </select>
+      <RouterLink v-if="flow?.publishedVersion" class="tm-btn" :to="{ name: 'flow-migrations', params: { flowKey: flow.key } }"><i class="pi pi-history" aria-hidden="true" /> Migrações</RouterLink>
       <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" aria-hidden="true" /> Publicar</button>
       <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" aria-hidden="true" /> Nova versão</button>
       <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)"><i class="pi pi-pencil" aria-hidden="true" /> Abrir rascunho v{{ flow?.draftVersion }}</button>
@@ -933,6 +951,7 @@ onBeforeUnmount(() => {
   </div>
 
   <PublishDialog v-if="version && flow" v-model:visible="showPublish" :base="base" :flow-name="flow.name" :version="version.version" :running="runningTests" :busy="busy" @confirm="confirmPublish" />
+  <div v-if="migrationNotice" class="tm-note" role="status" style="margin:-6px 0 10px"><i class="pi pi-sync" aria-hidden="true" /><span><b>Migração para a v{{ migrationNotice.toVersion }} iniciada.</b> {{ migrationNotice.total }} {{ migrationNotice.total === 1 ? 'solicitação em andamento passa' : 'solicitações em andamento passam' }} para a versão nova, uma de cada vez. <RouterLink :to="{ name: 'flow-migration', params: { flowKey: flow!.key, id: migrationNotice.id } }">Acompanhar a migração</RouterLink></span></div>
   <div v-if="publishBlocked" class="tm-note warn" role="alert" style="margin:-6px 0 14px">
     <i class="pi pi-users" aria-hidden="true" />
     <span><b>Publicação por outra pessoa.</b> {{ publishBlocked }}</span>

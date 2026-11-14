@@ -2,6 +2,7 @@
 
 namespace App\Runtime;
 
+use App\Decision\DecisionRuntime;
 use App\Flow\AssignmentRule;
 use App\Forms\ProcessedSubmission;
 use App\Forms\SubmissionContext;
@@ -29,18 +30,26 @@ class AssignmentResolver
         'user_without_role' => 'o responsável informado não tem permissão para executar tarefas.',
         'is_requester' => 'o solicitante não pode ser o responsável por esta etapa.',
         'excluded_field' => 'esta pessoa não pode ser a responsável por esta etapa.',
+        'decision_table_unavailable' => 'a regra de decisão da etapa não está disponível (não existe ou não tem versão publicada).',
+        'decision_result_unmapped' => 'o resultado da regra de decisão não tem um grupo definido para esta etapa.',
     ];
 
     /**
      * Decisão para a tarefa que o engine acabou de criar. Sem regra, o grupo é a raia.
      *
-     * @return array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string}
+     * @return array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, decision?:array<string,mixed>|null}
      */
     public function forTask(ProcessStageVersion $stage, ProcessInstance $instance): array
     {
         $rule = AssignmentRule::of($stage);
         if ($rule === null) {
             return ['mode' => AssignmentRule::GROUP, 'assigneeId' => null, 'group' => $stage->lane, 'field' => null, 'reason' => null];
+        }
+        if ($rule['mode'] === AssignmentRule::DECISION_TABLE) {
+            // N13: o resultado da regra publicada escolhe o grupo; a tarefa segue o fluxo normal de grupo
+            $decided = app(DecisionRuntime::class)->assignment($stage, $instance, $rule);
+
+            return ['mode' => $rule['mode'], 'assigneeId' => null, 'group' => $decided['group'], 'field' => null, 'reason' => $decided['reason'], 'decision' => $decided['decision']];
         }
         $data = (array) ($instance->data ?? []);
         [$candidate, $field] = $this->candidate($rule, $data, $instance->requester_id);

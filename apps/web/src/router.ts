@@ -28,6 +28,8 @@ const routes: RouteRecordRaw[] = [
       { path: '', name: 'catalog', component: () => import('./views/CatalogView.vue') },
       // quem vê cada tela (meta.permission: basta uma da lista) — mesma regra do menu, ver permissions.ts
       { path: 'flows/:flowKey/edit', name: 'flow-editor', component: () => import('./views/FlowEditorView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },
+      { path: 'flows/:flowKey/migrations', name: 'flow-migrations', component: () => import('./views/MigrationsView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },
+      { path: 'flows/:flowKey/migrations/:id', name: 'flow-migration', component: () => import('./views/MigrationView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },
       { path: 'flows/:flowKey/tests/:id', name: 'flow-test', component: () => import('./views/TestRunView.vue'), props: true, meta: { permission: 'design' } },
       { path: 'flows/:flowKey/start', name: 'flow-start', component: () => import('./views/StartView.vue'), props: true, meta: { permission: 'start' } },
       { path: 'flows/:flowKey/results', name: 'flow-results', component: () => import('./views/ResultsView.vue'), props: true },
@@ -39,6 +41,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'search', name: 'search', component: () => import('./views/SearchView.vue') },
       { path: 'admin/groups', name: 'admin-groups', component: () => import('./views/admin/AdminGroupsView.vue'), meta: { permission: ['admin', 'design', 'settingsManage', 'processesManage'] } },
       { path: 'admin/integrations', name: 'admin-integrations', component: () => import('./views/admin/AdminIntegrationsView.vue'), meta: { permission: ['admin', 'audit', 'processesManage'] } },
+      { path: 'admin/decision-tables', name: 'admin-decision-tables', component: () => import('./views/admin/AdminDecisionTablesView.vue'), meta: { permission: ['processesManage', 'admin'] } },
+      { path: 'admin/decision-tables/:id', name: 'admin-decision-table-detail', component: () => import('./views/admin/AdminDecisionTableDetailView.vue'), props: true, meta: { permission: ['processesManage', 'admin'] } },
       { path: 'reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { permission: ['reportsInstance', 'reportsOperational'] } },
       { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: 'auditRead' } },
       {

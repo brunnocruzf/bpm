@@ -9,7 +9,7 @@ import { api } from '@/api/http'
 import { fmtDateTime } from '@/composables/format'
 import { useNotify } from '@/composables/notify'
 import { useSession } from '@/stores/session'
-import { RESULT_LABEL, RESULT_TONE, type Execution } from './types'
+import { RESULT_LABEL, RESULT_TONE, type Execution, type ExecutionAttempt, type ExecutionDetail } from './types'
 
 const notify = useNotify()
 const session = useSession()
@@ -21,6 +21,25 @@ const loading = ref(false)
 const open = ref<string | null>(null)
 const filters = reactive({ result: '', since: '24h', q: '', system: '' })
 const reconciling = ref<Execution | null>(null)
+// M18: a operação inteira (todas as tentativas, com o mesmo cabeçalho de idempotência), buscada ao abrir os detalhes
+const details = reactive<Record<string, ExecutionDetail | 'loading' | 'error'>>({})
+async function toggle(x: Execution) {
+  open.value = open.value === x.id ? null : x.id
+  if (open.value !== x.id || details[x.id]) return
+  details[x.id] = 'loading'
+  try {
+    details[x.id] = await api<ExecutionDetail>(`/admin/integrations/executions/${x.id}`)
+  } catch {
+    details[x.id] = 'error'
+  }
+}
+const seconds = (ms: number) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(ms / 1000)
+/** "Sem resposta (…)", "200 OK em 1,2 s" ou o código com o motivo; o motivo em português vem do servidor. */
+function attemptText(a: ExecutionAttempt): string {
+  if (a.httpStatus === null) return a.message ?? 'Sem resposta'
+  if (a.result === 'success') return `${a.httpStatus} OK em ${seconds(a.durationMs)} s`
+  return `${a.httpStatus}${a.message ? ` — ${a.message}` : ''} · ${seconds(a.durationMs)} s`
+}
 const rec = reactive({ outcome: 'done' as 'done' | 'not_done', outputs: '' as string, note: '' })
 let debounce: number | undefined
 
@@ -100,12 +119,28 @@ defineExpose({ load })
               <td>{{ x.httpStatus ?? '—' }}</td>
               <td>{{ x.durationMs }} ms</td>
               <td class="tm-actions">
-                <button class="tm-link-btn" @click="open = open === x.id ? null : x.id">{{ open === x.id ? 'fechar' : 'detalhes' }}</button>
+                <button class="tm-link-btn" @click="toggle(x)">{{ open === x.id ? 'fechar' : 'detalhes' }}</button>
                 <button v-if="x.result === 'unknown' && session.can('processesManage')" class="tm-btn small" @click="startReconcile(x)">Reconciliar</button>
               </td>
             </tr>
             <tr v-if="open === x.id" class="det">
               <td colspan="7">
+                <div v-if="details[x.id] === 'loading'" class="tm-hint">Carregando as tentativas...</div>
+                <div v-else-if="details[x.id] === 'error'" class="tm-note warn" role="alert"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Não foi possível carregar as tentativas desta execução. Feche e abra de novo.</span></div>
+                <template v-else-if="details[x.id]">
+                  <dl v-if="(details[x.id] as ExecutionDetail).idempotencyHeader" class="kv">
+                    <dt>Cabeçalho enviado</dt>
+                    <dd><code>{{ (details[x.id] as ExecutionDetail).idempotencyHeader!.name }}: {{ (details[x.id] as ExecutionDetail).idempotencyHeader!.value }}</code><span v-if="(details[x.id] as ExecutionDetail).attemptCount > 1" class="tm-muted"> (o mesmo nas {{ (details[x.id] as ExecutionDetail).attemptCount }} tentativas)</span></dd>
+                  </dl>
+                  <ol class="attempts" aria-label="Tentativas">
+                    <li v-for="a in (details[x.id] as ExecutionDetail).attempts" :key="a.id" :class="a.result === 'success' ? 'ok' : 'fail'">
+                      <i :class="a.result === 'success' ? 'pi pi-check-circle ic-ok' : 'pi pi-times-circle ic-fail'" aria-hidden="true" />
+                      <span class="n">Tentativa {{ a.n }}</span>
+                      <span class="m">{{ attemptText(a) }}<small>{{ fmtDateTime(a.at) }}<template v-if="a.willRetry"> · repetida automaticamente</template></small></span>
+                    </li>
+                  </ol>
+                  <div v-if="(details[x.id] as ExecutionDetail).attemptCount > 1 && (details[x.id] as ExecutionDetail).result === 'success' && (details[x.id] as ExecutionDetail).idempotencyHeader" class="tm-note ok"><i class="pi pi-check-circle" aria-hidden="true" /><span>A mesma chave foi enviada nas {{ (details[x.id] as ExecutionDetail).attemptCount }} tentativas, para a API não registrar duas vezes.</span></div>
+                </template>
                 <div v-if="x.explain" class="tm-note err" style="margin-top:0"><i class="pi pi-question-circle" aria-hidden="true" /><span><strong>{{ x.explain.title }}.</strong> {{ x.explain.cause }}<br /><strong>O que fazer:</strong> {{ x.explain.action }}</span></div>
                 <div class="cols">
                   <div><strong>Pedido (mascarado)</strong><pre>{{ pretty(x.request) }}</pre></div>
@@ -139,7 +174,18 @@ defineExpose({ load })
 .stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; font-size: 11px; }
 .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .toolbar .tm-input { flex: 1; min-width: 240px; }
-tr.det td { background: #fbfcfd; }
+tr.det td { overflow-wrap: anywhere; background: #fbfcfd; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: 12px; }
+.kv dt { color: #53677a; }
+.kv dd { margin: 0; }
+.attempts { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line, #e3e9ef); border-radius: 10px; overflow: hidden; }
+.attempts li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-top: 1px solid #edf1f4; font-size: 12.5px; }
+.attempts li:first-child { border-top: 0; }
+.attempts .n { min-width: 90px; font-weight: 700; }
+.attempts .m { flex: 1; min-width: 0; }
+.attempts small { display: block; color: #53677a; margin-top: 2px; }
+.ic-ok { color: #1d7a3f; margin-top: 2px; }
+.ic-fail { color: #b3261e; margin-top: 2px; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
 pre { max-height: 260px; overflow: auto; margin: 4px 0 0; padding: 8px; background: #f6f8fa; border-radius: 6px; font-size: 10.5px; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: #43586a; margin-bottom: 8px; }

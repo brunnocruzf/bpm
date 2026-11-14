@@ -19,7 +19,10 @@ final class AssignmentRule
 
     public const REQUESTER_MANAGER = 'requester_manager';
 
-    public const MODES = [self::GROUP, self::FIELD, self::REQUESTER, self::REQUESTER_MANAGER];
+    /** N13: o grupo vem do resultado de uma regra de decisão (a tarefa continua indo a um grupo). */
+    public const DECISION_TABLE = 'decision_table';
+
+    public const MODES = [self::GROUP, self::FIELD, self::REQUESTER, self::REQUESTER_MANAGER, self::DECISION_TABLE];
 
     private const GROUP_PATTERN = '/^[A-Z][A-Z0-9_]{1,39}$/';
 
@@ -42,12 +45,26 @@ final class AssignmentRule
      */
     public static function normalize(mixed $rule): ?array
     {
-        if (! is_array($rule) || ! in_array($rule['mode'] ?? null, [self::FIELD, self::REQUESTER, self::REQUESTER_MANAGER], true)) {
+        if (! is_array($rule) || ! in_array($rule['mode'] ?? null, [self::FIELD, self::REQUESTER, self::REQUESTER_MANAGER, self::DECISION_TABLE], true)) {
             return null;
         }
         $mode = $rule['mode'];
         $fallback = (string) ($rule['fallbackGroup'] ?? '');
         $out = ['mode' => $mode, 'fallbackGroup' => preg_match(self::GROUP_PATTERN, $fallback) ? $fallback : null];
+        if ($mode === self::DECISION_TABLE) {
+            $id = (string) ($rule['decisionTableId'] ?? '');
+            $out['decisionTableId'] = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) ? strtolower($id) : null;
+            $out['inputs'] = self::fieldMap($rule['inputs'] ?? []);
+            $groups = [];
+            foreach ((array) ($rule['resultGroupMap'] ?? []) as $result => $group) {
+                if (is_string($group) && preg_match(self::GROUP_PATTERN, $group) && mb_strlen((string) $result) <= 120) {
+                    $groups[(string) $result] = $group;
+                }
+            }
+            $out['resultGroupMap'] = $groups;
+
+            return array_filter($out, fn ($v) => $v !== null && $v !== []);
+        }
         if ($mode === self::FIELD) {
             $out['fields'] = self::keys($rule['fields'] ?? []);
             $out['requiredUnless'] = self::conditions($rule['requiredUnless'] ?? []);
@@ -59,6 +76,29 @@ final class AssignmentRule
         }
 
         return array_filter($out, fn ($v) => $v !== null && $v !== [] && $v !== false);
+    }
+
+    /**
+     * Coluna da regra de decisão => chave do campo do formulário.
+     *
+     * @return array<string,string>
+     */
+    public static function fieldMap(mixed $map): array
+    {
+        $out = [];
+        foreach ((array) $map as $column => $field) {
+            if (is_string($field) && preg_match(FormioSchema::KEY_PATTERN, (string) $column) && preg_match(FormioSchema::KEY_PATTERN, $field)) {
+                $out[(string) $column] = $field;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Atribuição que manda a tarefa a uma pessoa (e não a um grupo). */
+    public static function isDirect(?array $rule): bool
+    {
+        return $rule !== null && $rule['mode'] !== self::DECISION_TABLE;
     }
 
     /** @return list<string> */

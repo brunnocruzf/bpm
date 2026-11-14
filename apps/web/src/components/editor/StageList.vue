@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { Stage, StageType, ValidationProblem } from '@/api/types'
+import { computed, ref, watch } from 'vue'
+import type { Stage, StageAddType, ValidationProblem } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
 import { STAGE_ADD } from './stageAdd'
 import { useSession } from '@/stores/session'
+import { usePublishedFlows } from '@/components/callflow/calledFlow'
 
 const props = defineProps<{ stages: Stage[]; selectedKey: string | null; problems: ValidationProblem[]; editable: boolean }>()
-const emit = defineEmits<{ select: [key: string]; add: [type: StageType]; reorder: [keys: string[]] }>()
+const emit = defineEmits<{ select: [key: string]; add: [type: StageAddType]; reorder: [keys: string[]] }>()
 const session = useSession()
 
 const ICONS: Record<string, string> = {
@@ -36,6 +37,24 @@ const numbers = computed(() => {
 })
 
 const ADD = STAGE_ADD
+
+const { flows: publishedFlows, load: loadFlows } = usePublishedFlows()
+watch(() => props.stages.some((s) => s.config?.callFlow), (has) => { if (has) void loadFlows() }, { immediate: true })
+
+/** N11: subtítulo de uma aprovação múltipla ("Aprovação múltipla · Comitê"). */
+function approvalKind(s: Stage): string | null {
+  const call = s.type === 'service_task' ? s.config?.callFlow : null
+  if (call) {
+    const name = publishedFlows.value.find((f) => f.key === call.flowKey)?.name ?? call.flowKey
+    return 'Chamar fluxo' + (name ? ' · ' + name : '')
+  }
+  const m = s.type === 'user_task' ? s.config?.multiApproval : null
+  if (!m) return null
+  const who = m.approvers?.source === 'group' && m.approvers.group ? session.groupName(m.approvers.group)
+    : m.approvers?.source === 'list' ? `lista fixa (${m.approvers.users?.length ?? 0})`
+      : m.approvers?.source === 'field' ? 'pelo campo do formulário' : ''
+  return 'Aprovação múltipla' + (who ? ' · ' + who : '')
+}
 
 // grupo "Adicionar…" recolhível em duas posições (acima e abaixo da lista): abrir uma recolhe a outra.
 // Padrão: só o de baixo aberto; a escolha fica guardada por usuário no navegador.
@@ -83,7 +102,7 @@ function toggleActions(where: 'top' | 'bottom') {
         <span class="step-num" :class="s.type">{{ numbers[s.key] }}</span>
         <span class="step-meta">
           <span class="step-name">{{ s.name }}</span>
-          <span class="step-kind"><i class="pi" :class="ICONS[s.type]" /> {{ STAGE_TYPE_LABELS[s.type] }}<template v-if="s.lane"> · {{ session.groupName(s.lane) }}</template></span>
+          <span class="step-kind"><i class="pi" :class="s.config?.callFlow ? 'pi-sitemap' : approvalKind(s) ? 'pi-users' : ICONS[s.type]" /> {{ approvalKind(s) ?? STAGE_TYPE_LABELS[s.type] }}<template v-if="s.lane && !approvalKind(s)"> · {{ session.groupName(s.lane) }}</template></span>
           <span v-if="s.type === 'user_task'" class="step-form" :class="{ missing: !s.form || s.form.fieldCount === 0 }">
             <i class="pi" :class="s.form && s.form.fieldCount ? 'pi-file' : 'pi-exclamation-circle'" />
             {{ s.form ? (s.form.fieldCount ? `${s.form.title} · ${s.form.fieldCount} campo(s)` : 'Configurar formulário') : 'Sem formulário' }}

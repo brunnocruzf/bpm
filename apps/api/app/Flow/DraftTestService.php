@@ -2,6 +2,8 @@
 
 namespace App\Flow;
 
+use App\Approval\ApprovalRounds;
+use App\Decision\DecisionRuntime;
 use App\Engine\EngineCommandDispatcher;
 use App\Engine\FlowableRestClient;
 use App\Engine\ProjectionSync;
@@ -375,13 +377,15 @@ class DraftTestService
             throw ApiProblem::conflict('Outro teste está respondendo uma integração agora. Tente de novo em instantes.', 'integration_busy');
         }
         $instance = ProcessInstance::findOrFail($test->process_instance_id);
-        DB::transaction(function () use ($instance, $values, $test, $pending, $user) {
+        $decisions = [];
+        DB::transaction(function () use ($instance, $values, $test, $pending, $user, &$decisions) {
             $locked = ProcessInstance::whereKey($instance->id)->lockForUpdate()->first();
             $locked->update(['data' => array_merge($locked->data ?? [], $values)]);
+            $decisions = app(DecisionRuntime::class)->gatewayVariables($locked) + app(ApprovalRounds::class)->variablesFor($locked); // N13, N11
             $this->addSimulation($test, ['kind' => 'ax_resolved', 'jobId' => $pending['jobId'], 'stageKey' => $pending['stageKey'], 'stageName' => $pending['stageName'], 'outputs' => array_keys($values), 'values' => $values]);
             AuditLogger::record('integration.completed', 'process_instance', $instance->id, ['operation' => $pending['operation']['key'], 'outputs' => array_keys($values), 'simulated' => true], $instance->id, $user);
         });
-        $this->engine->completeJob($jobId, $workerId, $values);
+        $this->engine->completeJob($jobId, $workerId, $values + $decisions);
         $this->resync($instance);
 
         return $this->refresh($test->fresh());

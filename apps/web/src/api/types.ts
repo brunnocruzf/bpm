@@ -1,6 +1,212 @@
 // Contratos da API /api/v1 (ver apps/api/openapi.yaml).
 
 export type StageType = 'start' | 'user_task' | 'exclusive_gateway' | 'parallel_gateway' | 'service_task' | 'timer' | 'end'
+/** Tipos aceitos por POST stages: "multi_approval" cria uma user_task com config.multiApproval (N11) */
+export type StageAddType = StageType | 'multi_approval' | 'call_flow'
+
+/** N14: o que a publicação faria com as solicitações em andamento (GET .../migration-check) */
+export interface MigrationReason {
+  code: 'stage_removed' | 'route_changed' | 'stage_type' | 'approval_changed' | 'required_field'
+  text: string
+  /** solicitações afetadas */
+  count: number
+}
+export interface MigrationCheck {
+  /** a versão publicada hoje; null se o fluxo nunca foi publicado */
+  fromVersion: number | null
+  toVersion: number
+  runningCount: number
+  compatible: boolean
+  reasons: MigrationReason[]
+  /** o que muda para elas (itens compatíveis do comparar versões) */
+  changes: { kind: string; title: string; detail: string }[]
+}
+export type MigrationStatus = 'pending' | 'running' | 'done' | 'undoing' | 'undone'
+export type MigrationItemStatus = 'pending' | 'migrated' | 'migrated_draft' | 'failed' | 'undone' | 'undo_failed'
+export interface MigrationCounts { migrated: number; migratedDraftKept: number; failed: number; pending: number; undone: number; undoFailed: number; total: number }
+export interface MigrationItem {
+  instanceId: string
+  number: string
+  status: MigrationItemStatus
+  reason: string | null
+  draftKept: boolean
+  processedAt: string | null
+}
+export interface Migration {
+  id: string
+  fromVersion: number
+  toVersion: number
+  status: MigrationStatus
+  requestedBy: { id?: string; name: string } | string | null
+  createdAt: string
+  finishedAt: string | null
+  undoneAt: string | null
+  counts: MigrationCounts
+  canUndo: boolean
+  undoBlockedReason: string | null
+  /** só no detalhe (GET .../migrations/{id}); a lista não traz */
+  items?: MigrationItem[]
+}
+
+/** N12: config.callFlow de uma etapa (continua type service_task): abre uma solicitação filha em outro fluxo publicado */
+export interface CallFlowConfig {
+  flowKey: string | null
+  /** null = a publicada mais recente no momento da execução; número = versão fixada */
+  version: number | null
+  /** true = esperar a filha terminar (padrão); false = só iniciar e seguir */
+  wait: boolean
+  /** from = campo desta solicitação; to = campo do formulário de abertura da filha */
+  inputs: { from: string; to: string }[]
+  /** from = campo da filha; to = campo desta solicitação (só vale com wait) */
+  outputs: { from: string; to: string }[]
+}
+
+/** N12: a filha vista pela mãe (calls[].child e eventos da linha do tempo) */
+export interface CallChild {
+  number: string
+  flowKey: string
+  flowName: string
+  version: number
+  status: string
+  resultLabel: string | null
+  currentStages: unknown[]
+  startedAt: string | null
+  endedAt: string | null
+  canOpen: boolean
+  /** null sem acesso à filha */
+  id: string | null
+  sentData: { key: string; label: string; value: unknown }[] | null
+}
+export interface InstanceCall {
+  linkId: string
+  stageKey: string
+  stageName: string
+  wait: boolean
+  linkStatus: 'running' | 'finished' | 'cancelled'
+  /** null enquanto a filha ainda não foi aberta */
+  child: CallChild | null
+  lockedText: string | null
+}
+/** N12: a mãe vista pela filha (InstanceDetail.calledBy e evento call_flow.parent) */
+export interface CalledBy {
+  number: string
+  flowKey: string
+  flowName: string
+  stageName: string
+  canOpen: boolean
+  id: string | null
+  text: string
+}
+
+/** N11: config.multiApproval de uma etapa (continua type user_task) */
+export interface MultiApprovalConfig {
+  approvers: { source: 'list' | 'group' | 'field'; users?: string[]; group?: string; field?: string }
+  mode: 'parallel' | 'sequential'
+  rule: { type: 'all' | 'majority' | 'first' | 'min'; min?: number }
+  rejectEndsNow?: boolean
+  showWho?: boolean
+  decisionField?: string | null
+}
+
+/** Campo que o motor produz e que só as condições das decisões usam (version.virtualFields) */
+export interface VirtualField {
+  key: string
+  label: string
+  type: 'textfield' | 'number'
+  kind: 'decision' | 'approval'
+  stageKey: string
+  forStage: string | null
+  values: { value: string; label: string }[]
+}
+
+/** N11: posição do aprovador na tarefa ("Aprovação 2 de 3") */
+export interface TaskApprovalBrief { roundId: string; position: number; total: number; label: string }
+export interface TaskApproval extends TaskApprovalBrief {
+  mode: 'parallel' | 'sequential'
+  ruleLabel: string
+  ruleText: string
+  showWho: boolean
+  decided: boolean
+  decisionField: string | null
+  answered: number
+  /** null quando showWho é falso e a rodada ainda não foi decidida */
+  roster: { userId: string; name: string; status: 'responded' | 'pending'; respondedAt: string | null; isYou: boolean }[] | null
+  note: string
+}
+
+/** N11: rodada de aprovação de uma solicitação (GET /process-instances/{id}/approvals) */
+export interface InstanceApproval {
+  id: string
+  stageKey: string
+  stageName: string
+  status: 'open' | 'decided'
+  mode: 'parallel' | 'sequential'
+  rule: string
+  ruleLabel: string
+  total: number
+  answered: number
+  decided: boolean
+  result: 'aprovado' | 'reprovado' | null
+  approvals: number | null
+  rejections: number | null
+  summary: string | null
+  decidedAt: string | null
+  /** null para quem não pode ver a lista (showWho desligado) */
+  voters: {
+    position: number
+    userId: string
+    name: string
+    status: 'responded' | 'pending' | 'cancelled'
+    respondedAt: string | null
+    vote: 'approve' | 'reject' | null
+    justification: string | null
+    cancelReason: string | null
+    taskId: string | null
+  }[] | null
+}
+
+
+export interface ExternalTaskInfo {
+  participantId: string
+  name: string
+  emailHint: string
+  status: 'invited' | 'completed' | 'cancelled' | 'expired'
+  invitedAt: string
+  opened: boolean
+  openedAt: string | null
+  verifiedAt: string | null
+  validUntil: string
+  inviteCount: number
+  canResend: boolean
+  canCancel: boolean
+}
+
+export interface ExternalLinkState {
+  state: 'invited' | 'expired' | 'cancelled' | 'completed'
+  name: string
+  emailHint: string
+  stageName: string
+  validUntil: string
+  locked: { until: string } | null
+  codeAttempts: number
+}
+
+export interface ExternalTask {
+  state: 'open' | 'completed'
+  participant: { name: string; email: string }
+  protocol: string
+  flowName: string
+  stageName: string
+  request: string | null
+  dueAt: string | null
+  validUntil: string
+  data: { key: string; label: string; value: unknown }[]
+  form: { title: string; schema: FormSchema } | null
+  attachments: AttachmentInfo[]
+  maxAttachments: number
+  answers?: Record<string, any>
+  receipt?: { code: string; completedAt: string; protocol: string } | null
+}
 
 export interface Problem {
   type?: string
@@ -183,6 +389,8 @@ export interface Stage {
     dueTargetKey?: string | null
     dueAnswers?: Record<string, unknown> | null
     escalation?: EscalationRule[]
+    multiApproval?: MultiApprovalConfig
+    callFlow?: CallFlowConfig
   }
   form: { id: string; formKey: string; title: string; status: string; fieldCount: number } | null
   incomingCount: number
@@ -196,7 +404,7 @@ export interface EscalationRule {
 
 export interface FieldInfo { key: string; label: string; type: string; values: { value: string; label: string }[]; stages: string[] }
 
-export type AssignmentMode = 'group' | 'field' | 'requester' | 'requester_manager'
+export type AssignmentMode = 'group' | 'field' | 'requester' | 'requester_manager' | 'decision_table' | 'external'
 
 /** Campo que guarda um usuário do sistema (preenchido por consulta de colaborador). */
 export interface UserFieldInfo { key: string; label: string; stages: string[] }
@@ -215,6 +423,7 @@ export interface Version {
   catalog: { key: string; name: string; category: string; description: string | null; instancePrefix: string }
   stages: Stage[]
   fields: FieldInfo[]
+  virtualFields?: VirtualField[]
   userFields: UserFieldInfo[]
   openingStageKey: string | null
   targetDurationDays?: number | null
@@ -356,7 +565,33 @@ export interface TaskSummary {
   canPass?: boolean
   /** M09: a etapa permite devolver e quem pergunta pode executá-la */
   canReturn?: boolean
+  /** M12: aprovação simples da etapa e se pode concluir em lote */
+  simpleApproval?: boolean
+  canCompleteInBatch?: boolean
+  /** N11: aprovação múltipla; null/ausente = tarefa comum */
+  approval?: TaskApprovalBrief | null
   instance?: { id: string; number: string; flowKey: string; flowName: string; requesterName: string; requesterArea: string | null; startedAt: string; status: string }
+}
+
+
+/** M12: item do retorno de POST /tasks/batch */
+export interface BatchItem {
+  taskId: string
+  number: string | null
+  taskName: string | null
+  ok: boolean
+  code: string | null
+  message: string | null
+  task: TaskSummary | null
+}
+
+export interface BatchResult {
+  batchId: string
+  action: 'claim' | 'release' | 'reassign' | 'complete'
+  total: number
+  succeeded: number
+  failed: number
+  items: BatchItem[]
 }
 
 export interface AnalyticsSummary {
@@ -380,7 +615,7 @@ export interface AnalyticsStage {
 
 export interface AnalyticsTrend { date: string; opened: number; completed: number; cancelled: number }
 
-export interface TimelineEvent { at: string; type: string; title: string; detail: string; taskId?: string }
+export interface TimelineEvent { at: string; type: string; title: string; detail: string; taskId?: string; data?: Record<string, any>; child?: CallChild | null; parent?: CalledBy | null }
 
 export interface AttachmentInfo { id: string; name: string; size: number; type: string; fieldKey: string | null; avStatus: string; taskId: string | null; supplierActionId: string | null; uploadedAt: string }
 
@@ -428,6 +663,8 @@ export interface SupplierActionInfo {
 }
 
 export interface TaskDetail extends TaskSummary {
+  /** N11: detalhe da rodada para o aprovador */
+  approval?: TaskApproval | null
   description: string | null
   form: { id: string; formKey: string; title: string; schema: FormSchema } | null
   data: Record<string, any>
@@ -496,6 +733,14 @@ export interface InstanceDetail extends InstanceSummary {
   /** N01: se o usuário pode cancelar e o pedido registrado (opcionais até a API entregar) */
   cancel?: CancelInfo
   cancellation?: Cancellation | null
+  /** N11: rodadas de aprovação múltipla */
+  approvals?: InstanceApproval[]
+  /** N12: filhas abertas por etapas Chamar fluxo desta solicitação */
+  calls?: InstanceCall[]
+  /** N12: a solicitação é filha de outra (null/ausente = aberta de forma normal) */
+  calledBy?: CalledBy | null
+  /** N12: esta solicitação está esperando outro fluxo terminar */
+  waiting?: { label: string; stageKey: string; stageName: string; childFlowKey: string } | null
 }
 
 // ---- Onda 1 do roadmap: contrato em openapi.yaml (components.schemas) ----

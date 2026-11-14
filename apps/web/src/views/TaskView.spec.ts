@@ -140,3 +140,28 @@ describe('ações da tarefa', () => {
     expect(wrapper.text()).toContain('a partir de "11 — Gerar RACF". Motivo: "Faltou a justificativa de urgência."')
   })
 })
+
+describe('N11: tarefa de aprovação múltipla', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const approval = {
+    roundId: 'r1', position: 2, total: 3, label: 'Aprovação 2 de 3', mode: 'parallel', ruleLabel: 'Maioria', ruleText: 'Esta etapa tem 3 aprovadores. Vale a maioria.', showWho: true, decided: false, decisionField: null, answered: 1,
+    roster: [{ userId: 'u9', name: 'Clara', status: 'responded', respondedAt: null, isYou: false }, { userId: 'u1', name: 'Gestor', status: 'pending', respondedAt: null, isYou: true }],
+    note: 'O voto de cada pessoa só aparece depois da decisão.',
+  }
+
+  it('mostra a posição, a regra, quem responde e troca o botão por "Enviar resposta"', async () => {
+    const wrapper = await render({ approval })
+    expect(wrapper.text()).toContain('Aprovação 2 de 3')
+    expect(wrapper.text()).toContain('Esta etapa tem 3 aprovadores. Vale a maioria.')
+    expect(wrapper.text()).toContain('Quem responde')
+    expect(wrapper.text()).toContain('Você — Gestor')
+    expect(wrapper.text()).toContain('Enviar resposta')
+    expect(wrapper.text()).not.toContain('Concluir etapa')
+  })
+
+  it('tarefa comum não ganha nada disso', async () => {
+    const wrapper = await render()
+    expect(wrapper.text()).not.toContain('Quem responde')
+    expect(wrapper.text()).toContain('Concluir etapa')
+  })
+})

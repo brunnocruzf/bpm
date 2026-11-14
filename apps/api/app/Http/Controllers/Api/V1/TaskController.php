@@ -28,7 +28,7 @@ class TaskController extends ApiController
         $user = $this->user();
         $scope = (string) $request->query('scope', 'mine');
         $groups = $user->groups ?: ['__none__'];
-        $query = TaskProjection::query()->with(['instance.catalog', 'assignee', 'completedByUser'])
+        $query = TaskProjection::query()->with(['instance.catalog', 'assignee', 'completedByUser', 'stage'])
             ->whereIn('process_instance_id', ProcessInstance::real()->select('id')); // tarefas do "Testar rascunho" ficam fora
 
         switch ($scope) {

@@ -15,6 +15,7 @@ import ReassignDialog from '@/components/runtime/ReassignDialog.vue'
 import PassTaskDialog from '@/components/runtime/PassTaskDialog.vue'
 import ReturnTaskDialog from '@/components/runtime/ReturnTaskDialog.vue'
 import StageHistory from '@/components/runtime/StageHistory.vue'
+import ApprovalRoster from '@/components/approval/ApprovalRoster.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -174,6 +175,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <h1>{{ task.name }}</h1>
           <StatusPill kind="task" :status="task.status" />
+          <span v-if="task.approval" class="tm-pill brand">{{ task.approval.label }}</span>
           <span v-if="task.overdue" class="tm-pill red">Prazo vencido</span>
         </div>
         <p class="tm-subtitle">{{ task.instance?.flowName }} · <b>{{ task.instance?.number }}</b> · {{ task.candidateGroupName ? `grupo ${task.candidateGroupName}` : 'responsável direto' }}<template v-if="task.dueAt"> · prazo {{ fmtDateTime(task.dueAt) }}</template></p>
@@ -201,6 +203,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
 
     <div class="tm-grid-2" style="margin-top:12px">
       <div>
+        <div v-if="task.approval" class="tm-note" style="margin:0 0 14px"><i class="pi pi-users" aria-hidden="true" /><span>{{ task.approval.ruleText }}</span></div>
         <div v-if="task.description" class="tm-note" style="margin:0 0 14px"><i class="pi pi-book" /><span><strong>Instrução:</strong> {{ task.description }}</span></div>
         <ActionPlanPanel v-if="task.actionPlan" :task-id="task.id" :mode="task.actionPlan.mode" :actions="task.actionPlan.actions" :can-work="task.canWork" @updated="(a) => { if (task?.actionPlan) task.actionPlan.actions = a }" />
         <StageHistory :entries="task.history" />
@@ -222,12 +225,13 @@ onBeforeUnmount(() => window.clearInterval(poll))
             <span class="tm-muted" style="font-size:11px">{{ draftSavedAt ? `Rascunho salvo ${fmtDateTime(draftSavedAt)}` : 'A validação definitiva é feita no servidor.' }}</span>
             <div class="tm-actions">
               <button class="tm-btn" @click="saveDraft"><i class="pi pi-save" /> Salvar rascunho</button>
-              <button class="tm-btn primary" :disabled="sending" @click="complete"><i class="pi pi-check" /> Concluir etapa</button>
+              <button class="tm-btn primary" :disabled="sending" @click="complete"><i class="pi pi-check" /> {{ task.approval ? 'Enviar resposta' : 'Concluir etapa' }}</button>
             </div>
           </div>
         </section>
       </div>
       <aside>
+        <ApprovalRoster v-if="task.approval" :approval="task.approval" />
         <section class="tm-panel" style="margin-bottom:14px">
           <div class="tm-panel-head"><div class="tm-panel-title">Solicitação</div><RouterLink v-if="task.instance" class="tm-btn small" :to="{ name: 'instance', params: { id: task.instance.id } }">Ver detalhes</RouterLink></div>
           <dl class="tm-kv tm-panel-body" style="margin:0">

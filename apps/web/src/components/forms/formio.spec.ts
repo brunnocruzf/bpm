@@ -80,7 +80,9 @@ beforeAll(async () => {
   lib = await import('@formio/js')
   formio = await import('./formio')
   for (const type of formio.EDITABLE_TYPES) if (type !== 'axlookup') raw[type] = editForm(type)
-  own = new Set(formio.EDITABLE_TYPES.flatMap((t) => formio.editFormOverrides(t).flatMap((tab: any) => (tab.components ?? []).flatMap((c: any) => [c.label, c.tooltip, c.description]))).filter(Boolean))
+  // textos próprios do produto (já em português): rótulo, dica, descrição, opções de listas e campos de dentro de repetidores
+  const ownTexts = (c: any): string[] => [c.label, c.tooltip, c.description, c.addAnother, ...(c.data?.values ?? []).map((v: any) => v.label), ...(c.components ?? []).flatMap(ownTexts)]
+  own = new Set(formio.EDITABLE_TYPES.flatMap((t) => formio.editFormOverrides(t).flatMap((tab: any) => (tab.components ?? []).flatMap(ownTexts))).filter(Boolean))
   formio.setupFormio({ lookupSources: sources } as any)
 }, 60_000)
 
@@ -155,7 +157,7 @@ describe('construtor do Form.io em pt-BR', () => {
   it('a paleta: Básicos (aberto), Dados automáticos e um grupo por pacote, sem o grupo de recursos do Form.io e sem título em inglês', () => {
     const b = formio.builderOptions().builder as any
     expect(b.basic).toMatchObject({ title: 'Básicos', default: true })
-    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid'])
+    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'tmsacalculated'])
     expect(Object.keys(b.auto.components)).toEqual(['autoUser', 'autoArea', 'autoDate', 'autoSequence'])
     expect(b.pkgAx.title).toBe('AX 2012')
     expect(Object.keys(b.pkgAx.components)).toEqual(['axlookup'])
@@ -218,6 +220,20 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(info('panel').schema).toMatchObject({ label: 'Painel', title: 'Painel' })
     expect(info('fieldset').schema).toMatchObject({ label: 'Grupo de campos', legend: 'Grupo de campos' })
     expect((lib.Components as any).components.textfield.schema().label).toBe('Text Field')
+  })
+
+  it('expõe os componentes de uso geral na paleta com máscaras e metadados', () => {
+    const general = (formio.builderOptions().builder as any).general
+    expect(general.title).toContain('Uso geral')
+    expect(general.title).toContain('<span class="tm-pill brand">novo</span>')
+    expect(Object.keys(general.components)).toEqual(['generalNumber', 'generalCpf', 'generalCnpj', 'email', 'phoneNumber', 'generalCep', 'generalPerson', 'generalConsent', 'generalTotals'])
+    expect(general.components.generalCpf.schema).toMatchObject({ type: 'cpf', inputMask: '999.999.999-99', properties: { tmsaSensitive: 'true' } })
+    expect(general.components.generalCnpj.schema).toMatchObject({ type: 'cnpj', inputMask: '99.999.999/9999-99' })
+    expect(general.components.generalCnpj.schema.properties).toBeUndefined()
+    expect(general.components.generalCep.schema).toMatchObject({ type: 'cep', inputMask: '99999-999', lookupSource: '' })
+    expect(general.components.generalNumber.schema).toMatchObject({ type: 'number', decimalLimit: 2 })
+    // o servidor só conhece o tipo datagrid; os totais vão em `totals`
+    expect(general.components.generalTotals.schema).toMatchObject({ type: 'datagrid', totals: [{ column: 'valor', label: 'Total' }] })
   })
 
   it('usa nomes de componentes em pt-BR e o título "Componente: Texto curto" na janela de edição', () => {

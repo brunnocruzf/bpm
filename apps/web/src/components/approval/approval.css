@@ -1,0 +1,36 @@
+/* N11: aprovação múltipla (editor, tarefa e solicitação). Classes do protótipo onda-5-telas. */
+.o5-seg { display: inline-flex; border: 1px solid #c9d5df; border-radius: 9px; overflow: hidden; }
+.o5-seg button { border: 0; background: #fff; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #172230; border-left: 1px solid #c9d5df; }
+.o5-seg button:first-child { border-left: 0; }
+.o5-seg button.on { background: #fdeee6; color: #8a3a14; font-weight: 700; }
+.o5-seg button:disabled { cursor: default; color: var(--muted); }
+.o5-rowlist { display: grid; gap: 6px; margin-top: 8px; }
+.o5-rowitem { display: flex; gap: 8px; align-items: center; border: 1px solid #d9e2ea; border-radius: 9px; padding: 6px 8px; background: #fff; font-size: 13px; }
+.o5-rowitem .o5-m { flex: 1; min-width: 0; }
+.o5-order { width: 22px; height: 22px; border-radius: 50%; background: #172230; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.o5-note { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 10px; font-size: 13px; line-height: 1.5; background: #eef5fb; border: 1px solid #c7dbee; color: #27465f; }
+.o5-note.warn { background: #fff8e8; border-color: #f0d9a0; color: #5c4300; }
+.o5-note i { margin-top: 3px; }
+.o5-muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.o5-sec { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; background: #fff; }
+.o5-sec h2 { font-size: 14px; margin: 0 0 10px; color: #172230; letter-spacing: -0.01em; }
+.o5-tok { display: inline-flex; align-items: center; gap: 5px; border-radius: 7px; padding: 3px 8px; font-size: 12px; font-weight: 700; background: #eef2f5; color: #2b3f52; }
+.o5-codechips { display: flex; gap: 6px; flex-wrap: wrap; }
+.o5-codechips .o5-tok { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.o5-votes { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.o5-vote { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.o5-vote:first-child { border-top: 0; }
+.o5-vote .o5-m { flex: 1; min-width: 0; }
+.o5-vote small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.o5-vote.cancel { background: #f8fafb; color: var(--muted); }
+.o5-av { width: 26px; height: 26px; border-radius: 50%; background: #dfe7ee; color: #33485b; font-size: 10px; font-weight: 760; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.o5-meter { height: 8px; border-radius: 99px; background: #e6ecf1; overflow: hidden; display: flex; }
+.o5-meter i { display: block; height: 100%; }
+.o5-meter .y { background: var(--green); }
+.o5-meter .n { background: var(--red); }
+.o5-meter .w { background: transparent; }
+.ma-gap { margin-bottom: 14px; }
+.ma-top { margin-top: 10px; }
+.ma-top-sm { margin-top: 8px; }
+.ma-flush { border: 0; }
+.ma-lead { margin: 0 0 8px; }

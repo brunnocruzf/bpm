@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\SensitiveData;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Relatório de uma instância a partir dos SNAPSHOTS que formam o histórico: submissões (payload
@@ -218,6 +219,8 @@ class InstanceReportBuilder
             'selectboxes' => implode(', ', array_map(fn ($k) => $options[(string) $k] ?? (string) $k, array_keys(array_filter((array) $value)))) ?: 'nenhuma opção',
             'datetime' => $this->dt(Carbon::parse((string) $value)),
             'currency' => 'R$ '.number_format((float) $value, 2, ',', '.'),
+            'consent' => is_array($value) && ! empty($value['at']) ? 'Ciente: '.($value['userName'] ?? 'não identificado').', '.$this->dt(Carbon::parse((string) $value['at'])) : 'Ciente',
+            'person' => $this->personName((string) $value),
             'file' => implode('; ', array_map(function ($f) use ($attachments) {
                 $id = (string) ($f['data']['attachmentId'] ?? '');
                 $a = $attachments[$id] ?? null;
@@ -227,6 +230,14 @@ class InstanceReportBuilder
             'datagrid' => $this->grid($c, (array) $value, $attachments, $canSensitive),
             default => is_array($value) ? (string) json_encode($value, JSON_UNESCAPED_UNICODE) : (string) $value,
         };
+    }
+
+    /** Nome da pessoa ou do grupo gravado em um campo "Pessoa ou grupo". */
+    private function personName(string $value): string
+    {
+        $name = Str::isUuid($value) ? User::whereKey($value)->value('name') : BpmGroup::where('key', $value)->value('name');
+
+        return is_string($name) && $name !== '' ? $name : $value;
     }
 
     /** @param Collection<string, Attachment> $attachments */

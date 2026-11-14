@@ -42,6 +42,7 @@ class TaskReturn
         'parallel_open' => 'Não disponível: há caminhos paralelos em aberto nesta solicitação.',
         'parallel_branch' => 'Não disponível: a etapa fica dentro de caminhos paralelos.',
         'integration' => 'Não disponível: depois dela já houve uma integração com outro sistema, e repeti-la repetiria o efeito.',
+        'multi_approval' => 'Não disponível: a etapa é uma aprovação por várias pessoas, que não pode ser reaberta.',
     ];
 
     public function __construct(private readonly EngineCommandDispatcher $dispatcher) {}
@@ -54,7 +55,8 @@ class TaskReturn
     /** Mostra o botão: etapa com a opção, tarefa em aberto e quem pergunta pode executá-la. */
     public static function canReturn(User $user, TaskProjection $task): bool
     {
-        return in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && self::enabled($task) && Access::canWork($user, $task);
+        // a tarefa de um aprovador faz parte de uma rodada de votos: não se devolve a solicitação por ela (N11)
+        return $task->approval_round_id === null && in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && self::enabled($task) && Access::canWork($user, $task);
     }
 
     /**
@@ -91,7 +93,7 @@ class TaskReturn
             $between = array_intersect_key($this->walk($stage->id, $transitions, backwards: false), $reachesOrigin);
             $integration = $stages->only(array_keys($between))->where('stage_type', ProcessStageVersion::SERVICE_TASK)
                 ->contains(fn ($s) => $ran === true || isset($ran[$s->id]));
-            $reason = $parallelOpen ? 'parallel_open' : (isset($inside[$stage->id]) ? 'parallel_branch' : ($integration ? 'integration' : null));
+            $reason = $parallelOpen ? 'parallel_open' : (isset($inside[$stage->id]) ? 'parallel_branch' : ($integration ? 'integration' : ($task->approval_round_id !== null ? 'multi_approval' : null)));
             $isOpening = $task->stage_version_id === $openingStage && $task->completed_by === $instance->requester_id;
             $reopen = $task->completedByUser && self::eligible($task->completedByUser, $task->candidate_group, $isOpening) ? $task->completedByUser : null;
             $out[] = [

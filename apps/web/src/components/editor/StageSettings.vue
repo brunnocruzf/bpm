@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { api } from '@/api/http'
+import type { DecisionTableSummary, DecisionTableDetail } from '@/components/decision/types'
+import { loadPublishedDecisionTable } from '@/components/decision/published'
 import MultiSelect from 'primevue/multiselect'
-import type { AssignmentMode, Condition, FieldInfo, Stage, StageType, UserFieldInfo } from '@/api/types'
+import type { AssignmentMode, Condition, FieldInfo, Stage, StageType, UserFieldInfo, VirtualField } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
 import { useSession } from '@/stores/session'
 import DeadlineReminders from './DeadlineReminders.vue'
 import RoutingEditor from './RoutingEditor.vue'
 import StageNotification from './StageNotification.vue'
+import MultiApprovalSettings from '@/components/approval/MultiApprovalSettings.vue'
+import CallFlowSettings from '@/components/callflow/CallFlowSettings.vue'
 
-const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; userFields?: UserFieldInfo[]; editable: boolean; isOpening: boolean; apiBase?: string; calendarId?: string | null }>()
+const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; virtualFields?: VirtualField[]; flowKey?: string; userFields?: UserFieldInfo[]; editable: boolean; isOpening: boolean; apiBase?: string; calendarId?: string | null }>()
 const emit = defineEmits<{
   update: [attrs: Record<string, unknown>]
   delete: []
@@ -39,11 +44,55 @@ const assignmentModes: { value: AssignmentMode; label: string }[] = [
   { value: 'field', label: 'Campo do formulário' },
   { value: 'requester', label: 'Solicitante' },
   { value: 'requester_manager', label: 'Gestor do solicitante' },
+  { value: 'decision_table', label: 'Resultado de uma regra de decisão' },
 ]
 const assignmentMode = computed<AssignmentMode>(() => config.value.assignment?.mode ?? 'group')
 const assignmentFields = computed<string[]>(() => config.value.assignment?.fields ?? [])
 const freeUserFields = computed(() => (props.userFields ?? []).filter((f) => !assignmentFields.value.includes(f.key)))
-const laneIsAssignee = computed(() => props.stage.type === 'user_task' && assignmentMode.value === 'group')
+
+const isGateway = computed(() => props.stage.type === 'exclusive_gateway')
+const decisionTables = ref<DecisionTableSummary[]>([])
+const activeDecisionTable = ref<DecisionTableDetail | null>(null)
+const publishedDecisionTables = computed(() => decisionTables.value.filter((t) => t.publishedVersion != null))
+/** Resultados possíveis da regra publicada (sem repetir), incluindo o da linha padrão ~. */
+const decisionResults = computed(() => {
+  const t = activeDecisionTable.value
+  if (!t) return []
+  return t.results ?? []
+})
+
+async function loadDecisionTables() {
+  try {
+    const res = await api<{ data: DecisionTableSummary[] }>('/admin/decision-tables')
+    decisionTables.value = res.data || []
+  } catch {
+    decisionTables.value = []
+  }
+}
+async function loadDecisionTableDetail(id: string) {
+  if (!id) { activeDecisionTable.value = null; return }
+  try {
+    activeDecisionTable.value = await loadPublishedDecisionTable(id)
+  } catch {
+    activeDecisionTable.value = null
+  }
+}
+
+const ruleTableId = computed<string | undefined>(() => (isGateway.value ? config.value.decision?.decisionTableId : config.value.assignment?.decisionTableId))
+watch(ruleTableId, (id) => {
+  if (id) void loadDecisionTableDetail(id)
+  else activeDecisionTable.value = null
+}, { immediate: true })
+
+onMounted(() => {
+  void loadDecisionTables()
+})
+
+// N11: aprovação múltipla é uma user_task com config.multiApproval; os aprovadores vêm dela, não de "Quem executa?"
+// N12: Chamar fluxo é uma service_task com config.callFlow; não usa operação de integração
+const isCall = computed(() => props.stage.type === 'service_task' && !!config.value.callFlow)
+const isMulti = computed(() => props.stage.type === 'user_task' && !!config.value.multiApproval)
+const laneIsAssignee = computed(() => props.stage.type === 'user_task' && !isMulti.value && assignmentMode.value === 'group')
 const deadlineUnit = computed(() => config.value.slaUnit ?? (config.value.slaDays ? 'days' : 'days'))
 const deadlineValue = computed<number | null>(() => config.value.slaValue ?? config.value.slaDays ?? null)
 const dueTargets = computed(() => props.stages.filter((s) => s.key !== props.stage.key && (s.type === 'user_task' || s.type === 'end')))
@@ -124,6 +173,13 @@ function removeEscalation(index: number) {
   escalationRows.value = escalationRows.value.filter((_, i) => i !== index)
   commitEscalation()
 }
+function setDecision(patch: Record<string, unknown>) {
+  setConfig('decision', { ...config.value.decision, mode: 'decision_table', ...patch })
+}
+function setGatewayMode(mode: string) {
+  if (mode === 'decision_table') setDecision({ decisionTableId: '', inputs: {} })
+  else setConfig('decision', null)
+}
 function setAssignmentMode(mode: AssignmentMode) {
   if (mode === 'group') setConfig('assignment', null)
   else setAssignment({ mode, fallbackGroup: config.value.assignment?.fallbackGroup ?? props.stage.lane ?? undefined })
@@ -151,12 +207,14 @@ function userFieldLabel(key: string) {
       </div>
       <div class="tm-field">
         <label for="st-type">Tipo de etapa</label>
-        <select v-if="changeableTypes.includes(stage.type)" id="st-type" :value="stage.type" :disabled="!editable" @change="emit('update', { type: ($event.target as HTMLSelectElement).value })">
+        <select v-if="changeableTypes.includes(stage.type) && !isMulti && !isCall" id="st-type" :value="stage.type" :disabled="!editable" @change="emit('update', { type: ($event.target as HTMLSelectElement).value })">
           <option v-for="t in changeableTypes" :key="t" :value="t">{{ STAGE_TYPE_LABELS[t] }}</option>
         </select>
-        <input v-else id="st-type" :value="STAGE_TYPE_LABELS[stage.type]" disabled />
+        <input v-else id="st-type" :value="isMulti ? 'Aprovação múltipla' : isCall ? 'Chamar fluxo' : STAGE_TYPE_LABELS[stage.type]" disabled />
         <div class="tm-hint">
-          <template v-if="stage.type === 'user_task'">Tarefa humana pede responsável e formulário.</template>
+          <template v-if="isMulti">Várias pessoas respondem ao mesmo formulário; uma regra decide.</template>
+          <template v-else-if="isCall">A etapa abre outra solicitação, num fluxo já publicado.</template>
+          <template v-else-if="stage.type === 'user_task'">Tarefa humana pede responsável e formulário.</template>
           <template v-else-if="stage.type === 'exclusive_gateway'">Decisão escolhe UM caminho conforme dados de etapas anteriores; não tem formulário.</template>
           <template v-else-if="stage.type === 'parallel_gateway'">Divide em trilhas simultâneas ou sincroniza trilhas (várias entradas).</template>
           <template v-else-if="stage.type === 'service_task'">Executada automaticamente pelo worker de integrações (AX).</template>
@@ -166,7 +224,41 @@ function userFieldLabel(key: string) {
         </div>
       </div>
 
-      <template v-if="stage.type === 'user_task'">
+      <template v-if="isGateway">
+        <div class="tm-field">
+          <label for="st-gw-mode">Como decide?</label>
+          <select id="st-gw-mode" :value="config.decision?.mode === 'decision_table' ? 'decision_table' : 'conditions'" :disabled="!editable" @change="setGatewayMode(($event.target as HTMLSelectElement).value)">
+            <option value="conditions">Pelas condições dos caminhos</option>
+            <option value="decision_table">Pelo resultado de uma regra de decisão</option>
+          </select>
+        </div>
+        <template v-if="config.decision?.mode === 'decision_table'">
+          <div class="tm-field">
+            <label for="st-gw-table">Regra de decisão <span class="tm-req">*</span></label>
+            <select id="st-gw-table" :value="config.decision?.decisionTableId ?? ''" :disabled="!editable" @change="setDecision({ decisionTableId: ($event.target as HTMLSelectElement).value, inputs: {} })">
+              <option value="">Selecione uma regra...</option>
+              <option v-for="dt in publishedDecisionTables" :key="dt.id" :value="dt.id">{{ dt.name }}</option>
+            </select>
+            <div v-if="activeDecisionTable?.publishedVersion" class="tm-hint">Usa sempre a versão publicada. Hoje: v{{ activeDecisionTable.publishedVersion }}.</div>
+            <div v-else class="tm-hint">Só aparecem regras com versão publicada.</div>
+          </div>
+          <template v-if="activeDecisionTable">
+            <div v-for="inp in activeDecisionTable.inputs" :key="inp.key" class="tm-field">
+              <label>{{ inp.label }} — de qual campo <span class="tm-req">*</span></label>
+              <select :value="config.decision?.inputs?.[inp.key] ?? ''" :disabled="!editable" @change="setDecision({ inputs: { ...(config.decision?.inputs ?? {}), [inp.key]: ($event.target as HTMLSelectElement).value } })">
+                <option value="">Selecione o campo do formulário...</option>
+                <option v-for="f in fields" :key="f.key" :value="f.key">{{ f.label }}</option>
+              </select>
+            </div>
+            <div class="tm-hint">O teste do rascunho usa a versão publicada da regra, não o rascunho dela.</div>
+            <div class="tm-hint">Em «O que ocorre depois?», cada caminho escolhe o campo «Resultado da regra» e um dos resultados: {{ decisionResults.join(', ') }}. O caminho «Caso contrário» vale para o que não tiver caminho.</div>
+          </template>
+        </template>
+      </template>
+
+      <MultiApprovalSettings v-if="isMulti" :config="config.multiApproval" :groups="groups" :fields="fields" :user-fields="userFields" :editable="editable" @update="(c) => setConfig('multiApproval', c)" />
+
+      <template v-if="stage.type === 'user_task' && !isMulti">
         <div class="tm-field">
           <label for="st-who">Quem executa? <span class="tm-req">*</span></label>
           <select id="st-who" :value="assignmentMode" :disabled="!editable || isOpening" @change="setAssignmentMode(($event.target as HTMLSelectElement).value as AssignmentMode)">
@@ -175,6 +267,55 @@ function userFieldLabel(key: string) {
           <div v-if="isOpening" class="tm-hint">A etapa de abertura é preenchida pelo solicitante: o grupo define quem pode abrir.</div>
           <div v-else-if="assignmentMode !== 'group'" class="tm-hint">A tarefa vai só para esta pessoa, e o grupo da raia não a vê. O sistema define o responsável ao criar a tarefa.</div>
         </div>
+        
+        <!-- N13: Resultado de uma regra de decisão -->
+        <template v-if="assignmentMode === 'decision_table'">
+          <div class="tm-field">
+            <label for="st-decision-table">Regra de decisão <span class="tm-req">*</span></label>
+            <select
+              id="st-decision-table"
+              :value="config.assignment?.decisionTableId ?? ''"
+              :disabled="!editable"
+              @change="setAssignment({ decisionTableId: ($event.target as HTMLSelectElement).value, inputs: {}, resultGroupMap: {} })"
+            >
+              <option value="">Selecione uma regra...</option>
+              <option v-for="dt in publishedDecisionTables" :key="dt.id" :value="dt.id">{{ dt.name }}</option>
+            </select>
+            <div v-if="activeDecisionTable?.publishedVersion" class="tm-hint">Usa sempre a versão publicada. Hoje: v{{ activeDecisionTable.publishedVersion }}.</div>
+            <div v-else class="tm-hint">Só aparecem regras com versão publicada.</div>
+          </div>
+
+          <template v-if="activeDecisionTable">
+            <div v-for="inp in activeDecisionTable.inputs" :key="inp.key" class="tm-field">
+              <label>{{ inp.label }} — de qual campo <span class="tm-req">*</span></label>
+              <select
+                :value="config.assignment?.inputs?.[inp.key] ?? ''"
+                :disabled="!editable"
+                @change="setAssignment({ inputs: { ...(config.assignment?.inputs ?? {}), [inp.key]: ($event.target as HTMLSelectElement).value } })"
+              >
+                <option value="">Selecione o campo do formulário...</option>
+                <option v-for="f in fields" :key="f.key" :value="f.key">{{ f.label }}</option>
+              </select>
+            </div>
+
+            <div class="tm-field">
+              <label>O resultado «{{ activeDecisionTable.output.label }}» vira o grupo</label>
+              <div v-for="res in decisionResults" :key="res" style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                <span style="min-width:140px;font-size:13px">{{ res }} →</span>
+                <select
+                  :value="config.assignment?.resultGroupMap?.[res] ?? ''"
+                  :disabled="!editable"
+                  @change="setAssignment({ resultGroupMap: { ...(config.assignment?.resultGroupMap ?? {}), [res]: ($event.target as HTMLSelectElement).value } })"
+                >
+                  <option value="">Selecione o grupo...</option>
+                  <option v-for="g in groups" :key="g.key" :value="g.key">{{ g.name }}</option>
+                </select>
+              </div>
+              <div class="tm-hint">Cada resultado precisa apontar para um grupo existente.</div>
+            </div>
+          </template>
+        </template>
+
         <div v-if="assignmentMode === 'field'" class="tm-field">
           <label for="st-who-field">Campos que definem o responsável <span class="tm-req">*</span></label>
           <ol v-if="assignmentFields.length" class="who-list">
@@ -301,7 +442,7 @@ function userFieldLabel(key: string) {
             </select>
           </div>
         </div>
-        <div v-if="!isOpening" class="tm-field o4-exec">
+        <div v-if="!isOpening && !isMulti" class="tm-field o4-exec">
           <label>Ações do executor</label>
           <label class="o4-chk">
             <input type="checkbox" :checked="!!config.allowReturn" :disabled="!editable" @change="setConfig('allowReturn', ($event.target as HTMLInputElement).checked || undefined)" />
@@ -310,6 +451,10 @@ function userFieldLabel(key: string) {
           <label class="o4-chk" :class="{ off: assignmentMode !== 'group' }">
             <input type="checkbox" :checked="!!config.allowPass" :disabled="!editable || assignmentMode !== 'group'" @change="setConfig('allowPass', ($event.target as HTMLInputElement).checked || undefined)" />
             <span><b>O responsável pode passar a tarefa</b><small>{{ assignmentMode === 'group' ? 'Pode passar a um colega ativo do mesmo grupo, com uma justificativa.' : 'Indisponível quando o responsável é definido por regra em "Quem executa?".' }}</small></span>
+          </label>
+          <label class="o4-chk">
+            <input type="checkbox" :checked="!!config.simpleApproval" :disabled="!editable" @change="setConfig('simpleApproval', ($event.target as HTMLInputElement).checked || undefined)" />
+            <span><b>Aprovação simples <span class="tm-pill brand">novo</span></b><small>Permite concluir várias tarefas desta etapa de uma vez na caixa de tarefas. Só vale para etapas com um único campo de decisão, sem outros campos obrigatórios.</small></span>
           </label>
         </div>
         <div class="tm-field">
@@ -325,6 +470,8 @@ function userFieldLabel(key: string) {
           <button class="tm-link-btn" style="margin-top:6px" @click="emit('openForm')">{{ editable ? 'Editar' : 'Ver' }} formulário em tela cheia →</button>
         </div>
       </template>
+
+      <CallFlowSettings v-else-if="isCall" :config="config.callFlow" :self-key="flowKey ?? ''" :editable="editable" @update="(c) => setConfig('callFlow', c)" />
 
       <template v-else-if="stage.type === 'service_task'">
         <div class="tm-field">
@@ -376,7 +523,7 @@ function userFieldLabel(key: string) {
         </div>
       </template>
 
-      <RoutingEditor :stage="stage" :stages="stages" :fields="fields" :editable="editable" @save="(t) => emit('transitions', t)" />
+      <RoutingEditor :stage="stage" :stages="stages" :fields="fields" :virtual-fields="virtualFields" :editable="editable" @save="(t) => emit('transitions', t)" />
     </div>
   </section>
 </template>

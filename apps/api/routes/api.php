@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Admin\AuditController;
 use App\Http\Controllers\Api\V1\Admin\BackupController;
+use App\Http\Controllers\Api\V1\Admin\DecisionTableController;
 use App\Http\Controllers\Api\V1\Admin\DirectoryController;
 use App\Http\Controllers\Api\V1\Admin\GroupMembershipController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationCatalogController;
@@ -19,11 +20,13 @@ use App\Http\Controllers\Api\V1\DraftEditLockController;
 use App\Http\Controllers\Api\V1\DraftHistoryController;
 use App\Http\Controllers\Api\V1\DraftTestController;
 use App\Http\Controllers\Api\V1\FlowController;
+use App\Http\Controllers\Api\V1\FormPeopleController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceCommentController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\LookupController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
+use App\Http\Controllers\Api\V1\MigrationController;
 use App\Http\Controllers\Api\V1\NotificationCenterController;
 use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PublicController;
@@ -34,6 +37,7 @@ use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\StageNotificationController;
 use App\Http\Controllers\Api\V1\StartDraftController;
+use App\Http\Controllers\Api\V1\TaskBatchController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskPassController;
 use App\Http\Controllers\Api\V1\TaskReturnController;
@@ -120,6 +124,10 @@ Route::prefix('v1')->group(function () {
         // Definições / versões (designer)
         Route::get('definitions/{key}/versions', [DefinitionController::class, 'versions']);
         Route::post('definitions/{key}/versions', [DefinitionController::class, 'createDraft']);
+        Route::get('definitions/{key}/migrations', [MigrationController::class, 'index']);
+        Route::get('definitions/{key}/migrations/{id}', [MigrationController::class, 'show'])->whereUuid('id');
+        Route::post('definitions/{key}/migrations/{id}/undo', [MigrationController::class, 'undo'])->whereUuid('id')->middleware('throttle:10,1');
+        Route::post('definitions/{key}/migrations/{id}/retry', [MigrationController::class, 'retry'])->whereUuid('id')->middleware('throttle:10,1');
         Route::get('definitions/{key}/test-scenarios', [TestScenarioController::class, 'index']);
         Route::post('definitions/{key}/test-scenarios', [TestScenarioController::class, 'store'])->middleware('throttle:30,1');
         Route::post('definitions/{key}/test-scenarios/run', [TestScenarioController::class, 'run'])->middleware('throttle:10,1');
@@ -129,6 +137,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [DefinitionController::class, 'show']);
             Route::patch('settings', [DefinitionController::class, 'updateSettings']);
             Route::get('package', [PackageController::class, 'export'])->middleware('throttle:20,1');
+            Route::get('migration-check', [MigrationController::class, 'check']);
             Route::get('diff', [VersionDiffController::class, 'show']);
             Route::get('diff.pdf', [VersionDiffController::class, 'pdf'])->middleware('throttle:20,1');
             Route::get('edit-lock', [DraftEditLockController::class, 'show']);
@@ -182,6 +191,7 @@ Route::prefix('v1')->group(function () {
         Route::get('process-instances/metrics', [InstanceController::class, 'metrics']);
         Route::get('process-instances/{id}', [InstanceController::class, 'show'])->whereUuid('id');
         Route::get('process-instances/{id}/timeline', [InstanceController::class, 'timeline'])->whereUuid('id');
+        Route::get('process-instances/{id}/approvals', [InstanceController::class, 'approvals'])->whereUuid('id');
         Route::get('process-instances/{id}/comments', [InstanceCommentController::class, 'index'])->whereUuid('id');
         Route::post('process-instances/{id}/comments', [InstanceCommentController::class, 'store'])->whereUuid('id')->middleware('throttle:30,1');
         Route::post('process-instances/{id}/comments/{commentId}/hide', [InstanceCommentController::class, 'hide'])->whereUuid('id')->whereUuid('commentId');
@@ -212,6 +222,7 @@ Route::prefix('v1')->group(function () {
 
         // Tarefas
         Route::get('tasks', [TaskController::class, 'index']);
+        Route::post('tasks/batch', [TaskBatchController::class, 'store'])->middleware('throttle:20,1');
         Route::prefix('tasks/{id}')->whereUuid('id')->group(function () {
             Route::get('/', [TaskController::class, 'show']);
             Route::post('claim', [TaskController::class, 'claim']);
@@ -230,6 +241,7 @@ Route::prefix('v1')->group(function () {
         Route::post('attachments', [AttachmentController::class, 'store'])->middleware('throttle:60,1');
         Route::get('attachments/{id}/url', [AttachmentController::class, 'url'])->whereUuid('id');
         Route::get('lookups/{source}', [LookupController::class, 'show'])->middleware('throttle:120,1');
+        Route::get('form-people', [FormPeopleController::class, 'index'])->middleware('throttle:120,1');
 
         // Administração
         Route::get('admin/integrations', [AdminController::class, 'integrations']);
@@ -254,6 +266,7 @@ Route::prefix('v1')->group(function () {
             Route::put('bindings/{operation}', 'saveBinding')->where('operation', '[A-Za-z][A-Za-z0-9_.:]{1,59}')->middleware('throttle:60,1');
             Route::delete('bindings/{operation}', 'deleteBinding')->where('operation', '[A-Za-z][A-Za-z0-9_.:]{1,59}');
             Route::get('executions', 'executions');
+            Route::get('executions/{id}', 'execution')->whereUuid('id');
             Route::post('executions/{id}/reconcile', 'reconcileExecution')->whereUuid('id');
         });
         Route::get('admin/engine-commands', [AdminController::class, 'commands']);
@@ -352,6 +365,21 @@ Route::prefix('v1')->group(function () {
         // Notificações (processes.manage): entregas, dead-letter e reprocessamento
         Route::get('admin/notifications', [NotificationController::class, 'index']);
         Route::post('admin/notifications/{id}/retry', [NotificationController::class, 'retry'])->whereUuid('id');
+
+        // Regras de decisão editáveis (N13, processes.manage)
+        Route::prefix('admin/decision-tables')->controller(DecisionTableController::class)->group(function () {
+            Route::get('', 'index');
+            Route::post('', 'store')->middleware('throttle:30,1');
+            Route::get('{id}', 'show')->whereUuid('id');
+            Route::put('{id}/draft', 'saveDraft')->whereUuid('id')->middleware('throttle:120,1');
+            Route::delete('{id}/draft', 'discardDraft')->whereUuid('id');
+            Route::post('{id}/test', 'test')->whereUuid('id')->middleware('throttle:120,1');
+            Route::get('{id}/publish-diff', 'publishDiff')->whereUuid('id');
+            Route::post('{id}/publish', 'publish')->whereUuid('id')->middleware('throttle:20,1');
+            Route::get('{id}/versions', 'versions')->whereUuid('id');
+            Route::get('{id}/versions/{version}', 'version')->whereUuid('id')->whereNumber('version');
+            Route::get('{id}/usages', 'usages')->whereUuid('id');
+        });
 
         // Modelos de relatório (reports.templates)
         Route::get('admin/report-templates', [ReportController::class, 'templates']);

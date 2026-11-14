@@ -2,6 +2,8 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\ProcessStageVersion;
 use XMLWriter;
@@ -45,7 +47,7 @@ class BpmnGenerator
         $processId = $catalog->key.($test ? self::TEST_SUFFIX : '');
         $this->topic = $test ? self::TEST_TOPIC : self::EXTERNAL_TOPIC;
         $layout = BpmnLayout::compute($g);
-        $fieldTypes = array_map(fn ($f) => $f['type'], $g->fieldIndex());
+        $fieldTypes = array_map(fn ($f) => $f['type'], $g->fieldIndex() + VirtualFields::of($g));
         $groupNames = BpmGroup::pluck('name', 'key')->all();
 
         $w = new XMLWriter;
@@ -204,7 +206,22 @@ class BpmnGenerator
                     $w->writeCdata((string) json_encode($assignment, JSON_UNESCAPED_UNICODE));
                     $w->endElement();
                 }
+                $approval = MultiApproval::of($s);
+                if ($approval) {
+                    // N11: configuração completa para o BpmnImporter reconstruir a etapa
+                    $w->startElement('tmsa:multiApproval');
+                    $w->writeCdata((string) json_encode($approval, JSON_UNESCAPED_UNICODE));
+                    $w->endElement();
+                }
                 $w->endElement();
+                if ($approval) {
+                    // multi-instância: uma tarefa por aprovador; o Laravel decide a rodada e avisa pela variável "decidida"
+                    $w->startElement('multiInstanceLoopCharacteristics');
+                    $w->writeAttribute('isSequential', $approval['mode'] === 'sequential' ? 'true' : 'false');
+                    $w->writeElement('loopCardinality', '${vars:getOrDefault('.MultiApproval::variable($s->stage_key, 'n').', 1)}');
+                    $w->writeElement('completionCondition', '${vars:getOrDefault('.MultiApproval::variable($s->stage_key, 'decidida').', false)}');
+                    $w->endElement();
+                }
                 $w->endElement();
                 break;
 
@@ -218,6 +235,12 @@ class BpmnGenerator
                 $w->startElement('tmsa:integration');
                 $w->writeAttribute('operation', (string) ($config['operation'] ?? ''));
                 $w->endElement();
+                if ($callFlow = CallFlowConfig::of($s)) {
+                    // N12: a filha é aberta pelo worker do Laravel, nunca pelo motor
+                    $w->startElement('tmsa:callFlow');
+                    $w->writeCdata((string) json_encode($callFlow, JSON_UNESCAPED_UNICODE));
+                    $w->endElement();
+                }
                 $w->endElement();
                 $w->endElement();
                 break;

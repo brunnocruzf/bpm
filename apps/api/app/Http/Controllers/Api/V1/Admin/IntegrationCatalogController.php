@@ -13,6 +13,7 @@ use App\Integrations\Rest\JsonPaths;
 use App\Integrations\Rest\OpenApiImporter;
 use App\Integrations\Rest\RestCaller;
 use App\Integrations\Rest\RestIntegration;
+use App\Integrations\Rest\RetryPolicy;
 use App\Integrations\Rest\TargetPolicy;
 use App\Models\FormSchemaVersion;
 use App\Models\IntegrationBinding;
@@ -518,10 +519,39 @@ class IntegrationCatalogController extends ApiController
                 'id' => $x->id, 'at' => $x->created_at?->toIso8601String(), 'system' => $x->system, 'operation' => $x->operation, 'transport' => $x->transport, 'endpoint' => $x->endpoint_key,
                 'result' => $x->result, 'httpStatus' => $x->http_status, 'attempt' => $x->attempt, 'durationMs' => $x->duration_ms, 'correlationId' => $x->correlation_id,
                 'processInstanceId' => $x->process_instance_id, 'idempotencyKey' => $x->idempotency_key ? substr($x->idempotency_key, 0, 60) : null,
+                'idempotencyHeader' => $x->request_masked['idempotencyHeader'] ?? null,
                 'request' => $x->request_masked, 'response' => $x->response_masked, 'explain' => in_array($x->result, ['success', 'not_found'], true) ? null : IntegrationErrors::explain($x->result, str_starts_with($x->transport, 'REST:') ? 'rest' : null),
             ])->all(),
             'next' => $page->hasMorePages() ? $page->currentPage() + 1 : null,
             'stats' => IntegrationExecution::where('created_at', '>=', now()->subDay())->selectRaw('result, count(*) as total')->groupBy('result')->pluck('total', 'result'),
+        ]);
+    }
+
+    /**
+     * Detalhe de uma execução: todas as tentativas da mesma operação (mesma chave de idempotência do BPM) e o cabeçalho de
+     * idempotência enviado, que é o mesmo em todas elas (M18).
+     */
+    public function execution(string $id): JsonResponse
+    {
+        if (! Permissions::allows($this->user(), Permissions::SETTINGS_MANAGE) && ! Permissions::allows($this->user(), Permissions::PROCESSES_MANAGE) && ! Permissions::allows($this->user(), Permissions::AUDIT_READ)) {
+            throw ApiProblem::forbidden();
+        }
+        $x = IntegrationExecution::find($id) ?? throw ApiProblem::notFound();
+        $rows = $x->idempotency_key
+            ? IntegrationExecution::where('idempotency_key', $x->idempotency_key)->where('endpoint_key', $x->endpoint_key)->orderBy('attempt')->orderBy('created_at')->get()
+            : collect([$x]);
+        $header = $rows->map(fn (IntegrationExecution $r) => $r->request_masked['idempotencyHeader'] ?? null)->filter()->first();
+        $last = $rows->last();
+
+        return response()->json([
+            'id' => $x->id, 'endpoint' => $x->endpoint_key, 'operation' => $x->operation, 'system' => $x->system, 'transport' => $x->transport,
+            'processInstanceId' => $x->process_instance_id, 'correlationId' => $x->correlation_id,
+            'idempotencyHeader' => $header, 'result' => $last?->result, 'attemptCount' => $rows->count(),
+            'attempts' => $rows->values()->map(fn (IntegrationExecution $r, int $i) => [
+                'n' => $i + 1, 'id' => $r->id, 'at' => $r->created_at?->toIso8601String(), 'result' => $r->result, 'httpStatus' => $r->http_status, 'durationMs' => $r->duration_ms,
+                'message' => $r->response_masked['error'] ?? null, 'willRetry' => (bool) ($r->response_masked['willRetry'] ?? false),
+                'explain' => in_array($r->result, ['success', 'not_found'], true) ? null : IntegrationErrors::explain($r->result, str_starts_with($r->transport, 'REST:') ? 'rest' : null),
+            ])->all(),
         ]);
     }
 
@@ -775,6 +805,7 @@ class IntegrationCatalogController extends ApiController
             $t = $in['timeoutSeconds'] === null || $in['timeoutSeconds'] === '' ? null : (int) $in['timeoutSeconds'];
             $t === null || ($t >= 2 && $t <= 120) ? $e->timeout_seconds = $t : $errors['timeoutSeconds'][] = 'Entre 2 e 120 segundos.';
         }
+        $this->applyIdempotencyAndRetry($e, $in, $errors);
         if (array_key_exists('lookup', $in) && is_array($in['lookup'])) {
             $l = $in['lookup'];
             $expose = (bool) ($l['expose'] ?? false);
@@ -807,7 +838,7 @@ class IntegrationCatalogController extends ApiController
         if ($errors) {
             throw ApiProblem::validation($errors);
         }
-        $tracked = ['name', 'method', 'path', 'enabled', 'params', 'response_fields', 'result_path', 'lookup', 'timeout_seconds'];
+        $tracked = ['name', 'method', 'path', 'enabled', 'params', 'response_fields', 'result_path', 'lookup', 'timeout_seconds', 'idempotency_header', 'retry_policy'];
         $before = $e->exists ? $e->only($tracked) : [];
         $e->version = ($e->version ?? 0) + 1;
         if ($e->contract_status === 'changed' && ! $isNew && array_key_exists('acknowledgeContract', $in)) {
@@ -819,6 +850,57 @@ class IntegrationCatalogController extends ApiController
             diff: AuditDiff::between($before, $e->only($tracked)), context: ['object_name' => $e->name]);
 
         return $this->presentEndpoint($e->load('connection'), true);
+    }
+
+    /**
+     * M18: cabeçalho de idempotência (opcional, só em escrita) e política de repetição do endpoint.
+     *
+     * @param  array<string,mixed>  $in
+     * @param  array<string,list<string>>  $errors
+     */
+    private function applyIdempotencyAndRetry(IntegrationEndpoint $e, array $in, array &$errors): void
+    {
+        if (array_key_exists('idempotencyHeader', $in)) {
+            $h = trim((string) ($in['idempotencyHeader'] ?? ''));
+            $reserved = ['authorization', 'cookie', 'x-api-key', 'api-key', 'apikey', 'proxy-authorization', 'content-type', 'content-length', 'accept', 'host'];
+            $taken = array_map('strtolower', array_filter([...array_map(fn ($p) => ($p['in'] ?? '') === 'header' ? (string) $p['name'] : null, (array) ($e->params ?? [])), (string) ((IntegrationConnection::find($e->connection_id)->auth_config ?? [])['headerName'] ?? '')]));
+            if ($h === '') {
+                $e->idempotency_header = null;
+            } elseif (! preg_match('/^[A-Za-z][A-Za-z0-9-]{0,62}$/', $h)) {
+                $errors['idempotencyHeader'][] = 'Use só letras, números e hífen (ex.: Idempotency-Key).';
+            } elseif ($e->method === 'GET') {
+                $errors['idempotencyHeader'][] = 'Só endpoints de escrita usam chave de idempotência.';
+            } elseif (in_array(strtolower($h), $reserved, true) || in_array(strtolower($h), $taken, true)) {
+                $errors['idempotencyHeader'][] = 'Este cabeçalho já é usado pela autenticação ou por um parâmetro do endpoint. Escolha outro nome.';
+            } else {
+                $e->idempotency_header = $h;
+            }
+        }
+        $keys = ['retryAttempts', 'retryWaitSeconds', 'retryStatuses', 'retryOnNoResponse'];
+        if (array_intersect($keys, array_keys($in)) === []) {
+            return;
+        }
+        $policy = RetryPolicy::of($e)->toArray();
+        if (array_key_exists('retryAttempts', $in)) {
+            $n = filter_var($in['retryAttempts'], FILTER_VALIDATE_INT);
+            $n !== false && $n >= 0 && $n <= RetryPolicy::MAX_ATTEMPTS ? $policy['attempts'] = $n : $errors['retryAttempts'][] = 'Entre 0 e '.RetryPolicy::MAX_ATTEMPTS.' tentativas extras.';
+        }
+        if (array_key_exists('retryWaitSeconds', $in)) {
+            $n = filter_var($in['retryWaitSeconds'], FILTER_VALIDATE_INT);
+            $n !== false && $n >= 0 && $n <= RetryPolicy::MAX_WAIT_SECONDS ? $policy['waitSeconds'] = $n : $errors['retryWaitSeconds'][] = 'Entre 0 e '.RetryPolicy::MAX_WAIT_SECONDS.' segundos.';
+        }
+        if (array_key_exists('retryStatuses', $in)) {
+            $list = is_array($in['retryStatuses']) ? array_values(array_unique(array_map('intval', $in['retryStatuses']))) : null;
+            if ($list === null || array_diff($list, RetryPolicy::STATUSES) !== []) {
+                $errors['retryStatuses'][] = 'Escolha entre os códigos '.implode(', ', RetryPolicy::STATUSES).'.';
+            } else {
+                $policy['statuses'] = $list;
+            }
+        }
+        if (array_key_exists('retryOnNoResponse', $in)) {
+            $policy['onNoResponse'] = filter_var($in['retryOnNoResponse'], FILTER_VALIDATE_BOOLEAN);
+        }
+        $e->retry_policy = $policy;
     }
 
     /** @return array<string,mixed> */
@@ -859,6 +941,7 @@ class IntegrationCatalogController extends ApiController
             'lookupExposed' => ! empty($e->lookup['expose']), 'boundTo' => $bound[$e->id] ?? null,
             'hasResponseFields' => ! empty($e->response_fields), 'paramsCount' => count((array) ($e->params ?? [])), 'warningsCount' => count((array) ($e->warnings ?? [])),
             'updatedAt' => $e->updated_at?->toIso8601String(),
+            'idempotencyHeader' => $e->idempotency_header, 'retryMode' => RetryPolicy::of($e)->mode(),
         ];
         if (! $detail) {
             return $base;
@@ -867,7 +950,8 @@ class IntegrationCatalogController extends ApiController
 
         return [...$base, 'description' => $e->description, 'operationId' => $e->operation_id, 'params' => $e->params ?? [], 'bodyFields' => $e->body_fields ?? [],
             'responseFields' => $e->response_fields ?? [], 'responseSample' => $e->response_sample, 'responseIsList' => $e->response_is_list, 'resultPath' => $e->result_path,
-            'lookup' => $e->lookup ?? ['expose' => false], 'timeoutSeconds' => $e->timeout_seconds, 'warnings' => $e->warnings ?? [], 'usedInForms' => $forms,
+            'lookup' => $e->lookup ?? ['expose' => false], 'timeoutSeconds' => $e->timeout_seconds,
+            'retry' => RetryPolicy::of($e)->toArray(), 'retryDefaults' => RetryPolicy::DEFAULTS, 'retryStatusOptions' => RetryPolicy::STATUSES, 'warnings' => $e->warnings ?? [], 'usedInForms' => $forms,
             'lookupSourceKey' => FieldCatalog::API_PREFIX.$e->key, 'url' => rtrim($e->connection->base_url, '/').$e->path,
             'bindings' => IntegrationBinding::where('endpoint_id', $e->id)->get(['operation', 'enabled'])->toArray()];
     }

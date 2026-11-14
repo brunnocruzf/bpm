@@ -10,6 +10,8 @@ import TimelineList from '@/components/runtime/TimelineList.vue'
 import AttachmentList from '@/components/runtime/AttachmentList.vue'
 import InstanceComments from '@/components/runtime/InstanceComments.vue'
 import StageHistory from '@/components/runtime/StageHistory.vue'
+import ApprovalVotes from '@/components/approval/ApprovalVotes.vue'
+import ChildCard from '@/components/callflow/ChildCard.vue'
 import CancelInstanceDialog from '@/components/runtime/CancelInstanceDialog.vue'
 import InstanceReportDialog from '@/components/reports/InstanceReportDialog.vue'
 import { useSession } from '@/stores/session'
@@ -42,6 +44,8 @@ const failed = computed(() => inst.value?.pendingCommands.filter((c) => c.state 
 const cancelling = computed(() => inst.value?.cancellation?.status === 'requested')
 const cancelled = computed(() => inst.value?.cancellation?.status === 'done' ? inst.value.cancellation : null)
 const cancelOpen = ref(false)
+// N12: a filha que a etapa em espera aguarda (protocolo mostrado em "Esperando outro fluxo")
+const waitingChild = computed(() => inst.value?.calls?.find((c) => c.stageKey === inst.value?.waiting?.stageKey)?.child ?? null)
 const closedByCancel = computed(() => inst.value?.tasks.filter((t) => t.status === 'cancelled') ?? [])
 function onCancelled(res: CancelResult) {
   notify.success(res.message)
@@ -96,6 +100,8 @@ onBeforeUnmount(() => window.clearTimeout(poll))
       </div>
     </div>
 
+    <div v-if="inst.calledBy" class="tm-note" style="margin-top:0"><i class="pi pi-sitemap" aria-hidden="true" /><span><strong>{{ inst.calledBy.text }}.</strong> Esta solicitação nasceu da etapa «{{ inst.calledBy.stageName }}» da solicitação <RouterLink v-if="inst.calledBy.canOpen && inst.calledBy.id" :to="{ name: 'instance', params: { id: inst.calledBy.id } }"><strong>{{ inst.calledBy.number }}</strong></RouterLink><strong v-else>{{ inst.calledBy.number }}</strong> ({{ inst.calledBy.flowName }}).</span></div>
+
     <div v-if="cancelling" class="tm-note warn" role="status" style="margin-top:0"><span class="tm-spinner small" aria-hidden="true" /><span><strong>Cancelamento registrado.</strong> O engine está encerrando a solicitação; a tela atualiza sozinha. Enquanto isso, ninguém consegue concluir a etapa aberta.</span></div>
     <div v-else-if="cancelled" class="tm-note err" style="margin-top:0"><i class="pi pi-times-circle" aria-hidden="true" /><span><strong>Cancelada por {{ cancelled.byName }} em {{ fmtDayNum(cancelled.cancelledAt ?? cancelled.requestedAt) }} {{ fmtTime(cancelled.cancelledAt ?? cancelled.requestedAt) }}.</strong> Motivo: "{{ cancelled.reason }}"</span></div>
 
@@ -105,7 +111,8 @@ onBeforeUnmount(() => window.clearTimeout(poll))
       <div class="tm-metric"><div class="tm-metric-label">Etapas em aberto</div><div class="tm-metric-value">{{ openTasks.length }}</div></div>
       <div class="tm-metric"><div class="tm-metric-label">Respostas registradas</div><div class="tm-metric-value">{{ inst.submissions.length }}</div></div>
       <div class="tm-metric"><div class="tm-metric-label">Idade</div><div class="tm-metric-value">{{ inst.ageDays }} d</div></div>
-      <div class="tm-metric"><div class="tm-metric-label">{{ inst.endedAt ? 'Encerrada em' : 'Anexos' }}</div><div class="tm-metric-value" style="font-size:17px">{{ inst.endedAt ? fmtDate(inst.endedAt) : inst.attachments.length }}</div></div>
+      <div v-if="inst.calls?.length" class="tm-metric"><div class="tm-metric-label">Solicitações filhas</div><div class="tm-metric-value">{{ inst.calls.length }}</div></div>
+      <div v-else class="tm-metric"><div class="tm-metric-label">{{ inst.endedAt ? 'Encerrada em' : 'Anexos' }}</div><div class="tm-metric-value" style="font-size:17px">{{ inst.endedAt ? fmtDate(inst.endedAt) : inst.attachments.length }}</div></div>
     </div>
 
     <section v-if="cancelled && !openTasks.length" class="tm-panel" style="margin-bottom:14px">
@@ -129,6 +136,30 @@ onBeforeUnmount(() => window.clearTimeout(poll))
         </tbody>
       </table>
     </section>
+
+    <section v-if="inst.waiting" class="tm-panel" style="margin-bottom:14px">
+      <div class="tm-panel-head"><div class="tm-panel-title">Etapa atual</div><span class="tm-pill brand">{{ inst.waiting.label }}</span></div>
+      <div class="tm-panel-body">
+        <b>{{ inst.waiting.stageName }}</b>
+        <div class="tm-muted" style="margin-top:4px;font-size:12px">
+          <template v-if="waitingChild">Esperando a solicitação <b>{{ waitingChild.number }}</b> terminar<template v-if="waitingChild.startedAt"> · desde {{ fmtDateTime(waitingChild.startedAt) }}</template></template>
+          <template v-else>Esperando a solicitação filha ser aberta.</template>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="inst.calls?.length" class="tm-panel" style="margin-bottom:14px">
+      <div class="tm-panel-head"><div class="tm-panel-title">Solicitações filhas</div></div>
+      <div class="tm-panel-body" style="display:grid;gap:10px">
+        <div v-for="c in inst.calls" :key="c.linkId">
+          <div class="tm-muted" style="font-size:12px;margin-bottom:4px">Etapa «{{ c.stageName }}» · {{ c.wait ? 'espera a filha terminar' : 'só iniciou a filha' }}</div>
+          <ChildCard v-if="c.child" :child="c.child" :locked-text="c.lockedText" />
+          <div v-else class="tm-muted" style="font-size:12px">A filha ainda não foi aberta.</div>
+        </div>
+      </div>
+    </section>
+
+    <ApprovalVotes v-for="r in inst.approvals ?? []" :key="r.id" :round="r" />
 
     <section class="tm-panel" style="margin-bottom:14px">
       <div class="tm-panel-head">

@@ -224,6 +224,11 @@ export const COMPONENT_TITLES_PT: Record<string, string> = {
   content: 'Conteúdo',
   htmlelement: 'Elemento HTML',
   datagrid: 'Repetidor',
+  cpf: 'CPF',
+  cnpj: 'CNPJ',
+  cep: 'Endereço por CEP',
+  person: 'Pessoa ou grupo',
+  consent: 'Ciência (li e concordo)',
 }
 
 const MASK_HELP = '<br><br>9: número<br>a: letra<br>*: letra ou número<br><br>Exemplo de telefone: (99) 99999-9999'

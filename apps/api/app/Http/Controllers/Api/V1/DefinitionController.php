@@ -14,6 +14,8 @@ use App\Flow\PublishService;
 use App\Flow\StageService;
 use App\Flow\VersionService;
 use App\Forms\FormioSchema;
+use App\Migration\InstanceMigrations;
+use App\Migration\MigrationCheck;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion;
@@ -227,6 +229,7 @@ class DefinitionController extends ApiController
             'id' => $form->id, 'formKey' => $form->form_key, 'title' => $form->title, 'hash' => $form->hash,
             'schema' => $form->schema, 'lockVersion' => $version->fresh()->lock_version,
             'fieldCount' => count(FormioSchema::dataComponents($form->schema['components'] ?? [])),
+            'warnings' => $service->warnings(),
         ]);
     }
 
@@ -298,9 +301,21 @@ class DefinitionController extends ApiController
         if ($version->isDraft()) {
             $this->locks->assertHolderOrFree($version, $this->user(), DraftEditLockController::sessionHeader($request));
         }
+        // N14: "aplicar também às solicitações em andamento": confere a compatibilidade antes de publicar
+        $request->validate(['migrate' => ['sometimes', 'boolean']]);
+        $migrate = $version->isDraft() && $request->boolean('migrate');
+        $check = $migrate ? app(MigrationCheck::class)->for($version->catalog, $version) : null;
+        if ($check && $check['runningCount'] > 0 && ! $check['compatible']) {
+            throw new ApiProblem(422, 'Migração não permitida', 'Esta mudança não pode ser aplicada às solicitações em andamento. Publique só para as novas.', 'migration_incompatible', [], ['reasons' => $check['reasons']]);
+        }
         $published = $service->publish($version, $this->user());
         $this->locks->clear($published, $this->user(), 'published');
+        $migration = null;
+        if ($check && $check['runningCount'] > 0 && ($from = ProcessDefinitionVersion::where('catalog_id', $published->catalog_id)->where('version', $check['fromVersion'])->first())) {
+            $migrations = app(InstanceMigrations::class);
+            $migration = $migrations->present($migrations->request($from, $published, $this->user()), false);
+        }
 
-        return response()->json(FlowPresenter::version($published), 202);
+        return response()->json(FlowPresenter::version($published) + ['migration' => $migration], 202);
     }
 }

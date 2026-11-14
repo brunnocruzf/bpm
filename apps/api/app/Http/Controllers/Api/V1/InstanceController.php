@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Approval\ApprovalPresenter;
 use App\Flow\FlowGraph;
 use App\Forms\SubmissionContext;
 use App\Forms\SubmissionProcessor;
@@ -131,7 +132,13 @@ class InstanceController extends ApiController
 
     public function timeline(string $id): JsonResponse
     {
-        return response()->json(['data' => $this->presenter->timeline($this->visible($id))]);
+        return response()->json(['data' => $this->presenter->timeline($this->visible($id), $this->user())]);
+    }
+
+    /** Votos da aprovação múltipla (N11): quem respondeu e, depois da decisão, o voto de cada um. */
+    public function approvals(string $id): JsonResponse
+    {
+        return response()->json(['data' => ApprovalPresenter::panel($this->visible($id), $this->user())]);
     }
 
     private function visible(string $id): ProcessInstance

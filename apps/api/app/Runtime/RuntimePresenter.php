@@ -2,7 +2,10 @@
 
 namespace App\Runtime;
 
+use App\Approval\ApprovalPresenter;
 use App\Authorization\Permissions;
+use App\CallFlow\CallPresenter;
+use App\Flow\SimpleApproval;
 use App\Flow\StageCatalog;
 use App\Forms\SubmissionContext;
 use App\Forms\SubmissionProcessor;
@@ -82,6 +85,10 @@ class RuntimePresenter
                 'createdAt' => $s->created_at->toIso8601String(),
             ])->all(),
             'history' => $this->history($i, $user),
+            'approvals' => ApprovalPresenter::panel($i, $user), // N11
+            'calls' => CallPresenter::children($i, $user), // N12: filhas abertas por "Chamar fluxo"
+            'calledBy' => CallPresenter::parent($i, $user),
+            'waiting' => CallPresenter::waiting($i),
             'comments' => app(InstanceComments::class)->present($i, $user),
             'attachments' => $i->attachments()->orderBy('created_at')->get()->map(fn ($a) => AttachmentService::present($a))->all(),
             'supplierActions' => $this->actions->present($i, true),
@@ -100,6 +107,7 @@ class RuntimePresenter
     /** @return array<string,mixed> */
     public function taskSummary(TaskProjection $t, User $user, bool $withInstance = true): array
     {
+        $simple = SimpleApproval::forStage($t->stage);
         $summary = [
             'id' => $t->id,
             'name' => $t->name,
@@ -121,6 +129,10 @@ class RuntimePresenter
             'canReassign' => in_array($t->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && Permissions::allows($user, Permissions::PROCESSES_MANAGE),
             'canPass' => TaskPassing::block($user, $t) === null,
             'canReturn' => TaskReturn::canReturn($user, $t),
+            // M12: etapa de aprovação simples, e se o usuário pode concluir esta tarefa em lote
+            'simpleApproval' => $simple['ok'],
+            'canCompleteInBatch' => $simple['ok'] && in_array($t->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && Access::canWork($user, $t),
+            'approval' => ApprovalPresenter::brief($t), // N11: "Aprovação 2 de 3"
         ];
         if ($withInstance) {
             $i = $t->instance;
@@ -176,7 +188,8 @@ class RuntimePresenter
             'history' => $this->history($instance, $user, $t),
             'actionPlan' => $mode ? ['mode' => $mode, 'actions' => $this->actions->present($instance)] : null,
             'attachments' => $instance->attachments()->where('task_projection_id', $t->id)->get()->map(fn ($a) => AttachmentService::present($a))->all(),
-            'timeline' => $this->timeline($instance),
+            'timeline' => $this->timeline($instance, $user),
+            'approval' => ApprovalPresenter::task($t, $user), // N11: posição, regra e quem já respondeu
             'passedByYou' => TaskPassing::passedBy($user, $t),
             'returnedFrom' => $returnedFrom,
         ];
@@ -196,8 +209,12 @@ class RuntimePresenter
             ->orderBy('created_at')->get();
         $attachments = Attachment::where('process_instance_id', $instance->id)->get();
         $history = [];
+        $hiddenVotes = ApprovalPresenter::hiddenSubmissionTasks($instance, $user); // N11: o voto só aparece depois da decisão
 
         foreach ($submissions as $submission) {
+            if ($submission->task_projection_id && in_array($submission->task_projection_id, $hiddenVotes, true)) {
+                continue;
+            }
             $allowed = $canSensitive || $submission->author_id === $user->id;
             $payload = SensitiveData::maskPayload((array) ($submission->form->schema ?? []), (array) $submission->payload, $allowed);
             $history[] = [
@@ -276,8 +293,9 @@ class RuntimePresenter
     }
 
     /** @return list<array<string,mixed>> */
-    public function timeline(ProcessInstance $i): array
+    public function timeline(ProcessInstance $i, ?User $viewer = null): array
     {
+        $approval = ApprovalPresenter::timeline($i, $viewer); // N11: votos, sem o sentido do voto até a decisão
         /** @var list<array{at:string,type:string,title:string,detail:string,taskId?:string,commentId?:string}> $events */
         $events = [[
             'at' => $i->started_at->toIso8601String(), 'type' => 'started',
@@ -287,6 +305,9 @@ class RuntimePresenter
         $moving = EngineCommand::where('process_instance_id', $i->id)->where('command', EngineCommand::MOVE)
             ->whereNotIn('state', [EngineCommand::CONFIRMED, EngineCommand::FAILED])->pluck('task_projection_id')->flip();
         foreach ($i->tasks()->with('assignee', 'completedByUser')->get() as $t) {
+            if (in_array($t->id, $approval['taskIds'], true)) {
+                continue; // a tarefa de um aprovador aparece como voto da rodada
+            }
             if (! isset($reopened[$t->id])) { // a reaberta aparece como "Etapa … reaberta" (task.reopened)
                 $events[] = [
                     'at' => ($t->engine_created_at ?? $t->created_at)->toIso8601String(), 'type' => 'task_created', 'taskId' => $t->id,
@@ -313,6 +334,8 @@ class RuntimePresenter
             'engine.command_failed' => 'Falha ao comunicar com o engine',
             'instance.cancel_requested' => 'Cancelamento pedido', 'instance.cancelled' => 'Solicitação cancelada',
             'task.returned' => 'Solicitação devolvida', 'task.reopened' => 'Etapa reaberta',
+            'decision_table.evaluated' => 'Regra de decisão aplicada',
+            'instance.migrated' => 'Solicitação passou para outra versão', 'instance.migration_undone' => 'Solicitação voltou para a versão anterior',
         ];
         foreach (AuditEvent::where('process_instance_id', $i->id)->whereIn('action', array_keys($labels))->orderBy('occurred_at')->get() as $e) {
             $detail = $e->action === 'instance.cancel_requested' ? trim(($e->actor_name ?? '').' · Motivo: '.($e->data['reason'] ?? ''), ' ·') : ($e->actor_name ?? '');
@@ -331,6 +354,27 @@ class RuntimePresenter
                     default => 'Grupo: '.$this->groupName($e->data['group'] ?? null),
                 };
             }
+            if (in_array($e->action, ['instance.migrated', 'instance.migration_undone'], true)) { // N14
+                $events[] = [
+                    'at' => $e->occurred_at->toIso8601String(), 'type' => $e->action,
+                    'title' => $e->action === 'instance.migrated' ? 'Passou para a versão '.($e->data['toVersion'] ?? '?') : 'Voltou para a versão '.($e->data['toVersion'] ?? '?'),
+                    'detail' => 'Versão anterior: '.($e->data['fromVersion'] ?? '?').'. As tarefas abertas, os rascunhos e os prazos já calculados continuam como estavam.',
+                    'data' => ['fromVersion' => $e->data['fromVersion'] ?? null, 'toVersion' => $e->data['toVersion'] ?? null, 'migrationId' => $e->data['migrationId'] ?? null],
+                ];
+
+                continue;
+            }
+            if ($e->action === 'decision_table.evaluated') { // N13
+                $d = (array) $e->data;
+                $events[] = [
+                    'at' => $e->occurred_at->toIso8601String(), 'type' => $e->action,
+                    'title' => 'Regra de decisão aplicada: '.($d['result'] ?? ''),
+                    'detail' => ($d['tableName'] ?? '').' · v'.($d['version'] ?? '?').', '.(isset($d['rowNumber']) ? 'linha '.$d['rowNumber'] : 'linha padrão'),
+                    'data' => array_intersect_key($d, array_flip(['tableId', 'tableName', 'version', 'rowNumber', 'inputs', 'result', 'summary', 'stageKey', 'stageName'])),
+                ];
+
+                continue;
+            }
             $events[] = ['at' => $e->occurred_at->toIso8601String(), 'type' => $e->action, 'title' => $title, 'detail' => $detail];
         }
         foreach (InstanceComment::where('process_instance_id', $i->id)->whereNull('hidden_at')->orderBy('created_at')->get() as $comment) {
@@ -341,6 +385,10 @@ class RuntimePresenter
                 'detail' => mb_strimwidth($comment->body, 0, 180, '…'),
                 'commentId' => $comment->id,
             ];
+        }
+        array_push($events, ...$approval['events']);
+        if ($viewer) {
+            array_push($events, ...CallPresenter::timeline($i, $viewer)); // N12
         }
         if ($i->ended_at) {
             $events[] = ['at' => $i->ended_at->toIso8601String(), 'type' => 'ended', 'title' => 'Solicitação encerrada', 'detail' => StageCatalog::END_RESULTS[$i->result] ?? (string) $i->result];

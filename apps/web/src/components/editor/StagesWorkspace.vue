@@ -5,13 +5,19 @@
  * A lista recolhe para um trilho de 56 px. Só apresenta: os estados vivem no FlowEditorView, que trata os eventos.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { Condition, FormSchema, Stage, StageType, ValidationProblem, Version } from '@/api/types'
+import type { Condition, FormSchema, Stage, StageAddType, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
 import StageList from './StageList.vue'
 import { STAGE_ADD } from './stageAdd'
 import StageSettings from './StageSettings.vue'
 import FormBuilderPanel from '@/components/forms/FormBuilderPanel.vue'
 import FormRenderer from '@/components/forms/FormRenderer.vue'
+import DecisionTableViewer from '@/components/decision/DecisionTableViewer.vue'
+import type { DecisionTableDetail } from '@/components/decision/types'
+import { loadPublishedDecisionTable } from '@/components/decision/published'
+import ApprovalResultInfo from '@/components/approval/ApprovalResultInfo.vue'
+import CallFlowMapping from '@/components/callflow/CallFlowMapping.vue'
+import { useRouter } from 'vue-router'
 
 const props = defineProps<{
   mode: 'stages' | 'forms'
@@ -31,7 +37,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   select: [key: string]
-  add: [type: StageType]
+  add: [type: StageAddType]
   reorder: [keys: string[]]
   update: [attrs: Record<string, unknown>]
   delete: []
@@ -56,6 +62,26 @@ const navKey = computed(() => `bpm-editor-nav:${session.me?.id ?? 'anon'}:${prop
 function readCollapsed(): boolean {
   try { return localStorage.getItem(navKey.value) === '1' } catch { return false }
 }
+
+const router = useRouter()
+const activeDecisionTable = ref<DecisionTableDetail | null>(null)
+const decisionTableId = computed(() => {
+  return props.stage?.config?.assignment?.decisionTableId || props.stage?.config?.decision?.decisionTableId || null
+})
+
+watch(decisionTableId, async (id) => {
+  if (!id) { activeDecisionTable.value = null; return }
+  try {
+    activeDecisionTable.value = await loadPublishedDecisionTable(id)
+  } catch {
+    activeDecisionTable.value = null
+  }
+}, { immediate: true })
+
+function openRule(id: string) {
+  router.push({ name: 'admin-decision-table-detail', params: { id } })
+}
+
 const collapsed = ref(readCollapsed())
 watch(navKey, () => (collapsed.value = readCollapsed()))
 function toggleList() {
@@ -185,6 +211,8 @@ function onDrawerKey(e: KeyboardEvent) {
           :stage="stage"
           :stages="version.stages"
           :fields="version.fields"
+          :virtual-fields="version.virtualFields"
+          :flow-key="version.catalog.key"
           :user-fields="version.userFields"
           :editable="editable"
           :is-opening="version.openingStageKey === stage.key"
@@ -197,8 +225,38 @@ function onDrawerKey(e: KeyboardEvent) {
       </div>
     </section>
 
+    
+    <!-- 3: construtor ou regra de decisão publicada -->
+    <section v-if="stage && activeDecisionTable" class="tm-panel ed-builder" aria-label="A regra, como está publicada">
+      <div class="tm-panel-head">
+        <div class="head-text">
+          <div class="tm-panel-title"><span class="tm-col-step" aria-hidden="true">{{ mode === 'stages' ? 3 : 2 }}</span><span class="ell">A regra, como está publicada</span></div>
+          <div class="tm-panel-caption">Só leitura aqui · edite em Regras de decisão</div>
+        </div>
+        <div class="tm-actions">
+          <button type="button" class="tm-btn small" @click="openRule(activeDecisionTable.id)">Abrir a regra</button>
+        </div>
+      </div>
+      <div class="scroll builder-body">
+        <DecisionTableViewer :table="activeDecisionTable" @open-rule="openRule" />
+      </div>
+    </section>
+
+    <!-- 3: dados que vão e voltam (Chamar fluxo) -->
+    <section v-else-if="stage && stage.type === 'service_task' && stage.config?.callFlow" class="tm-panel ed-builder" aria-label="Dados que vão e voltam">
+      <div class="tm-panel-head">
+        <div class="head-text">
+          <div class="tm-panel-title"><span class="tm-col-step" aria-hidden="true">{{ mode === 'stages' ? 3 : 2 }}</span><span class="ell">Dados que vão e voltam</span></div>
+          <div class="tm-panel-caption">Ligue campos desta solicitação aos do fluxo chamado</div>
+        </div>
+      </div>
+      <div class="scroll builder-body" style="padding:14px">
+        <CallFlowMapping :config="stage.config.callFlow" :fields="version.fields" :editable="editable" @update="(c) => emit('update', { config: { ...stage!.config, callFlow: c } })" />
+      </div>
+    </section>
+
     <!-- 3: construtor -->
-    <section v-if="stage" class="tm-panel ed-builder" aria-label="Formulário">
+    <section v-else-if="stage" class="tm-panel ed-builder" aria-label="Formulário">
       <template v-if="form">
         <div class="tm-panel-head">
           <div class="head-text">
@@ -213,6 +271,7 @@ function onDrawerKey(e: KeyboardEvent) {
           </div>
         </div>
         <div class="scroll builder-body">
+          <ApprovalResultInfo v-if="mode === 'stages' && stage.type === 'user_task' && stage.config?.multiApproval" :stage-key="stage.key" :virtual-fields="version.virtualFields ?? []" :schema="pending[formKey] ?? schemas[formKey]" :decision-field="stage.config?.multiApproval?.decisionField" />
           <template v-if="schemas[formKey]">
             <div v-if="mode === 'forms' && preview" class="preview-sheet">
               <div class="tm-note" style="margin-top:0"><i class="pi pi-eye" /><span>Pré-visualização: campos automáticos e consultas AX são preenchidos pelo servidor na execução real.</span></div>

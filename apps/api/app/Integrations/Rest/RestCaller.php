@@ -29,7 +29,7 @@ class RestCaller
      * @param  array<string,mixed>  $inputs  valores dos parâmetros (nome => valor)
      * @return array{status:int, json:mixed, text:?string, durationMs:int, url:string, contentType:?string}
      */
-    public function call(IntegrationEndpoint $endpoint, array $inputs, mixed $body = null, bool $test = false): array
+    public function call(IntegrationEndpoint $endpoint, array $inputs, mixed $body = null, bool $test = false, ?string $idempotencyKey = null): array
     {
         $c = $endpoint->connection;
         if (! $test && (! $c->enabled || ! $endpoint->enabled)) {
@@ -39,6 +39,9 @@ class RestCaller
             throw new IntegrationUnavailable("Escrita não liberada na conexão {$c->key} (exige aprovação).", 'write_not_allowed');
         }
         [$url, $query, $headers] = $this->build($endpoint, $inputs);
+        if ($idempotencyKey !== null && (string) $endpoint->idempotency_header !== '') {
+            $headers[(string) $endpoint->idempotency_header] = $idempotencyKey; // M18: o mesmo valor em todas as tentativas
+        }
         TargetPolicy::assertAllowed($url, connection: true);
         $timeout = $endpoint->timeout_seconds ?: $c->timeout_seconds ?: (int) config('bpm.integrations.default_timeout', 15);
         $started = microtime(true);
@@ -227,7 +230,7 @@ class RestCaller
                 $status >= 500 => ['provider_error', 'Erro interno na API (HTTP '.$status.').'],
                 default => ['request_rejected', 'A API recusou a requisição (HTTP '.$status.').'],
             };
-            throw new IntegrationUnavailable($msg, $code);
+            throw new IntegrationUnavailable($msg, $code, $status);
         }
 
         return ['status' => $status, 'json' => $json, 'text' => $json === null && $trim !== '' ? mb_substr($raw, 0, 500) : null, 'durationMs' => $ms, 'url' => $url, 'contentType' => $contentType];
