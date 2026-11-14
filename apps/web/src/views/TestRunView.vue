@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
     <div class="tm-tabbar"><button class="tm-tab active" aria-current="true">Linha do tempo</button></div>
     <section v-if="test.timeline.length" class="tm-panel run-card" aria-label="Linha do tempo do teste">
       <ul class="timeline">
-        <li v-for="(e, i) in [...test.timeline].reverse()" :key="i"><time :datetime="e.at">{{ fmtDateTime(e.at) }}</time><span>{{ e.summary }}<button v-if="e.kind === 'email' && e.ref" class="tm-link-btn" style="margin-left:8px" @click="openEmail(e.ref)"><i class="pi pi-envelope" aria-hidden="true" /> Ver e-mail</button></span></li>
+        <li v-for="(e, i) in [...test.timeline].reverse()" :key="i"><time :datetime="e.at">{{ fmtDateTime(e.at) }}</time><span><i v-if="e.kind === 'decision_table.evaluated'" class="pi pi-table" style="margin-right:6px" title="Regra de decisão" aria-hidden="true" />{{ e.summary }}<button v-if="e.kind === 'email' && e.ref" class="tm-link-btn" style="margin-left:8px" @click="openEmail(e.ref)"><i class="pi pi-envelope" aria-hidden="true" /> Ver e-mail</button></span></li>
       </ul>
     </section>
   </template>

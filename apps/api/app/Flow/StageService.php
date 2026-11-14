@@ -2,7 +2,9 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
 use App\Audit\AuditDiff;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
@@ -52,11 +54,16 @@ class StageService
     public function add(ProcessDefinitionVersion $version, string $type, ?string $afterStageKey, ?string $name, User $user): Stage
     {
         self::assertDraft($version);
+        // N11: "aprovação múltipla" é uma tarefa humana com config.multiApproval
+        $multiApproval = $type === 'multi_approval';
+        $callFlow = $type === 'call_flow'; // N12: "chamar fluxo" é uma etapa de integração com config.callFlow
+        $type = $multiApproval ? Stage::USER_TASK : ($callFlow ? Stage::SERVICE_TASK : $type);
+        $name = $name ?: ($callFlow ? 'Chamar fluxo' : null);
         if (! array_key_exists($type, self::DEFAULT_NAMES)) {
             throw ApiProblem::validation(['type' => ['Tipo de etapa inválido.']]);
         }
 
-        return DB::transaction(function () use ($version, $type, $afterStageKey, $name, $user) {
+        return DB::transaction(function () use ($version, $type, $afterStageKey, $name, $user, $multiApproval, $callFlow) {
             $g = FlowGraph::load($version);
             $after = $afterStageKey ? $g->byKey($afterStageKey) : null;
             if ($afterStageKey && ! $after) {
@@ -86,7 +93,7 @@ class StageService
                 'stage_type' => $type,
                 'lane' => in_array($type, [Stage::USER_TASK, Stage::SERVICE_TASK], true) ? null : $after?->lane,
                 'position' => $position,
-                'config' => $this->defaultConfig($type),
+                'config' => $multiApproval ? ['multiApproval' => MultiApproval::defaults()] : ($callFlow ? ['operation' => null, 'callFlow' => CallFlowConfig::defaults()] : $this->defaultConfig($type)),
             ]);
             if ($type === Stage::USER_TASK) {
                 $this->createForm($version, $stage);
@@ -135,6 +142,12 @@ class StageService
             if (array_key_exists('config', $attrs)) {
                 $this->assertSlaConfig($stage, (array) $attrs['config']);
                 $stage->config = $this->sanitizeConfig($stage->stage_type, (array) $attrs['config']);
+                if (($stage->config['simpleApproval'] ?? null) === true) {
+                    $check = SimpleApproval::forMarkedStage($stage);
+                    if (! $check['ok']) {
+                        throw ApiProblem::validation(['config.simpleApproval' => ['Esta etapa não pode ser aprovação simples: '.SimpleApproval::REASONS[(string) $check['reason']]]]);
+                    }
+                }
             }
             $stage->save();
             $this->touch($version, $user);
@@ -414,8 +427,14 @@ class StageService
                 'assignment' => $this->assignmentConfig($config['assignment'] ?? null),
                 'allowPass' => ($config['allowPass'] ?? null) === true ?: null, // M13
                 'allowReturn' => ($config['allowReturn'] ?? null) === true ?: null, // M09
+                'simpleApproval' => ($config['simpleApproval'] ?? null) === true ?: null, // M12
+                'multiApproval' => MultiApproval::normalize($config['multiApproval'] ?? null), // N11
             ], fn ($v) => $v !== null),
-            Stage::SERVICE_TASK => ['operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null],
+            Stage::SERVICE_TASK => array_filter([
+                'operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null,
+                'callFlow' => CallFlowConfig::normalize($config['callFlow'] ?? null), // N12
+            ], fn ($v, $k) => $k === 'operation' || $v !== null, ARRAY_FILTER_USE_BOTH),
+            Stage::EXCLUSIVE_GATEWAY => $this->gatewayDecisionConfig($config['decision'] ?? null),
             Stage::TIMER => ($config['mode'] ?? 'duration') === 'date'
                 ? ['mode' => 'date', 'dateField' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['dateField'] ?? '')) ? $config['dateField'] : null]
                 : ['mode' => 'duration', 'duration' => strtoupper(substr((string) ($config['duration'] ?? 'P1D'), 0, 20))],
@@ -477,6 +496,25 @@ class StageService
         }
 
         return $out;
+    }
+
+    /**
+     * N13: o gateway decide pelo resultado de uma regra de decisão publicada.
+     *
+     * @return array<string,mixed>
+     */
+    private function gatewayDecisionConfig(mixed $decision): array
+    {
+        if (! is_array($decision) || ($decision['mode'] ?? null) !== 'decision_table') {
+            return [];
+        }
+        $id = (string) ($decision['decisionTableId'] ?? '');
+
+        return ['decision' => [
+            'mode' => 'decision_table',
+            'decisionTableId' => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) ? strtolower($id) : null,
+            'inputs' => AssignmentRule::fieldMap($decision['inputs'] ?? []),
+        ]];
     }
 
     /** @return array<string,mixed>|null regra de atribuição; modo group não guarda chave */

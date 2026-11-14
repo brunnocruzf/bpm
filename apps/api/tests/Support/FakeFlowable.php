@@ -31,6 +31,9 @@ class FakeFlowable
 
     public int $changeStateCalls = 0;
 
+    /** @var list<array{instanceId:string,to:string}> migrações (N14) pedidas ao motor */
+    public array $migrations = [];
+
     /** @var list<string> operações que devem aplicar e depois "perder" a resposta */
     public array $loseResponseOnce = [];
 
@@ -201,6 +204,29 @@ class FakeFlowable
             }
             unset($this->externalJobs[$m[1]]);
             $this->continueProcess($job['processInstanceId']);
+
+            return Http::response(null, 204);
+        }
+        if ($method === 'POST' && preg_match('~^service/runtime/process-instances/([^/]+)/migrate$~', $path, $m)) {
+            if (! isset($this->instances[$m[1]])) {
+                return Http::response(['message' => 'not found'], 404);
+            }
+            $this->migrations[] = ['instanceId' => $m[1], 'to' => $request['toProcessDefinitionId']];
+
+            return Http::response(null, 204);
+        }
+        if ($method === 'GET' && preg_match('~^service/repository/process-definitions/([^/]+)$~', $path)) {
+            return Http::response(['id' => 'def'], 200);
+        }
+        if ($method === 'POST' && preg_match('~^external-job-api/acquire/jobs/([^/]+)/fail$~', $path, $m)) {
+            $job = $this->externalJobs[$m[1]] ?? null;
+            if (! $job || $job['lockOwner'] !== $request['workerId']) {
+                return Http::response(['message' => 'not locked'], 409);
+            }
+            // libera o job (o motor real só o devolve depois do retryTimeout) e guarda o último erro
+            $this->externalJobs[$m[1]]['lockOwner'] = null;
+            $this->externalJobs[$m[1]]['retries'] = (int) $request['retries'];
+            $this->externalJobs[$m[1]]['exceptionMessage'] = $request['errorMessage'];
 
             return Http::response(null, 204);
         }

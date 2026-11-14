@@ -2,10 +2,13 @@
 
 namespace App\Runtime;
 
+use App\Approval\ApprovalRounds;
 use App\Authorization\Permissions;
+use App\Decision\DecisionRuntime;
 use App\Engine\EngineCommandDispatcher;
 use App\Forms\SubmissionContext;
 use App\Forms\SubmissionProcessor;
+use App\Models\BpmGroup;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessInstance;
@@ -109,6 +112,34 @@ class TaskService
         });
     }
 
+    /**
+     * Reatribui a tarefa a um grupo (M12, em lote): volta para a caixa do grupo, sem responsável. Mesma exigência da
+     * reatribuição a uma pessoa: permissão de administrar processos e justificativa.
+     */
+    public function reassignToGroup(User $user, TaskProjection $task, string $groupKey, string $justification, array $audit = []): TaskProjection
+    {
+        if (! Permissions::allows($user, Permissions::PROCESSES_MANAGE)) {
+            throw ApiProblem::forbidden('Reatribuição exige a permissão de administrar processos.');
+        }
+        $justification = trim(strip_tags($justification));
+        if (mb_strlen($justification) < TaskPassing::MIN_JUSTIFICATION) {
+            throw ApiProblem::validation(['justification' => ['Informe uma justificativa (mínimo 10 caracteres).']]);
+        }
+        $group = BpmGroup::where('key', $groupKey)->first() ?? throw ApiProblem::validation(['target' => ['O grupo de destino não existe.']]);
+
+        return DB::transaction(function () use ($task, $group, $justification, $audit) {
+            $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
+                throw ApiProblem::conflict('A tarefa não está mais aberta.', 'task_unavailable');
+            }
+            $previous = $task->assignee_id;
+            $task->update(['status' => TaskProjection::OPEN, 'assignee_id' => null, 'claimed_at' => null, 'candidate_group' => $group->key, 'reminded_at' => null, 'row_version' => $task->row_version + 1]);
+            AuditLogger::record('task.reassigned', 'task_projection', $task->id, ['by' => 'manager', 'from' => $previous, 'toGroup' => $group->key, 'toName' => $group->name, 'justification' => $justification, ...$audit], $task->process_instance_id);
+
+            return $task;
+        });
+    }
+
     /** @param array<string,mixed> $data */
     public function saveDraft(User $user, TaskProjection $task, array $data): void
     {
@@ -122,9 +153,9 @@ class TaskService
     }
 
     /** @param array<string,mixed> $data */
-    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false): TaskProjection
+    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false, array $audit = []): TaskProjection
     {
-        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester) {
+        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester, $audit) {
             $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
             if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
                 throw ApiProblem::conflict('Esta tarefa já foi concluída ou está em processamento.', 'task_unavailable');
@@ -197,7 +228,13 @@ class TaskService
                 'revision' => $revision,
                 'fields' => array_keys($processed->data),
                 ...($asTester ? ['actedAsTester' => true] : []),
+                ...$audit,
             ], $instance->id);
+
+            // N11: o voto de uma tarefa de aprovação múltipla decide a rodada; o resultado segue ao motor como variável
+            $votes = $task->approval_round_id ? app(ApprovalRounds::class)->vote($task, $processed, $user, $instance) : [];
+            $variables = $votes + $processed->engineVariables() + app(DecisionRuntime::class)->gatewayVariables($instance) // N13
+                + app(ApprovalRounds::class)->variablesFor($instance);
 
             $command = EngineCommand::create([
                 'causation_id' => $event->id,
@@ -206,7 +243,7 @@ class TaskService
                 'idempotency_key' => 'complete:'.$task->engine_task_id.':'.$submission->id,
                 'process_instance_id' => $instance->id,
                 'task_projection_id' => $task->id,
-                'payload' => ['engineTaskId' => $task->engine_task_id, 'assignee' => $user->id, 'variables' => $processed->engineVariables()],
+                'payload' => ['engineTaskId' => $task->engine_task_id, 'assignee' => $user->id, 'variables' => $variables],
                 'state' => EngineCommand::PENDING,
                 'correlation_id' => Correlation::id(),
                 'available_at' => now(),

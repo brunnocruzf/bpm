@@ -145,14 +145,14 @@ onMounted(load)
 </template>
 
 <style scoped>
-.comment { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.comment { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .comment-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .comment-hide { margin-left: auto; font-size: 11px; }
 .comment-body { white-space: pre-wrap; margin: 7px 0 0; line-height: 1.5; }
-.comment-composer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.comment-composer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .comment-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.mention-suggestions { display: flex; flex-direction: column; border: 1px solid var(--border); background: var(--surface); }
+.mention-suggestions { display: flex; flex-direction: column; border: 1px solid var(--line); background: var(--surface); }
 .mention-suggestions button { display: flex; justify-content: space-between; padding: 7px 10px; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .mention-suggestions button:hover { background: var(--surface-hover); }
-.mention-suggestions small { color: var(--text-muted); }
+.mention-suggestions small { color: var(--muted); }
 </style>

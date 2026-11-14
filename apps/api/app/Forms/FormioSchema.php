@@ -17,9 +17,11 @@ final class FormioSchema
     public const INPUTS = [
         'textfield', 'textarea', 'number', 'currency', 'checkbox', 'selectboxes', 'select', 'radio',
         'email', 'phoneNumber', 'datetime', 'time', 'file', 'datagrid', 'axlookup',
+        // M06: componentes de uso geral
+        'cpf', 'cnpj', 'cep', 'person', 'consent',
     ];
 
-    public const SCALAR_INPUTS = ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'axlookup'];
+    public const SCALAR_INPUTS = ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'axlookup', 'cpf', 'cnpj', 'cep', 'person'];
 
     /** Hora (HTML5 input type="time"): HH:MM ou HH:MM:SS, 24 horas. */
     public const TIME_PATTERN = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
@@ -86,7 +88,7 @@ final class FormioSchema
     public static function usesLookupSource(array $components, string $source): bool
     {
         foreach ($components as $component) {
-            if (($component['type'] ?? '') === 'axlookup' && ($component['lookupSource'] ?? null) === $source) {
+            if (in_array($component['type'] ?? '', ['axlookup', 'cep'], true) && ($component['lookupSource'] ?? null) === $source) {
                 return true;
             }
             if (self::usesLookupSource(self::children($component), $source)) {

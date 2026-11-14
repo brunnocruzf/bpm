@@ -2,7 +2,11 @@
 
 namespace App\Engine;
 
+use App\Approval\ApprovalRounds;
 use App\Backup\RuntimeState;
+use App\CallFlow\CallFlowConfig;
+use App\CallFlow\CallFlows;
+use App\Decision\DecisionRuntime;
 use App\Flow\StageCatalog;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\OperationGateway;
@@ -40,6 +44,11 @@ class ExternalJobWorker
         foreach ($jobs as $job) {
             $instance = ProcessInstance::where('engine_process_instance_id', $job['processInstanceId'] ?? '')->first();
             $stage = $instance ? ProcessStageVersion::where('definition_version_id', $instance->definition_version_id)->where('element_id', $job['elementId'] ?? '')->first() : null;
+            if ($instance && $stage && CallFlowConfig::of($stage) !== null) {
+                $this->callFlow($job, $instance, $stage, $workerId);
+
+                continue;
+            }
             $operation = $stage ? StageCatalog::serviceOperations()[(string) $stage->configValue('operation')] ?? null : null;
 
             if (! $instance || ! $operation) {
@@ -55,12 +64,15 @@ class ExternalJobWorker
                 $result = $this->gateway->execute($operation['axOperation'], $input, $key, $instance->id);
                 $outputs = array_intersect_key($result, array_flip($operation['outputs']));
 
-                DB::transaction(function () use ($instance, $outputs, $stage) {
+                $decisions = [];
+                DB::transaction(function () use ($instance, $outputs, $stage, &$decisions) {
                     $locked = ProcessInstance::whereKey($instance->id)->lockForUpdate()->first();
                     $locked->update(['data' => array_merge($locked->data ?? [], $outputs)]);
+                    $decisions = app(DecisionRuntime::class)->gatewayVariables($locked) // N13: a saída da integração pode alimentar uma regra
+                        + app(ApprovalRounds::class)->variablesFor($locked); // N11: ... ou o campo de aprovadores
                     AuditLogger::record('integration.completed', 'process_stage_version', $stage->id, ['operation' => $stage->configValue('operation'), 'outputs' => array_keys($outputs)], $instance->id);
                 });
-                $this->engine->completeJob((string) $job['id'], $workerId, $outputs);
+                $this->engine->completeJob((string) $job['id'], $workerId, $outputs + $decisions);
                 // A continuação no Flowable é assíncrona: sincroniza depois e libera o reconciliador.
                 $instance->forceFill(['synced_at' => null])->saveQuietly();
                 SyncInstanceProjection::dispatch($instance->id)->onQueue('engine')->delay(now()->addSeconds(3));
@@ -74,5 +86,35 @@ class ExternalJobWorker
         }
 
         return count($jobs);
+    }
+
+    /**
+     * N12: etapa "Chamar fluxo". Enquanto a filha não termina o job volta ao motor sem gastar tentativas
+     * (nova consulta em cerca de 10 s); falha de verdade gasta uma tentativa, como nas integrações.
+     *
+     * @param  array<string,mixed>  $job
+     */
+    private function callFlow(array $job, ProcessInstance $instance, ProcessStageVersion $stage, string $workerId): void
+    {
+        try {
+            $result = app(CallFlows::class)->run($instance, $stage, $job);
+            if (! $result['done']) {
+                $this->engine->failJob((string) $job['id'], $workerId, (string) $result['message'], (int) ($job['retries'] ?? 3), 'PT10S');
+
+                return;
+            }
+            $variables = [];
+            DB::transaction(function () use ($instance, &$variables) {
+                $locked = ProcessInstance::whereKey($instance->id)->lockForUpdate()->firstOrFail();
+                $variables = app(DecisionRuntime::class)->gatewayVariables($locked) + app(ApprovalRounds::class)->variablesFor($locked);
+            });
+            $this->engine->completeJob((string) $job['id'], $workerId, $result['outputs'] + $variables);
+            $instance->forceFill(['synced_at' => null])->saveQuietly();
+            SyncInstanceProjection::dispatch($instance->id)->onQueue('engine')->delay(now()->addSeconds(3));
+        } catch (Throwable $e) {
+            $retries = max(0, ((int) ($job['retries'] ?? 1)) - 1);
+            $this->engine->failJob((string) $job['id'], $workerId, Masker::error($e), $retries, 'PT2M');
+            AuditLogger::record('integration.failed', 'process_stage_version', $stage->id, ['operation' => 'call_flow', 'reason' => Masker::error($e), 'retriesLeft' => $retries], $instance->id);
+        }
     }
 }

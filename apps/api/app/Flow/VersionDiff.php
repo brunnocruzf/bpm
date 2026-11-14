@@ -28,6 +28,7 @@ final class VersionDiff
         'textfield' => 'Texto', 'textarea' => 'Área de texto', 'number' => 'Número', 'currency' => 'Moeda', 'checkbox' => 'Caixa de seleção',
         'selectboxes' => 'Múltipla escolha', 'select' => 'Lista', 'radio' => 'Opções', 'email' => 'E-mail', 'phoneNumber' => 'Telefone',
         'datetime' => 'Data e hora', 'time' => 'Hora', 'file' => 'Anexo', 'datagrid' => 'Tabela', 'axlookup' => 'Consulta',
+        'cpf' => 'CPF', 'cnpj' => 'CNPJ', 'cep' => 'Endereço por CEP', 'person' => 'Pessoa ou grupo', 'consent' => 'Ciência',
     ];
 
     private const CONFIG_LABELS = [
@@ -37,6 +38,7 @@ final class VersionDiff
         'result' => 'Resultado do fim alterado', 'terminate' => 'Resultado do fim alterado',
         'allowPass' => 'Opção de passar a tarefa a um colega alterada',
         'allowReturn' => 'Opção de devolver à etapa anterior alterada',
+        'simpleApproval' => 'Opção de aprovação simples alterada',
     ];
 
     /** Chaves de prazo e de e-mail tratadas à parte (prazo no detalhe da etapa; e-mail na seção Notificações). */

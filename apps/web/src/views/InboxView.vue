@@ -10,6 +10,10 @@ import { useNotify } from '@/composables/notify'
 import { TASK_STATUS, fmtAge, fmtDateTime } from '@/composables/format'
 import { DUE_FILTERS, useGridFilters } from '@/composables/gridFilters'
 import StatusPill from '@/components/StatusPill.vue'
+import BulkBar from '@/components/tasks/BulkBar.vue'
+import BulkActionDialog from '@/components/tasks/BulkActionDialog.vue'
+import BulkResultDialog from '@/components/tasks/BulkResultDialog.vue'
+import { runBulk, type BulkAction, type BulkItemResult } from '@/composables/bulkTasks'
 
 type Scope = 'mine' | 'groups' | 'started' | 'completed'
 const route = useRoute()
@@ -46,6 +50,46 @@ const dueOptions = computed(() => scope.value === 'completed'
   ? [{ value: 'overdue', label: 'Fora do prazo' }, { value: 'ontime', label: 'No prazo' }, { value: 'none', label: 'Sem prazo' }]
   : DUE_FILTERS)
 
+// M12: seleção para ações em lote (só nas abas em que há o que assumir, liberar, reatribuir ou concluir)
+const selectedIds = ref<Set<string>>(new Set())
+const bulkEnabled = computed(() => scope.value === 'mine' || scope.value === 'groups')
+const selected = computed(() => tasks.value.filter((t) => selectedIds.value.has(t.id)))
+const allSelected = computed(() => tasks.value.length > 0 && selected.value.length === tasks.value.length)
+const colspan = computed(() => columns.value.length + (bulkEnabled.value ? 1 : 0))
+const bulkAction = ref<'reassign' | 'complete' | null>(null)
+const bulkBusy = ref(false)
+const bulkResult = ref<{ action: BulkAction; results: BulkItemResult[]; decision?: 'approve' | 'reject' } | null>(null)
+function toggleOne(id: string, on: boolean) {
+  const next = new Set(selectedIds.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  selectedIds.value = next
+}
+function togglePage(on: boolean) {
+  selectedIds.value = on ? new Set(tasks.value.map((t) => t.id)) : new Set()
+}
+async function runBulkAction(action: BulkAction) {
+  if (action === 'reassign' || action === 'complete') {
+    bulkAction.value = action
+    return
+  }
+  const list = action === 'claim' ? selected.value.filter((t) => t.canClaim) : selected.value.filter((t) => t.canRelease)
+  bulkBusy.value = true
+  try {
+    bulkResult.value = { action, results: await runBulk(action, list, {}, crypto.randomUUID()) }
+    await load()
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    bulkBusy.value = false
+  }
+}
+async function bulkDone(action: BulkAction, results: BulkItemResult[], decision?: 'approve' | 'reject') {
+  bulkAction.value = null
+  bulkResult.value = { action, results, decision }
+  await load()
+}
+
 let seq = 0
 async function load() {
   const mine = ++seq
@@ -54,6 +98,7 @@ async function load() {
     const res = await api<Paged<TaskSummary>>('/tasks', { query: { ...filters, scope: scope.value, page: page.value, perPage: 25 } })
     if (mine !== seq) return // resposta de um filtro já substituído
     tasks.value = res.data
+    selectedIds.value = new Set()
     total.value = res.meta.total
   } catch (e) {
     notify.error(e)
@@ -255,15 +300,18 @@ onMounted(async () => {
       <input v-model="filters.q" class="tm-input" placeholder="Número, etapa, solicitante ou área..." aria-label="Buscar" />
     </div>
   </div>
+  <BulkBar v-if="bulkEnabled && selected.length" :selected="selected" :busy="bulkBusy" @run="runBulkAction" @clear="selectedIds = new Set()" />
   <div class="tm-table-wrap" :class="{ busy: loading }">
     <table class="tm-table">
       <thead>
         <tr>
+          <th v-if="bulkEnabled" class="ck"><input type="checkbox" :checked="allSelected" :indeterminate="selected.length > 0 && !allSelected" :disabled="!tasks.length" aria-label="Selecionar todas as tarefas da página" @change="togglePage(($event.target as HTMLInputElement).checked)" /></th>
           <th v-for="c in columns" :key="c.key" class="tm-sortable" :class="{ sorted: filters.sort === c.key }" :aria-sort="filters.sort !== c.key ? 'none' : filters.dir === 'desc' ? 'descending' : 'ascending'" @click="toggleSort(c.key)">
             {{ c.label }} <i :class="sortIcon(c.key)" />
           </th>
         </tr>
         <tr class="tm-filter-row">
+          <th v-if="bulkEnabled" class="ck" />
           <th><input v-model="filters.number" class="tm-col-filter" :class="{ on: filters.number }" placeholder="Nº ou fluxo" aria-label="Filtrar por número ou fluxo" /></th>
           <th><input v-model="filters.stage" class="tm-col-filter" :class="{ on: filters.stage }" placeholder="Etapa" aria-label="Filtrar por etapa" /></th>
           <th><input v-model="filters.assignee" class="tm-col-filter" :class="{ on: filters.assignee }" placeholder="Grupo ou pessoa" aria-label="Filtrar por grupo ou responsável" /></th>
@@ -293,11 +341,12 @@ onMounted(async () => {
         </tr>
       </thead>
       <tbody>
-        <tr v-if="loading && !tasks.length"><td colspan="7" class="tm-empty">Carregando...</td></tr>
-        <tr v-else-if="!tasks.length"><td colspan="7"><div class="tm-empty"><div class="tm-empty-icon"><i class="pi pi-inbox" /></div><strong>Nada por aqui</strong>Não há tarefas neste filtro.</div></td></tr>
-        <tr v-for="t in tasks" :key="t.id" class="clickable" @click="router.push({ name: 'task', params: { id: t.id } })">
+        <tr v-if="loading && !tasks.length"><td :colspan="colspan" class="tm-empty">Carregando...</td></tr>
+        <tr v-else-if="!tasks.length"><td :colspan="colspan"><div class="tm-empty"><div class="tm-empty-icon"><i class="pi pi-inbox" /></div><strong>Nada por aqui</strong>Não há tarefas neste filtro.</div></td></tr>
+        <tr v-for="t in tasks" :key="t.id" class="clickable" :class="{ sel: selectedIds.has(t.id) }" @click="router.push({ name: 'task', params: { id: t.id } })">
+          <td v-if="bulkEnabled" class="ck" @click.stop><input type="checkbox" :checked="selectedIds.has(t.id)" :aria-label="`Selecionar ${t.instance?.number}`" @change="toggleOne(t.id, ($event.target as HTMLInputElement).checked)" /></td>
           <td><div class="tm-strong">{{ t.instance?.number }}</div><div class="tm-flow-sub">{{ t.instance?.flowName }}</div></td>
-          <td class="tm-strong">{{ t.name }}</td>
+          <td class="tm-strong">{{ t.name }}<div v-if="t.simpleApproval" class="tm-flow-sub"><span class="tm-pill neutral" style="font-size:10px">Aprovação simples</span></div><div v-if="t.approval" class="tm-flow-sub"><span class="tm-pill brand" style="font-size:10px">{{ t.approval.label }}</span></div></td>
           <td>{{ t.candidateGroupName ?? 'Responsável direto' }}<div class="tm-flow-sub">{{ t.assignee?.name ?? 'Não assumida' }}</div></td>
           <td>{{ t.instance?.requesterName }}<div class="tm-flow-sub">{{ t.instance?.requesterArea }}</div></td>
           <td>{{ scope === 'completed' ? fmtDateTime(t.completedAt) : fmtAge(t.ageHours) }}</td>
@@ -327,10 +376,15 @@ onMounted(async () => {
       </div>
     </form>
   </Dialog>
+  <BulkActionDialog :action="bulkAction" :tasks="bulkAction === 'complete' ? selected : selected.filter((t) => t.canReassign)" @close="bulkAction = null" @done="bulkDone" />
+  <BulkResultDialog v-if="bulkResult" :visible="true" :action="bulkResult.action" :results="bulkResult.results" :decision="bulkResult.decision" @update:visible="bulkResult = null" />
   <Paginator v-if="total > 25" :rows="25" :total-records="total" :first="(page - 1) * 25" @page="(e) => { page = e.page + 1; load() }" />
 </template>
 
 <style scoped>
+.ck { width: 38px; padding-right: 0 !important; }
+.ck input { width: 16px; height: 16px; accent-color: #e25f22; margin: 0; vertical-align: middle; }
+tr.sel td { background: var(--brand-soft, #fff6f1) !important; }
 .tab-sep { width: 1px; align-self: center; height: 22px; background: var(--line-strong, #cfd8df); flex: none; }
 .star { color: #d49a14; font-size: 11px; }
 .view-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px 0 10px; }

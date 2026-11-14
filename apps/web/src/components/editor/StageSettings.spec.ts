@@ -28,9 +28,18 @@ describe('Quem executa?', () => {
   it('oferece os quatro modos e mantém a raia como grupo no modo grupo', () => {
     const wrapper = render()
 
-    expect(wrapper.findAll('#st-who option').map((o) => o.text())).toEqual(['Grupo', 'Campo do formulário', 'Solicitante', 'Gestor do solicitante'])
+    expect(wrapper.findAll('#st-who option').map((o) => o.text())).toEqual(['Grupo', 'Campo do formulário', 'Solicitante', 'Gestor do solicitante', 'Resultado de uma regra de decisão'])
     expect(wrapper.find('label[for="st-lane"]').text()).toContain('Grupo responsável')
     expect(wrapper.find('#st-who-fallback').exists()).toBe(false)
+  })
+
+
+  it('modo regra de decisão (N13) pede regra, mapeamento de entradas e de grupos', async () => {
+    const wrapper = render()
+    await wrapper.find('#st-who').setValue('decision_table')
+
+    expect(lastConfig(wrapper).assignment).toMatchObject({ mode: 'decision_table', fallbackGroup: 'PONTO_GESTOR' })
+    expect(wrapper.find('#st-decision-table').exists()).toBe(true)
   })
 
   it('fora do modo grupo separa a raia e pede o grupo de contingência', async () => {
@@ -131,12 +140,21 @@ describe('Ações do executor', () => {
   it('liga "Permite devolver à etapa anterior" (M09), acima da de passar; desligado remove a chave', async () => {
     const wrapper = render()
     const boxes = wrapper.findAll('.o4-chk')
-    expect(boxes.map((b) => b.find('b').text())).toEqual(['Permite devolver à etapa anterior', 'O responsável pode passar a tarefa'])
+    expect(boxes.map((b) => b.find('b').text())).toEqual(['Permite devolver à etapa anterior', 'O responsável pode passar a tarefa', 'Aprovação simples novo'])
 
     await boxes[0]!.find('input').setValue(true)
     expect(lastConfig(wrapper).allowReturn).toBe(true)
     await boxes[0]!.find('input').setValue(false)
     expect('allowReturn' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
+  })
+
+  it('liga "Aprovação simples" (M12); desligado remove a chave', async () => {
+    const wrapper = render()
+    const box = wrapper.findAll('.o4-chk').find((l) => l.text().includes('Aprovação simples'))!
+    await box.find('input').setValue(true)
+    expect(lastConfig(wrapper).simpleApproval).toBe(true)
+    await box.find('input').setValue(false)
+    expect('simpleApproval' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
   })
 
   it('fica desabilitada quando o responsável é definido por regra', () => {
@@ -148,5 +166,57 @@ describe('Ações do executor', () => {
 
   it('não aparece na etapa de abertura', () => {
     expect(render({}, { isOpening: true }).find('.o4-exec').exists()).toBe(false)
+  })
+})
+
+describe('Decisão por regra (N13)', () => {
+  const gateway = (config: Record<string, unknown> = {}): Stage => ({ ...stage(config), key: 'exige_diretoria', type: 'exclusive_gateway' })
+
+  it('o gateway oferece "pelo resultado de uma regra" e grava config.decision', async () => {
+    const wrapper = render({}, { stage: gateway() })
+    expect(wrapper.find('#st-gw-mode').exists()).toBe(true)
+    expect(wrapper.find('#st-who').exists()).toBe(false)
+
+    await wrapper.find('#st-gw-mode').setValue('decision_table')
+    expect(lastConfig(wrapper).decision).toEqual({ mode: 'decision_table', decisionTableId: '', inputs: {} })
+    expect(wrapper.find('#st-gw-table').exists()).toBe(true)
+
+  })
+
+  it('voltar para "condições dos caminhos" remove config.decision', async () => {
+    const wrapper = render({ decision: { mode: 'decision_table', decisionTableId: 't1', inputs: {} } }, { stage: gateway({ decision: { mode: 'decision_table', decisionTableId: 't1', inputs: {} } }) })
+    await wrapper.find('#st-gw-mode').setValue('conditions')
+    expect(lastConfig(wrapper).decision).toBeNull()
+  })
+})
+
+describe('Aprovação múltipla (N11)', () => {
+  const multi = { multiApproval: { approvers: { source: 'group', group: 'PONTO_GESTOR' }, mode: 'parallel', rule: { type: 'majority' } } }
+
+  it('mostra a configuração da aprovação e esconde "Quem executa?" e as ações do executor', () => {
+    const wrapper = render(multi)
+    expect(wrapper.find('#st-type').element).toHaveProperty('value', 'Aprovação múltipla')
+    expect(wrapper.text()).toContain('Quem aprova')
+    expect(wrapper.text()).toContain('Quando está decidido')
+    expect(wrapper.find('#st-who').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Permite devolver à etapa anterior')
+    expect(wrapper.find('label[for="st-lane"]').text()).toContain('Raia no diagrama')
+  })
+
+  it('etapa comum não mostra a configuração da aprovação', () => {
+    const wrapper = render()
+    expect(wrapper.text()).not.toContain('Quem aprova')
+  })
+})
+
+describe('Chamar fluxo (N12)', () => {
+  const call = (config: Record<string, unknown> = {}): Stage => ({ ...stage({ operation: null, callFlow: { flowKey: null, version: null, wait: true, inputs: [], outputs: [], ...config } }), key: 'chamar', type: 'service_task' })
+
+  it('mostra a configuração do fluxo chamado, trava o tipo e não oferece operação de integração', () => {
+    const wrapper = render({}, { stage: call() })
+    expect(wrapper.find('#st-type').element).toHaveProperty('value', 'Chamar fluxo')
+    expect(wrapper.find('#cf-flow').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Depois de chamar')
+    expect(wrapper.text()).not.toContain('Operação')
   })
 })

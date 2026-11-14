@@ -170,6 +170,31 @@ class FlowableRestClient
         return true;
     }
 
+    /** N14: a definição ainda existe no motor? */
+    public function definitionExists(string $processDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->get('service/repository/process-definitions/'.rawurlencode($processDefinitionId)));
+
+        return $response->successful();
+    }
+
+    /**
+     * N14: migra a instância em andamento para outra definição do mesmo processo (as etapas mantêm o id do elemento).
+     * false = instância não encontrada.
+     */
+    public function migrateInstance(string $processInstanceId, string $toProcessDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/migrate', [
+            'toProcessDefinitionId' => $toProcessDefinitionId,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'migrate-instance');
+
+        return true;
+    }
+
     /** @return array<string,mixed>|null */
     public function historicProcess(string $processInstanceId): ?array
     {

@@ -34,7 +34,7 @@ class TaskPassing
         if (! $stage || $stage->configValue('allowPass') !== true) {
             return 'disabled';
         }
-        if (AssignmentRule::of($stage) !== null) {
+        if (AssignmentRule::isDirect(AssignmentRule::of($stage))) {
             return 'dynamic';
         }
         if ($task->candidate_group === null) {

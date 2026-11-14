@@ -8,6 +8,8 @@ use App\Models\IntegrationEndpoint;
 use App\Models\IntegrationExecution;
 use App\Support\Correlation;
 use App\Support\Masker;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -59,19 +61,34 @@ class RestIntegration
             throw new IntegrationUnavailable('Uma tentativa anterior teve resultado incerto (tempo esgotado após o envio): confira no sistema de destino e reconcilie antes de repetir.', 'reconciliation_required');
         }
         [$inputs, $body] = $this->mapInputs($binding, $payload);
-        $started = microtime(true);
-        try {
-            $res = $this->caller->call($endpoint, $inputs, $body);
-            $data = is_array($res['json']) ? JsonPaths::get($res['json'], (string) $endpoint->result_path) : $res['json'];
-            $outputs = $this->project(is_array($data) && array_is_list($data) ? ($data[0] ?? []) : $data, (array) ($binding->output_map ?? []));
-            $this->record($endpoint, $binding->operation, $inputs, $body, ['data' => $outputs], 'success', $res['durationMs'], $res['status'], $idempotencyKey, $instanceId, $outputs);
 
-            return $outputs;
-        } catch (IntegrationUnavailable $e) {
-            // tempo esgotado numa escrita: o sistema de destino pode ter gravado → resultado incerto
-            $result = in_array($e->reason, ['timeout'], true) && $endpoint->isWrite() ? 'unknown' : $e->reason;
-            $this->record($endpoint, $binding->operation, $inputs, $body, ['error' => $e->getMessage()], $result, self::ms($started), null, $idempotencyKey, $instanceId);
-            throw $e;
+        // M18: a chave do cabeçalho é o id da primeira execução da operação: igual em todas as tentativas, mesmo entre chamadas
+        $policy = RetryPolicy::of($endpoint);
+        $existing = (string) $endpoint->idempotency_header === '' ? null : (clone $attempts)->orderBy('attempt')->orderBy('created_at')->value('id');
+        $headerValue = (string) $endpoint->idempotency_header === '' ? null : ($existing ?? (string) Str::uuid());
+        $firstId = $existing === null ? $headerValue : null;
+        $extra = $policy->extraAttempts();
+
+        for ($try = 0; ; $try++) {
+            $started = microtime(true);
+            try {
+                $res = $this->caller->call($endpoint, $inputs, $body, false, $headerValue);
+                $data = is_array($res['json']) ? JsonPaths::get($res['json'], (string) $endpoint->result_path) : $res['json'];
+                $outputs = $this->project(is_array($data) && array_is_list($data) ? ($data[0] ?? []) : $data, (array) ($binding->output_map ?? []));
+                $this->record($endpoint, $binding->operation, $inputs, $body, ['data' => $outputs], 'success', $res['durationMs'], $res['status'], $idempotencyKey, $instanceId, $outputs, $firstId, $headerValue);
+
+                return $outputs;
+            } catch (IntegrationUnavailable $e) {
+                $again = $try < $extra && $policy->shouldRetry($e);
+                // tempo esgotado numa escrita sem nova tentativa: o sistema de destino pode ter gravado → resultado incerto
+                $result = ! $again && $e->reason === 'timeout' && $endpoint->isWrite() ? 'unknown' : $e->reason;
+                $this->record($endpoint, $binding->operation, $inputs, $body, ['error' => $e->getMessage(), ...($again ? ['willRetry' => true] : [])], $result, self::ms($started), $e->httpStatus, $idempotencyKey, $instanceId, null, $firstId, $headerValue);
+                $firstId = null;
+                if (! $again) {
+                    throw $e;
+                }
+                Sleep::for($policy->waitSeconds)->seconds();
+            }
         }
     }
 
@@ -190,20 +207,25 @@ class RestIntegration
      * @param  array<string,mixed>|null  $response
      * @param  array<string,mixed>|null  $resultData
      */
-    private function record(IntegrationEndpoint $endpoint, string $operation, array $inputs, mixed $body, ?array $response, string $result, int $ms, ?int $status, ?string $key, ?string $instanceId, ?array $resultData = null): void
+    private function record(IntegrationEndpoint $endpoint, string $operation, array $inputs, mixed $body, ?array $response, string $result, int $ms, ?int $status, ?string $key, ?string $instanceId, ?array $resultData = null, ?string $id = null, ?string $headerValue = null): void
     {
         $sensitive = array_values(array_map(fn ($f) => (string) ($f['path'] ?? ''), array_filter((array) ($endpoint->response_fields ?? []), fn ($f) => ! empty($f['sensitive']))));
         $leafs = array_map(fn ($p) => (string) preg_replace('/^.*[.\]]/', '', $p), $sensitive);
         try {
-            IntegrationExecution::create([
+            $execution = new IntegrationExecution;
+            if ($id !== null) {
+                $execution->id = $id;
+            }
+            $execution->fill([
                 'system' => mb_substr($endpoint->connection->system, 0, 40), 'operation' => mb_substr($operation, 0, 120),
                 'transport' => mb_substr('REST:'.$endpoint->connection->key, 0, 60), 'endpoint_key' => $endpoint->key, 'idempotency_key' => $key,
-                'request_masked' => ['method' => $endpoint->method, 'path' => $endpoint->path, 'inputs' => JsonPaths::maskSensitive($inputs, $leafs), 'body' => $body === null ? null : JsonPaths::maskSensitive($body, $leafs)],
+                'request_masked' => ['method' => $endpoint->method, 'path' => $endpoint->path, ...($headerValue !== null ? ['idempotencyHeader' => ['name' => (string) $endpoint->idempotency_header, 'value' => $headerValue]] : []), 'inputs' => JsonPaths::maskSensitive($inputs, $leafs), 'body' => $body === null ? null : JsonPaths::maskSensitive($body, $leafs)],
                 'response_masked' => $response === null ? null : JsonPaths::maskSensitive($response, $leafs),
                 'result' => mb_substr($result, 0, 40), 'attempt' => $key ? IntegrationExecution::where('idempotency_key', $key)->where('endpoint_key', $endpoint->key)->count() + 1 : 1,
                 'duration_ms' => $ms, 'http_status' => $status, 'correlation_id' => Correlation::id(), 'process_instance_id' => $instanceId,
                 'result_data' => $resultData, 'created_at' => now('UTC'),
             ]);
+            $execution->save();
         } catch (Throwable) {
             // o registro nunca interfere no resultado da integração
         }

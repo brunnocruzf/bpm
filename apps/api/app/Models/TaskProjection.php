@@ -55,6 +55,7 @@ class TaskProjection extends Model
     protected $fillable = [
         'process_instance_id', 'engine_task_id', 'stage_version_id', 'stage_key', 'name', 'candidate_group', 'assignee_id',
         'status', 'due_at', 'engine_created_at', 'claimed_at', 'completed_at', 'completed_by', 'row_version',
+        'approval_round_id', 'approval_position',
     ];
 
     protected function casts(): array

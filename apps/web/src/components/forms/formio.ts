@@ -20,6 +20,8 @@ import { FILLMAP_FIELD, registerFillMapField } from './fillMapField'
 import { addSections } from './sections'
 import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
 import { lookupQuery } from './lookupContext'
+import { registerCalculatedField } from './calculatedField'
+import { generalEditFields, generalPalette, registerGeneralFields, setGeneralOptions } from './generalFields'
 
 let initialized = false
 let uploadContext: { taskId?: string } = {}
@@ -159,6 +161,10 @@ function installPtBr() {
 export function setupFormio(meta: Meta | null) {
   if (initialized) return
   initialized = true
+  setGeneralOptions({
+    cepSources: (meta?.lookupSources ?? []).filter((source) => source.key.startsWith('api:')).map((source) => ({ key: source.key, label: source.label })),
+    groups: (meta?.groups ?? []).map((group) => ({ key: group.key, label: group.name })),
+  })
 
   // Ace sob demanda: o requireLibrary do Form.io devolve este "thenable" e não injeta o script do CDN.
   ;(Formio as any).libraries.ace ??= { ready: { then: (ok: (v: any) => any, fail?: (e: any) => any) => loadAce().then(ok, fail) } }
@@ -200,6 +206,8 @@ export function setupFormio(meta: Meta | null) {
   registerAxLookup(meta)
   registerConditionsField()
   registerFillMapField(() => meta?.lookupSources ?? [])
+  registerCalculatedField()
+  registerGeneralFields()
   installPtBr()
 }
 
@@ -336,6 +344,12 @@ export const HIDDEN_EDIT_OPTIONS: Record<string, string[]> = {
   api: ['tags'],
 }
 
+/**
+ * Só a Lista e o Arquivo aceitam vários valores; nos outros tipos, "Valores múltiplos" fica oculto. O servidor
+ * remove a opção desses tipos ao salvar, então um formulário antigo com ela ligada não fica sem saída.
+ */
+const MULTIPLE_VALUE_TYPES = ['select', 'file']
+
 /** Junta listas de sobreposições do formulário de edição numa entrada por aba (ver HIDDEN_EDIT_OPTIONS). */
 function mergeEditTabs(...lists: any[][]): any[] {
   const tabs = new Map<string, any>()
@@ -351,12 +365,6 @@ function mergeEditTabs(...lists: any[][]): any[] {
   }
   return [...tabs.values()]
 }
-
-/**
- * Só a Lista e o Arquivo aceitam vários valores; nos outros tipos, "Valores múltiplos" fica oculto. O servidor
- * remove a opção desses tipos ao salvar, então um formulário antigo com ela ligada não fica sem saída.
- */
-const MULTIPLE_VALUE_TYPES = ['select', 'file']
 
 const FILE_HIDDEN = ['storage', 'url', 'dir', 'fileKey', 'options', 'webcam', 'webcamSize', 'privateDownload', 'uploadOnly', 'fileNameTemplate', 'useMultipartUpload', 'multipart', 'urlRequestOptions']
 
@@ -380,13 +388,16 @@ const SENSITIVE_FIELD = {
 export function isSensitiveComponent(c: { key?: string; type?: string; properties?: Record<string, unknown> }) {
   const flag = String(c.properties?.tmsaSensitive ?? '').toLowerCase()
   const tokens = String(c.key ?? '').split(/_|(?<=[a-z0-9])(?=[A-Z])/).map((t) => t.toLowerCase())
+  // CPF e CNPJ seguem só a marca (CPF começa sensível, CNPJ não), como em AppSupportSensitiveData
+  if (c.type === 'cpf' || c.type === 'cnpj') return flag === '' ? c.type === 'cpf' : ['true', '1', 'sim', 'yes'].includes(flag)
   return ['true', '1', 'sim', 'yes'].includes(flag) || c.type === 'phoneNumber' || tokens.some((t) => SENSITIVE_TOKENS.includes(t))
 }
 const SENSITIVE_TOKENS = ['cpf', 'cnpj', 'rg', 'telefone', 'celular', 'phone', 'senha', 'password']
 export const SENSITIVE_TRIGGER = [
   'var flag = String((data.properties || {}).tmsaSensitive || "").toLowerCase();',
   'var tokens = String(data.key || "").split(/_|(?<=[a-z0-9])(?=[A-Z])/).map(function (t) { return t.toLowerCase(); });',
-  `result = ["true", "1", "sim", "yes"].indexOf(flag) >= 0 || data.type === "phoneNumber" || tokens.some(function (t) { return ${JSON.stringify(SENSITIVE_TOKENS)}.indexOf(t) >= 0; });`,
+  'if (data.type === "cpf" || data.type === "cnpj") { result = flag === "" ? data.type === "cpf" : ["true", "1", "sim", "yes"].indexOf(flag) >= 0; } else {',
+  `result = ["true", "1", "sim", "yes"].indexOf(flag) >= 0 || data.type === "phoneNumber" || tokens.some(function (t) { return ${JSON.stringify(SENSITIVE_TOKENS)}.indexOf(t) >= 0; }); }`,
 ].join(' ')
 
 // M11: o valor do campo acha a solicitação na busca do topo; o editor de formulário roda a lógica com `data` = o campo
@@ -405,7 +416,7 @@ const SEARCHABLE_FIELD = {
   }],
 }
 
-export const EDITABLE_TYPES = ['textfield', 'textarea', 'number', 'checkbox', 'selectboxes', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'currency', 'datagrid', 'panel', 'columns', 'fieldset', 'well', 'content', 'htmlelement', 'axlookup', 'file']
+export const EDITABLE_TYPES = ['textfield', 'textarea', 'number', 'checkbox', 'selectboxes', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'currency', 'datagrid', 'panel', 'columns', 'fieldset', 'well', 'content', 'htmlelement', 'axlookup', 'tmsacalculated', 'file', 'cpf', 'cnpj', 'cep', 'person', 'consent']
 
 /** Sobreposições do formulário de edição de um tipo (opção `editForm` do builder). */
 export function editFormOverrides(type: string) {
@@ -413,12 +424,18 @@ export function editFormOverrides(type: string) {
   if (!MULTIPLE_VALUE_TYPES.includes(type)) tabs.data = [...tabs.data, 'multiple']
   if (type === 'datetime') tabs.date = ['panel-disable-function']
   if (type === 'file') tabs.file = FILE_HIDDEN
+  if (type === 'tmsacalculated') tabs.data = [...tabs.data, 'calculation']
   return [
     { key: 'logic', ignore: true },
     { key: 'layout', ignore: true },
     ...Object.entries(tabs).map(([key, hidden]) => ({
       key,
-      components: [...hidden.map((k) => ({ key: k, ignore: true })), ...(key === 'api' ? [SENSITIVE_FIELD, SEARCHABLE_FIELD] : []), ...(key === 'conditional' ? [CONDITIONS_FIELD] : [])],
+      components: [
+        ...hidden.map((k) => ({ key: k, ignore: true, ...(type === 'tmsacalculated' && k === 'calculation' ? { label: 'Fórmula' } : {}) })),
+        ...(key === 'display' ? generalEditFields(type, FILLMAP_FIELD) : []),
+        ...(key === 'api' ? [SENSITIVE_FIELD, SEARCHABLE_FIELD] : []),
+        ...(key === 'conditional' ? [CONDITIONS_FIELD] : []),
+      ],
     })),
   ]
 }
@@ -491,6 +508,7 @@ export function builderOptions(opts: { packages?: readonly string[] } = {}) {
           yesNo,
           file: { title: 'Anexo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
           datagrid: nativeInfo('datagrid', 'Tabela'),
+          tmsacalculated: { title: 'Campo calculado', key: 'tmsacalculated', icon: 'calculator', schema: { type: 'tmsacalculated', label: 'Campo calculado', key: 'campoCalculado', input: true, properties: { tmsaCalculated: 'true', tmsaCalculatedFormat: 'number', tmsaCalculatedDecimals: 2 }, calculation: null } },
         },
       },
       auto: {
@@ -504,13 +522,19 @@ export function builderOptions(opts: { packages?: readonly string[] } = {}) {
           autoSequence: { title: 'Número sequencial anual', key: 'autoSequence', icon: 'hash', schema: { type: 'textfield', label: 'Número', key: 'numeroDocumento', input: true, disabled: true, description: 'Gerado ao concluir (ex.: DOC-000001/26). Ajuste a chave em Propriedades: tmsaAuto = sequence:DOC.', properties: { tmsaAuto: 'sequence:DOC' } } },
         },
       },
+      general: {
+        title: 'Uso geral <span class="tm-pill brand">novo</span>',
+        weight: 15,
+        default: false,
+        components: generalPalette(),
+      },
       ...packageGroups,
       advanced: {
         title: 'Avançados',
         weight: 100,
         components: {
           checkbox: true, selectboxes: true, radio: true,
-          email: true, phoneNumber: true, currency: true, url: false, tags: false, address: false, day: false,
+          currency: true, url: false, tags: false, address: false, day: false,
           time: { title: 'Hora', key: 'time', icon: 'clock', schema: { type: 'time', label: 'Hora', key: 'hora', input: true, inputType: 'time', format: 'HH:mm', dataFormat: 'HH:mm' } },
           survey: false, signature: false,
         },

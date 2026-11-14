@@ -17,6 +17,10 @@ export function useNotify() {
     info(detail: string, summary = 'Informação') {
       toast.add({ severity: 'info', summary, detail, life: 4000 })
     },
+    /** Aviso que a pessoa precisa ler (fica mais tempo na tela que o de sucesso). */
+    warn(detail: string, summary = 'Atenção') {
+      toast.add({ severity: 'warn', summary, detail, life: 10000 })
+    },
     error(e: unknown, summary = 'Não foi possível concluir') {
       toast.add({ severity: 'error', summary, detail: errorMessage(e), life: 6500 })
     },

@@ -2,6 +2,7 @@
 
 namespace App\Flow;
 
+use App\Models\AuditEvent;
 use App\Models\BpmGroup;
 use App\Models\DraftTest;
 use App\Models\NotificationMessage;
@@ -107,6 +108,13 @@ final class DraftTestPresenter
                     : 'Na vida real não iria para ninguém.';
                 $timeline[] = ['at' => $mail->created_at?->toIso8601String(), 'kind' => 'email',
                     'summary' => 'E-mail "'.$mail->subject.'" enviado só para você. '.$who, 'stageKey' => null, 'ref' => $mail->id];
+            }
+            // N13: a regra de decisão aplicada (versão publicada da regra, linha que casou)
+            foreach (AuditEvent::where('process_instance_id', $instance->id)->where('action', 'decision_table.evaluated')->orderBy('occurred_at')->get() as $e) {
+                $d = (array) $e->data;
+                $timeline[] = ['at' => $e->occurred_at->toIso8601String(), 'kind' => 'decision_table.evaluated',
+                    'summary' => 'Regra de decisão "'.($d['tableName'] ?? '').'" aplicada (v'.($d['version'] ?? '?').', '.(isset($d['rowNumber']) ? 'linha '.$d['rowNumber'] : 'linha padrão').'): '.($d['result'] ?? '').'. '.($d['summary'] ?? ''),
+                    'stageKey' => $d['stageKey'] ?? null, 'ref' => $e->id];
             }
         }
         if ($instance?->ended_at && $instance->status === ProcessInstance::COMPLETED) {

@@ -2,6 +2,8 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
@@ -264,16 +266,19 @@ class BpmnImporter
                         'notifyOnComplete' => $tm instanceof DOMElement && $tm->getAttribute('notifyOnComplete') !== '' ? explode(',', $tm->getAttribute('notifyOnComplete')) : null,
                         'notifyAssignee' => $tm instanceof DOMElement && $tm->getAttribute('notifyAssignee') === 'true' ? $this->notifyConfig($xp, $tm, $id, $name) : null,
                         'assignment' => $assignment ? $this->assignmentConfig($assignment->textContent, $id, $name) : null,
+                        'multiApproval' => ($approval = $xp->query('b:extensionElements/tmsa:multiApproval', $el)->item(0)) ? MultiApproval::normalize(json_decode(trim($approval->textContent), true)) : null, // N11
                     ], fn ($v) => $v !== null);
                     break;
                 case 'serviceTask':
                     $node['type'] = Stage::SERVICE_TASK;
                     $integration = $xp->query('b:extensionElements/tmsa:integration', $el)->item(0);
                     $op = $integration instanceof DOMElement ? $integration->getAttribute('operation') : '';
-                    if ($el->getAttributeNS(BpmnGenerator::NS_FLOWABLE, 'type') !== 'external-worker' || ! array_key_exists($op, StageCatalog::serviceOperations())) {
+                    $callNode = $xp->query('b:extensionElements/tmsa:callFlow', $el)->item(0);
+                    $callFlow = $callNode ? CallFlowConfig::normalize(json_decode(trim($callNode->textContent), true)) : null; // N12
+                    if ($el->getAttributeNS(BpmnGenerator::NS_FLOWABLE, 'type') !== 'external-worker' || (! $callFlow && ! array_key_exists($op, StageCatalog::serviceOperations()))) {
                         $this->err($id, "Integração \"$name\": selecione uma operação do catálogo de integrações.");
                     }
-                    $node['config'] = ['operation' => $op ?: null];
+                    $node['config'] = ['operation' => $op ?: null] + ($callFlow ? ['callFlow' => $callFlow] : []);
                     break;
                 case 'intermediateCatchEvent':
                     $node['type'] = Stage::TIMER;

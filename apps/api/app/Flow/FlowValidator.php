@@ -2,12 +2,21 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
+use App\CallFlow\CallFlowConfig;
+use App\Decision\DecisionRuntime;
+use App\Decision\DecisionTableService;
 use App\Forms\FieldCatalog;
 use App\Forms\FormioSchema;
 use App\Models\BpmGroup;
 use App\Models\BusinessCalendar;
+use App\Models\DecisionTable;
+use App\Models\DecisionTableVersion;
+use App\Models\ProcessCatalog;
 use App\Models\ProcessStageVersion as Stage;
 use App\Models\ProcessTransitionVersion;
+use App\Models\User;
+use App\Support\SensitiveData;
 use InvalidArgumentException;
 
 /**
@@ -69,6 +78,7 @@ class FlowValidator
                     $this->validateHuman($s, $groups);
                     $this->validateDeadlineActions($s, $g, $groups);
                     $this->validateAssignment($s, $g, $groups, $fields);
+                    $this->validateMultiApproval($s, $g, $groups, $fields);
                     $this->validateFormConditions($s, $g, $fields);
                     $this->validateLookupSources($s);
                     break;
@@ -87,6 +97,10 @@ class FlowValidator
                     }
                     break;
                 case Stage::SERVICE_TASK:
+                    if (CallFlowConfig::of($s) !== null) {
+                        $this->validateCallFlow($s, $g, $fields);
+                        break;
+                    }
                     $serviceOps ??= StageCatalog::serviceOperations();
                     $op = $serviceOps[(string) $s->configValue('operation')] ?? null;
                     if (! $op) {
@@ -138,7 +152,7 @@ class FlowValidator
 
     private function validateHuman(Stage $s, array $groups): void
     {
-        if (! $s->lane && ! AssignmentRule::of($s)) {
+        if (! $s->lane && ! AssignmentRule::of($s) && ! MultiApproval::of($s)) {
             $this->error('assignee_missing', "\"{$s->name}\": defina quem executa (grupo/raia).", $s);
         }
         if (! $s->form) {
@@ -252,6 +266,11 @@ class FlowValidator
             $this->error('assignment_fallback', "\"{$s->name}\": escolha um grupo de contingência existente.", $s);
         }
 
+        if ($rule['mode'] === AssignmentRule::DECISION_TABLE) {
+            $this->validateDecisionAssignment($s, $rule, $groups, $g);
+
+            return;
+        }
         $refs = $g->userRefFields();
         if ($rule['mode'] === AssignmentRule::FIELD && empty($rule['fields'])) {
             $this->error('assignment_fields', "\"{$s->name}\": escolha ao menos um campo que define o responsável.", $s);
@@ -275,6 +294,236 @@ class FlowValidator
         foreach (array_keys((array) ($rule['requiredUnless'] ?? [])) as $field) {
             if (! isset($fields[$field])) {
                 $this->error('assignment_unless_field', "\"{$s->name}\": o campo \"$field\" não existe em nenhum formulário.", $s);
+            }
+        }
+    }
+
+    /**
+     * N12: "Chamar fluxo": fluxo publicado, sem ciclo, entradas que cobrem os campos obrigatórios da abertura da filha.
+     *
+     * @param  array<string,array<string,mixed>>  $fields
+     */
+    private function validateCallFlow(Stage $s, FlowGraph $g, array $fields): void
+    {
+        $cfg = CallFlowConfig::of($s);
+        $name = $s->name;
+        if ($cfg === null || $cfg['flowKey'] === null) {
+            $this->error('call_flow_target', "\"$name\": escolha o fluxo que será chamado.", $s);
+
+            return;
+        }
+        $catalog = ProcessCatalog::where('key', $cfg['flowKey'])->first();
+        if (! $catalog || ! $catalog->publishedVersion) {
+            $this->error('call_flow_target', "\"$name\": o fluxo \"{$cfg['flowKey']}\" não existe ou ainda não tem versão publicada.", $s);
+
+            return;
+        }
+        $target = CallFlowConfig::targetVersion($cfg);
+        if (! $target) {
+            $this->error('call_flow_target', "\"$name\": a versão ".($cfg['version'] ?? 'mais recente')." do fluxo \"{$catalog->name}\" não está disponível. Escolha outra versão ou use a mais recente.", $s);
+
+            return;
+        }
+        $own = $g->version->catalog;
+        if ($chain = $this->callCycle($own->key, $cfg['flowKey'], [$own->name])) {
+            $this->error('call_flow_cycle', "\"$name\": ciclo entre fluxos. Um fluxo não pode chamar a si mesmo, direta ou indiretamente. Cadeia: ".implode(' → ', $chain).'.', $s);
+
+            return;
+        }
+
+        $child = FlowGraph::load($target);
+        $childFields = $child->fieldIndex();
+        $openingFields = [];
+        foreach (FormioSchema::dataComponents((array) ($child->openingStage()?->form?->schema['components'] ?? [])) as $c) {
+            $openingFields[$c['key']] = $c;
+        }
+        $fed = [];
+        foreach ($cfg['inputs'] as $pair) {
+            if (! isset($fields[$pair['from']])) {
+                $this->error('call_flow_input', "\"$name\": o campo \"{$pair['from']}\" desta solicitação não existe em nenhum formulário.", $s);
+            }
+            if (! isset($openingFields[$pair['to']])) {
+                $this->error('call_flow_input', "\"$name\": o campo \"{$pair['to']}\" não existe no formulário de abertura do fluxo \"{$catalog->name}\".", $s);
+            }
+            $fed[$pair['to']] = true;
+        }
+        foreach ($openingFields as $key => $c) {
+            $required = ! empty($c['validate']['required']) && empty($c['disabled']) && ! isset($c['properties']['tmsaAuto']) && ! array_key_exists('calculation', $c) && ! isset($c['conditional']);
+            if ($required && ! isset($fed[$key])) {
+                $label = FormioSchema::messageLabel((string) ($c['label'] ?? ''), (string) $key);
+                $this->error('call_flow_required', "\"$name\": «{$label}» é obrigatório no fluxo chamado e ainda não tem origem.", $s);
+            }
+        }
+        foreach ($cfg['outputs'] as $pair) {
+            if (! isset($childFields[$pair['from']])) {
+                $this->error('call_flow_output', "\"$name\": o campo \"{$pair['from']}\" não existe nos formulários do fluxo \"{$catalog->name}\".", $s);
+            }
+            if (! isset($fields[$pair['to']])) {
+                $this->error('call_flow_output', "\"$name\": o campo \"{$pair['to']}\" desta solicitação não existe em nenhum formulário, então não há onde guardar o valor.", $s);
+            }
+        }
+        if (! $cfg['wait'] && $cfg['outputs'] !== []) {
+            $this->warning('call_flow_output_ignored', "\"$name\": os campos de saída só valem quando a etapa espera a filha terminar.", $s);
+        }
+    }
+
+    /**
+     * Cadeia de chamadas que volta ao fluxo de origem, ou null. Segue a versão que cada chamada abriria.
+     *
+     * @param  list<string>  $names
+     * @param  list<string>  $seen
+     * @return list<string>|null
+     */
+    private function callCycle(string $ownKey, string $flowKey, array $names, array $seen = []): ?array
+    {
+        $catalog = ProcessCatalog::where('key', $flowKey)->first();
+        if (! $catalog) {
+            return null;
+        }
+        $names[] = $catalog->name;
+        if ($flowKey === $ownKey) {
+            return $names;
+        }
+        if (in_array($flowKey, $seen, true) || count($seen) > 20) {
+            return null;
+        }
+        $version = $catalog->publishedVersion;
+        if (! $version) {
+            return null;
+        }
+        foreach (Stage::where('definition_version_id', $version->id)->where('stage_type', Stage::SERVICE_TASK)->get() as $stage) {
+            $next = CallFlowConfig::of($stage)['flowKey'] ?? null;
+            if ($next && ($chain = $this->callCycle($ownKey, $next, $names, [...$seen, $flowKey]))) {
+                return $chain;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * N11: aprovação múltipla: quem aprova, o formulário com a decisão e a regra de conclusão.
+     *
+     * @param  list<string>  $groups
+     * @param  array<string,mixed>  $fields
+     */
+    private function validateMultiApproval(Stage $s, FlowGraph $g, array $groups, array $fields): void
+    {
+        $cfg = MultiApproval::of($s);
+        if ($cfg === null) {
+            return;
+        }
+        $name = $s->name;
+        if ($g->openingStage()?->id === $s->id) {
+            $this->error('approval_opening', "\"$name\": a etapa de abertura é preenchida pelo solicitante e não pode ser uma aprovação múltipla.", $s);
+        }
+        if (AssignmentRule::of($s) !== null) {
+            $this->error('approval_assignment', "\"$name\": em uma aprovação múltipla, quem aprova é escolhido na própria etapa. Deixe \"Quem executa?\" no modo grupo.", $s);
+        }
+        $src = $cfg['approvers'];
+        $total = null;
+        switch ($src['source']) {
+            case 'list':
+                $users = (array) ($src['users'] ?? []);
+                $total = count($users);
+                if ($users === []) {
+                    $this->error('approval_approvers', "\"$name\": escolha ao menos um aprovador.", $s);
+                } elseif (User::whereIn('id', $users)->count() !== $total) {
+                    $this->error('approval_approvers', "\"$name\": há aprovador que não existe mais no sistema.", $s);
+                }
+                break;
+            case 'group':
+                if (empty($src['group']) || ! in_array($src['group'], $groups, true)) {
+                    $this->error('approval_approvers', "\"$name\": escolha um grupo existente para os aprovadores.", $s);
+                } else {
+                    $total = User::whereJsonContains('groups', $src['group'])->count();
+                }
+                break;
+            default:
+                if (empty($src['field']) || ! isset($fields[$src['field']])) {
+                    $this->error('approval_approvers', "\"$name\": escolha o campo do formulário que traz os aprovadores.", $s);
+                } elseif (! isset($g->userRefFields()[$src['field']]) && ($fields[$src['field']]['type'] ?? '') !== 'person') {
+                    $this->error('approval_approvers', "\"$name\": \"{$fields[$src['field']]['label']}\" não é um campo de pessoa. Use um campo de pessoa ou de consulta de colaborador.", $s);
+                }
+        }
+        if (MultiApproval::decisionChoice($s, $cfg['decisionField']) === null) {
+            $this->error('approval_decision', "\"$name\": o formulário precisa de um campo de escolha obrigatório com as opções Aprovar e Reprovar (ou Sim e Não).", $s);
+        }
+        if ($cfg['rule']['type'] === 'min' && $total !== null && $cfg['rule']['min'] > $total && $total > 0) {
+            $min = $cfg['rule']['min'];
+            $this->error('approval_min', "\"$name\": a regra pede $min ".($min === 1 ? 'aprovação' : 'aprovações').", mas há só $total ".($total === 1 ? 'aprovador' : 'aprovadores').'.', $s);
+        }
+        if ($s->configValue('allowPass') === true || $s->configValue('allowReturn') === true) {
+            $this->warning('approval_pass_return', "\"$name\": passar a tarefa a um colega e devolver a solicitação não valem em aprovação múltipla.", $s);
+        }
+    }
+
+    /**
+     * N13: regra de decisão no "Quem executa?": regra publicada, entradas ligadas a campos e um grupo por resultado.
+     *
+     * @param  array<string,mixed>  $rule
+     * @param  list<string>  $groups
+     */
+    private function validateDecisionAssignment(Stage $s, array $rule, array $groups, FlowGraph $g): void
+    {
+        $version = $this->publishedDecision($s, (string) ($rule['decisionTableId'] ?? ''));
+        if (! $version) {
+            return;
+        }
+        $this->validateDecisionInputs($s, $version, (array) ($rule['inputs'] ?? []), $g);
+        $map = (array) ($rule['resultGroupMap'] ?? []);
+        foreach (app(DecisionTableService::class)->results($version->definition()) as $result) {
+            $group = $map[$result] ?? null;
+            if ($group === null) {
+                $this->error('decision_group', "\"{$s->name}\": escolha o grupo do resultado \"$result\" da regra \"{$version->name}\".", $s);
+            } elseif (! in_array($group, $groups, true)) {
+                $this->error('decision_group', "\"{$s->name}\": o grupo \"$group\" do resultado \"$result\" não existe.", $s);
+            }
+        }
+    }
+
+    /** Regra de decisão da etapa, com versão publicada; registra o erro e devolve null quando não serve. */
+    private function publishedDecision(Stage $s, string $tableId): ?DecisionTableVersion
+    {
+        if ($tableId === '') {
+            $this->error('decision_table', "\"{$s->name}\": escolha a regra de decisão.", $s);
+
+            return null;
+        }
+        $table = DecisionTable::find($tableId);
+        if (! $table) {
+            $this->error('decision_table', "\"{$s->name}\": a regra de decisão escolhida não existe mais.", $s);
+
+            return null;
+        }
+        $version = $table->publishedVersion();
+        if (! $version) {
+            $this->error('decision_table', "\"{$s->name}\": a regra \"{$table->name}\" ainda não tem versão publicada. Publique a regra antes de usá-la.", $s);
+        }
+
+        return $version;
+    }
+
+    /** @param array<string,string> $map coluna da regra => campo do formulário */
+    private function validateDecisionInputs(Stage $s, DecisionTableVersion $version, array $map, FlowGraph $g): void
+    {
+        $fields = $g->fieldIndex();
+        $sensitive = [];
+        foreach ($g->stages as $stage) {
+            foreach (FormioSchema::dataComponents((array) ($stage->form?->schema['components'] ?? [])) as $c) {
+                if (SensitiveData::isSensitive($c)) {
+                    $sensitive[$c['key']] = true;
+                }
+            }
+        }
+        foreach ($version->inputs as $in) {
+            $field = (string) ($map[$in['key']] ?? '');
+            if ($field === '') {
+                $this->error('decision_input', "\"{$s->name}\": escolha de qual campo vem \"{$in['label']}\" na regra \"{$version->name}\".", $s);
+            } elseif (! isset($fields[$field])) {
+                $this->error('decision_input', "\"{$s->name}\": o campo escolhido para \"{$in['label']}\" não existe em nenhum formulário.", $s);
+            } elseif (isset($sensitive[$field])) {
+                $this->error('decision_input_sensitive', "\"{$s->name}\": \"{$fields[$field]['label']}\" é um campo sensível e não pode alimentar uma regra de decisão (o valor aparece na linha do tempo).", $s);
             }
         }
     }
@@ -387,6 +636,30 @@ class FlowValidator
     /** @param list<ProcessTransitionVersion> $outs */
     private function validateExclusive(Stage $s, array $outs, array $fields, FlowGraph $g): void
     {
+        $approvalFields = array_filter(VirtualFields::of($g), fn ($f) => $f['kind'] === 'approval');
+        $decision = (array) $s->configValue('decision');
+        $decisionVersion = null;
+        $virtual = DecisionRuntime::variableFor($s->stage_key);
+        if (($decision['mode'] ?? null) === 'decision_table') {
+            $decisionVersion = $this->publishedDecision($s, (string) ($decision['decisionTableId'] ?? ''));
+            if ($decisionVersion) {
+                $this->validateDecisionInputs($s, $decisionVersion, (array) ($decision['inputs'] ?? []), $g);
+                $covered = [];
+                foreach ($outs as $t) {
+                    foreach ((array) ($t->condition['rules'] ?? []) as $rule) {
+                        if ($rule['field'] === $virtual && $rule['operator'] === 'eq') {
+                            $covered[(string) $rule['value']] = true;
+                        }
+                    }
+                }
+                $hasDefault = array_filter($outs, fn ($t) => $t->is_default) !== [];
+                foreach (app(DecisionTableService::class)->results($decisionVersion->definition()) as $result) {
+                    if (! isset($covered[$result]) && ! $hasDefault) {
+                        $this->warning('decision_result_uncovered', "Decisão \"{$s->name}\": o resultado \"$result\" da regra não tem caminho; use \"caso contrário\" ou crie uma saída para ele.", $s);
+                    }
+                }
+            }
+        }
         if (count($outs) <= 1) {
             // Gateway de convergência (merge): uma saída sem condição.
             if (count($g->in[$s->id]) < 2) {
@@ -402,7 +675,7 @@ class FlowValidator
         if (count($defaults) === 0) {
             $this->warning('no_default', "Decisão \"{$s->name}\" não tem caminho \"caso contrário\"; se nenhuma condição for atendida o processo para com erro.", $s);
         }
-        $fieldTypes = array_map(fn ($f) => $f['type'], $fields);
+        $fieldTypes = array_map(fn ($f) => $f['type'], $fields + $approvalFields);
         foreach ($outs as $t) {
             if ($t->is_default) {
                 continue;
@@ -421,7 +694,21 @@ class FlowValidator
                 continue;
             }
             foreach ($t->condition['rules'] as $rule) {
+                if ($decisionVersion && $rule['field'] === $virtual) {
+                    // campo virtual: o resultado da regra de decisão desta decisão
+                    $results = app(DecisionTableService::class)->results($decisionVersion->definition());
+                    if (! in_array($rule['operator'], ['eq', 'neq'], true)) {
+                        $this->error('condition_numeric', "Decisão \"{$s->name}\": o resultado da regra só pode ser comparado com \"é igual a\" ou \"é diferente de\".", $s);
+                    } elseif (! in_array((string) $rule['value'], $results, true)) {
+                        $this->error('condition_value', "Decisão \"{$s->name}\": \"{$rule['value']}\" não é um resultado da regra \"{$decisionVersion->name}\".", $s);
+                    }
+
+                    continue;
+                }
                 $f = $fields[$rule['field']] ?? null;
+                if (! $f && ($approvalField = $approvalFields[$rule['field']] ?? null)) {
+                    $f = $approvalField; // N11: resultado, aprovações e reprovações de uma aprovação múltipla
+                }
                 if (! $f) {
                     $this->error('condition_field', "Decisão \"{$s->name}\" → \"$target\": o campo \"{$rule['field']}\" não existe em nenhum formulário.", $s);
 
@@ -463,7 +750,7 @@ class FlowValidator
             foreach (FormioSchema::dataComponents((array) ($s->form->schema['components'] ?? [])) as $c) {
                 $key = $c['key'];
                 $baseType = match ($c['type']) {
-                    'axlookup', 'textfield', 'textarea', 'email', 'phoneNumber' => 'text',
+                    'axlookup', 'textfield', 'textarea', 'email', 'phoneNumber', 'cpf', 'cnpj', 'cep', 'person' => 'text',
                     'currency' => 'number',
                     default => $c['type'],
                 };

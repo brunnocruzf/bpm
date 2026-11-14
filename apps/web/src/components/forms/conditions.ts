@@ -18,6 +18,8 @@ export interface FieldInfo {
   values: { label: string; value: string }[]
   /** somente leitura no formulário (`disabled`) */
   readOnly: boolean
+  table?: boolean
+  columns?: FieldInfo[]
 }
 
 export interface ConditionRow {
@@ -96,7 +98,7 @@ export const isUnary = (operator: string) => UNARY_OPERATORS.includes(operator)
  * mesma lista de RoutingEditor.vue: sem o próprio componente, repetidores (e o que há dentro deles), arquivos,
  * seleção múltipla de opções, layout e botões.
  */
-export function fieldsFromSchema(components: unknown, selfKey: string): FieldInfo[] {
+export function fieldsFromSchema(components: unknown, selfKey: string, opts: { tables?: boolean } = {}): FieldInfo[] {
   const out: FieldInfo[] = []
   const seen = new Set<string>()
   const visit = (list: unknown) => {
@@ -104,13 +106,18 @@ export function fieldsFromSchema(components: unknown, selfKey: string): FieldInf
     for (const c of list) {
       if (!c || typeof c !== 'object') continue
       const type = String(c.type ?? '')
+      const key = typeof c.key === 'string' ? c.key : ''
+      if (opts.tables && type === 'datagrid' && key && key !== selfKey) {
+        const columns = fieldsFromSchema(c.components, '')
+        out.push({ key, label: String(c.label ?? '').trim() || key, kind: 'text', values: [], readOnly: !!c.disabled, table: true, columns })
+        continue
+      }
       if (LAYOUT_TYPES.includes(type)) {
         visit(c.components)
         if (Array.isArray(c.columns)) c.columns.forEach((col: any) => visit(col?.components))
         continue
       }
       const kind = KIND_BY_TYPE[type]
-      const key = typeof c.key === 'string' ? c.key : ''
       if (!kind || !key || key === selfKey || seen.has(key)) continue
       seen.add(key)
       const options = kind === 'choice' ? (type === 'select' ? c.data?.values : c.values) : []

@@ -2,6 +2,8 @@
 
 namespace App\Runtime;
 
+use App\Approval\ApprovalRounds;
+use App\Decision\DecisionRuntime;
 use App\Engine\EngineCommandDispatcher;
 use App\Flow\FlowGraph;
 use App\Forms\SubmissionContext;
@@ -122,7 +124,8 @@ class InstanceService
                 $instance->update(['data' => $processed->contextPatch()]);
                 InstanceSearch::indexSubmission($instance, $opening->form->schema, $processed->data);
                 $this->attachments->linkToInstance($instance, $processed->data);
-                $variables = $processed->engineVariables();
+                $variables = $processed->engineVariables() + app(DecisionRuntime::class)->gatewayVariables($instance) // N13
+                    + app(ApprovalRounds::class)->variablesFor($instance); // N11
             }
 
             $event = AuditLogger::record('instance.created', 'process_instance', $instance->id, ['number' => $number, 'flow' => $catalog->key, 'version' => $version->version], $instance->id, context: ['object_name' => $catalog->name]);

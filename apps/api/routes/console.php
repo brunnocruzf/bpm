@@ -14,6 +14,7 @@ use App\Flow\DraftTestService;
 use App\Identity\DirectorySyncService;
 use App\Identity\UserPhotoService;
 use App\Integrations\Rest\OpenApiImporter;
+use App\Migration\InstanceMigrations;
 use App\Models\Attachment;
 use App\Models\BrandingAsset;
 use App\Models\IntegrationConnection;
@@ -85,6 +86,17 @@ Artisan::command('bpm:external-jobs', function (ExternalJobWorker $worker) {
         $this->warn('Worker de integração: '.Masker::error($e));
     }
 })->purpose('Executa service tasks (external worker) do Flowable');
+
+Artisan::command('bpm:migrations', function (InstanceMigrations $migrations) {
+    try {
+        $n = $migrations->runPending();
+        if ($n) {
+            $this->info("Solicitações migradas (N14): $n");
+        }
+    } catch (Throwable $e) {
+        $this->warn('Migração de solicitações: '.Masker::error($e));
+    }
+})->purpose('Migra solicitações em andamento para a versão publicada (N14)');
 
 Artisan::command('bpm:notifications', function (NotificationSender $sender) {
     // varredura de segurança: o envio normal é feito pelos jobs da fila "notifications"
@@ -368,6 +380,7 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
 
 Schedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
+Schedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

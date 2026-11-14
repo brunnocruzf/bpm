@@ -398,8 +398,11 @@ components:
       description: Regra de atribuição da etapa, resolvida ao criar a tarefa (ADR-0020). Sem a chave vale o modo group
       required: [mode]
       properties:
-        mode: { type: string, enum: [group, field, requester, requester_manager] }
+        mode: { type: string, enum: [group, field, requester, requester_manager, decision_table], description: "decision_table (N13): o resultado da versão publicada da regra escolhe o GRUPO da tarefa (a tarefa segue o fluxo normal de grupo: assumir, passar a colega). Sem versão publicada ou com resultado sem grupo em resultGroupMap, vai ao fallbackGroup (auditoria task.assignment_fallback)." }
         fields: { type: array, items: { type: string }, description: Referências de usuário em ordem; o primeiro preenchido vence }
+        decisionTableId: { type: string, format: uuid, description: "Só no modo decision_table" }
+        inputs: { type: object, additionalProperties: { type: string }, description: "Só no modo decision_table: chave da coluna de entrada da regra => chave do campo do formulário (campo sensível é recusado)" }
+        resultGroupMap: { type: object, additionalProperties: { type: string }, description: "Só no modo decision_table: resultado da regra => chave do grupo; todo resultado precisa de um grupo existente para publicar o fluxo" }
         fallbackGroup: { type: string, description: Grupo que recebe a tarefa quando o responsável não pode executá-la }
         excludeRequester: { type: boolean }
         excludeFields: { type: array, items: { type: string } }
@@ -454,6 +457,38 @@ components:
             dueAnswers: { type: object, additionalProperties: true, description: Respostas fixas definidas pelo designer para auto_complete }
             reminders: { description: "Só em user_task com slaDays ou slaValue; ausente = desligado", oneOf: [{ $ref: '#/components/schemas/StageReminders' }, { type: 'null' }] }
             allowReturn: { type: boolean, description: "M09: quem executa pode devolver a solicitação a uma etapa humana já concluída, com motivo. Só user_task; ausente = desligado" }
+            callFlow:
+              type: object
+              description: "N12: a etapa é um 'Chamar fluxo' (continua type service_task; crie com POST stages {type: call_flow}, que já traz operation null). O worker do Laravel abre uma solicitação filha, uma só por execução da etapa, em nome de quem abriu a mãe, e com wait=true a etapa espera a filha concluir (consulta a cada ~10 a 60 s) e traz os campos de saída. Filha cancelada: a mãe continua esperando uma providência (call_flow.child_cancelled). Cancelar a mãe cancela as filhas em andamento. O validador do fluxo exige fluxo publicado e implantado, recusa ciclo entre fluxos (direto ou indireto, com a cadeia) e campo obrigatório da abertura da filha sem origem."
+              properties:
+                flowKey: { type: string, nullable: true, description: "Chave do fluxo chamado (só publicados)" }
+                version: { type: integer, nullable: true, description: "null = a publicada mais recente no momento da execução; um número fixa a versão" }
+                wait: { type: boolean, description: "true (padrão) = espera a filha terminar; false = só inicia e segue" }
+                inputs: { type: array, maxItems: 50, items: { type: object, properties: { from: { type: string, description: "campo desta solicitação" }, to: { type: string, description: "campo do formulário de abertura da filha" } } } }
+                outputs: { type: array, maxItems: 50, items: { type: object, properties: { from: { type: string, description: "campo da filha" }, to: { type: string, description: "campo desta solicitação (precisa existir em algum formulário)" } } }, description: "Só valem com wait=true" }
+            multiApproval:
+              type: object
+              description: "N11: a etapa é uma aprovação por várias pessoas (continua type user_task; crie com POST stages {type: multi_approval}). Cada aprovador recebe a própria tarefa com o mesmo formulário; o formulário precisa de um campo de escolha obrigatório com as opções Aprovar e Reprovar (ou Sim e Não). O voto de cada pessoa fica oculto até a decisão. Não combine com config.assignment. As variáveis do motor são aprovacao_<chave>_n, _decidida, _resultado, _aprovacoes e _reprovacoes (campos virtuais em version.virtualFields, usáveis nas condições das decisões seguintes)."
+              properties:
+                approvers:
+                  type: object
+                  required: [source]
+                  properties:
+                    source: { type: string, enum: [list, group, field] }
+                    users: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "source=list" }
+                    group: { type: string, description: "source=group: todas as pessoas ativas do grupo que executam tarefas, em ordem de nome, congeladas ao enviar os dados que levam à etapa" }
+                    field: { type: string, description: "source=field: chave de um campo de pessoa ou de consulta de colaborador, com um id ou vários" }
+                mode: { type: string, enum: [parallel, sequential], description: "parallel = ao mesmo tempo; sequential = um depois do outro, na ordem de approvers" }
+                rule:
+                  type: object
+                  required: [type]
+                  properties:
+                    type: { type: string, enum: [all, majority, first, min] }
+                    min: { type: integer, minimum: 1, maximum: 20, description: "type=min: aprovações necessárias" }
+                rejectEndsNow: { type: boolean, description: "Qualquer reprovação decide 'reprovado' na hora" }
+                showWho: { type: boolean, description: "Cada aprovador vê quem já respondeu (nunca o voto antes da decisão). Padrão true" }
+                decisionField: { type: string, nullable: true, description: "Chave do campo de decisão; vazio = o primeiro campo de escolha obrigatório com Aprovar/Reprovar" }
+            simpleApproval: { type: boolean, description: "M12: aprovação simples; a caixa de tarefas conclui várias tarefas desta etapa de uma vez. Só user_task. A marca só vale com um único campo obrigatório, uma escolha (radio ou select) com as opções Aprovar e Reprovar (ou Sim e Não), e sem plano de ação; 422 em config.simpleApproval ao marcar uma etapa que não atende; o salvamento do formulário desliga a marca e devolve warnings[]. Ausente = desligado" }
             allowPass: { type: boolean, description: "M13: o responsável pode passar a tarefa a um colega do mesmo grupo. Só user_task; ausente = desligado. Sem efeito com assignment (atribuição por regra, ADR-0020)" }
         form: { type: [object, 'null'], properties: { formKey: { type: string }, title: { type: string }, fieldCount: { type: integer } } }
         outgoing:
@@ -478,6 +513,19 @@ components:
             targetDurationDays: { type: [integer, 'null'], minimum: 1, maximum: 3650, description: Meta total da solicitação em dias }
         engineDeployed: { type: boolean }
         stages: { type: array, items: { $ref: '#/components/schemas/Stage' } }
+        virtualFields:
+          type: array
+          description: "Campos que o motor produz e que só as condições das decisões usam (N13 e N11), junto de fields: o resultado da regra de decisão de um gateway (kind decision, forStage = o gateway) e, de cada aprovação múltipla, resultado (aprovado/reprovado), aprovacoes e reprovacoes (kind approval, valem em qualquer decisão depois da etapa). Use key como field da condição."
+          items:
+            type: object
+            properties:
+              key: { type: string, example: aprovacao_avaliar_resultado }
+              label: { type: string }
+              type: { type: string, enum: [textfield, number] }
+              kind: { type: string, enum: [decision, approval] }
+              stageKey: { type: string }
+              forStage: { type: [string, 'null'] }
+              values: { type: array, items: { type: object, properties: { value: { type: string }, label: { type: string } } } }
         userFields:
           type: array
           description: Referências de usuário disponíveis para a regra de atribuição
@@ -516,6 +564,9 @@ components:
         canRelease: { type: boolean, description: Falso em tarefa sem grupo }
         canReassign: { type: boolean, description: Exige processes.manage }
         canReturn: { type: boolean, description: "M09: etapa com allowReturn, tarefa aberta ou assumida e quem pergunta pode executá-la. A lista de destinos pode vir vazia ou toda indisponível" }
+        simpleApproval: { type: boolean, description: "M12: a etapa da tarefa é uma aprovação simples (marca ligada e formulário ainda válido para isso)" }
+        canCompleteInBatch: { type: boolean, description: "M12: simpleApproval, tarefa aberta ou assumida e quem pergunta pode executá-la (Access::canWork)" }
+        approval: { type: object, nullable: true, description: "N11: só na tarefa de um aprovador de aprovação múltipla. Resumo {roundId, position, total, label: 'Aprovação 2 de 3'}. No detalhe da tarefa (GET /tasks/{id}) vem completo: mode, ruleLabel, ruleText, showWho, decided, decisionField, answered, roster[{userId, name, status: responded|pending, respondedAt, isYou}] (null quando a etapa não mostra quem respondeu) e note. O voto de ninguém aparece aqui." }
         canPass: { type: boolean, description: "M13: quem assumiu a tarefa, em etapa com allowPass e grupo candidato, pode passá-la a um colega" }
     InstanceComment:
       type: object
@@ -734,6 +785,77 @@ components:
             mode: { type: string, enum: [percent, hours] }
             value: { type: integer, description: "percent: 10 a 95 do prazo decorrido (padrão 80); hours: 1 a 720 horas antes do vencimento" }
         overdue: { type: boolean, description: Aviso no vencimento }
+    DecisionTableInput:
+      type: object
+      required: [key, label, type]
+      properties:
+        key: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]{0,39}$' }
+        label: { type: string, maxLength: 80 }
+        type: { type: string, enum: [number, currency, string, boolean, date] }
+        hint: { type: string, nullable: true }
+    DecisionTableRow:
+      type: object
+      required: [id, conditions, result]
+      properties:
+        id: { type: string, description: "Estável entre rascunhos; o servidor gera quando falta. Serve ao diff e a destacar a linha no teste." }
+        conditions:
+          type: object
+          description: "Chave da coluna de entrada => condição em texto, ou null/vazio para qualquer valor. Gramática fechada: [operador] valor, com = != ≠ < <= ≤ > >= ≥ (sem operador vale =), ligados por 'e' e 'ou' ('e' antes de 'ou'). Texto com ' e '/' ou ' vai entre aspas. Maior/menor só em number, currency e date. Números aceitam 1234.5 ou 1.234,50; datas aceitam dd/mm/aaaa ou aaaa-mm-dd."
+          additionalProperties: { type: string, nullable: true }
+        result: { type: string, maxLength: 120 }
+    DecisionTableDefinition:
+      type: object
+      properties:
+        inputs: { type: array, maxItems: 8, items: { $ref: '#/components/schemas/DecisionTableInput' } }
+        output: { type: object, properties: { key: { type: string }, label: { type: string }, type: { type: string, enum: [string] }, hint: { type: string, nullable: true } } }
+        rows: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/DecisionTableRow' }, description: "Política única: a primeira linha que casa, de cima para baixo." }
+        defaultRow: { type: object, required: [result], properties: { result: { type: string } }, description: "Linha padrão ★: obrigatória para publicar; vale quando nenhuma linha casa." }
+        results: { type: array, items: { type: string }, readOnly: true, description: "Resultados distintos (linhas e linha padrão): a lista que o editor de fluxo mapeia para grupos ou caminhos." }
+    DecisionTableSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        columnsSummary: { type: string, example: "Valor, Categoria → Nível de aprovação" }
+        publishedVersion: { type: integer, nullable: true }
+        draftVersion: { type: integer, nullable: true }
+        hasDraft: { type: boolean }
+        usedInFlowsCount: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    DecisionTableDetail:
+      allOf:
+        - { $ref: '#/components/schemas/DecisionTableSummary' }
+        - { $ref: '#/components/schemas/DecisionTableDefinition' }
+        - type: object
+          properties:
+            usedIn: { type: array, items: { type: object, properties: { flowKey: { type: string }, flowName: { type: string }, stageKey: { type: string }, stageName: { type: string }, stageType: { type: string, enum: [user_task, exclusive_gateway] } } } }
+            versions: { type: array, items: { type: integer }, description: "Versões publicadas, da mais antiga à mais nova" }
+            published: { type: object, nullable: true, description: "Versão publicada: version, name, description, inputs, output, rows, defaultRow, results, publishedAt, publishedBy{name}" }
+            draft: { type: object, nullable: true, description: "Rascunho: version, name, description, inputs, output, rows, defaultRow, results, updatedAt. Os campos de nível superior mostram o rascunho quando existe, senão a versão publicada." }
+    DecisionTableTestResult:
+      type: object
+      properties:
+        matchedRow: { oneOf: [{ type: integer }, { type: string, enum: [default] }], description: "Número da linha (1 = primeira), ou default quando só a linha padrão ★ vale" }
+        matchedRowId: { type: string, nullable: true }
+        result: { type: string }
+        alsoMatchedRows: { type: array, items: { type: integer }, description: "Linhas que também casariam (mas vale a primeira)" }
+        alsoMatchedRowIds: { type: array, items: { type: string } }
+        matchedConditions: { type: string, description: "Ex.: Valor > 20.000 e Categoria = Importação; vazio na linha padrão" }
+        message: { type: string, description: "Texto pronto: 'A linha 3 casou: … A linha 4 também casaria, mas vale a de cima.'" }
+        usedDraft: { type: boolean }
+    DecisionTablePublishDiff:
+      type: object
+      properties:
+        fromVersion: { type: integer, nullable: true }
+        toVersion: { type: integer }
+        changes: { type: array, items: { type: object, properties: { type: { type: string, enum: [added, modified, removed] }, row: { oneOf: [{ type: integer }, { type: string, enum: [name, column, default] }] }, description: { type: string } } } }
+        usedInFlowsCount: { type: integer }
+        usedInFlowsNotice: { type: string }
+        isValid: { type: boolean }
+        validationMessage: { type: string }
+        problems: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
 paths:
   /health:
     get: { security: [], summary: "Liveness e versão da release (version: X.Y.Z do SemVer, ou dev fora de um build de release; ADR-0023)", responses: { '200': { description: OK } } }
@@ -808,6 +930,44 @@ paths:
     post: { summary: "Saída auditada; revoga a sessão SuperAdmin atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
     get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
+  /definitions/{key}/versions/{version}/migration-check:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get:
+      summary: "N14: a versão (rascunho) pode ser aplicada às solicitações em andamento da versão publicada hoje? Para o diálogo Publicar (aba Solicitações em andamento). Compatível: mesmas etapas e rotas; texto, prazo, responsável, notificações e campos novos opcionais mudam à vontade. Incompatível: etapa removida (stage_removed), rota alterada (route_changed), tipo da etapa ou do elemento alterado (stage_type), aprovação múltipla com outro modo (approval_changed) e campo novo obrigatório numa etapa em que há tarefa aberta (required_field, com a contagem só das solicitações nessa etapa; as demais razões contam todas as solicitações em andamento)."
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fromVersion: { type: integer, nullable: true, description: "Versão publicada hoje; null se o fluxo nunca foi publicado" }
+                  toVersion: { type: integer }
+                  runningCount: { type: integer, description: "Solicitações reais em andamento na versão de origem" }
+                  compatible: { type: boolean }
+                  reasons: { type: array, items: { type: object, properties: { code: { type: string, enum: [stage_removed, route_changed, stage_type, approval_changed, required_field] }, text: { type: string }, count: { type: integer } } } }
+                  changes: { type: array, description: "O que muda para elas (itens compatíveis do diff do M03)", items: { type: object, properties: { kind: { type: string }, title: { type: string }, detail: { type: string } } } }
+  /definitions/{key}/migrations:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      summary: "N14: migrações do fluxo, da mais nova para a mais antiga (sem as linhas por solicitação)"
+      responses: { '200': { description: "data[]: Migration sem items" } }
+  /definitions/{key}/migrations/{id}:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "N14: relatório da migração. {id, fromVersion, toVersion, status: pending|running|done|undoing|undone, requestedBy, createdAt, finishedAt, undoneAt, counts{migrated, migratedDraftKept (migrada com o rascunho da tarefa mantido), failed, pending, undone, undoFailed, total}, canUndo, undoBlockedReason, items[{instanceId, number, status: pending|migrated|migrated_draft|failed|undone|undo_failed, reason (em português), draftKept, processedAt}]}. Motivos de falha: solicitação processando uma ação do motor (tente de novo), encerrada ou cancelada, já fora da versão de origem, etapa que não existe na versão de destino, não encontrada no motor."
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/migrations/{id}/undo:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "N14: desfaz a migração concluída (Publicador): as solicitações migradas voltam para a versão anterior; as que já avançaram além dela ficam como estão, com status undo_failed e o motivo. 409 migration_undo_version_gone (a versão anterior não existe mais no motor), migration_undo_undone, migration_undo_not_done."
+      responses: { '200': { description: "Migration com items" }, '409': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/migrations/{id}/retry:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "N14: tenta de novo as solicitações que falharam (voltam para pending e rodam no próximo ciclo)"
+      responses: { '202': { description: Aceito }, '409': { $ref: '#/components/responses/Problem' } }
   /definitions/{key}/versions/{version}/diff:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -1124,7 +1284,7 @@ paths:
       responses: { '204': { description: Liberado } }
   /definitions/{key}/versions/{version}/stages:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Adiciona etapa (tarefa humana já com formulário; decisão/integração/timer/fim sem formulário). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '201': { description: Criado }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Adiciona etapa (tarefa humana já com formulário; decisão/integração/timer/fim sem formulário). type call_flow (N12) cria uma etapa de integração com config.callFlow padrão (sem fluxo escolhido, espera a filha). type multi_approval (N11) cria uma tarefa humana com config.multiApproval padrão (grupo, ao mesmo tempo, todos aprovam). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '201': { description: Criado }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/stages/{stageKey}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/StageKey' }]
     patch: { summary: "Atualiza nome, tipo, raia, instrução ou configuração. Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
@@ -1150,7 +1310,7 @@ paths:
   /definitions/{key}/versions/{version}/forms/{formKey}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
     get: { summary: "Schema Form.io (sem credenciais/URLs administrativas)", responses: { '200': { description: OK } } }
-    put: { summary: "Salva schema (somente rascunho, com a edição do rascunho; idempotente: o mesmo conteúdo não muda nada, nem lockVersion, nem histórico; salvamentos seguidos do mesmo formulário pela mesma pessoa em até BPM_DRAFT_FORM_MERGE_MINUTES (10) viram uma entrada do histórico; aceita fetch keepalive com X-Edit-Session; sanitizado - sem JS livre, templates, fontes externas ou HTML perigoso; 422 validation_failed com errors por key do componente, ex.: chave repetida ou componente não suportado)", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+    put: { summary: "Salva schema (somente rascunho, com a edição do rascunho; idempotente: o mesmo conteúdo não muda nada, nem lockVersion, nem histórico; salvamentos seguidos do mesmo formulário pela mesma pessoa em até BPM_DRAFT_FORM_MERGE_MINUTES (10) viram uma entrada do histórico; aceita fetch keepalive com X-Edit-Session; sanitizado - sem JS livre, templates, fontes externas ou HTML perigoso; campos calculados usam `calculation` em AST fechada (add, subtract, multiply, divide, sumColumn, dateDiffDays, min, max e round), são somente leitura e o servidor recalcula o valor; 422 validation_failed com errors por key do componente, incluindo campo ou referência inválida da fórmula); a resposta traz warnings[] ({code, stageKey, message}): simple_approval_off quando o formulário deixou de servir à aprovação simples da etapa (M12) e a marca foi desligada", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/forms/{formKey}/copy-from:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/FormKey' }]
     post: { summary: "Usar outro formulário como modelo (cópia independente). Exige a edição do rascunho.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
@@ -1165,7 +1325,7 @@ paths:
     post: { summary: "Valida etapas, formulários, rotas, campos, papéis, timers e integrações. Quem pode editar precisa ter a edição do rascunho; quem só lê (ex.: auditor) valida sem ela.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '200': { description: OK }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/publish:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
-    post: { summary: "Publica (Bpm.Publisher); congela artefatos e agenda deploy via outbox e libera a edição. Quem pode editar precisa ter a edição do rascunho; quem só publica age em rascunho livre.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '202': { description: Aceito }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Publica (Bpm.Publisher); congela artefatos e agenda deploy via outbox e libera a edição. Quem pode editar precisa ter a edição do rascunho; quem só publica age em rascunho livre. N14: corpo opcional {migrate: true} aplica a versão também às solicitações em andamento da versão atual: confere a compatibilidade antes (422 migration_incompatible com reasons[] se não for compatível; nada é publicado) e, publicando, devolve migration (resumo da migração, status pending: roda a cada ~15 s depois que a versão nova chega ao motor) ou null quando não há solicitações em andamento ou migrate não foi pedido.", parameters: [{ $ref: '#/components/parameters/EditSession' }], responses: { '202': { description: Aceito }, '422': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' } } }
   /definitions/{key}/versions/{version}/tests:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get: { summary: "Testes deste rascunho (do mais novo ao mais antigo). Designer ou admin.", responses: { '200': { description: "{ data: DraftTestSummary[] }" }, '403': { $ref: '#/components/responses/Problem' } } }
@@ -1237,7 +1397,7 @@ paths:
     get: { summary: "Indicadores (em andamento, aguardando, concluídas no mês, % no prazo)", responses: { '200': { description: OK } } }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado. N11: approvals[] (painel de votos, ver /process-instances/{id}/approvals). N12 (chamada de fluxo): calls[] na mãe, uma entrada por filha {linkId, stageKey, stageName, wait, linkStatus: running|finished|cancelled, child: {number, flowKey, flowName, version, status, resultLabel, currentStages[], startedAt, endedAt, canOpen, id (null sem acesso), sentData[{key,label,value}] (null sem acesso)} ou null enquanto a filha não foi aberta, lockedText (quando canOpen é falso: 'Você vê só a situação. Para abrir esta solicitação é preciso ter acesso ao fluxo «X».')}; calledBy na filha {number, flowKey, flowName, stageName, canOpen, id (null sem acesso), text: 'Aberta por outro fluxo'}; waiting na mãe que espera uma filha {label: 'Esperando outro fluxo', stageKey, stageName, childFlowKey}. Linha do tempo (…/timeline): call_flow.started ('Chamou o fluxo «X»'), call_flow.finished ('Solicitação filha N concluída'), call_flow.child_cancelled e, na filha, call_flow.parent ('Solicitação aberta por chamada de fluxo'), com child ou parent no corpo", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
   /process-instances/{id}/cancel:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -1262,7 +1422,54 @@ paths:
         '422': { description: "validation_failed (reason) | idempotency_key_reused", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /process-instances/{id}/timeline:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Linha do tempo filtrada. Eventos novos: instance.cancel_requested e instance.cancelled (motivo em data.reason; N01), task.reminder_sent e task.overdue_notified (N02)", responses: { '200': { description: OK } } }
+    get: { summary: "Linha do tempo filtrada. Eventos novos: instance.cancel_requested e instance.cancelled (motivo em data.reason; N01), task.reminder_sent e task.overdue_notified (N02), decision_table.evaluated (N13: title \"Regra de decisão aplicada: <resultado>\", detail \"<regra> · v<versão>, linha <n>\" ou \"linha padrão\", e data{tableId, tableName, version, rowNumber (null = linha padrão), inputs (rótulo da coluna => valor como o usuário lê), result, summary, stageKey, stageName}). Aprovação múltipla (N11): approval.started (\"Etapa X disponível para 3 aprovadores\"), approval.voted (\"Clara respondeu\" até a decisão, sem o sentido do voto, salvo para o próprio autor; depois \"Clara aprovou\"/\"reprovou\" com a justificativa em detail), approval.decided (\"Etapa X concluída: aprovado (2 de 3)\") e approval.vote_cancelled (\"Tarefa de Marta cancelada\", detail \"motivo: decisão já tomada\"); as tarefas dos aprovadores não geram task_created/task_completed. A regra de um gateway só aparece quando o caminho é percorrido; a de \"Quem executa?\" aparece ao criar a tarefa. Gateway: configure config.decision {mode: decision_table, decisionTableId, inputs} na etapa e, nas saídas, a condição normal (eq/neq) sobre o campo virtual decisao_<stageKey> com o resultado da regra como valor", responses: { '200': { description: OK } } }
+  /process-instances/{id}/approvals:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "Painel de votos das aprovações múltiplas da solicitação (N11; mesmo conteúdo de approvals no detalhe da solicitação). Uma entrada por rodada aberta ou decidida. Antes da decisão ninguém vê o voto dos outros: voters[].vote e justification vêm null (só o próprio autor vê o seu), e quando showWho é falso quem é aprovador recebe voters null. Depois da decisão todos que veem a solicitação veem os votos."
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        stageKey: { type: string }
+                        stageName: { type: string }
+                        status: { type: string, enum: [open, decided] }
+                        mode: { type: string, enum: [parallel, sequential] }
+                        rule: { type: object }
+                        ruleLabel: { type: string, example: "Maioria · decide com 2 respostas iguais" }
+                        total: { type: integer }
+                        answered: { type: integer }
+                        decided: { type: boolean }
+                        result: { type: string, nullable: true, enum: [aprovado, reprovado] }
+                        approvals: { type: integer, nullable: true, description: "Só depois da decisão" }
+                        rejections: { type: integer, nullable: true, description: "Só depois da decisão" }
+                        summary: { type: string, nullable: true, example: "Aprovado por 2 de 3" }
+                        decidedAt: { type: string, format: date-time, nullable: true }
+                        voters:
+                          type: array
+                          nullable: true
+                          items:
+                            type: object
+                            properties:
+                              position: { type: integer }
+                              userId: { type: string, format: uuid, nullable: true }
+                              name: { type: string }
+                              status: { type: string, enum: [responded, pending, cancelled] }
+                              respondedAt: { type: string, format: date-time, nullable: true }
+                              vote: { type: string, nullable: true, enum: [approve, reject] }
+                              justification: { type: string, nullable: true }
+                              cancelReason: { type: string, nullable: true, example: "decisão já tomada" }
+                              taskId: { type: string, format: uuid, nullable: true, description: "Só para o próprio aprovador" }
   /process-instances/{id}/comments:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -1400,6 +1607,51 @@ paths:
       parameters:
         - { name: scope, in: query, schema: { type: string, enum: [mine, groups, started, completed] }, description: "mine: atribuídas a mim e a fila sem responsável dos meus grupos" }
       responses: { '200': { description: OK } }
+  /tasks/batch:
+    post:
+      summary: "Ação em lote na caixa de tarefas (M12): claim, release, reassign (processes.manage) ou complete (só etapas de aprovação simples). De 1 a 50 tarefas distintas. Idempotency-Key obrigatória, uma por lote: a mesma chave com o mesmo corpo devolve o mesmo resultado (Idempotency-Replayed: true) sem executar de novo; 400 idempotency_key_required sem ela. Cada tarefa passa pelas mesmas checagens e pela auditoria da ação individual, em transação própria: a falha de uma não desfaz as outras. A resposta é 200 mesmo com falhas; o resultado de cada tarefa vem em items, na ordem enviada, com ok e, na falha, code e message em português. Um evento task.batch resume o lote. 422 para corpo inválido (mais de 50 tarefas, ids repetidos, motivo ausente ou menor que 10 caracteres, decisão ausente)"
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, taskIds]
+              properties:
+                action: { type: string, enum: [claim, release, reassign, complete] }
+                taskIds: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid }, description: "Sem repetidos" }
+                target: { type: object, description: "Só em reassign (obrigatório)", required: [type, id], properties: { type: { type: string, enum: [user, group] }, id: { type: string, description: "UUID da pessoa ou chave do grupo" } } }
+                justification: { type: string, minLength: 10, maxLength: 1000, description: "Só em reassign (obrigatório): o motivo, gravado em cada tarefa" }
+                decision: { type: string, enum: [approve, reject], description: "Só em complete (obrigatório). Vira a opção de aprovar ou de reprovar do campo de decisão de cada etapa" }
+                note: { type: string, maxLength: 1000, nullable: true, description: "Só em complete: observação opcional, gravada na auditoria de cada conclusão" }
+      responses:
+        '200':
+          description: Resultado por tarefa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batchId: { type: string, format: uuid }
+                  action: { type: string }
+                  total: { type: integer }
+                  succeeded: { type: integer }
+                  failed: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        taskId: { type: string, format: uuid }
+                        number: { type: string, nullable: true, description: "Protocolo da solicitação; nulo se a tarefa não foi encontrada" }
+                        taskName: { type: string, nullable: true }
+                        ok: { type: boolean }
+                        code: { type: string, nullable: true, description: "Na falha: not_found, forbidden, task_unavailable, task_not_claimed, task_directly_assigned, not_simple_approval, validation_failed, task_batch_error..." }
+                        message: { type: string, nullable: true, description: "Motivo em português" }
+                        task: { allOf: [{ $ref: '#/components/schemas/TaskSummary' }], nullable: true }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho, histórico e plano de ação. passedByYou: TaskPassedByYou ou null (M13); returnedFrom: TaskReturnedFrom ou null (M09), e em tarefa reaberta data vem com as respostas anteriores; na timeline, task.returned ('Solicitação devolvida', detalhe 'Nome · de \"X\" para \"Y\" · Motivo: \"…\"') e task.reopened ('Etapa \"Y\" reaberta', detalhe 'Nome, que a concluiu antes' ou 'Grupo: …'), e a tarefa reaberta não gera 'disponível'; na timeline, task.reassigned com data.by = self vem com o título 'Tarefa passada a um colega' e o detalhe 'de X para Y · Motivo: \"…\"'", responses: { '200': { description: OK } } }
@@ -1503,7 +1755,7 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
   /lookups/{source}:
     get:
-      summary: "Consulta AX sob demanda (tpr, item, purchaseOrder, supplier). Exige o contexto (M19): taskId (o usuário pode trabalhar na tarefa) ou flowKey (abertura da versão publicada, o usuário pode abrir o fluxo) ou flowKey + version (editor e teste de rascunho, quem lê definições). O formulário do contexto precisa ter um campo ligado a esta fonte, inclusive dentro de grade"
+      summary: "Consulta AX sob demanda (tpr, item, purchaseOrder, supplier) e consulta de CEP do catálogo (api:<chave>; envie o CEP só com os 8 números). Exige o contexto (M19): taskId (o usuário pode trabalhar na tarefa) ou flowKey (abertura da versão publicada, o usuário pode abrir o fluxo) ou flowKey + version (editor e teste de rascunho, quem lê definições). O formulário do contexto precisa ter um campo ligado a esta fonte, inclusive dentro de grade"
       parameters:
         - { name: source, in: path, required: true, schema: { type: string } }
         - { name: value, in: query, required: true, schema: { type: string } }
@@ -1514,6 +1766,37 @@ paths:
         '200': { description: OK }
         '403': { description: "lookup_context_required (sem taskId nem flowKey) | lookup_forbidden (sem direito no contexto ou o formulário não usa esta fonte)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '503': { $ref: '#/components/responses/Problem' }
+  /form-people:
+    get:
+      summary: "Opções do campo \"Pessoa ou grupo\" (M06): usuários ativos e grupos existentes, conforme o campo (allowGroups, limitGroup). Mesmo contexto das consultas (taskId, ou flowKey, ou flowKey + version) e o formulário precisa ter um campo person com a key de `field`. Com `ids` devolve os rótulos dos valores já gravados (UUID de usuário ou chave de grupo), inclusive inativos; sem `ids`, até 20 opções por nome, grupos primeiro"
+      parameters:
+        - { name: field, in: query, required: true, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: ids, in: query, schema: { type: string }, description: "Lista separada por vírgula, até 20" }
+        - { name: taskId, in: query, schema: { type: string, format: uuid } }
+        - { name: flowKey, in: query, schema: { type: string } }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 }, description: Só com flowKey }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, id, name, active]
+                      properties:
+                        type: { type: string, enum: [user, group] }
+                        id: { type: string, description: "UUID do usuário ou chave do grupo; é o valor gravado no campo" }
+                        name: { type: string }
+                        area: { type: string, nullable: true }
+                        active: { type: boolean }
+        '403': { description: "lookup_context_required | lookup_forbidden (sem direito no contexto ou o formulário não tem este campo)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
   /admin/managed-users:
     get:
       summary: "Lista identidades (settings.manage); filtros no servidor"
@@ -1731,14 +2014,27 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Importa as operações selecionadas da prévia (novos endpoints desabilitados)", responses: { '200': { description: "created, updated, unchanged, removed" }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints:
-    get: { summary: "Endpoints (fontes de dados) com filtros connection, tag, status, kind, q", responses: { '200': { description: OK } } }
+    get: { summary: "Endpoints (fontes de dados) com filtros connection, tag, status, kind, q. Cada item traz idempotencyHeader (nome do cabeçalho ou null) e retryMode (M18): always = leitura que repete pela política; with_key = escrita com cabeçalho de idempotência, que repete; never = não repete (escrita sem cabeçalho ou 0 tentativas extras)", responses: { '200': { description: OK } } }
     post: { summary: "Cria endpoint manual", responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints/infer:
     post: { summary: "Infere campos de saída de um exemplo de resposta (nada é chamado nem gravado)", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Endpoint completo (parâmetros, corpo, saída, publicação, uso)", responses: { '200': { description: OK } } }
-    put: { summary: "Altera endpoint (credencial como constante é recusada; exemplo guardado só como estrutura)", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+    put:
+      summary: "Altera endpoint (credencial como constante é recusada; exemplo guardado só como estrutura). M18: idempotencyHeader (nome do cabeçalho, opcional, só em escrita; vazio desliga; 422 se for GET, se não for um nome válido ou se já é usado pela autenticação ou por um parâmetro do endpoint) e a política de repetição retryAttempts (0 a 5 tentativas extras), retryWaitSeconds (0 a 30), retryStatuses (entre 408, 425, 429, 500, 502, 503, 504) e retryOnNoResponse (repetir quando não houve resposta: tempo esgotado ou falha de conexão). Padrão: 2 tentativas, 2 s, 408/429/500/502/503/504 e sem resposta. A escrita só repete se tiver o cabeçalho; o valor do cabeçalho é o id da primeira execução da operação e é o mesmo em todas as tentativas. Só as etapas automáticas repetem; a consulta de um formulário não. O detalhe devolve retry (política efetiva), retryDefaults e retryStatusOptions"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                idempotencyHeader: { type: string, nullable: true, maxLength: 63, example: Idempotency-Key }
+                retryAttempts: { type: integer, minimum: 0, maximum: 5 }
+                retryWaitSeconds: { type: integer, minimum: 0, maximum: 30 }
+                retryStatuses: { type: array, items: { type: integer, enum: [408, 425, 429, 500, 502, 503, 504] } }
+                retryOnNoResponse: { type: boolean }
+      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
     delete: { summary: "Remove endpoint (bloqueado se vinculado ativo ou usado em formulários)", responses: { '204': { description: Removido }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints/{id}/test:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1749,7 +2045,41 @@ paths:
     parameters: [{ name: operation, in: path, required: true, schema: { type: string } }]
     put: { summary: "Salva vínculo (endpointId, enabled, inputMap destino⇐input:/const:, outputMap campo⇐caminho)", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/executions:
-    get: { summary: "Execuções (settings.manage, processes.manage ou audit.read): filtros result, since, q, system, endpoint; pedido/resposta mascarados", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Execuções (settings.manage, processes.manage ou audit.read): filtros result, since, q, system, endpoint; pedido/resposta mascarados; idempotencyHeader {name, value} quando o endpoint tem cabeçalho de idempotência", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+  /admin/integrations/executions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "Detalhe da execução (M18): todas as tentativas da mesma operação, na ordem, e o cabeçalho de idempotência enviado (o mesmo em todas). Mesmas permissões da lista"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  endpoint: { type: string, nullable: true }
+                  operation: { type: string }
+                  result: { type: string, description: "Resultado da última tentativa (success, unknown, timeout, provider_error...)" }
+                  attemptCount: { type: integer }
+                  idempotencyHeader: { type: object, nullable: true, properties: { name: { type: string }, value: { type: string } } }
+                  attempts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        n: { type: integer }
+                        id: { type: string, format: uuid }
+                        at: { type: string, format: date-time }
+                        result: { type: string }
+                        httpStatus: { type: integer, nullable: true, description: "Nulo quando não houve resposta" }
+                        durationMs: { type: integer, nullable: true }
+                        message: { type: string, nullable: true }
+                        willRetry: { type: boolean, description: "A falha foi seguida de nova tentativa automática" }
+                        explain: { type: object, nullable: true }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /admin/integrations/executions/{id}/reconcile:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Reconcilia escrita com resultado incerto (processes.manage): outcome done (com resultData) | not_done", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
@@ -1858,6 +2188,79 @@ paths:
   /reports/{id}/download:
     parameters: [{ $ref: '#/components/parameters/Id' }, { name: purpose, in: query, schema: { type: string, enum: [download, preview, print] } }]
     get: { summary: "Download/visualização/impressão — autorização revalidada e auditada; sem URL pública", responses: { '200': { description: Arquivo }, '409': { $ref: '#/components/responses/Problem' }, '410': { $ref: '#/components/responses/Problem' } } }
+  /admin/decision-tables:
+    get:
+      summary: "Regras de decisão (N13, processes.manage). O mesmo GET alimenta o seletor de \"Quem executa?\" e do gateway: use as que têm publishedVersion; regra sem versão publicada não pode ser usada num fluxo."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/DecisionTableSummary' } } } } } } }
+    post:
+      summary: "Cria a regra com o rascunho v1 (nome único, sem diferenciar maiúsculas). Aceita já as colunas e as linhas."
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ type: object, required: [name], properties: { name: { type: string, maxLength: 120 }, description: { type: string, nullable: true, maxLength: 500 } } }, { $ref: '#/components/schemas/DecisionTableDefinition' }] } } } }
+      responses:
+        '201': { description: Criada, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableDetail' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "Detalhe: o que o editor mostra (rascunho se existe, senão a versão publicada), usedIn (fluxo e etapa, com nomes), versions, published e draft"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableDetail' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/draft:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      summary: "Salva o rascunho (cria se não houver; a versão do rascunho é a publicada + 1). Valida a estrutura e cada condição pela gramática fechada (422 com errors[\"rows.N.conditions.chave\"]); a linha padrão pode ficar vazia até publicar."
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ type: object, properties: { name: { type: string }, description: { type: string, nullable: true } } }, { $ref: '#/components/schemas/DecisionTableDefinition' }] } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableDetail' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: "Descarta o rascunho e volta à última versão publicada (409 no_published_version se a regra nunca foi publicada)"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableDetail' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/test:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "Testa a regra com valores de entrada. useDraft=true usa o rascunho (senão a versão publicada). Devolve a linha que casou e as que também casariam. Entrada vazia nunca casa com uma condição."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [inputs], properties: { inputs: { type: object, additionalProperties: true, description: "Chave da coluna => valor" }, useDraft: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableTestResult' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/publish-diff:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "O que muda do rascunho para a versão publicada (diálogo Publicar), a conferência e o aviso de uso. 409 no_draft sem rascunho."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTablePublishDiff' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: "Publica o rascunho como nova versão imutável, à parte da versão do fluxo: fluxos que usam a regra passam a decidir pela nova versão sem serem republicados. 422 se faltar o resultado da linha padrão ★, uma coluna de entrada ou o resultado de uma linha."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionTableDetail' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "Versões publicadas, da mais nova à mais antiga"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { version: { type: integer }, publishedAt: { type: string, format: date-time }, publishedBy: { type: object, properties: { name: { type: string } } } } } } } } } } }
+  /admin/decision-tables/{id}/versions/{version}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Version' }]
+    get:
+      summary: "Versão publicada congelada (somente leitura): name, description, inputs, output, rows, defaultRow, results, publishedAt, publishedBy"
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/Problem' }
+  /admin/decision-tables/{id}/usages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "Fluxos e etapas que usam a regra (rascunho e versão publicada do fluxo contam uma vez)"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { flowKey: { type: string }, flowName: { type: string }, stageKey: { type: string }, stageName: { type: string }, stageType: { type: string } } } } } } } } }
   /admin/report-templates:
     get: { summary: "Modelos versionados (reports.templates)", responses: { '200': { description: OK } } }
     post: { summary: "Nova versão de modelo (nativo ou Carbone; arquivo validado — sem macros/vínculos externos)", responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } } }

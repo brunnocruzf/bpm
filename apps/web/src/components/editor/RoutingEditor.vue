@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Condition, ConditionRule, FieldInfo, Stage } from '@/api/types'
+import type { Condition, ConditionRule, FieldInfo, Stage, VirtualField } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
 import { useSession } from '@/stores/session'
 
 interface Row { target: string; isDefault: boolean; label: string; condition: Condition }
 
-const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; editable: boolean }>()
+const props = defineProps<{ stage: Stage; stages: Stage[]; fields: FieldInfo[]; virtualFields?: VirtualField[]; editable: boolean }>()
 const emit = defineEmits<{ save: [transitions: { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[]] }>()
 const session = useSession()
 
@@ -14,7 +14,15 @@ const rows = ref<Row[]>([])
 const dirty = ref(false)
 
 const targets = computed(() => props.stages.filter((s) => s.key !== props.stage.key && s.type !== 'start'))
-const conditionFields = computed(() => props.fields.filter((f) => !['datagrid', 'file', 'selectboxes'].includes(f.type)))
+// Campos virtuais do motor (version.virtualFields): resultado da regra de decisão deste gateway (só = e ≠) e
+// o resultado das aprovações múltiplas. Só aparecem aqui, nunca no formulário.
+const virtualInfo = computed<FieldInfo[]>(() => (props.virtualFields ?? [])
+  .filter((f) => f.kind === 'approval' || f.forStage === props.stage.key)
+  .map((f) => ({ key: f.key, label: f.label, type: f.type, values: f.values, stages: [f.stageKey] })))
+const allFields = computed(() => [...virtualInfo.value, ...props.fields])
+const conditionFields = computed(() => allFields.value.filter((f) => !['datagrid', 'file', 'selectboxes'].includes(f.type)))
+const decisionKeys = computed(() => new Set((props.virtualFields ?? []).filter((f) => f.kind === 'decision').map((f) => f.key)))
+const operatorsFor = (fieldKey: string) => (session.meta?.conditionOperators ?? []).filter((o) => !decisionKeys.value.has(fieldKey) || ['eq', 'neq'].includes(o.key))
 const UNARY = ['empty', 'not_empty']
 
 function reset() {
@@ -29,7 +37,7 @@ function reset() {
 watch(() => [props.stage.key, JSON.stringify(props.stage.outgoing)], reset, { immediate: true })
 
 function field(key: string) {
-  return props.fields.find((f) => f.key === key)
+  return allFields.value.find((f) => f.key === key)
 }
 
 function addPath() {
@@ -128,7 +136,7 @@ const targetLabel = (s: Stage) => `${s.name} (${STAGE_TYPE_LABELS[s.type]}${s.la
               <option v-for="f in conditionFields" :key="f.key" :value="f.key">{{ f.label }}</option>
             </select>
             <select v-model="rule.operator" :disabled="!editable" @change="dirty = true">
-              <option v-for="op in session.meta?.conditionOperators" :key="op.key" :value="op.key">{{ op.label }}</option>
+              <option v-for="op in operatorsFor(rule.field)" :key="op.key" :value="op.key">{{ op.label }}</option>
             </select>
             <template v-if="!UNARY.includes(rule.operator)">
               <select v-if="field(rule.field)?.values.length" v-model="rule.value" :disabled="!editable" @change="dirty = true">

@@ -10,6 +10,11 @@ final class SensitiveData
     public static function isSensitive(array $component): bool
     {
         $flag = strtolower((string) ($component['properties']['tmsaSensitive'] ?? ''));
+        // M06: CPF é sensível por padrão e CNPJ não; nos dois a marca do designer decide
+        $type = (string) ($component['type'] ?? '');
+        if ($type === 'cpf' || $type === 'cnpj') {
+            return $flag === '' ? $type === 'cpf' : in_array($flag, ['true', '1', 'sim', 'yes'], true);
+        }
         $tokens = array_map('strtolower', preg_split('/_|(?<=[a-z0-9])(?=[A-Z])/', (string) ($component['key'] ?? '')) ?: []);
 
         return in_array($flag, ['true', '1', 'sim', 'yes'], true)
