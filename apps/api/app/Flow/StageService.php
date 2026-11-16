@@ -141,6 +141,7 @@ class StageService
             }
             if (array_key_exists('config', $attrs)) {
                 $this->assertSlaConfig($stage, (array) $attrs['config']);
+                $this->assertVisibilityConfig($stage, (array) $attrs['config']);
                 $stage->config = $this->sanitizeConfig($stage->stage_type, (array) $attrs['config']);
                 if (($stage->config['simpleApproval'] ?? null) === true) {
                     $check = SimpleApproval::forMarkedStage($stage);
@@ -425,14 +426,17 @@ class StageService
                     ? ['mode' => $config['actionPlan']['mode'], 'field' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['actionPlan']['field'] ?? '')) ? $config['actionPlan']['field'] : 'acoes']
                     : null,
                 'assignment' => $this->assignmentConfig($config['assignment'] ?? null),
+                'separation' => RequesterSeparation::normalize($config['separation'] ?? null),
                 'allowPass' => ($config['allowPass'] ?? null) === true ?: null, // M13
                 'allowReturn' => ($config['allowReturn'] ?? null) === true ?: null, // M09
                 'simpleApproval' => ($config['simpleApproval'] ?? null) === true ?: null, // M12
                 'multiApproval' => MultiApproval::normalize($config['multiApproval'] ?? null), // N11
+                'visibility' => StageVisibility::normalize($config['visibility'] ?? null), // ADR-0029
             ], fn ($v) => $v !== null),
             Stage::SERVICE_TASK => array_filter([
                 'operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null,
                 'callFlow' => CallFlowConfig::normalize($config['callFlow'] ?? null), // N12
+                'visibility' => StageVisibility::normalize($config['visibility'] ?? null), // ADR-0029
             ], fn ($v, $k) => $k === 'operation' || $v !== null, ARRAY_FILTER_USE_BOTH),
             Stage::EXCLUSIVE_GATEWAY => $this->gatewayDecisionConfig($config['decision'] ?? null),
             Stage::TIMER => ($config['mode'] ?? 'duration') === 'date'
@@ -445,6 +449,18 @@ class StageService
             ], fn ($v) => $v !== null),
             default => [],
         };
+    }
+
+    /** ADR-0029: a visibilidade malformada vira 422 no editor (a importação de pacote descarta o que não vale). @param array<string,mixed> $config */
+    private function assertVisibilityConfig(Stage $stage, array $config): void
+    {
+        if (! array_key_exists('visibility', $config) || ! StageVisibility::appliesTo($stage->stage_type)) {
+            return;
+        }
+        $problems = StageVisibility::problems($config['visibility']);
+        if ($problems !== []) {
+            throw ApiProblem::validation(['config.visibility' => $problems]);
+        }
     }
 
     /** @param array<string,mixed> $config */

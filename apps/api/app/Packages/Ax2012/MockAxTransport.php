@@ -19,9 +19,9 @@ class MockAxTransport implements OperationTransport
     private const MATERIALS = ['Chapa de aço 2mm', 'Rolamento 6205', 'Parafuso M8 x 30', 'Retentor 40x62', 'Tubo trefilado 1"'];
 
     private const SUPPLIERS = [
-        ['code' => 'F-1001', 'name' => 'Fornecedor Alfa (fictício)', 'contact' => 'Contato Alfa', 'phone' => '(11) 0000-1001', 'email' => 'qualidade@alfa.example'],
-        ['code' => 'F-1002', 'name' => 'Fornecedor Beta (fictício)', 'contact' => 'Contato Beta', 'phone' => '(11) 0000-1002', 'email' => 'sac@beta.example'],
-        ['code' => 'F-1003', 'name' => 'Fornecedor Gama (fictício)', 'contact' => 'Contato Gama', 'phone' => '(11) 0000-1003', 'email' => 'rnc@gama.example'],
+        ['code' => 'F-1001', 'name' => 'Fornecedor Alfa (fictício)', 'cnpj' => '00.000.000/0001-01', 'contact' => 'Contato Alfa', 'phone' => '(11) 0000-1001', 'email' => 'qualidade@alfa.example'],
+        ['code' => 'F-1002', 'name' => 'Fornecedor Beta (fictício)', 'cnpj' => '00.000.000/0001-02', 'contact' => 'Contato Beta', 'phone' => '(11) 0000-1002', 'email' => 'sac@beta.example'],
+        ['code' => 'F-1003', 'name' => 'Fornecedor Gama (fictício)', 'cnpj' => '00.000.000/0001-03', 'contact' => 'Contato Gama', 'phone' => '(11) 0000-1003', 'email' => 'rnc@gama.example'],
     ];
 
     public function name(): string
@@ -51,7 +51,7 @@ class MockAxTransport implements OperationTransport
             'supplier.lookup' => (function () use ($value) {
                 foreach (self::SUPPLIERS as $s) {
                     if (strcasecmp($s['code'], $value) === 0) {
-                        return ['supplierName' => $s['name'], 'contactName' => $s['contact'], 'phone' => $s['phone'], 'email' => $s['email']];
+                        return ['supplierName' => $s['name'], 'cnpj' => $s['cnpj'], 'contactName' => $s['contact'], 'phone' => $s['phone'], 'email' => $s['email']];
                     }
                 }
 

@@ -6,6 +6,7 @@ use App\Models\ProcessInstance;
 use App\Models\SupplierAction;
 use App\Models\TaskProjection;
 use App\Runtime\Access;
+use App\Runtime\StageVisibility;
 use App\Runtime\GridFilters;
 use App\Runtime\Idempotency;
 use App\Runtime\RuntimePresenter;
@@ -41,6 +42,11 @@ class TaskController extends ApiController
                 break;
             case 'started':
                 $query->whereIn('status', TaskProjection::ACTIVE)->whereHas('instance', fn ($q) => $q->where('requester_id', $user->id));
+                // ADR-0029: o solicitante não vê a tarefa de uma etapa restrita para ele
+                $hidden = StageVisibility::hiddenTaskIdsFor($user, ProcessInstance::real()->where('requester_id', $user->id)->pluck('id'));
+                if ($hidden !== []) {
+                    $query->whereNotIn('id', $hidden);
+                }
                 break;
             case 'completed':
                 $query->where('status', TaskProjection::COMPLETED)->where('completed_by', $user->id);
@@ -132,6 +138,7 @@ class TaskController extends ApiController
         if (! $task || ! Access::canViewInstance($this->user(), $task->instance)) {
             throw ApiProblem::notFound('Tarefa não encontrada ou sem permissão de acesso.');
         }
+        StageVisibility::assertTaskVisible($this->user(), $task); // ADR-0029: etapa oculta responde 404
 
         return $task;
     }

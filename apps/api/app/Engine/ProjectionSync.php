@@ -146,9 +146,12 @@ class ProjectionSync
         $instance->forceFill(['synced_at' => now()])->saveQuietly();
     }
 
-    /** @param array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string} $assignment */
+    /** @param array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, separation?:array{from:string,to:string}} $assignment */
     private function recordAssignment(TaskProjection $task, array $assignment, ProcessInstance $instance, string $causationId): void
     {
+        if (! empty($assignment['separation'])) {
+            AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('task.requester_only_member', 'task_projection', $task->id, ['from' => $assignment['separation']['from'], 'group' => $assignment['separation']['to']], $instance->id, context: ['object_name' => $task->name, 'causation_id' => $causationId]));
+        }
         if ($assignment['mode'] === AssignmentRule::GROUP) {
             return;
         }

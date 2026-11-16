@@ -32,6 +32,10 @@ class PackageExporter
             $config = (array) $s->config;
             $notify = $config['notifyAssignee'] ?? null;
             unset($config['notifyAssignee']);
+            if (isset($config['visibility']['users'])) {
+                // ADR-0029: o UUID de um usuário não existe em outro ambiente; a validação do rascunho importado avisa se sobrar regra sem alvo
+                $config['visibility']['users'] = [];
+            }
             if (is_array($notify)) {
                 $notifications[] = ['stageKey' => $s->stage_key] + $notify;
             }

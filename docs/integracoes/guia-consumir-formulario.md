@@ -121,6 +121,5 @@ pode consultar de novo para atualizar nome, contato, telefone e e-mail do fornec
 - "Não encontrado" **sempre** impede o envio do formulário.
 - A chave do campo de destino precisa ser digitada.
 - Ainda não é possível: lista de opções vinda do sistema externo, preencher um repetidor pela consulta
-  ou transformar o valor antes de consultar (ex.: tirar a pontuação do CNPJ). O que está planejado está em
-  [Próximos passos das integrações nos formulários](formio-consumo-endpoints.md).
+  ou transformar o valor antes de consultar (ex.: tirar a pontuação do CNPJ).
 - Qualquer usuário com acesso ao BPM pode usar qualquer consulta publicada.

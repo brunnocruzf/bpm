@@ -22,7 +22,6 @@ const router = useRouter()
 // o menu mostra só o que a pessoa pode abrir: a mesma regra do guarda do roteador (meta.permission)
 const canSee = (name: string) => canOpen(session.can, router.resolve({ name }))
 const sidebarOpen = ref(false)
-const knowledgeOpen = ref(false)
 const userMenu = ref()
 const newCategoryOpen = ref(false)
 const envLabel = computed(() => import.meta.env.VITE_ENV_LABEL || brand.branding.appName)
@@ -122,13 +121,9 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       </nav>
       <nav aria-label="Ajuda">
         <div class="tm-side-label">Ajuda</div>
-        <button type="button" class="tm-side-item" :aria-expanded="knowledgeOpen" aria-controls="tm-knowledge-base" @click="knowledgeOpen = !knowledgeOpen">
-          <i class="pi pi-book" />Base de conhecimento<i class="pi tm-side-chevron" :class="knowledgeOpen ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true" />
-        </button>
-        <div v-show="knowledgeOpen" id="tm-knowledge-base">
-          <!-- portal público de documentação (layout próprio, fora do AppShell) -->
-          <RouterLink class="tm-side-item tm-side-sub" :to="{ name: 'docs-home' }"><i class="pi pi-sitemap" />Integrações</RouterLink>
-        </div>
+        <RouterLink class="tm-side-item" :class="{ active: String(route.name ?? '').startsWith('docs-knowledge') }" :to="{ name: 'docs-knowledge-home' }">
+          <i class="pi pi-book" />Base de conhecimento
+        </RouterLink>
       </nav>
       <div class="tm-side-footer">
         {{ brand.branding.orgName }} · {{ envLabel }}<br />

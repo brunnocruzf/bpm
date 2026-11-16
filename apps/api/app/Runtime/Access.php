@@ -3,6 +3,7 @@
 namespace App\Runtime;
 
 use App\Authorization\Permissions;
+use App\Flow\RequesterSeparation;
 use App\Models\BpmGroup;
 use App\Models\DraftTest;
 use App\Models\FormSubmission;
@@ -40,6 +41,9 @@ final class Access
             return in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && self::isTester($user, $task->process_instance_id);
         }
         if (! $user->hasRole('task_worker') || ! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
+            return false;
+        }
+        if (self::requesterBlock($user, $task) !== null) {
             return false;
         }
         if ($task->assignee_id !== null) {
@@ -94,6 +98,9 @@ final class Access
         if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
             return ['code' => 'task_closed', 'message' => 'Esta tarefa já foi concluída ou cancelada.'];
         }
+        if ($blocked = self::requesterBlock($user, $task)) {
+            return $blocked;
+        }
         if ($task->assignee_id !== null && $task->assignee_id !== $user->id) {
             $name = User::whereKey($task->assignee_id)->value('name');
 
@@ -123,6 +130,9 @@ final class Access
         if ($task->candidate_group !== null && ! $target->inGroup($task->candidate_group)) {
             return ['code' => 'target_not_in_group', 'message' => "{$target->name} não pertence ao grupo $group, que é o responsável por esta tarefa."];
         }
+        if ($task->instance?->requester_id === $target->id && RequesterSeparation::of($task->stage) !== null && ! $task->instance->is_test) {
+            return ['code' => 'target_is_requester', 'message' => "{$target->name} abriu esta solicitação e não pode executar a etapa {$task->name}."];
+        }
         if (! $target->hasRole('task_worker')) {
             return ['code' => 'target_missing_role', 'message' => $group
                 ? "{$target->name} está no grupo $group, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador."
@@ -134,7 +144,24 @@ final class Access
 
     public static function canClaim(User $user, TaskProjection $task): bool
     {
-        return $user->hasRole('task_worker') && $task->status === TaskProjection::OPEN && $task->assignee_id === null && $user->inGroup($task->candidate_group);
+        return $user->hasRole('task_worker') && $task->status === TaskProjection::OPEN && $task->assignee_id === null && $user->inGroup($task->candidate_group)
+            && self::requesterBlock($user, $task) === null;
+    }
+
+    /**
+     * Segregação de funções da etapa (config.separation): quem abriu a solicitação não assume nem conclui a tarefa.
+     * Não vale no "Testar rascunho" (o testador conclui todas as etapas).
+     *
+     * @return array{code:string,message:string}|null
+     */
+    public static function requesterBlock(User $user, TaskProjection $task): ?array
+    {
+        $instance = $task->instance;
+        if (! $instance || $instance->is_test || $instance->requester_id !== $user->id || RequesterSeparation::of($task->stage) === null) {
+            return null;
+        }
+
+        return ['code' => 'requester_blocked', 'message' => "Você abriu esta solicitação e não pode executar a etapa \"{$task->name}\": ela precisa de outra pessoa."];
     }
 
     public static function seesAll(User $user): bool

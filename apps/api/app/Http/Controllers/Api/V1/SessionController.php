@@ -9,6 +9,7 @@ use App\Flow\StageCatalog;
 use App\Forms\FieldCatalog;
 use App\Identity\UserPhotoService;
 use App\Models\BpmGroup;
+use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Settings\SettingsRepository;
@@ -22,6 +23,7 @@ class SessionController extends ApiController
         $user = $this->user();
         $groups = BpmGroup::whereIn('key', $user->groups ?? [])->get(['key', 'name']);
         $myTasks = TaskProjection::whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])
+            ->whereIn('process_instance_id', ProcessInstance::real()->select('id')) // tarefas do "Testar rascunho" não contam (como em /tasks)
             ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $user->groups ?: ['__none__'])))
             ->count();
 

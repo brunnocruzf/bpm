@@ -2,6 +2,7 @@
 
 namespace App\Flow\History;
 
+use App\Flow\StageVisibility;
 use App\Models\BpmGroup;
 
 /**
@@ -363,6 +364,8 @@ final class HistoryText
         return match ($changed[0]) {
             'slaDays' => 'Mudou o prazo da etapa '.$label.' de '.$days($old['slaDays'] ?? null).' para '.$days($new['slaDays'] ?? null).'.',
             'assignment' => 'Mudou a regra de atribuição da etapa '.$label.'.',
+            'separation' => 'Mudou a regra "quem abriu não executa a etapa" da etapa '.$label.'.',
+            'visibility' => self::visibilityText($new['visibility'] ?? null, $label),
             'notifyAssignee' => 'Alterou o e-mail ao responsável da etapa '.$label.'.',
             'notifyOnComplete', 'notify' => 'Alterou quem é avisado na etapa '.$label.'.',
             'actionPlan' => 'Alterou o plano de ação da etapa '.$label.'.',
@@ -374,6 +377,36 @@ final class HistoryText
             'result', 'terminate' => 'Mudou o resultado do fim '.$label.'.',
             default => 'Alterou a configuração da etapa '.$label.'.',
         };
+    }
+
+    /** ADR-0029: o que a nova visibilidade da etapa diz, sem resolver nomes (a lista pode ter usuários que mudaram depois). */
+    private static function visibilityText(mixed $new, string $label): string
+    {
+        $cfg = is_array($new) ? StageVisibility::normalize($new) : null;
+        if ($cfg === null) {
+            return 'Voltou a visibilidade da etapa '.$label.' para todos.';
+        }
+        $hide = ($cfg['show'] ?? true) === false;
+        if ($cfg['by'] === StageVisibility::BY_FIELD) {
+            $n = count($cfg['conditions']);
+            $conditions = $n.' condiç'.($n === 1 ? 'ão' : 'ões').' do formulário';
+
+            return $hide
+                ? 'Passou a ocultar a etapa '.$label.' quando '.$conditions.' for atendida.'
+                : 'Passou a mostrar a etapa '.$label.' só quando '.$conditions.' for atendida.';
+        }
+        $parts = [];
+        if ($cfg['users'] !== []) {
+            $parts[] = count($cfg['users']).' usuário'.(count($cfg['users']) === 1 ? '' : 's');
+        }
+        if ($cfg['groups'] !== []) {
+            $parts[] = count($cfg['groups']).' grupo'.(count($cfg['groups']) === 1 ? '' : 's');
+        }
+        $who = $parts === [] ? 'ninguém escolhido ainda' : self::join($parts);
+
+        return $hide
+            ? 'Ocultou a etapa '.$label.' de '.$who.'.'
+            : 'Restringiu a visibilidade da etapa '.$label.' a '.$who.'.';
     }
 
     /** "5 dias úteis", "8 horas" ou null sem prazo (aceita o legado slaDays). @param array<string,mixed> $config */

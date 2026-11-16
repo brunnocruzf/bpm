@@ -407,6 +407,49 @@ components:
         excludeRequester: { type: boolean }
         excludeFields: { type: array, items: { type: string } }
         requiredUnless: { type: object, additionalProperties: true, description: Campo e valor em que o envio não exige responsável }
+    StageSeparation:
+      type: object
+      description: |
+        Segregação de funções da etapa (`config.separation` de uma tarefa humana). Desligada por padrão: sem a chave, nada muda.
+        Ligada, quem abriu a solicitação não assume nem conclui a tarefa da etapa (403 `requester_blocked`, com auditoria `task.requester_blocked`)
+        e não pode receber a tarefa por reatribuição ou repasse (`target_is_requester`). Se ele for o único membro do grupo que poderia
+        executá-la, a tarefa nasce no `fallbackGroup` (auditoria `task.requester_only_member`). Não vale na etapa de abertura nem no "Testar rascunho".
+        O `fallbackGroup` é obrigatório e precisa existir para publicar o fluxo.
+      required: [blockRequester, fallbackGroup]
+      properties:
+        blockRequester: { type: boolean, enum: [true] }
+        fallbackGroup: { type: string, description: Grupo de contingência da etapa }
+    StageVisibility:
+      type: object
+      description: |
+        Visibilidade da etapa (`config.visibility` de `user_task` e `service_task`, ADR-0029). Sem a chave a etapa é visível para todos.
+        `show: true` é "Mostrar quando" e `show: false` é "Ocultar quando". Com `by: people` a regra olha o usuário que lê
+        (`users` e `groups`); com `by: field`, os dados da solicitação (`conditions`, formato de condição do Form.io v5, até 10).
+        Quem **não** é exceção deixa de ver tarefa, formulário e respostas, linha do tempo, histórico, resultados, busca,
+        relatório da solicitação, anexos, aprovações, notificações e o nome da etapa no diagrama; a tarefa por id responde 404.
+        São exceções: quem executa a etapa (responsável, membro do grupo candidato, quem concluiu, autor da submissão) e
+        administrador, auditor e gestor de processos. O solicitante **não** é exceção. A regra é avaliada na leitura, então a
+        visibilidade por campo muda quando os dados mudam. Não vale na etapa de abertura (erro de publicação). Regra sem alvo
+        é erro de publicação e não restringe nada em rascunho. O pacote `.bpmpkg` leva `groups` e as condições, mas não `users`.
+        PATCH com entrada malformada responde 422 em `config.visibility`.
+      required: [by]
+      properties:
+        show: { type: boolean, default: true }
+        by: { type: string, enum: [people, field] }
+        users: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "Só com by=people" }
+        groups: { type: array, maxItems: 20, items: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,39}$' }, description: "Só com by=people" }
+        conjunction: { type: string, enum: [all, any], default: all, description: "Só com by=field" }
+        conditions:
+          type: array
+          maxItems: 10
+          description: "Só com by=field; os campos precisam existir em algum formulário do fluxo"
+          items:
+            type: object
+            required: [component, operator]
+            properties:
+              component: { type: string, description: Chave do campo }
+              operator: { type: string, enum: [isEqual, isNotEqual, isEmpty, isNotEmpty, includes, notIncludes, lessThan, greaterThan, lessThanOrEqual, greaterThanOrEqual] }
+              value: { description: "Texto, número ou booleano (até 200 caracteres)" }
     BusinessCalendar:
       type: object
       required: [id, name, timezone, weekdays, windows, holidays, isDefault]
@@ -448,6 +491,8 @@ components:
           type: object
           properties:
             assignment: { $ref: '#/components/schemas/AssignmentRule' }
+            separation: { $ref: '#/components/schemas/StageSeparation' }
+            visibility: { $ref: '#/components/schemas/StageVisibility' }
             slaDays: { type: [integer, 'null'], minimum: 1, maximum: 365, deprecated: true, description: Lido como dias para manter compatibilidade com fluxos existentes }
             slaValue: { type: [integer, 'null'], minimum: 1, maximum: 8760, description: Prazo novo em horas ou dias; usar com slaUnit e sem slaDays }
             slaUnit: { type: string, enum: [hours, days, business_hours, business_days], description: Unidades úteis usam o calendário do fluxo (N03) }
@@ -566,7 +611,7 @@ components:
         canReturn: { type: boolean, description: "M09: etapa com allowReturn, tarefa aberta ou assumida e quem pergunta pode executá-la. A lista de destinos pode vir vazia ou toda indisponível" }
         simpleApproval: { type: boolean, description: "M12: a etapa da tarefa é uma aprovação simples (marca ligada e formulário ainda válido para isso)" }
         canCompleteInBatch: { type: boolean, description: "M12: simpleApproval, tarefa aberta ou assumida e quem pergunta pode executá-la (Access::canWork)" }
-        workBlock: { type: object, nullable: true, description: "Por que a pessoa NÃO pode trabalhar na tarefa (null quando pode): {code, message}, com a mensagem pronta em português, só sobre a própria conta e o grupo da tarefa. code: missing_role (falta o papel Bpm.TaskWorker; a mensagem diz o grupo quando a pessoa está nele), not_in_group, assigned_to_other (a mensagem diz com quem), task_closed, not_tester. Mesmo texto que o 403 de /tasks/{id}/complete devolve em detail, com o mesmo code.", properties: { code: { type: string }, message: { type: string } } }
+        workBlock: { type: object, nullable: true, description: "Por que a pessoa NÃO pode trabalhar na tarefa (null quando pode): {code, message}, com a mensagem pronta em português, só sobre a própria conta e o grupo da tarefa. code: missing_role (falta o papel Bpm.TaskWorker; a mensagem diz o grupo quando a pessoa está nele), not_in_group, assigned_to_other (a mensagem diz com quem), task_closed, not_tester, requester_blocked (etapa com segregação de funções: quem abriu a solicitação não executa a tarefa). Mesmo texto que o 403 de /tasks/{id}/complete devolve em detail, com o mesmo code.", properties: { code: { type: string }, message: { type: string } } }
         claimBlock: { type: object, nullable: true, description: "Por que a pessoa não pode ASSUMIR a tarefa (null quando pode ou quando a tarefa já é dela): mesmo formato e códigos de workBlock. É o texto do 403 de /tasks/{id}/claim (detail e code)", properties: { code: { type: string }, message: { type: string } } }
         reassignBlock: { type: object, nullable: true, description: "Por que a pessoa não pode REATRIBUIR (null quando pode): reassign_forbidden (só quem administra processos) ou task_closed", properties: { code: { type: string }, message: { type: string } } }
         approval: { type: object, nullable: true, description: "N11: só na tarefa de um aprovador de aprovação múltipla. Resumo {roundId, position, total, label: 'Aprovação 2 de 3'}. No detalhe da tarefa (GET /tasks/{id}) vem completo: mode, ruleLabel, ruleText, showWho, decided, decisionField, answered, roster[{userId, name, status: responded|pending, respondedAt, isYou}] (null quando a etapa não mostra quem respondeu) e note. O voto de ninguém aparece aqui." }
@@ -1799,6 +1844,33 @@ paths:
                         area: { type: string, nullable: true }
                         active: { type: boolean }
         '403': { description: "lookup_context_required | lookup_forbidden (sem direito no contexto ou o formulário não tem este campo)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+  /directory/people:
+    get:
+      summary: "Busca de usuários e grupos para o editor de fluxos (visibilidade da etapa, ADR-0029). Só admin e designer (o designer não acessa /admin/users). Com `ids` devolve os rótulos dos valores já gravados (UUID de usuário ou chave de grupo), inclusive inativos; sem `ids`, até 20 usuários ativos e 20 grupos por nome, grupos primeiro"
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: ids, in: query, schema: { type: string }, description: "Lista separada por vírgula, até 20" }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, id, name, active]
+                      properties:
+                        type: { type: string, enum: [user, group] }
+                        id: { type: string, description: "UUID do usuário ou chave do grupo" }
+                        name: { type: string }
+                        area: { type: string, nullable: true }
+                        active: { type: boolean }
+        '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
   /admin/managed-users:
     get:

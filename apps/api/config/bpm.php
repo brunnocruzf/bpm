@@ -96,6 +96,7 @@ return [
         'processes.manage' => ['admin', 'process_admin'], // operação de processos: reatribuir, reprocessar, notificações
         'audit.read' => ['auditor', 'admin'],
         'audit.export' => ['auditor'],             // exportação separada da leitura (segregação de funções)
+        'docs.manage' => ['admin'],                // Base de conhecimento (/docs): só Bpm.Admin; process_admin NÃO edita
         'reports.instance' => ['initiator', 'task_worker', 'auditor', 'admin', 'reporter', 'process_admin'],
         'reports.operational' => ['reporter', 'auditor', 'admin', 'process_admin'],
         'reports.templates' => ['admin'],

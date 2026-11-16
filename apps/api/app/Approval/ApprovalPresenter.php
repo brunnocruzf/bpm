@@ -8,6 +8,7 @@ use App\Models\AuditEvent;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Runtime\StageVisibility;
 
 /**
  * Apresentação das rodadas de aprovação múltipla (N11). O voto de cada pessoa fica oculto até a decisão:
@@ -58,10 +59,14 @@ final class ApprovalPresenter
      *
      * @return list<array<string,mixed>>
      */
-    public static function panel(ProcessInstance $i, User $viewer): array
+    public static function panel(ProcessInstance $i, User $viewer, ?array $hiddenKeys = null): array
     {
+        $hiddenKeys ??= StageVisibility::hiddenKeys($viewer, $i); // ADR-0029
         $out = [];
         foreach (ApprovalRound::where('process_instance_id', $i->id)->whereIn('status', [ApprovalRound::OPEN, ApprovalRound::DECIDED])->orderBy('created_at')->get() as $round) {
+            if (in_array($round->stage_key, $hiddenKeys, true)) {
+                continue;
+            }
             $isApprover = in_array($viewer->id, (array) $round->approvers, true) || TaskProjection::where('approval_round_id', $round->id)->where('assignee_id', $viewer->id)->exists();
             $decided = $round->isDecided();
             $hideRoster = ! $decided && ! $round->show_who && $isApprover;
@@ -137,9 +142,11 @@ final class ApprovalPresenter
      *
      * @return array{events:list<array<string,mixed>>,taskIds:list<string>}
      */
-    public static function timeline(ProcessInstance $i, ?User $viewer): array
+    public static function timeline(ProcessInstance $i, ?User $viewer, ?array $hiddenKeys = null): array
     {
-        $rounds = ApprovalRound::where('process_instance_id', $i->id)->whereIn('status', [ApprovalRound::OPEN, ApprovalRound::DECIDED])->get();
+        $hiddenKeys ??= $viewer ? StageVisibility::hiddenKeys($viewer, $i) : []; // ADR-0029
+        $rounds = ApprovalRound::where('process_instance_id', $i->id)->whereIn('status', [ApprovalRound::OPEN, ApprovalRound::DECIDED])->get()
+            ->reject(fn (ApprovalRound $round) => in_array($round->stage_key, $hiddenKeys, true));
         $events = [];
         $taskIds = [];
         foreach ($rounds as $round) {
@@ -169,7 +176,11 @@ final class ApprovalPresenter
         }
         if ($taskIds !== []) {
             $cancelled = AuditEvent::where('process_instance_id', $i->id)->where('action', 'approval.vote_cancelled')->orderBy('occurred_at')->get();
+            $hiddenTaskIds = StageVisibility::hiddenTaskIds($i, $hiddenKeys);
             foreach ($cancelled as $e) {
+                if (StageVisibility::eventHidden($e, $hiddenKeys, $hiddenTaskIds)) {
+                    continue;
+                }
                 $events[] = [
                     'at' => $e->occurred_at->toIso8601String(), 'type' => 'approval.vote_cancelled',
                     'title' => 'Tarefa de '.($e->data['userName'] ?? 'um aprovador').' cancelada', 'detail' => 'motivo: '.($e->data['reason'] ?? ApprovalRounds::CANCEL_REASON),

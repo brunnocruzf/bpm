@@ -45,7 +45,13 @@ Toda atualização de dependência passa por verificação de licença (campo `l
 - **`@types/markdown-it`** não é usado: a 15.x já traz tipos próprios, e a 14.x conflita com eles.
 - **DOMPurify não adotado**: a licença é **Apache-2.0 OU MPL-2.0**, não MIT como previsto na tarefa. Com `html: false` e conteúdo estático do repositório, não há HTML bruto a sanitizar.
 - **Mermaid não instalado**: os blocos dos guias são exibidos como código (limitação registrada).
-- O conteúdo vem de cópias versionadas em `apps/web/src/docs/content`, geradas por `npm run docs:sync` a partir de `docs/`.
+- Superado em 2026-11-16: o conteúdo deixou de ser uma cópia estática no front. Os guias de `docs/` são importados para a Base de conhecimento (banco da API) por `php artisan docs:import`, a partir da cópia versionada em `apps/api/resources/docs` (gerada por `node apps/api/scripts/sync-docs.mjs`); o SPA lê tudo de `/api/v1/docs`. A cópia `apps/web/src/docs/content`, o catálogo estático e `npm run docs:sync` foram removidos; ficou só o renderizador `apps/web/src/docs/markdown.ts`.
+
+## Atualização (Base de conhecimento: editor — 2026-11-16)
+
+- **`@tiptap/core`, `@tiptap/pm`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/extension-table`, `@tiptap/extension-image`, `@tiptap/extension-placeholder` e `@tiptap/markdown` 3.34.0** (exatos) — licença **MIT** (campo `license` conferido no `package.json` de cada pacote). Editor de texto rico com saída em Markdown, usado só na tela de edição da Base de conhecimento (rota `/docs/:coleção/:página/editar`, só `Bpm.Admin`), em pedaço carregado sob demanda.
+- Dependências transitivas novas (53 pacotes no lockfile, todas **MIT**): as demais extensões `@tiptap/extension-*`, `prosemirror-*` (model, state, view, transform, tables, history, commands, keymap, inputrules, schema-list, changeset, dropcursor, gapcursor), `orderedmap`, `linkifyjs`, `marked` 17.0.6 (usado pelo `@tiptap/markdown`) e `@floating-ui/*`.
+- Segurança: o texto continua sendo Markdown e o leitor segue com `html: false`; o servidor recusa HTML cru, `javascript:` e imagens de fora (`MarkdownGuard`). O editor só abre no modo visual textos que ele reproduz sem perda (ida e volta testada com todos os guias importados); os demais abrem só em Markdown.
 
 ## Atualização (editor de JSON do Form.io — 2026-11-10)
 

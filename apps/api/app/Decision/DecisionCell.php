@@ -28,7 +28,7 @@ final class DecisionCell
      *
      * @throws InvalidArgumentException com a mensagem em português para o editor
      */
-    public static function parse(?string $text, string $type): ?array
+    public static function parse(?string $text, string $type, bool $strict = false): ?array
     {
         $text = trim((string) $text);
         if ($text === '') {
@@ -44,7 +44,7 @@ final class DecisionCell
         foreach (self::split($text, 'ou') as $groupText) {
             $group = [];
             foreach (self::split($groupText, 'e') as $part) {
-                $group[] = self::comparison(trim($part), $type);
+                $group[] = self::comparison(trim($part), $type, $strict);
             }
             $groups[] = $group;
         }
@@ -131,7 +131,7 @@ final class DecisionCell
     }
 
     /** @return array{op:string,value:int|float|string|bool} */
-    private static function comparison(string $part, string $type): array
+    private static function comparison(string $part, string $type, bool $strict = false): array
     {
         $op = '=';
         foreach (['>=', '≥', '<=', '≤', '!=', '≠', '=', '<', '>'] as $symbol) {
@@ -154,14 +154,20 @@ final class DecisionCell
             $part = substr($part, 1, -1);
         }
 
-        return ['op' => $op, 'value' => self::literal($part, $type)];
+        return ['op' => $op, 'value' => self::literal($part, $type, $strict)];
     }
 
-    private static function literal(string $text, string $type): int|float|string|bool
+    private static function literal(string $text, string $type, bool $strict = false): int|float|string|bool
     {
         switch ($type) {
             case 'number':
             case 'currency':
+                // Ao salvar a regra, "5.000" (ponto de milhar sem vírgula) é recusado: lido como decimal valeria 5. Regras já
+                // publicadas seguem sendo avaliadas como sempre (strict só vale na validação).
+                if ($strict && preg_match('/^-?\d{1,3}(\.\d{3})+$/', trim($text)) === 1 && substr_count($text, '.') === 1) {
+                    $plain = str_replace('.', '', trim($text));
+                    throw new InvalidArgumentException("Número ambíguo: \"$text\". Para o valor inteiro, escreva ".trim($text).",00 ou $plain.");
+                }
                 $n = FormValueRules::number($text);
                 if ($n === null) {
                     throw new InvalidArgumentException("\"$text\" não é um número válido.");

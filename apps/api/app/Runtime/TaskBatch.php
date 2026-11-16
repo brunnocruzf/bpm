@@ -54,7 +54,7 @@ class TaskBatch
     private function item(User $user, string $action, string $id, array $options, string $batchId): array
     {
         $task = Str::isUuid($id) ? TaskProjection::with('instance.catalog', 'stage.form')->find($id) : null;
-        if (! $task || ! Access::canViewInstance($user, $task->instance)) {
+        if (! $task || ! Access::canViewInstance($user, $task->instance) || ! StageVisibility::isVisible($user, $task->instance, $task->stage_key)) { // ADR-0029
             return $this->failure($id, null, null, ApiProblem::notFound('Tarefa não encontrada ou sem permissão de acesso.'));
         }
 

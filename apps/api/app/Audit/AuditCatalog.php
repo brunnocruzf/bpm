@@ -20,6 +20,7 @@ final class AuditCatalog
         'report' => 'Relatórios',
         'backup' => 'Backup e recuperação',
         'audit' => 'Auditoria',
+        'docs' => 'Base de conhecimento',
     ];
 
     /** @var array<string, array{0:string,1:string}> */
@@ -90,6 +91,8 @@ final class AuditCatalog
         'task.created' => ['runtime', 'Tarefa criada (entrada na etapa)'],
         'task.auto_assigned' => ['runtime', 'Tarefa atribuída pela regra da etapa'],
         'task.assignment_fallback' => ['runtime', 'Tarefa enviada ao grupo de contingência'],
+        'task.requester_blocked' => ['runtime', 'Solicitante barrado na etapa (segregação de funções)'],
+        'task.requester_only_member' => ['runtime', 'Tarefa enviada ao grupo de contingência (solicitante era o único membro)'],
         'task.claimed' => ['runtime', 'Tarefa assumida'],
         'task.released' => ['runtime', 'Tarefa liberada'],
         'task.reassigned' => ['runtime', 'Tarefa reatribuída'],
@@ -176,6 +179,14 @@ final class AuditCatalog
         'settings.activated' => ['settings', 'Configuração ativada'],
         'settings.disabled' => ['settings', 'Configuração desabilitada'],
         'settings.secret_updated' => ['settings', 'Segredo de integração substituído'],
+        'docs.page_published' => ['docs', 'Página da Base de conhecimento publicada'],
+        'docs.page_restored' => ['docs', 'Página da Base de conhecimento restaurada'],
+        'docs.page_created' => ['docs', 'Página da Base de conhecimento criada'],
+        'docs.page_deleted' => ['docs', 'Página da Base de conhecimento apagada'],
+        'docs.page_moved' => ['docs', 'Página da Base de conhecimento movida ou renomeada'],
+        'docs.collection_changed' => ['docs', 'Documentação da Base de conhecimento alterada'],
+        'docs.asset_uploaded' => ['docs', 'Imagem da Base de conhecimento enviada'],
+        'docs.shortcuts_changed' => ['docs', 'Atalhos da Base de conhecimento alterados'],
         'branding.asset_uploaded' => ['settings', 'Imagem de marca enviada'],
         'branding.updated' => ['settings', 'Identidade visual aplicada'],
         'branding.reset' => ['settings', 'Identidade visual restaurada ao padrão'],

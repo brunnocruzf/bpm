@@ -47,6 +47,12 @@ final class GroupRefs
         if (isset($config['assignment']['fallbackGroup'])) {
             $config['assignment']['fallbackGroup'] = $one($config['assignment']['fallbackGroup']);
         }
+        if (isset($config['separation']['fallbackGroup'])) {
+            $config['separation']['fallbackGroup'] = $one($config['separation']['fallbackGroup']);
+        }
+        if (isset($config['visibility']['groups']) && is_array($config['visibility']['groups'])) {
+            $config['visibility']['groups'] = array_values(array_map($one, $config['visibility']['groups'])); // ADR-0029
+        }
         foreach (['notifyOnComplete', 'notify'] as $key) {
             if (isset($config[$key]) && is_array($config[$key])) {
                 $config[$key] = array_values(array_map($one, $config[$key]));

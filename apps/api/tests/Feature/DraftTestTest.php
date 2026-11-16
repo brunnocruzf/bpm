@@ -158,6 +158,7 @@ class DraftTestTest extends TestCase
         $instance = ProcessInstance::where('is_test', true)->firstOrFail();
 
         $this->assertEmpty($this->as('gef')->getJson('/api/v1/tasks?scope=group')->json('data'));
+        $this->as('gef')->getJson('/api/v1/me')->assertOk()->assertJsonPath('counters.openTasks', 0);
         $this->assertEmpty($this->as('admin')->getJson('/api/v1/process-instances')->json('data'));
         $this->as('admin')->getJson('/api/v1/process-instances/'.$instance->id)->assertNotFound();
         $catalog = collect($this->as('admin')->getJson('/api/v1/catalog/processes')->json('data'))->firstWhere('key', 'compra');
