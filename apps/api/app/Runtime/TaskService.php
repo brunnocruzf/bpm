@@ -48,7 +48,8 @@ class TaskService
                 throw ApiProblem::conflict('Esta tarefa já foi assumida por outra pessoa ou não está mais disponível.', 'task_unavailable');
             }
             if (! Access::canClaim($user, $task)) {
-                throw ApiProblem::forbidden('Você não pertence ao grupo responsável por esta tarefa.');
+                $block = Access::claimBlock($user, $task);
+                throw ApiProblem::forbidden($block['message'] ?? 'Você não pode assumir esta tarefa.', $block['code'] ?? 'task_claim_forbidden');
             }
             $task->update(['status' => TaskProjection::CLAIMED, 'assignee_id' => $user->id, 'claimed_at' => now(), 'row_version' => $task->row_version + 1]);
             AuditLogger::record('task.claimed', 'task_projection', $task->id, [], $task->process_instance_id);
@@ -92,9 +93,10 @@ class TaskService
             $target = User::findOrFail($targetUserId);
         } else {
             $target = User::where('id', $targetUserId)->where('is_active', true)->first();
-            if (! $target || ! $target->inGroup($task->candidate_group) || ! $target->hasRole('task_worker')) {
-                throw ApiProblem::validation(['userId' => ['O usuário de destino precisa pertencer ao grupo responsável.']]);
+            if ($block = Access::targetBlock($target ?? User::find($targetUserId), $task)) {
+                throw ApiProblem::validation(['userId' => [$block['message']]]);
             }
+            $target = User::findOrFail($targetUserId);
         }
 
         return DB::transaction(function () use ($task, $target, $justification) {
@@ -165,7 +167,8 @@ class TaskService
             }
             // o testador do "Testar rascunho" conclui qualquer etapa da sua solicitação de teste
             if (! $asTester && ! Access::canWork($user, $task)) {
-                throw ApiProblem::forbidden('Você não pode concluir esta tarefa (assuma-a ou verifique seu grupo).');
+                $block = Access::workBlock($user, $task);
+                throw ApiProblem::forbidden($block['message'] ?? 'Você não pode concluir esta tarefa.', $block['code'] ?? 'task_work_forbidden');
             }
 
             $instance = ProcessInstance::whereKey($task->process_instance_id)->lockForUpdate()->firstOrFail();

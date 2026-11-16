@@ -566,6 +566,9 @@ components:
         canReturn: { type: boolean, description: "M09: etapa com allowReturn, tarefa aberta ou assumida e quem pergunta pode executá-la. A lista de destinos pode vir vazia ou toda indisponível" }
         simpleApproval: { type: boolean, description: "M12: a etapa da tarefa é uma aprovação simples (marca ligada e formulário ainda válido para isso)" }
         canCompleteInBatch: { type: boolean, description: "M12: simpleApproval, tarefa aberta ou assumida e quem pergunta pode executá-la (Access::canWork)" }
+        workBlock: { type: object, nullable: true, description: "Por que a pessoa NÃO pode trabalhar na tarefa (null quando pode): {code, message}, com a mensagem pronta em português, só sobre a própria conta e o grupo da tarefa. code: missing_role (falta o papel Bpm.TaskWorker; a mensagem diz o grupo quando a pessoa está nele), not_in_group, assigned_to_other (a mensagem diz com quem), task_closed, not_tester. Mesmo texto que o 403 de /tasks/{id}/complete devolve em detail, com o mesmo code.", properties: { code: { type: string }, message: { type: string } } }
+        claimBlock: { type: object, nullable: true, description: "Por que a pessoa não pode ASSUMIR a tarefa (null quando pode ou quando a tarefa já é dela): mesmo formato e códigos de workBlock. É o texto do 403 de /tasks/{id}/claim (detail e code)", properties: { code: { type: string }, message: { type: string } } }
+        reassignBlock: { type: object, nullable: true, description: "Por que a pessoa não pode REATRIBUIR (null quando pode): reassign_forbidden (só quem administra processos) ou task_closed", properties: { code: { type: string }, message: { type: string } } }
         approval: { type: object, nullable: true, description: "N11: só na tarefa de um aprovador de aprovação múltipla. Resumo {roundId, position, total, label: 'Aprovação 2 de 3'}. No detalhe da tarefa (GET /tasks/{id}) vem completo: mode, ruleLabel, ruleText, showWho, decided, decisionField, answered, roster[{userId, name, status: responded|pending, respondedAt, isYou}] (null quando a etapa não mostra quem respondeu) e note. O voto de ninguém aparece aqui." }
         canPass: { type: boolean, description: "M13: quem assumiu a tarefa, em etapa com allowPass e grupo candidato, pode passá-la a um colega" }
     InstanceComment:
@@ -1657,13 +1660,13 @@ paths:
     get: { summary: "Tarefa com formulário, pré-preenchimento, rascunho, histórico e plano de ação. passedByYou: TaskPassedByYou ou null (M13); returnedFrom: TaskReturnedFrom ou null (M09), e em tarefa reaberta data vem com as respostas anteriores; na timeline, task.returned ('Solicitação devolvida', detalhe 'Nome · de \"X\" para \"Y\" · Motivo: \"…\"') e task.reopened ('Etapa \"Y\" reaberta', detalhe 'Nome, que a concluiu antes' ou 'Grupo: …'), e a tarefa reaberta não gera 'disponível'; na timeline, task.reassigned com data.by = self vem com o título 'Tarefa passada a um colega' e o detalhe 'de X para Y · Motivo: \"…\"'", responses: { '200': { description: OK } } }
   /tasks/{id}/claim:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    post: { summary: "Assume a tarefa", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Assume a tarefa. 403 com code missing_role (a conta está no grupo mas não tem o papel Bpm.TaskWorker; a mensagem diz o grupo), not_in_group ou outro motivo de claimBlock, sempre com o texto pronto em detail; 409 task_unavailable se já foi assumida por outra pessoa", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /tasks/{id}/release:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Devolve ao grupo (409 task_directly_assigned em tarefa sem grupo)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
   /tasks/{id}/reassign:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    post: { summary: "Reatribui (processes.manage) com justificativa auditada. Com grupo, o destino precisa pertencer a ele; sem grupo, precisa ser elegível pela regra da etapa", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Reatribui (processes.manage) com justificativa auditada. Com grupo, o destino precisa pertencer a ele e ter o papel Bpm.TaskWorker (422 em errors.userId com a mensagem exata: não pertence ao grupo, ou está no grupo mas sem o papel); sem grupo, precisa ser elegível pela regra da etapa", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
   /tasks/{id}/colleagues:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:

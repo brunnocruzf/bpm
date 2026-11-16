@@ -30,6 +30,18 @@ describe('elegibilidade das ações em lote', () => {
     expect(mixed.hints.find((h) => h.action === 'complete')?.text).toBe('1 das selecionadas (IRR-000004/26) não é uma aprovação simples.')
   })
 
+  it('Assumir e Reatribuir desligados explicam com o motivo da API quando ele é o mesmo para todas', () => {
+    const role = { code: 'missing_role', message: 'Sua conta não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador.' }
+    const forbidden = { code: 'reassign_forbidden', message: 'Só quem administra processos pode reatribuir tarefas.' }
+    const blocked = (n: string, claimBlock = role) => task(n, { canClaim: false, claimBlock, reassignBlock: forbidden })
+    const same = eligibility([blocked('A-1'), blocked('A-2')])
+    expect(same.hints.find((h) => h.action === 'claim')?.text).toBe(role.message)
+    expect(same.hints.find((h) => h.action === 'reassign')?.text).toBe(forbidden.message)
+
+    const different = eligibility([blocked('A-1'), blocked('A-2', { code: 'assigned_to_other', message: 'Esta tarefa está com Ana.' })])
+    expect(different.hints.find((h) => h.action === 'claim')?.text).toBe('nenhuma das selecionadas pode ser assumida por você.')
+  })
+
   it('lista os números sem estourar a barra', () => {
     expect(listNumbers([task('A'), task('B'), task('C')])).toBe('A, B e C')
     expect(listNumbers(['A', 'B', 'C', 'D', 'E'].map((n) => task(n)))).toBe('A, B, C e outras 2')

@@ -69,11 +69,11 @@ describe('passar a tarefa a um colega (M13)', () => {
     const w = await render()
     await w.findAll('.o4-opt')[0]!.find('input').setValue(true)
     await w.find('textarea').setValue('Justificativa suficiente.')
-    vi.mocked(api).mockRejectedValueOnce(problem(422, { errors: { userId: ['Escolha um colega ativo do grupo responsável pela etapa.'] } }))
+    vi.mocked(api).mockRejectedValueOnce(problem(422, { errors: { userId: ['Helena — GEF está no grupo GEF, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador.'] } }))
     await sendBtn(w).trigger('click')
     await flushPromises()
 
-    expect(w.text()).toContain('Escolha um colega ativo do grupo responsável pela etapa.')
+    expect(w.text()).toContain('Helena — GEF está no grupo GEF, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador.')
     expect(w.emitted('done')).toBeUndefined()
     expect(notify.error).not.toHaveBeenCalled()
   })

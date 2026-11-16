@@ -106,6 +106,21 @@ describe('ações da tarefa', () => {
     expect(buttons(wrapper)).not.toContain('Passar a um colega')
   })
 
+  it('somente leitura mostra o motivo que a API manda (workBlock)', async () => {
+    const message = 'Sua conta está no grupo TI, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador.'
+    const wrapper = await render({ status: 'open', canWork: false, assignee: null, workBlock: { code: 'missing_role', message }, claimBlock: { code: 'missing_role', message } })
+
+    expect(wrapper.find('.o4-readonly').text()).toBe(`Somente leitura. ${message}`)
+    expect(buttons(wrapper)).not.toContain('Assumir')
+  })
+
+  it('somente leitura sem motivo da API fica no texto de antes; quem pode assumir é convidado a assumir', async () => {
+    expect((await render({ status: 'claimed', canWork: false, assignee: { id: 'u2', name: 'Bia' } })).find('.o4-readonly').text())
+      .toBe('Somente leitura: esta tarefa está com outra pessoa ou pertence a outro grupo.')
+    expect((await render({ status: 'open', canWork: false, canClaim: true, assignee: null })).find('.o4-readonly').text())
+      .toBe('Somente leitura: assuma a tarefa para preenchê-la.')
+  })
+
   it('devolver à etapa anterior (M09) só aparece com canReturn e abre o diálogo', async () => {
     expect(buttons(await render())).not.toContain('Devolver à etapa anterior')
 

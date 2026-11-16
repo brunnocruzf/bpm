@@ -115,6 +115,50 @@ export class TmsaEditRules extends RuleProvider {
   }
 }
 
+// ---------- nome da raia = grupo cadastrado ----------
+
+/** Largura do cabeçalho da raia, onde fica o nome (o mesmo desenhado em `theme.ts`). */
+const LANE_HEAD_WIDTH = 30
+export const LANE_PICK_EVENT = 'tmsa.lane.pick'
+
+export interface LaneGroup { key: string; name: string }
+
+/** Grupo que a raia representa, pela mesma regra do importador da API: id `Lane_<chave>` ou nome igual à chave ou ao nome do grupo. */
+export function laneGroupKey(lane: { id?: string; name?: string } | undefined, groups: LaneGroup[]): string | null {
+  if (!lane) return null
+  const candidate = lane.id?.startsWith('Lane_') ? lane.id.slice(5) : null
+  const name = (lane.name ?? '').trim().toLowerCase()
+  const found = groups.find((g) => g.key === candidate || (name !== '' && (g.key.toLowerCase() === name || g.name.toLowerCase() === name)))
+  return found?.key ?? null
+}
+
+/** O clique caiu no cabeçalho (nome) da raia? `box` é a caixa da raia na tela, em relação ao canvas; `scale` o zoom. */
+export function isInLaneHead(box: { x: number; width: number }, canvasLeft: number, scale: number, clientX: number) {
+  const x = clientX - canvasLeft - box.x
+  return x >= 0 && x <= Math.min(LANE_HEAD_WIDTH * scale, box.width)
+}
+
+/**
+ * O nome de uma raia é um grupo já cadastrado: nada de texto livre. O duplo clique e o clique no nome da raia
+ * deixam de abrir a caixa de texto e avisam a tela (`tmsa.lane.pick`), que abre a lista de grupos.
+ */
+export class TmsaLaneNaming {
+  static $inject = ['eventBus', 'canvas']
+  constructor(eventBus: any, canvas: any) {
+    eventBus.on('directEditing.activate.allowed', 2000, (event: { element?: Ends }) => {
+      if (typeOf(event.element) !== 'bpmn:Lane') return undefined
+      eventBus.fire(LANE_PICK_EVENT, { element: event.element })
+      return false
+    })
+    eventBus.on('element.click', 2000, (event: { element?: Ends; originalEvent?: MouseEvent }) => {
+      const click = event.originalEvent
+      if (typeOf(event.element) !== 'bpmn:Lane' || !click || !event.element) return
+      const left = canvas._container?.getBoundingClientRect().left ?? 0
+      if (isInLaneHead(canvas.getAbsoluteBBox(event.element), left, canvas.viewbox().scale, click.clientX)) eventBus.fire(LANE_PICK_EVENT, { element: event.element })
+    })
+  }
+}
+
 // ---------- textos em português (o bpmn-js traz tudo em inglês) ----------
 
 /** Dicionário mínimo do menu de contexto e do menu de troca de tipo; o que não está aqui fica como o bpmn-js entrega. */
@@ -150,7 +194,8 @@ export const CONTEXT_PAD_TEXTS = ['Change element', 'Delete', 'Connect to other 
 
 export const diagramEditModule = {
   ...translateModule,
-  __init__: ['paletteProvider', 'tmsaRules', 'tmsaContextPadFilter', 'tmsaReplaceFilter'],
+  __init__: ['paletteProvider', 'tmsaRules', 'tmsaContextPadFilter', 'tmsaReplaceFilter', 'tmsaLaneNaming'],
+  tmsaLaneNaming: ['type', TmsaLaneNaming],
   paletteProvider: ['type', TmsaPaletteProvider],
   tmsaRules: ['type', TmsaEditRules],
   tmsaContextPadFilter: ['type', TmsaContextPadFilter],

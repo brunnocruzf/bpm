@@ -4,6 +4,7 @@ Este arquivo vale para o repositório inteiro. Instruções mais próximas do ar
 
 - `apps/api/AGENTS.md` — API Laravel: comandos de teste, análise e lint.
 - `.github/agents/BPM.agent.md` — regras técnicas do projeto (arquitetura, regras não negociáveis, Git, verificação antes de concluir). Siga-o em toda tarefa de código.
+- `QA_PROJECT_CONTEXT.md` — contexto de QA: mapa de testes, comandos, ambientes, lacunas e riscos (veja a seção de QA abaixo).
 - `CLAUDE.md` — uso do grafo `graphify-out/` para perguntas sobre o código.
 
 Se duas instruções conflitarem, a mais próxima do arquivo alterado prevalece no seu escopo. Regras não negociáveis do `README.md` e do `BPM.agent.md` (segurança, Flowable privado, AX sem contrato inventado, segredos fora do Git) não são relaxadas por nenhuma instrução local. Na dúvida, pergunte.
@@ -29,5 +30,17 @@ Em **toda nova tarefa de produto, negócio, requisitos ou BPM**:
 5. Em gestão de produto, ligue a proposta ao problema do usuário e ao resultado de negócio, compare opções e trade-offs, e sugira métricas sem apresentá-las como metas aprovadas.
 6. Não implemente nem amplie escopo além do pedido. Em código, siga `BPM.agent.md` e valide com os testes pertinentes.
 7. Cite fontes internas por caminho de arquivo e destaque as decisões necessárias e as incertezas relevantes.
+
+## Tarefas de QA, testes e qualidade
+
+Em tarefas de QA, testes, correção de bugs, refatoração que mude comportamento ou mudança em verificações/pipelines:
+
+1. **Leia `QA_PROJECT_CONTEXT.md` antes de planejar.** Ele mapeia testes, comandos, ambientes, lacunas e riscos, com fonte e confiança. Valide-o contra o código, os testes, as configurações e a documentação atuais, sobretudo na área tocada; a fonte atual prevalece.
+2. Siga os comandos e convenções existentes (`BPM.agent.md`, "Verificação antes de concluir"). Não introduza ferramenta, framework ou padrão novo sem justificativa e compatibilidade com o projeto.
+3. Teste em proporção ao risco e ao escopo. Distinga testes criados, executados, aprovados, falhos, bloqueados e não executados; não alegue cobertura, aprovação ou ausência de defeitos sem evidência mensurável.
+4. Nada de testes destrutivos ou contra produção, homologação, demo ou dados compartilhados sem autorização explícita e salvaguardas. A suíte Integration usa só Flowable dedicado.
+5. Reporte resultados reproduzíveis: comando, escopo, ambiente quando relevante, resultado e limitações. Diferencie defeito confirmado, risco, hipótese e melhoria recomendada.
+6. Atualize `QA_PROJECT_CONTEXT.md` só com mudança duradoura confirmada (ferramentas, estratégia, comandos, arquitetura de testes, critérios), com evidência e data na seção "Histórico". Se a mudança cobrir requisito, atualize também `docs/po159/matriz-requisitos-testes.md`.
+7. Respeite instruções locais (`apps/api/AGENTS.md` e outras em subpastas) e aponte conflitos explicitamente.
 
 Não copie segredos, credenciais ou dados pessoais para documentos; referencie onde estão.

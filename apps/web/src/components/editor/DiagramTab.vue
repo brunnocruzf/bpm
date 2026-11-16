@@ -16,7 +16,8 @@ import DiagramPalette from '../diagram/DiagramPalette.vue'
 import DiagramStage from '../diagram/DiagramStage.vue'
 import DiagramToolbar from '../diagram/DiagramToolbar.vue'
 import StageInspector from '../diagram/StageInspector.vue'
-import { diagramEditModule } from '../diagram/editing'
+import LaneGroupPicker from '../diagram/LaneGroupPicker.vue'
+import { LANE_PICK_EVENT, diagramEditModule, laneGroupKey } from '../diagram/editing'
 import { buildStageDetails, isStructure } from '../diagram/interactions'
 import type { DiagramLayoutResult } from '../diagram/layout'
 import { layoutAndImport } from '../diagram/model'
@@ -147,7 +148,45 @@ function wireEvents() {
       modified.value = stack.canUndo()
       emit('stack', { canUndo: stack.canUndo(), canRedo: stack.canRedo() })
     })
+    bus.on(LANE_PICK_EVENT, ({ element }: { element: any }) => openLanePicker(element))
+    // o painel fica preso à raia: mexer no zoom, na posição ou no desenho fecha
+    bus.on(['canvas.viewbox.changed', 'commandStack.changed', 'shape.remove'], () => closeLanePicker())
   }
+}
+
+// ---------- nome da raia: um grupo cadastrado ----------
+const lanePick = ref<{ id: string; left: number; top: number; current: string | null; used: string[] } | null>(null)
+const groups = computed(() => session.meta?.groups ?? [])
+const PICKER_WIDTH = 268
+const PICKER_HEIGHT = 340
+
+function openLanePicker(element: any) {
+  const wrap = view.wrapEl.value
+  const canvasEl = view.canvasEl.value
+  if (!modeler || !wrap || !canvasEl) return
+  const box = modeler.get('canvas').getAbsoluteBBox(element)
+  const offset = canvasEl.getBoundingClientRect()
+  const area = wrap.getBoundingClientRect()
+  const used = modeler.get('elementRegistry').filter((e: any) => e.type === 'bpmn:Lane' && e.id !== element.id)
+    .map((e: any) => laneGroupKey(e.businessObject, groups.value)).filter((key: string | null): key is string => !!key)
+  lanePick.value = {
+    id: element.id,
+    left: Math.max(8, Math.min(box.x + offset.left - area.left + 36, wrap.clientWidth - PICKER_WIDTH)),
+    top: Math.max(8, Math.min(box.y + offset.top - area.top + 8, wrap.clientHeight - PICKER_HEIGHT)),
+    current: laneGroupKey(element.businessObject, groups.value),
+    used,
+  }
+}
+function closeLanePicker(focus = false) {
+  if (!lanePick.value) return
+  lanePick.value = null
+  if (focus) view.canvasEl.value?.focus({ preventScroll: true })
+}
+function pickLaneGroup(key: string) {
+  const lane = modeler?.get('elementRegistry').get(lanePick.value?.id)
+  const group = groups.value.find((g) => g.key === key)
+  if (lane && group && lane.businessObject?.name !== group.name) modeler.get('modeling').updateLabel(lane, group.name)
+  closeLanePicker(true)
 }
 
 function applyMarkers() {
@@ -322,7 +361,10 @@ defineExpose({
     </div>
     <DiagramToolbar :view="view" @found="onFound" />
     <DiagramStage :view="view">
-      <template #overlay><DiagramPalette v-if="editing" :view="view" /></template>
+      <template #overlay>
+        <DiagramPalette v-if="editing" :view="view" />
+        <LaneGroupPicker v-if="editing && lanePick" :key="lanePick.id" :groups="groups" :current="lanePick.current" :used="lanePick.used" :left="lanePick.left" :top="lanePick.top" @pick="pickLaneGroup" @close="closeLanePicker" />
+      </template>
       <template #busy>
         <div v-if="organizing" class="bpmn-organizing" role="status" aria-live="polite">
           <span class="tm-spinner" aria-hidden="true" />

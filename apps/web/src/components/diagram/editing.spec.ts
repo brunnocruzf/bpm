@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as replaceOptions from 'bpmn-js/lib/features/replace/ReplaceOptions.js'
-import { ALLOWED_REPLACE, CONTEXT_PAD_TEXTS, ELEMENT_TYPES, TmsaContextPadFilter, TmsaPaletteProvider, TmsaReplaceFilter, guardConnection, translate } from './editing'
+import { ALLOWED_REPLACE, CONTEXT_PAD_TEXTS, ELEMENT_TYPES, TmsaContextPadFilter, TmsaPaletteProvider, TmsaLaneNaming, TmsaReplaceFilter, guardConnection, isInLaneHead, laneGroupKey, translate } from './editing'
 
 describe('paleta restrita do modo Editar', () => {
   const create = { start: vi.fn() }
@@ -95,5 +95,58 @@ describe('textos do menu em português', () => {
   it('texto não mapeado fica como está e as variáveis são preenchidas', () => {
     expect(translate('Texto desconhecido')).toBe('Texto desconhecido')
     expect(translate('Olá {nome}', { nome: 'Ana' })).toBe('Olá Ana')
+  })
+})
+
+describe('nome da raia é um grupo cadastrado', () => {
+  const groups = [{ key: 'faturamento', name: 'Faturamento' }, { key: 'qualidade', name: 'Qualidade' }]
+
+  it('reconhece o grupo da raia pelo id, pela chave ou pelo nome, como o importador da API', () => {
+    expect(laneGroupKey({ id: 'Lane_qualidade', name: 'qualquer' }, groups)).toBe('qualidade')
+    expect(laneGroupKey({ id: 'Lane_x1', name: 'faturamento' }, groups)).toBe('faturamento')
+    expect(laneGroupKey({ id: 'Lane_x1', name: ' QUALIDADE ' }, groups)).toBe('qualidade')
+    expect(laneGroupKey({ id: 'Lane_x1', name: 'Texto livre' }, groups)).toBeNull()
+    expect(laneGroupKey({ id: 'Lane_processo', name: 'Processo' }, groups)).toBeNull()
+    expect(laneGroupKey({ id: 'Lane_x1', name: '' }, groups)).toBeNull()
+    expect(laneGroupKey(undefined, groups)).toBeNull()
+  })
+
+  it('o clique só conta no cabeçalho da raia, com o zoom aplicado', () => {
+    const box = { x: 100, width: 800 }
+    expect(isInLaneHead(box, 20, 1, 140)).toBe(true) // 140 - 20 - 100 = 20
+    expect(isInLaneHead(box, 20, 1, 160)).toBe(false) // 40 > 30
+    expect(isInLaneHead(box, 20, 0.5, 140)).toBe(false) // 20 > 15
+    expect(isInLaneHead(box, 20, 1, 110)).toBe(false) // à esquerda da raia
+  })
+
+  const setup = () => {
+    const handlers: Record<string, (event: unknown) => unknown> = {}
+    const eventBus = { on: vi.fn((name: string, _priority: number, fn: (event: unknown) => unknown) => { handlers[name] = fn }), fire: vi.fn() }
+    const canvas = { _container: { getBoundingClientRect: () => ({ left: 20 }) }, getAbsoluteBBox: () => ({ x: 100, width: 800 }), viewbox: () => ({ scale: 1 }) }
+    new TmsaLaneNaming(eventBus, canvas)
+    return { handlers, eventBus }
+  }
+  const lane = { businessObject: { $type: 'bpmn:Lane' } }
+
+  it('o duplo clique numa raia não abre a caixa de texto: bloqueia e pede a lista de grupos', () => {
+    const { handlers, eventBus } = setup()
+    expect(handlers['directEditing.activate.allowed']({ element: lane })).toBe(false)
+    expect(eventBus.fire).toHaveBeenCalledWith('tmsa.lane.pick', { element: lane })
+  })
+
+  it('a edição de texto continua nas etapas e no pool', () => {
+    const { handlers, eventBus } = setup()
+    expect(handlers['directEditing.activate.allowed']({ element: { businessObject: { $type: 'bpmn:UserTask' } } })).toBeUndefined()
+    expect(handlers['directEditing.activate.allowed']({ element: { businessObject: { $type: 'bpmn:Participant' } } })).toBeUndefined()
+    expect(eventBus.fire).not.toHaveBeenCalled()
+  })
+
+  it('o clique no nome da raia abre a lista; o clique no meio dela não', () => {
+    const { handlers, eventBus } = setup()
+    handlers['element.click']({ element: lane, originalEvent: { clientX: 140 } })
+    expect(eventBus.fire).toHaveBeenCalledTimes(1)
+    handlers['element.click']({ element: lane, originalEvent: { clientX: 400 } })
+    handlers['element.click']({ element: { businessObject: { $type: 'bpmn:UserTask' } }, originalEvent: { clientX: 140 } })
+    expect(eventBus.fire).toHaveBeenCalledTimes(1)
   })
 })

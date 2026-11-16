@@ -39,6 +39,14 @@ let idempotencyKey = newId()
 let poll: number | undefined
 
 const readOnly = computed(() => !task.value?.canWork)
+// o motivo vem da API (workBlock); o de assumir só entra quando diz outra coisa. Sem motivo, fica o texto genérico.
+const readOnlyText = computed(() => {
+  const t = task.value
+  if (!t) return ''
+  if (t.canClaim) return 'Somente leitura: assuma a tarefa para preenchê-la.'
+  const reasons = [t.workBlock?.message, t.claimBlock?.message].filter((m, i, all): m is string => !!m && all.indexOf(m) === i)
+  return reasons.length ? `Somente leitura. ${reasons.join(' ')}` : 'Somente leitura: esta tarefa está com outra pessoa ou pertence a outro grupo.'
+})
 const formData = computed(() => submittedData.value ?? task.value?.draft ?? task.value?.data ?? {})
 
 async function load() {
@@ -197,7 +205,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
     <div v-if="processing && returnedTo" class="tm-note warn"><span class="tm-spinner" /><span><strong>Processando.</strong> A devolução para "{{ returnedTo }}" foi registrada; o engine está movendo a solicitação. A tela será atualizada automaticamente.</span></div>
     <div v-else-if="processing" class="tm-note warn"><span class="tm-spinner" /><span><strong>Processando.</strong> Sua resposta foi registrada; o engine está avançando o processo. A tela será atualizada automaticamente.</span></div>
     <div v-else-if="task.passedByYou" class="tm-note o4-passed"><i class="pi pi-info-circle" aria-hidden="true" /><span><strong>Você passou esta tarefa para {{ task.passedByYou.toName }}</strong> em {{ fmtDateTime(task.passedByYou.at) }}. Você continua vendo a solicitação, mas não pode mais executá-la.</span></div>
-    <div v-else-if="!task.canWork && task.status !== 'completed'" class="tm-note"><i class="pi pi-info-circle" /><span>Somente leitura: {{ task.canClaim ? 'assuma a tarefa para preenchê-la.' : 'esta tarefa está com outra pessoa ou pertence a outro grupo.' }}</span></div>
+    <div v-else-if="!task.canWork && task.status !== 'completed'" class="tm-note o4-readonly"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ readOnlyText }}</span></div>
 
     <div v-if="task.returnedFrom && !processing" class="tm-note warn o4-passed"><i class="pi pi-reply" aria-hidden="true" /><span><strong>Devolvida por {{ task.returnedFrom.byName }}</strong> em {{ fmtDateTime(task.returnedFrom.at) }}, a partir de "{{ task.returnedFrom.fromStageName }}". Motivo: "{{ task.returnedFrom.reason }}"</span></div>
 
