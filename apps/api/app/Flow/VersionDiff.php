@@ -32,13 +32,14 @@ final class VersionDiff
     ];
 
     private const CONFIG_LABELS = [
-        'assignment' => 'Regra de atribuição alterada', 'notifyOnComplete' => 'Avisos ao concluir alterados', 'notify' => 'Quem é avisado alterado', 'actionPlan' => 'Plano de ação alterado',
+        'assignment' => 'Regra de atribuição alterada', 'separation' => 'Regra "quem abriu não executa a etapa" alterada', 'notifyOnComplete' => 'Avisos ao concluir alterados', 'notify' => 'Quem é avisado alterado', 'actionPlan' => 'Plano de ação alterado',
         'operation' => 'Integração alterada', 'onDue' => 'O que ocorre ao vencer o prazo alterado', 'dueTargetKey' => 'O que ocorre ao vencer o prazo alterado', 'dueAnswers' => 'O que ocorre ao vencer o prazo alterado',
         'escalation' => 'Escalonamento alterado', 'reminders' => 'Lembretes alterados', 'duration' => 'Tempo de espera alterado', 'mode' => 'Tempo de espera alterado', 'dateField' => 'Tempo de espera alterado',
         'result' => 'Resultado do fim alterado', 'terminate' => 'Resultado do fim alterado',
         'allowPass' => 'Opção de passar a tarefa a um colega alterada',
         'allowReturn' => 'Opção de devolver à etapa anterior alterada',
         'simpleApproval' => 'Opção de aprovação simples alterada',
+        'visibility' => 'Visibilidade da etapa alterada',
     ];
 
     /** Chaves de prazo e de e-mail tratadas à parte (prazo no detalhe da etapa; e-mail na seção Notificações). */

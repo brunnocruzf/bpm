@@ -36,7 +36,7 @@ final class Ax2012Package implements IntegrationPackage
         'supplier' => [
             'label' => 'Código do fornecedor → Contato',
             'operation' => 'supplier.lookup',
-            'fields' => ['supplierName' => 'Fornecedor', 'contactName' => 'Contato', 'phone' => 'Telefone', 'email' => 'E-mail'],
+            'fields' => ['supplierName' => 'Fornecedor', 'cnpj' => 'CNPJ', 'contactName' => 'Contato', 'phone' => 'Telefone', 'email' => 'E-mail'],
         ],
     ];
 

@@ -78,6 +78,7 @@ class FlowValidator
                     $this->validateHuman($s, $groups);
                     $this->validateDeadlineActions($s, $g, $groups);
                     $this->validateAssignment($s, $g, $groups, $fields);
+                    $this->validateSeparation($s, $g, $groups);
                     $this->validateMultiApproval($s, $g, $groups, $fields);
                     $this->validateFormConditions($s, $g, $fields);
                     $this->validateLookupSources($s);
@@ -118,6 +119,10 @@ class FlowValidator
                         $this->error('end_result', "Resultado de encerramento inválido em \"$name\".", $s);
                     }
                     break;
+            }
+
+            if (StageVisibility::appliesTo($s->stage_type)) {
+                $this->validateVisibility($s, $g, $groups, $fields);
             }
 
             if (! $s->isHuman() && $s->form_schema_version_id) {
@@ -242,6 +247,89 @@ class FlowValidator
                 if (! $target || ! in_array($target->stage_type, [Stage::USER_TASK, Stage::END], true)) {
                     $this->error('due_target', 'A rota do escalonamento deve levar a uma etapa humana ou a um fim deste fluxo.', $stage);
                 }
+            }
+        }
+    }
+
+    /** "Quem abriu não executa esta etapa": precisa de grupo de contingência e não vale na abertura. @param list<string> $groups */
+    private function validateSeparation(Stage $s, FlowGraph $g, array $groups): void
+    {
+        if (RequesterSeparation::of($s) === null) {
+            return;
+        }
+        if ($g->openingStage()?->id === $s->id) {
+            $this->error('separation_opening', "\"{$s->name}\": a etapa de abertura é do solicitante; a regra \"quem abriu não executa a etapa\" não vale nela.", $s);
+
+            return;
+        }
+        $fallback = RequesterSeparation::of($s)['fallbackGroup'] ?? null;
+        if (! $fallback || ! in_array($fallback, $groups, true)) {
+            $this->error('separation_fallback', "\"{$s->name}\": escolha um grupo de contingência existente para quando quem abriu a solicitação for o único que poderia executar a etapa.", $s);
+        }
+    }
+
+    /**
+     * ADR-0029: visibilidade da etapa. Um campo inexistente é erro (e não aviso) porque em "Ocultar quando" a condição nunca
+     * seria verdadeira e a etapa ficaria visível para todos.
+     *
+     * @param  list<string>  $groups
+     * @param  array<string,array<string,mixed>>  $fields
+     */
+    private function validateVisibility(Stage $s, FlowGraph $g, array $groups, array $fields): void
+    {
+        $raw = $s->configValue('visibility');
+        if ($raw === null || $raw === []) {
+            return;
+        }
+        $cfg = StageVisibility::normalize($raw);
+        if ($cfg === null) {
+            $this->error('visibility_invalid', "\"{$s->name}\": a visibilidade da etapa está inválida. Escolha usuário/grupo ou campo do formulário.", $s);
+
+            return;
+        }
+        if ($g->openingStage()?->id === $s->id) {
+            $this->error('visibility_opening', "\"{$s->name}\": a etapa de abertura é preenchida por quem abre a solicitação e não pode ter visibilidade restrita.", $s);
+
+            return;
+        }
+        if (StageVisibility::isIncomplete($cfg)) {
+            $this->error('visibility_empty', $cfg['by'] === StageVisibility::BY_FIELD
+                ? "\"{$s->name}\": informe ao menos uma condição de visibilidade."
+                : "\"{$s->name}\": escolha ao menos um usuário ou grupo na visibilidade da etapa.", $s);
+
+            return;
+        }
+        if ($cfg['by'] === StageVisibility::BY_PEOPLE) {
+            foreach ($cfg['groups'] as $group) {
+                if (! in_array($group, $groups, true)) {
+                    $this->error('visibility_group', "\"{$s->name}\": o grupo \"$group\" da visibilidade não existe.", $s);
+                }
+            }
+            if ($cfg['users'] !== []) {
+                $found = User::whereIn('id', $cfg['users'])->get(['id', 'name', 'is_active'])->keyBy('id');
+                foreach ($cfg['users'] as $id) {
+                    $user = $found->get($id);
+                    if ($user === null) {
+                        $this->error('visibility_user', "\"{$s->name}\": um usuário da visibilidade não existe mais. Remova-o da lista.", $s);
+                    } elseif (! $user->is_active) {
+                        $this->warning('visibility_user_inactive', "\"{$s->name}\": {$user->name} está inativo e não verá a etapa até ser reativado.", $s);
+                    }
+                }
+            }
+
+            return;
+        }
+        foreach ($cfg['conditions'] as $rule) {
+            $key = $rule['component'];
+            if (! isset($fields[$key])) {
+                $this->error('visibility_field', "\"{$s->name}\": o campo \"$key\" da visibilidade não existe em nenhum formulário.", $s);
+
+                continue;
+            }
+            $feeders = array_filter(array_map(fn ($stageKey) => $g->byKey($stageKey), (array) ($fields[$key]['stages'] ?? [])),
+                fn ($feeder) => $feeder && $feeder->id !== $s->id && $g->reaches($feeder, $s));
+            if ($feeders === []) {
+                $this->warning('visibility_field_order', "\"{$s->name}\": \"{$fields[$key]['label']}\" só é preenchido nesta etapa ou depois dela; até lá a condição conta o campo como vazio.", $s);
             }
         }
     }

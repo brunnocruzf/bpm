@@ -11,6 +11,7 @@ use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Runtime\Access;
+use App\Runtime\StageVisibility;
 
 /**
  * Apresentação das chamadas de fluxo (N12). Quem vê a mãe vê a situação da filha; o conteúdo e o link só vêm
@@ -23,10 +24,14 @@ final class CallPresenter
      *
      * @return list<array<string,mixed>>
      */
-    public static function children(ProcessInstance $parent, User $viewer): array
+    public static function children(ProcessInstance $parent, User $viewer, ?array $hiddenKeys = null): array
     {
+        $hiddenKeys ??= StageVisibility::hiddenKeys($viewer, $parent); // ADR-0029: a etapa que chama o fluxo pode estar oculta
         $out = [];
         foreach (InstanceLink::where('parent_instance_id', $parent->id)->orderBy('created_at')->get() as $link) {
+            if (in_array($link->stage_key, $hiddenKeys, true)) {
+                continue;
+            }
             $child = $link->child_instance_id ? ProcessInstance::with('catalog')->find($link->child_instance_id) : null;
             $canOpen = $child !== null && Access::canViewInstance($viewer, $child);
             $flowName = $child?->catalog->name ?? $link->child_flow_key;
@@ -36,7 +41,8 @@ final class CallPresenter
                 'child' => $child ? [
                     'number' => $child->number, 'flowKey' => $link->child_flow_key, 'flowName' => $flowName, 'version' => $link->child_version,
                     'status' => $child->status, 'resultLabel' => $child->result ? (StageCatalog::END_RESULTS[$child->result] ?? $child->result) : null,
-                    'currentStages' => TaskProjection::where('process_instance_id', $child->id)->whereIn('status', TaskProjection::ACTIVE)->pluck('name')->unique()->values()->all(),
+                    'currentStages' => TaskProjection::where('process_instance_id', $child->id)->whereIn('status', TaskProjection::ACTIVE)
+                        ->whereNotIn('stage_key', StageVisibility::hiddenKeys($viewer, $child))->pluck('name')->unique()->values()->all(),
                     'startedAt' => $child->started_at->toIso8601String(), 'endedAt' => $child->ended_at?->toIso8601String(),
                     'canOpen' => $canOpen, 'id' => $canOpen ? $child->id : null,
                     'sentData' => $canOpen ? self::sentData($child) : null,
@@ -61,19 +67,20 @@ final class CallPresenter
             return null;
         }
         $canOpen = Access::canViewInstance($viewer, $parent);
+        $stageName = StageVisibility::isVisible($viewer, $parent, (string) $link->stage_key) ? $link->stage_name : StageVisibility::MASKED_NAME;
 
         return [
-            'number' => $parent->number, 'flowKey' => $parent->catalog->key, 'flowName' => $parent->catalog->name, 'stageName' => $link->stage_name,
+            'number' => $parent->number, 'flowKey' => $parent->catalog->key, 'flowName' => $parent->catalog->name, 'stageName' => $stageName,
             'canOpen' => $canOpen, 'id' => $canOpen ? $parent->id : null,
             'text' => 'Aberta por outro fluxo',
         ];
     }
 
     /** A mãe espera uma filha: "Esperando outro fluxo". @return array<string,mixed>|null */
-    public static function waiting(ProcessInstance $parent): ?array
+    public static function waiting(ProcessInstance $parent, array $hiddenKeys = []): ?array
     {
         $link = InstanceLink::where('parent_instance_id', $parent->id)->where('wait', true)->where('status', '!=', InstanceLink::FINISHED)->latest('created_at')->first();
-        if (! $link || in_array($parent->status, [ProcessInstance::COMPLETED, ProcessInstance::CANCELLED], true)) {
+        if (! $link || in_array($link->stage_key, $hiddenKeys, true) || in_array($parent->status, [ProcessInstance::COMPLETED, ProcessInstance::CANCELLED], true)) {
             return null;
         }
 
@@ -85,11 +92,16 @@ final class CallPresenter
      *
      * @return list<array<string,mixed>>
      */
-    public static function timeline(ProcessInstance $i, User $viewer): array
+    public static function timeline(ProcessInstance $i, User $viewer, ?array $hiddenKeys = null): array
     {
+        $hiddenKeys ??= StageVisibility::hiddenKeys($viewer, $i);
+        $hiddenLinks = $hiddenKeys === [] ? [] : InstanceLink::where('parent_instance_id', $i->id)->whereIn('stage_key', $hiddenKeys)->pluck('id')->all();
         $events = [];
-        $blocks = collect(self::children($i, $viewer))->keyBy('linkId');
+        $blocks = collect(self::children($i, $viewer, $hiddenKeys))->keyBy('linkId');
         foreach (AuditEvent::where('process_instance_id', $i->id)->whereIn('action', ['call_flow.started', 'call_flow.finished', 'call_flow.child_cancelled'])->orderBy('occurred_at')->get() as $e) {
+            if (in_array($e->entity_id, $hiddenLinks, true)) {
+                continue;
+            }
             $d = (array) $e->data;
             $block = $blocks[$e->entity_id] ?? null;
             $number = $d['childNumber'] ?? ($block['child']['number'] ?? '');

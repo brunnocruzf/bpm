@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Audit/AuditCatalog.php": {
-    "mtime": 1794691619.5051908,
-    "seen": 1794692244.711202,
-    "ast_hash": "3c02a3d44cfc8a53a2616a27198219b2",
+    "mtime": 1794840721.5486493,
+    "seen": 1794854751.1406586,
+    "ast_hash": "fd825e7c04f55e6289be9ae7fd5736d3",
     "semantic_hash": ""
   },
   "apps/api/app/Audit/AuditContext.php": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Engine/ProjectionSync.php": {
-    "mtime": 1794691604.1354654,
-    "seen": 1794692244.7761705,
-    "ast_hash": "0835dce99426400c80d367aab1e3fcfd",
+    "mtime": 1794831690.396346,
+    "seen": 1794854751.2050357,
+    "ast_hash": "7fad9054335ea1ea4f7dbb91063ce1e9",
     "semantic_hash": ""
   },
   "apps/api/app/Flow/AssignmentRule.php": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Flow/FlowValidator.php": {
-    "mtime": 1794691602.170551,
-    "seen": 1794692244.7866933,
-    "ast_hash": "30d7063b195766de47bb03e2bfcd7961",
+    "mtime": 1794857528.6384346,
+    "seen": 1794857836.8291118,
+    "ast_hash": "875071f7670afbfe74466d97d42c0b47",
     "semantic_hash": ""
   },
   "apps/api/app/Flow/FormSchemaService.php": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Flow/History/HistoryText.php": {
-    "mtime": 1794596608.7008736,
-    "seen": 1794597191.7762525,
-    "ast_hash": "f5e73622ce8ae1520ef11b4e286af33c",
+    "mtime": 1794857560.020282,
+    "seen": 1794857836.8348038,
+    "ast_hash": "aa52aafade490d3e6b3eecc8054ef0ba",
     "semantic_hash": ""
   },
   "apps/api/app/Flow/Keys.php": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Flow/StageService.php": {
-    "mtime": 1794615321.6794076,
-    "seen": 1794615668.0829103,
-    "ast_hash": "ef2e4c66a820cae6652a8e7ce7e0cddd",
+    "mtime": 1794858115.5817368,
+    "seen": 1794858695.6923661,
+    "ast_hash": "1a4e3ada10fdd00f9d3a3aeae64903d7",
     "semantic_hash": ""
   },
   "apps/api/app/Flow/VersionService.php": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Forms/ConditionalEvaluator.php": {
-    "mtime": 1791868917.309178,
-    "seen": 1794488761.7328527,
-    "ast_hash": "a9593a611a571e70b3e629ad623c35f7",
+    "mtime": 1794857424.945272,
+    "seen": 1794857836.8431287,
+    "ast_hash": "e2ade7b02ee5009bcc34081eb5b03d2a",
     "semantic_hash": ""
   },
   "apps/api/app/Forms/FieldCatalog.php": {
@@ -594,9 +594,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/SessionController.php": {
-    "mtime": 1794584807.8821588,
-    "seen": 1794584909.168816,
-    "ast_hash": "797ab4566c4beabba7e5e79504ecc5af",
+    "mtime": 1794827083.2078881,
+    "seen": 1794829817.9757206,
+    "ast_hash": "c8ab18012c43bf12f1f809f7da7fe29a",
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/StageNotificationController.php": {
@@ -606,9 +606,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/TaskController.php": {
-    "mtime": 1794596678.5122316,
-    "seen": 1794597191.7765002,
-    "ast_hash": "c676df5c5408e63b9439b56063419539",
+    "mtime": 1794858508.3429656,
+    "seen": 1794858695.7407703,
+    "ast_hash": "06654faf3d097d1d44b94505e3f14c58",
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/UserPhotoController.php": {
@@ -1254,15 +1254,15 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/Access.php": {
-    "mtime": 1794794579.4612575,
-    "seen": 1794795159.3480392,
-    "ast_hash": "94174e36d7f780bc28a4eb799d91bb34",
+    "mtime": 1794838344.0075746,
+    "seen": 1794854751.5792317,
+    "ast_hash": "30b85a255479b8c4465de8968f37683a",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/AssignmentResolver.php": {
-    "mtime": 1794691580.6055343,
-    "seen": 1794692245.0395555,
-    "ast_hash": "2d8346ec699b56727c7d0012ca8d1fc0",
+    "mtime": 1794831629.1150064,
+    "seen": 1794854751.5792444,
+    "ast_hash": "c5a933ec1856d3e461ff4a7579eb4f88",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/AttachmentService.php": {
@@ -1290,9 +1290,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/RuntimePresenter.php": {
-    "mtime": 1794794596.912674,
-    "seen": 1794795159.3614383,
-    "ast_hash": "c7b59543ddf48cd6ca2595cf66868484",
+    "mtime": 1794858432.5939515,
+    "seen": 1794858695.8918633,
+    "ast_hash": "54a1c44f5bc5b57f0c4e6eae563af562",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/SequenceService.php": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskService.php": {
-    "mtime": 1794794582.6527562,
-    "seen": 1794795159.36932,
-    "ast_hash": "c3746f6df28f7bc47ed8702d3d6e1235",
+    "mtime": 1794830701.0487273,
+    "seen": 1794854751.6023164,
+    "ast_hash": "5c8b7e45fc4c99c7eebad9fd27392ae3",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/VirusScanner.php": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "apps/api/config/bpm.php": {
-    "mtime": 1794691632.3492975,
-    "seen": 1794692245.0879548,
-    "ast_hash": "aaf87022225bc69be941f669cf628b42",
+    "mtime": 1794840711.311571,
+    "seen": 1794854751.657477,
+    "ast_hash": "7a39eb1bcea17fffd484ad78413d766b",
     "semantic_hash": ""
   },
   "apps/api/config/cache.php": {
@@ -1776,9 +1776,9 @@
     "semantic_hash": ""
   },
   "apps/api/database/seeders/DatabaseSeeder.php": {
-    "mtime": 1794518814.53054,
-    "seen": 1794519730.1778107,
-    "ast_hash": "f899d2ebc02997250d546fb8481a94ff",
+    "mtime": 1794829302.3636105,
+    "seen": 1794829818.3828945,
+    "ast_hash": "3f64add119b6b525e28dc27d193e4985",
     "semantic_hash": ""
   },
   "apps/api/database/seeders/DevUserSeeder.php": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "apps/api/routes/api.php": {
-    "mtime": 1794691628.5466318,
-    "seen": 1794692245.1598284,
-    "ast_hash": "c0aba0b271ae53bca74a662634a30c4e",
+    "mtime": 1794857721.8404305,
+    "seen": 1794857837.2229605,
+    "ast_hash": "b622ec6903b1f9ce10eeea62e9cd4e9f",
     "semantic_hash": ""
   },
   "apps/api/routes/console.php": {
@@ -2076,15 +2076,9 @@
     "semantic_hash": ""
   },
   "apps/web/package.json": {
-    "mtime": 1794584900.1712015,
-    "seen": 1794584909.170148,
-    "ast_hash": "7ceecedd5f529221141f8aa08401dcd9",
-    "semantic_hash": ""
-  },
-  "apps/web/scripts/sync-docs.mjs": {
-    "mtime": 1793997301.9052298,
-    "seen": 1794488761.7331963,
-    "ast_hash": "b1cecf2f621571b2a99da615a6d345b5",
+    "mtime": 1794858028.253812,
+    "seen": 1794858696.2456453,
+    "ast_hash": "55379d411d984365cb610c8f8d527367",
     "semantic_hash": ""
   },
   "apps/web/src/App.vue": {
@@ -2325,12 +2319,6 @@
     "mtime": 1794516062.405259,
     "seen": 1794517293.8838859,
     "ast_hash": "db5a4970a9c5c81ad2a96c35d583eb7e",
-    "semantic_hash": ""
-  },
-  "apps/web/src/components/docs/DocsSidebar.vue": {
-    "mtime": 1792410752.734631,
-    "seen": 1794488761.733243,
-    "ast_hash": "48f1117d8bd54382c8d9f80171547adf",
     "semantic_hash": ""
   },
   "apps/web/src/components/editor/AutosaveStatus.vue": {
@@ -2843,18 +2831,6 @@
     "ast_hash": "d268f518162ea7916105320d0b66a3b6",
     "semantic_hash": ""
   },
-  "apps/web/src/docs/catalog.ts": {
-    "mtime": 1793997301.9371345,
-    "seen": 1794488761.7333374,
-    "ast_hash": "12c9d4661b4457ba983e08e6a33495bc",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content.spec.ts": {
-    "mtime": 1792542089.1084006,
-    "seen": 1794488761.7333384,
-    "ast_hash": "0131908bdf274cc506f5982f2e174233",
-    "semantic_hash": ""
-  },
   "apps/web/src/docs/markdown.spec.ts": {
     "mtime": 1792542115.300726,
     "seen": 1794488761.7333393,
@@ -2874,15 +2850,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/layouts/AppShell.vue": {
-    "mtime": 1794600470.0330765,
-    "seen": 1794601236.495467,
-    "ast_hash": "98a64436a8efbe4fbe37975aa3918001",
-    "semantic_hash": ""
-  },
-  "apps/web/src/layouts/DocsLayout.vue": {
-    "mtime": 1792785751.1052082,
-    "seen": 1794488761.733344,
-    "ast_hash": "d61bd530005c3a622ead9d051fcfbef1",
+    "mtime": 1794845485.217912,
+    "seen": 1794854752.2067606,
+    "ast_hash": "0223b5a920988490dd0559181f2f627d",
     "semantic_hash": ""
   },
   "apps/web/src/main.ts": {
@@ -2904,9 +2874,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/router.ts": {
-    "mtime": 1794616945.5777793,
-    "seen": 1794617541.8802729,
-    "ast_hash": "e95b0b4a46057a5af89fabbbf41660f4",
+    "mtime": 1794848856.0975394,
+    "seen": 1794854752.2168124,
+    "ast_hash": "d0c3db42a626f89999227d00621d7475",
     "semantic_hash": ""
   },
   "apps/web/src/security/boundaries.spec.ts": {
@@ -3063,18 +3033,6 @@
     "mtime": 1792543751.7725132,
     "seen": 1794488761.733378,
     "ast_hash": "25bf646fc55b2554c6c960ea51c1e909",
-    "semantic_hash": ""
-  },
-  "apps/web/src/views/docs/DocsPageView.vue": {
-    "mtime": 1792542104.2562647,
-    "seen": 1794488761.7333791,
-    "ast_hash": "934b570b405225c97570f1e68b90ad60",
-    "semantic_hash": ""
-  },
-  "apps/web/src/views/docs/DocsPortal.spec.ts": {
-    "mtime": 1792785765.1521344,
-    "seen": 1794488761.73338,
-    "ast_hash": "cd582298f7ba62ee64114c95f9edeee9",
     "semantic_hash": ""
   },
   "apps/web/src/views/settings/AttachmentStorageSettings.spec.ts": {
@@ -3246,9 +3204,9 @@
     "semantic_hash": ""
   },
   ".agents/skills/bpm-release-validation/SKILL.md": {
-    "mtime": 1793997302.2052238,
-    "seen": 1794488761.733412,
-    "ast_hash": "0ec98e6db28b08608f4b96fa1f4b5a22",
+    "mtime": 1794858076.1216455,
+    "seen": 1794858696.5726037,
+    "ast_hash": "277e1b9b2f66aa75b672d32be897e791",
     "semantic_hash": ""
   },
   ".agents/skills/bpm-runtime-debugging/SKILL.md": {
@@ -3264,9 +3222,9 @@
     "semantic_hash": ""
   },
   ".claude/skills/bpm-release-validation/SKILL.md": {
-    "mtime": 1793997302.2155762,
-    "seen": 1794488761.7334154,
-    "ast_hash": "0ec98e6db28b08608f4b96fa1f4b5a22",
+    "mtime": 1794858076.118097,
+    "seen": 1794858696.5742962,
+    "ast_hash": "277e1b9b2f66aa75b672d32be897e791",
     "semantic_hash": ""
   },
   ".claude/skills/bpm-runtime-debugging/SKILL.md": {
@@ -3276,9 +3234,9 @@
     "semantic_hash": ""
   },
   ".github/agents/BPM.agent.md": {
-    "mtime": 1794515908.837775,
-    "seen": 1794517293.8844209,
-    "ast_hash": "dcc933ff1d13e2608828164499cf3d66",
+    "mtime": 1794858076.1231823,
+    "seen": 1794858696.575286,
+    "ast_hash": "99e3997b9b913b25cb5dc3ed53f2ed02",
     "semantic_hash": ""
   },
   "ACESSO_REDE_EXTERNA.md": {
@@ -3371,60 +3329,6 @@
     "ast_hash": "83789c6dca766c07926e5264e90a7622",
     "semantic_hash": ""
   },
-  "apps/web/src/docs/content/adr/0006-integracao-ax-2012-r3.md": {
-    "mtime": 1791951124.7894082,
-    "seen": 1794488761.7334354,
-    "ast_hash": "45451888cd904d37c67417e8d0706a27",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/adr/0016-catalogo-de-integracoes-rest.md": {
-    "mtime": 1794250426.8733778,
-    "seen": 1794488761.7334366,
-    "ast_hash": "3d9c2b10dc9b7cee05e7890f8c09b1d4",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/README.md": {
-    "mtime": 1792544257.6685073,
-    "seen": 1794488761.7334378,
-    "ast_hash": "fd0f022ec8931115a556838e3d5d9439",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-backup-e-recuperacao.md": {
-    "mtime": 1793997301.9715722,
-    "seen": 1794488761.733439,
-    "ast_hash": "481959dea2f627d9de29c7a953a4a7d3",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-consumir-formulario.md": {
-    "mtime": 1792544275.5716245,
-    "seen": 1794488761.73344,
-    "ast_hash": "86baa2ff59b2e7f85e38a8157789fe55",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-criar-integracao.md": {
-    "mtime": 1794250431.7974317,
-    "seen": 1794488761.7334414,
-    "ast_hash": "e885c21431bf2ea949f8fb2402d60b08",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-etapa-integracao.md": {
-    "mtime": 1792544293.5572486,
-    "seen": 1794488761.7334423,
-    "ast_hash": "4689efc31f51741d556f0f489d67db97",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-mapeamentos-e-mock.md": {
-    "mtime": 1792544245.0754204,
-    "seen": 1794488761.7334433,
-    "ast_hash": "7f61ce96c735c84eb0906c22201481c1",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/guia-operacao-e-suporte.md": {
-    "mtime": 1794250433.843825,
-    "seen": 1794488761.7334447,
-    "ast_hash": "711086d69f71d0c7344431df8af106b4",
-    "semantic_hash": ""
-  },
   "deploy/docker/LEIA-ME-RECUPERACAO.md": {
     "mtime": 1793997596.8748474,
     "seen": 1794488761.7334456,
@@ -3492,9 +3396,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0008-licencas-de-dependencias.md": {
-    "mtime": 1794322507.3718367,
-    "seen": 1794488761.7334583,
-    "ast_hash": "69a8d7f9f9fe22f6fbda30601c3eac6c",
+    "mtime": 1794858062.441181,
+    "seen": 1794858696.6129024,
+    "ast_hash": "8cdd3bd9fab57251be43eb912b17f828",
     "semantic_hash": ""
   },
   "docs/adr/0009-modelo-de-definicao-e-subset-bpmn.md": {
@@ -3618,9 +3522,9 @@
     "semantic_hash": ""
   },
   "docs/integracoes/guia-consumir-formulario.md": {
-    "mtime": 1792544275.5716245,
-    "seen": 1794488761.7334816,
-    "ast_hash": "86baa2ff59b2e7f85e38a8157789fe55",
+    "mtime": 1794855594.633256,
+    "seen": 1794857837.742696,
+    "ast_hash": "a7cac34a4acf9b7ff633df636d9e212a",
     "semantic_hash": ""
   },
   "docs/integracoes/guia-criar-integracao.md": {
@@ -3687,174 +3591,6 @@
     "mtime": 1791920458.4347358,
     "seen": 1794488761.7334938,
     "ast_hash": "49553332262c5165f44c5a4b0e461123",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/01-visao-geral.png": {
-    "mtime": 1792541802.1763067,
-    "seen": 1794488761.7334948,
-    "ast_hash": "f4abace69bcd29ad872f07554816f082",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/02-conexoes.png": {
-    "mtime": 1792541813.1612606,
-    "seen": 1794488761.7334957,
-    "ast_hash": "6f9774056bfc4e3c0720166f4727e7d3",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/03b-conexao-login-servico.png": {
-    "mtime": 1792541899.0638876,
-    "seen": 1794488761.7334971,
-    "ast_hash": "95db8420f32e2d4ae5dd8794ee6ce5ff",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/04-conexao-escritas.png": {
-    "mtime": 1792541909.9259012,
-    "seen": 1794488761.733498,
-    "ast_hash": "fffba9860945f1e21cd1493740fae757",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/05-importar-swagger.png": {
-    "mtime": 1792541914.488282,
-    "seen": 1794488761.733499,
-    "ast_hash": "8b18cc8c219cc37afbf1068e4f407de0",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/06-importar-previa.png": {
-    "mtime": 1792541931.8254166,
-    "seen": 1794488761.7335002,
-    "ast_hash": "bb424498d6fd5d0e18eff2cb22973e5a",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/07-endpoints.png": {
-    "mtime": 1792541939.0241704,
-    "seen": 1794488761.7335012,
-    "ast_hash": "9de45461d48b3e6d19d30fcdbf8c422f",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/08-endpoint-etapa1.png": {
-    "mtime": 1792541950.706035,
-    "seen": 1794488761.7335024,
-    "ast_hash": "7d778a0c47219e9b4c3ccb28d97bf87f",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/09-endpoint-etapa2.png": {
-    "mtime": 1792541955.0040329,
-    "seen": 1794488761.7335036,
-    "ast_hash": "67cd929aa8ecdcf126809f722f1885e0",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/10-endpoint-etapa3.png": {
-    "mtime": 1792541956.3675098,
-    "seen": 1794488761.7335045,
-    "ast_hash": "f4f032532a0916228834b3dc90e7b969",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/11-endpoint-etapa4.png": {
-    "mtime": 1792541957.8087103,
-    "seen": 1794488761.7335055,
-    "ast_hash": "7beeec881e2b182c0eb9de93177cd4a3",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/12-endpoint-etapa5.png": {
-    "mtime": 1792541959.2527802,
-    "seen": 1794488761.733507,
-    "ast_hash": "33983c967285731e9caf64eca2bdd9ce",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/14-mapear.png": {
-    "mtime": 1792541983.7051091,
-    "seen": 1794488761.7335079,
-    "ast_hash": "fcad653f9e24ab72696d9e514d6da1c1",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/15-execucoes.png": {
-    "mtime": 1792541993.2181337,
-    "seen": 1794488761.733509,
-    "ast_hash": "17730d5f7164e659a1f83e1058ef424f",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/16-execucao-detalhes.png": {
-    "mtime": 1792541998.275914,
-    "seen": 1794488761.7335098,
-    "ast_hash": "10c97873aebca3f95c44164141ea68a8",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/17-editor-formulario-consulta.png": {
-    "mtime": 1792542046.5791261,
-    "seen": 1794488761.7335114,
-    "ast_hash": "4f18805f7eb1b4e6466a290fc9de31c8",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/18-consulta-ax-config.png": {
-    "mtime": 1792542041.902877,
-    "seen": 1794488761.7335124,
-    "ast_hash": "92530cc011ae4116498de7ad5c74b65a",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/19-etapa-integracao.png": {
-    "mtime": 1792542049.7427342,
-    "seen": 1794488761.7335134,
-    "ast_hash": "0e8d825be6325a5b3296ed082f3d66b1",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/20-mapeamentos-novo.png": {
-    "mtime": 1792544177.184371,
-    "seen": 1794488761.7335145,
-    "ast_hash": "66094472927492b2c0275d082f79184e",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/21-novo-mapeamento-tipo.png": {
-    "mtime": 1792543931.2306876,
-    "seen": 1794488761.7335155,
-    "ast_hash": "d074bd9bb795b2bfbe373027367ca441",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/22-novo-mapeamento-endpoint.png": {
-    "mtime": 1792543941.1811771,
-    "seen": 1794488761.7335167,
-    "ast_hash": "148bff2282eb77c95ca763e112511d1b",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/23-novo-mapeamento-entrada.png": {
-    "mtime": 1792544117.003257,
-    "seen": 1794488761.7335181,
-    "ast_hash": "b8031fd3a1a05e537764859933f201c5",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/24-novo-mapeamento-saida.png": {
-    "mtime": 1792543963.3901794,
-    "seen": 1794488761.733519,
-    "ast_hash": "cb9d30a1d3b120024601b87bdb89bcc4",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/25-novo-mapeamento-resumo.png": {
-    "mtime": 1792543970.1204183,
-    "seen": 1794488761.73352,
-    "ast_hash": "0f66d928256282406bd8ad08b305947c",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/26-mapeamentos-personalizados.png": {
-    "mtime": 1792543986.763793,
-    "seen": 1794488761.7335215,
-    "ast_hash": "bf43a57b0a177932d0c04b5ba022634b",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/27-fonte-no-editor.png": {
-    "mtime": 1792544019.727529,
-    "seen": 1794488761.7335224,
-    "ast_hash": "6db075f563c954d573b13b649d50e9be",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/28-etapa-automatica-tipo.png": {
-    "mtime": 1792544044.0818038,
-    "seen": 1794488761.7335236,
-    "ast_hash": "e7a6d4f2929c5c0715fa6bda0c5d798e",
-    "semantic_hash": ""
-  },
-  "apps/web/src/docs/content/integracoes/imagens/29-etapa-automatica-entrada.png": {
-    "mtime": 1792544125.0938623,
-    "seen": 1794488761.7335248,
-    "ast_hash": "a65d6128836a8904b82b181c7361993a",
     "semantic_hash": ""
   },
   "docs/integracoes/imagens/01-visao-geral.png": {
@@ -4068,9 +3804,9 @@
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/DraftTestTest.php": {
-    "mtime": 1794525737.1496508,
-    "seen": 1794526149.7326753,
-    "ast_hash": "7ccc28cffaad399f07384786ed6071f0",
+    "mtime": 1794827090.7330055,
+    "seen": 1794829818.4109206,
+    "ast_hash": "b098fb2bf2b8fc19ceff57157e50eee2",
     "semantic_hash": ""
   },
   "apps/api/tests/Integration/DraftTestEndToEndTest.php": {
@@ -4452,15 +4188,15 @@
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Ax2012/Ax2012Package.php": {
-    "mtime": 1794567184.166792,
-    "seen": 1794567608.8815894,
-    "ast_hash": "34786c6fbf2a745e5703495a934186f3",
+    "mtime": 1794829289.6422865,
+    "seen": 1794829818.1633134,
+    "ast_hash": "6ab3a14f4b8caeb1ddf6124919d68867",
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Ax2012/MockAxTransport.php": {
-    "mtime": 1794567073.6763425,
-    "seen": 1794567608.8815918,
-    "ast_hash": "ab904af9bf2986d720b750989b9f824e",
+    "mtime": 1794829293.7762449,
+    "seen": 1794829818.1633182,
+    "ast_hash": "365bf46089a2a33a1cf3ba2c3adf43e9",
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Ax2012/UnconfiguredAxTransport.php": {
@@ -4518,9 +4254,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Flow/VersionDiff.php": {
-    "mtime": 1794596607.367571,
-    "seen": 1794597191.776287,
-    "ast_hash": "cc5f623f3a5f5354cfa43c4cd3e5a622",
+    "mtime": 1794857562.8845427,
+    "seen": 1794857836.8412855,
+    "ast_hash": "b6d1a480a10d2d7baddfd1645a0c8fbe",
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/VersionDiffController.php": {
@@ -4530,9 +4266,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Bpmpkg/GroupRefs.php": {
-    "mtime": 1794567915.2373497,
-    "seen": 1794567965.5022628,
-    "ast_hash": "5c54102dc80010f643a80b03e0740316",
+    "mtime": 1794857582.4559722,
+    "seen": 1794857837.0611966,
+    "ast_hash": "223ea5e6b00acca6cd70bd2b622e88f5",
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Bpmpkg/PackageFormat.php": {
@@ -4602,9 +4338,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Bpmpkg/PackageExporter.php": {
-    "mtime": 1794567934.4342916,
-    "seen": 1794570580.1364663,
-    "ast_hash": "2813f1e87ef816ce3e2f434491f90cd9",
+    "mtime": 1794857579.385387,
+    "seen": 1794857837.0612042,
+    "ast_hash": "b398505d2bedca3a54e4601c35c92aa0",
     "semantic_hash": ""
   },
   "apps/api/app/Packages/Bpmpkg/PackageImporter.php": {
@@ -4662,8 +4398,8 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/NotificationCenterController.php": {
-    "mtime": 1794792640.4753137,
-    "seen": 1794793607.2167437,
+    "mtime": 1794826814.3902423,
+    "seen": 1794829817.9689684,
     "ast_hash": "a571c208cad6605d490bc7c9771014e7",
     "semantic_hash": ""
   },
@@ -4704,8 +4440,8 @@
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/NotificationCenterTest.php": {
-    "mtime": 1794574701.7958317,
-    "seen": 1794574728.4710073,
+    "mtime": 1794826814.3927667,
+    "seen": 1794829818.433628,
     "ast_hash": "500d28cb5a4fed35c67216b9042c0bb3",
     "semantic_hash": ""
   },
@@ -4752,15 +4488,15 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/TaskPassController.php": {
-    "mtime": 1794583046.9827201,
-    "seen": 1794584119.7857041,
-    "ast_hash": "fb8dbb7e8bb7a285a39c1c2ecb40fd22",
+    "mtime": 1794858509.7862506,
+    "seen": 1794858695.7407787,
+    "ast_hash": "23cf6a1c7d68d55f258e93c7fbe6efd0",
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/TaskReturnController.php": {
-    "mtime": 1794584347.9572518,
-    "seen": 1794584909.1688352,
-    "ast_hash": "c9e63d5cf577bcbe3789739397460c19",
+    "mtime": 1794858511.0059943,
+    "seen": 1794858695.7407837,
+    "ast_hash": "844e6d203ed11936ca817f2eb37964ac",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskPassing.php": {
@@ -5052,9 +4788,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/FormPeopleController.php": {
-    "mtime": 1794594160.9170022,
-    "seen": 1794594495.8381271,
-    "ast_hash": "81c7b38ca8e259ab4bcfa33cfd155e37",
+    "mtime": 1794857706.4083476,
+    "seen": 1794857836.8756077,
+    "ast_hash": "58e4353c2011962c6d651045bdc04355",
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/GeneralPurposeComponentsTest.php": {
@@ -5094,9 +4830,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskBatch.php": {
-    "mtime": 1794596652.1983366,
-    "seen": 1794597191.7772985,
-    "ast_hash": "1f1a8af15c1ca72e5cb45e2ce5adec62",
+    "mtime": 1794858498.5503776,
+    "seen": 1794858695.8946738,
+    "ast_hash": "5babd2e059a9715851a2fbb5947ad1e8",
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/TaskBatchTest.php": {
@@ -5226,15 +4962,15 @@
     "semantic_hash": ""
   },
   "apps/api/app/Decision/DecisionCell.php": {
-    "mtime": 1794614746.6685774,
-    "seen": 1794615668.0598397,
-    "ast_hash": "3a49515e6b1aa139ce6380109457a5de",
+    "mtime": 1794832216.8888264,
+    "seen": 1794854751.191422,
+    "ast_hash": "194277c4759f821003057c8e6243cc5f",
     "semantic_hash": ""
   },
   "apps/api/app/Decision/DecisionDefinition.php": {
-    "mtime": 1794611443.7385597,
-    "seen": 1794612539.555371,
-    "ast_hash": "fae3f84fa8d35fe7917c200cc50cf9ad",
+    "mtime": 1794832029.973243,
+    "seen": 1794854751.191436,
+    "ast_hash": "55d88303b08fb5ba3a8b80c7bb6fece1",
     "semantic_hash": ""
   },
   "apps/api/app/Decision/DecisionEvaluator.php": {
@@ -5352,9 +5088,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Approval/ApprovalPresenter.php": {
-    "mtime": 1794613443.6392603,
-    "seen": 1794614608.3475704,
-    "ast_hash": "ca7259ad83e66694a1fa7fca7f660790",
+    "mtime": 1794858339.6695414,
+    "seen": 1794858695.6173909,
+    "ast_hash": "1b3b40002adf7e2aa63c6d0e326cdc3b",
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/MultiApprovalTest.php": {
@@ -5382,9 +5118,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/CallFlow/CallPresenter.php": {
-    "mtime": 1794614910.3776217,
-    "seen": 1794615668.0593398,
-    "ast_hash": "c1d2d389961be5e38ab8c0a6fb1b460f",
+    "mtime": 1794858373.479501,
+    "seen": 1794858695.651995,
+    "ast_hash": "17f4316eb1e2009a3eddb6a35154f81f",
     "semantic_hash": ""
   },
   "apps/api/app/Models/InstanceLink.php": {
@@ -5609,10 +5345,640 @@
     "ast_hash": "70cdc781d566fa9a570d5b8dc1bcbe07",
     "semantic_hash": ""
   },
+  "apps/api/database/migrations/2026_11_16_000200_install_for1264_adiantamento_fornecedores.php": {
+    "mtime": 1794829295.2353432,
+    "seen": 1794829818.3791227,
+    "ast_hash": "e96e6a91bb15a13aad5cb6c2eaddab0b",
+    "semantic_hash": ""
+  },
+  "apps/api/database/seeders/Blueprints/For1264.php": {
+    "mtime": 1794838344.0070636,
+    "seen": 1794854751.7642462,
+    "ast_hash": "7dbff800677a373c4851036c1c7fabdb",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/For1264FlowTest.php": {
+    "mtime": 1794838431.5116296,
+    "seen": 1794854751.812393,
+    "ast_hash": "fd88c484446e4144c9d35b220718ea56",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Integration/For1264EndToEndTest.php": {
+    "mtime": 1794829584.6693351,
+    "seen": 1794829818.4598157,
+    "ast_hash": "e1795ee592664e7a5ebbd3a56093035d",
+    "semantic_hash": ""
+  },
+  "docs/regras-de-decisao/README.md": {
+    "mtime": 1794828681.487388,
+    "seen": 1794829818.8952086,
+    "ast_hash": "206279d92112eb3b103a254989df6826",
+    "semantic_hash": ""
+  },
+  "docs/regras-de-decisao/exemplo-alcada-de-aprovacao.md": {
+    "mtime": 1794831974.6598475,
+    "seen": 1794854752.4380252,
+    "ast_hash": "9bf3578c806a7e9e1769e85973203f44",
+    "semantic_hash": ""
+  },
+  "docs/regras-de-decisao/guia-criar-regra.md": {
+    "mtime": 1794832333.1529849,
+    "seen": 1794854752.4380345,
+    "ast_hash": "d701612e28b1fbe4e63ca11c52f11ca8",
+    "semantic_hash": ""
+  },
+  "docs/regras-de-decisao/guia-usar-no-fluxo.md": {
+    "mtime": 1794831974.6578279,
+    "seen": 1794854752.4380405,
+    "ast_hash": "69434927dcd1ab026a02d74910c11461",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Console/Commands/DocsImportCommand.php": {
+    "mtime": 1794855107.1577816,
+    "seen": 1794855537.4332979,
+    "ast_hash": "7556892ca9d94e71331d817d5b62fd3b",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Docs/DocAssetService.php": {
+    "mtime": 1794840669.7191398,
+    "seen": 1794854751.1963263,
+    "ast_hash": "437b937153404762966b35d7719eed05",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Docs/DocsImporter.php": {
+    "mtime": 1794855753.4785266,
+    "seen": 1794857836.8025448,
+    "ast_hash": "c9ccaba8ca7b3eb78bdeefbf70e9f5d8",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Docs/DocsService.php": {
+    "mtime": 1794855753.5239751,
+    "seen": 1794857836.8025553,
+    "ast_hash": "bf7f7700656d3526a45ecaa3150cfc1f",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Docs/MarkdownGuard.php": {
+    "mtime": 1794855351.5810316,
+    "seen": 1794855537.4497883,
+    "ast_hash": "f17797841ac8e2250f99aaa7e10df3af",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Flow/RequesterSeparation.php": {
+    "mtime": 1794830657.187493,
+    "seen": 1794854751.2361956,
+    "ast_hash": "aacfd5ea62632a136178dd992ecae406",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Http/Controllers/Api/V1/DocsAdminController.php": {
+    "mtime": 1794840778.7465515,
+    "seen": 1794854751.2878196,
+    "ast_hash": "47dbc1a141ec24a2d28e4541b7181c2b",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Http/Controllers/Api/V1/DocsController.php": {
+    "mtime": 1794840778.952222,
+    "seen": 1794854751.287833,
+    "ast_hash": "ca3a479042c5e5a4a25b9c7fd8c4d1ee",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocAsset.php": {
+    "mtime": 1794840509.9038274,
+    "seen": 1794854751.454936,
+    "ast_hash": "3ab7528b6c87d56635f1de18d584997f",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocCollection.php": {
+    "mtime": 1794840499.2333055,
+    "seen": 1794854751.4549458,
+    "ast_hash": "66fd08bdb2c3323b9ae78c3f67135bb5",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocPage.php": {
+    "mtime": 1794840555.0926366,
+    "seen": 1794854751.4549515,
+    "ast_hash": "4f4ae8c6284d3b0b585d2bb534786000",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocPageDraft.php": {
+    "mtime": 1794840505.8510008,
+    "seen": 1794854751.4549556,
+    "ast_hash": "8c93dd0aba86ca159013bfdf54020934",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocPageVersion.php": {
+    "mtime": 1794840504.2052095,
+    "seen": 1794854751.4549599,
+    "ast_hash": "dad31abf9d6e2b69701ef07ef02d6872",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Models/DocShortcut.php": {
+    "mtime": 1794840507.635627,
+    "seen": 1794854751.4549642,
+    "ast_hash": "864c732b58d93ca0bdd25e6cee6a97da",
+    "semantic_hash": ""
+  },
+  "apps/api/database/migrations/2026_11_16_000300_create_docs_knowledge_base_tables.php": {
+    "mtime": 1794840555.0921085,
+    "seen": 1794854751.7609658,
+    "ast_hash": "732ac8048a6cd93320338628b0bf04ed",
+    "semantic_hash": ""
+  },
+  "apps/api/database/migrations/2026_11_16_000400_import_docs_knowledge_base.php": {
+    "mtime": 1794840769.2052639,
+    "seen": 1794854751.7609797,
+    "ast_hash": "7926bc594b40bffe9fea84f118d0b723",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/manifest.json": {
+    "mtime": 1794840743.1935122,
+    "seen": 1794854751.7739196,
+    "ast_hash": "d7907fbb1da84764a4486c195ce3ca30",
+    "semantic_hash": ""
+  },
+  "apps/api/scripts/sync-docs.mjs": {
+    "mtime": 1794840747.7204323,
+    "seen": 1794854751.7782226,
+    "ast_hash": "ef777a0bb197fdf3d48398008600e05d",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/DecisionAlcadaExampleTest.php": {
+    "mtime": 1794832216.892214,
+    "seen": 1794854751.790415,
+    "ast_hash": "6b2e9eb6b00bae887adfaf3d1f5c06b4",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/DocsKnowledgeBaseTest.php": {
+    "mtime": 1794855655.5012264,
+    "seen": 1794857837.2413368,
+    "ast_hash": "621ea584bb4a20d2c74685d2487e9136",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/RequesterSeparationTest.php": {
+    "mtime": 1794830849.4556675,
+    "seen": 1794854751.8471603,
+    "ast_hash": "bf7f04dde806a37953cbd4b009974b67",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Integration/DecisionAlcadaEndToEndTest.php": {
+    "mtime": 1794830402.6833572,
+    "seen": 1794854751.8684156,
+    "ast_hash": "9caa20b944989c5d33166bc6c97efda8",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeConflictDialog.vue": {
+    "mtime": 1794855157.5819917,
+    "seen": 1794855539.1669855,
+    "ast_hash": "0a801542079c98e122de0e5479ebe1ca",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeDiff.vue": {
+    "mtime": 1794852748.1574001,
+    "seen": 1794854751.996892,
+    "ast_hash": "86f3fedca9345b6ae429666394ec7649",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeEditor.vue": {
+    "mtime": 1794853658.2690434,
+    "seen": 1794854751.9968996,
+    "ast_hash": "b623067442418d57dc947a9ba1207bd5",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeHistoryDialog.vue": {
+    "mtime": 1794855157.5825765,
+    "seen": 1794855539.1700916,
+    "ast_hash": "f5c9bba0169a8eb918634a97c8f5aad0",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgePublishDialog.vue": {
+    "mtime": 1794855157.5810995,
+    "seen": 1794855539.1701002,
+    "ast_hash": "5c373d974c9c764c14d43d646c5993a4",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeSidebar.vue": {
+    "mtime": 1794852840.1556644,
+    "seen": 1794854751.99692,
+    "ast_hash": "a9647a52d6990030476432b31b33b463",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/api.ts": {
+    "mtime": 1794856564.9637742,
+    "seen": 1794857837.5629313,
+    "ast_hash": "b39c5e18fda93fa0f7e1b4eea141f1de",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/catalog.ts": {
+    "mtime": 1794855347.7579515,
+    "seen": 1794855539.513474,
+    "ast_hash": "77d663e993ab715cc9ca861b88438994",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/editorExtensions.ts": {
+    "mtime": 1794852105.7130997,
+    "seen": 1794854752.199859,
+    "ast_hash": "644f2044dbfe4f4438374846521573fc",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/lineDiff.spec.ts": {
+    "mtime": 1794853143.662315,
+    "seen": 1794854752.1998692,
+    "ast_hash": "efea21e9ee357314ef6d5ad96d636b32",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/lineDiff.ts": {
+    "mtime": 1794854209.8954923,
+    "seen": 1794854752.1998765,
+    "ast_hash": "1a20f1aa60d991185aaaf45277d7af41",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/markdownIO.ts": {
+    "mtime": 1794856412.6650763,
+    "seen": 1794857837.5675843,
+    "ast_hash": "580b1afc298ee9f3d455cca0ae2ac486",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/roundtrip.spec.ts": {
+    "mtime": 1794852553.8587413,
+    "seen": 1794854752.1998882,
+    "ast_hash": "f4a0d9a3ff5bcb02e488a08b95191051",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/useDocsAdmin.ts": {
+    "mtime": 1794852606.7854033,
+    "seen": 1794854752.199894,
+    "ast_hash": "da337beb79a42c7ad447a4d8dc8f37da",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/useKnowledgeNav.ts": {
+    "mtime": 1794856564.9648685,
+    "seen": 1794857837.5690277,
+    "ast_hash": "c06e6180a5f9796f573c771fa1475033",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledge.spec.ts": {
+    "mtime": 1794851415.8498602,
+    "seen": 1794854752.2706437,
+    "ast_hash": "b5dcd824342038f91da79fd5a4014a93",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeCollection.vue": {
+    "mtime": 1794850298.7618086,
+    "seen": 1794854752.2706554,
+    "ast_hash": "833c3fcaece62e03283ccc434231ba3f",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeEdit.spec.ts": {
+    "mtime": 1794855261.7113147,
+    "seen": 1794855539.7320733,
+    "ast_hash": "79a1e5282c971e474f81ca7b1ad81392",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeEdit.vue": {
+    "mtime": 1794855157.5825765,
+    "seen": 1794855539.7320862,
+    "ast_hash": "80037528e983af1130937a1d2144c6dc",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeHome.vue": {
+    "mtime": 1794858132.3802607,
+    "seen": 1794858696.5353699,
+    "ast_hash": "d592f4fab32f480f7fb64af426e4fc1b",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeLayout.vue": {
+    "mtime": 1794853765.9011376,
+    "seen": 1794854752.2706807,
+    "ast_hash": "a0a716e08c82ab67a562559970121d07",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgePage.vue": {
+    "mtime": 1794852658.8007195,
+    "seen": 1794854752.2706861,
+    "ast_hash": "2a92c685016c588f94d53df2ac55dffa",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeSearch.vue": {
+    "mtime": 1794851406.5509262,
+    "seen": 1794854752.2706912,
+    "ast_hash": "9124aa841a3d7dfbcc9b48122a34602b",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/adr/0006-integracao-ax-2012-r3.md": {
+    "mtime": 1791951124.7894082,
+    "seen": 1794854752.3473291,
+    "ast_hash": "45451888cd904d37c67417e8d0706a27",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/adr/0016-catalogo-de-integracoes-rest.md": {
+    "mtime": 1794250426.8733778,
+    "seen": 1794854752.347341,
+    "ast_hash": "3d9c2b10dc9b7cee05e7890f8c09b1d4",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/README.md": {
+    "mtime": 1792544257.6685073,
+    "seen": 1794854752.3473485,
+    "ast_hash": "fd0f022ec8931115a556838e3d5d9439",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-backup-e-recuperacao.md": {
+    "mtime": 1793997301.9715722,
+    "seen": 1794854752.3473547,
+    "ast_hash": "481959dea2f627d9de29c7a953a4a7d3",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-consumir-formulario.md": {
+    "mtime": 1794855595.7096794,
+    "seen": 1794857837.6856213,
+    "ast_hash": "a7cac34a4acf9b7ff633df636d9e212a",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-criar-integracao.md": {
+    "mtime": 1794250431.7974317,
+    "seen": 1794854752.3473678,
+    "ast_hash": "e885c21431bf2ea949f8fb2402d60b08",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-etapa-integracao.md": {
+    "mtime": 1792544293.5572486,
+    "seen": 1794854752.3473759,
+    "ast_hash": "4689efc31f51741d556f0f489d67db97",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-mapeamentos-e-mock.md": {
+    "mtime": 1792544245.0754204,
+    "seen": 1794854752.3473823,
+    "ast_hash": "7f61ce96c735c84eb0906c22201481c1",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/guia-operacao-e-suporte.md": {
+    "mtime": 1794250433.843825,
+    "seen": 1794854752.347389,
+    "ast_hash": "711086d69f71d0c7344431df8af106b4",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/regras-de-decisao/README.md": {
+    "mtime": 1794828681.487388,
+    "seen": 1794854752.3473957,
+    "ast_hash": "206279d92112eb3b103a254989df6826",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/regras-de-decisao/exemplo-alcada-de-aprovacao.md": {
+    "mtime": 1794831974.6598475,
+    "seen": 1794854752.3474007,
+    "ast_hash": "9bf3578c806a7e9e1769e85973203f44",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/regras-de-decisao/guia-criar-regra.md": {
+    "mtime": 1794832333.1529849,
+    "seen": 1794854752.3474064,
+    "ast_hash": "d701612e28b1fbe4e63ca11c52f11ca8",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/regras-de-decisao/guia-usar-no-fluxo.md": {
+    "mtime": 1794831974.6578279,
+    "seen": 1794854752.3474112,
+    "ast_hash": "69434927dcd1ab026a02d74910c11461",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/01-visao-geral.png": {
+    "mtime": 1792541802.1763067,
+    "seen": 1794854752.4412045,
+    "ast_hash": "f4abace69bcd29ad872f07554816f082",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/02-conexoes.png": {
+    "mtime": 1792541813.1612606,
+    "seen": 1794854752.4412148,
+    "ast_hash": "6f9774056bfc4e3c0720166f4727e7d3",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/03b-conexao-login-servico.png": {
+    "mtime": 1792541899.0638876,
+    "seen": 1794854752.4412215,
+    "ast_hash": "95db8420f32e2d4ae5dd8794ee6ce5ff",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/04-conexao-escritas.png": {
+    "mtime": 1792541909.9259012,
+    "seen": 1794854752.4412262,
+    "ast_hash": "fffba9860945f1e21cd1493740fae757",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/05-importar-swagger.png": {
+    "mtime": 1792541914.488282,
+    "seen": 1794854752.4412305,
+    "ast_hash": "8b18cc8c219cc37afbf1068e4f407de0",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/06-importar-previa.png": {
+    "mtime": 1792541931.8254166,
+    "seen": 1794854752.4412346,
+    "ast_hash": "bb424498d6fd5d0e18eff2cb22973e5a",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/07-endpoints.png": {
+    "mtime": 1792541939.0241704,
+    "seen": 1794854752.4412386,
+    "ast_hash": "9de45461d48b3e6d19d30fcdbf8c422f",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/08-endpoint-etapa1.png": {
+    "mtime": 1792541950.706035,
+    "seen": 1794854752.4412434,
+    "ast_hash": "7d778a0c47219e9b4c3ccb28d97bf87f",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/09-endpoint-etapa2.png": {
+    "mtime": 1792541955.0040329,
+    "seen": 1794854752.4412484,
+    "ast_hash": "67cd929aa8ecdcf126809f722f1885e0",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/10-endpoint-etapa3.png": {
+    "mtime": 1792541956.3675098,
+    "seen": 1794854752.4412544,
+    "ast_hash": "f4f032532a0916228834b3dc90e7b969",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/11-endpoint-etapa4.png": {
+    "mtime": 1792541957.8087103,
+    "seen": 1794854752.4412599,
+    "ast_hash": "7beeec881e2b182c0eb9de93177cd4a3",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/12-endpoint-etapa5.png": {
+    "mtime": 1792541959.2527802,
+    "seen": 1794854752.4412644,
+    "ast_hash": "33983c967285731e9caf64eca2bdd9ce",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/14-mapear.png": {
+    "mtime": 1792541983.7051091,
+    "seen": 1794854752.441269,
+    "ast_hash": "fcad653f9e24ab72696d9e514d6da1c1",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/15-execucoes.png": {
+    "mtime": 1792541993.2181337,
+    "seen": 1794854752.4412735,
+    "ast_hash": "17730d5f7164e659a1f83e1058ef424f",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/16-execucao-detalhes.png": {
+    "mtime": 1792541998.275914,
+    "seen": 1794854752.441278,
+    "ast_hash": "10c97873aebca3f95c44164141ea68a8",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/17-editor-formulario-consulta.png": {
+    "mtime": 1792542046.5791261,
+    "seen": 1794854752.4412832,
+    "ast_hash": "4f18805f7eb1b4e6466a290fc9de31c8",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/18-consulta-ax-config.png": {
+    "mtime": 1792542041.902877,
+    "seen": 1794854752.4412882,
+    "ast_hash": "92530cc011ae4116498de7ad5c74b65a",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/19-etapa-integracao.png": {
+    "mtime": 1792542049.7427342,
+    "seen": 1794854752.441293,
+    "ast_hash": "0e8d825be6325a5b3296ed082f3d66b1",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/20-mapeamentos-novo.png": {
+    "mtime": 1792544177.184371,
+    "seen": 1794854752.441298,
+    "ast_hash": "66094472927492b2c0275d082f79184e",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/21-novo-mapeamento-tipo.png": {
+    "mtime": 1792543931.2306876,
+    "seen": 1794854752.4413023,
+    "ast_hash": "d074bd9bb795b2bfbe373027367ca441",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/22-novo-mapeamento-endpoint.png": {
+    "mtime": 1792543941.1811771,
+    "seen": 1794854752.4413075,
+    "ast_hash": "148bff2282eb77c95ca763e112511d1b",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/23-novo-mapeamento-entrada.png": {
+    "mtime": 1792544117.003257,
+    "seen": 1794854752.4413128,
+    "ast_hash": "b8031fd3a1a05e537764859933f201c5",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/24-novo-mapeamento-saida.png": {
+    "mtime": 1792543963.3901794,
+    "seen": 1794854752.4413176,
+    "ast_hash": "cb9d30a1d3b120024601b87bdb89bcc4",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/25-novo-mapeamento-resumo.png": {
+    "mtime": 1792543970.1204183,
+    "seen": 1794854752.4413228,
+    "ast_hash": "0f66d928256282406bd8ad08b305947c",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/26-mapeamentos-personalizados.png": {
+    "mtime": 1792543986.763793,
+    "seen": 1794854752.441328,
+    "ast_hash": "bf43a57b0a177932d0c04b5ba022634b",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/27-fonte-no-editor.png": {
+    "mtime": 1792544019.727529,
+    "seen": 1794854752.441333,
+    "ast_hash": "6db075f563c954d573b13b649d50e9be",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/28-etapa-automatica-tipo.png": {
+    "mtime": 1792544044.0818038,
+    "seen": 1794854752.4413378,
+    "ast_hash": "e7a6d4f2929c5c0715fa6bda0c5d798e",
+    "semantic_hash": ""
+  },
+  "apps/api/resources/docs/integracoes/imagens/29-etapa-automatica-entrada.png": {
+    "mtime": 1792544125.0938623,
+    "seen": 1794854752.441342,
+    "ast_hash": "a65d6128836a8904b82b181c7361993a",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Docs/LeadingHeading.php": {
+    "mtime": 1794855078.9117138,
+    "seen": 1794855537.4497828,
+    "ast_hash": "9def82aad80efc25c1deda9ad5c8a0de",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeCollectionDialog.vue": {
+    "mtime": 1794858132.3757415,
+    "seen": 1794858696.3266,
+    "ast_hash": "095d859077b199aaaae5d70b0af423dd",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/docsKnowledge/KnowledgeShortcutsDialog.vue": {
+    "mtime": 1794855381.3639925,
+    "seen": 1794855539.1701064,
+    "ast_hash": "2118c5306b86ecb29241e63ec355f820",
+    "semantic_hash": ""
+  },
+  "apps/web/src/docsKnowledge/markdownIO.spec.ts": {
+    "mtime": 1794856444.5466404,
+    "seen": 1794857837.5675762,
+    "ast_hash": "da0ec507b60b8bb9907c9bde87921b91",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Flow/StageVisibility.php": {
+    "mtime": 1794858085.9536946,
+    "seen": 1794858695.6923776,
+    "ast_hash": "6ec1cf681f2b6976d0194a557c530da2",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Http/Controllers/Api/V1/DirectoryPeopleController.php": {
+    "mtime": 1794857628.8152144,
+    "seen": 1794857836.8697412,
+    "ast_hash": "476d436867841bdd7ae7b43ded67700a",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Support/PeopleOptions.php": {
+    "mtime": 1794857616.581212,
+    "seen": 1794857837.1405075,
+    "ast_hash": "2f0ecf94733a9597f1c762fa888399d6",
+    "semantic_hash": ""
+  },
+  "apps/web/src/views/docsKnowledge/DocsKnowledgeAdminHome.spec.ts": {
+    "mtime": 1794858167.3025775,
+    "seen": 1794858696.5321105,
+    "ast_hash": "a286d9ec88af18c559fa6555b707c712",
+    "semantic_hash": ""
+  },
+  "apps/api/app/Runtime/StageVisibility.php": {
+    "mtime": 1794858477.869317,
+    "seen": 1794858695.893626,
+    "ast_hash": "e78b66cc029174aeeb88047476f634aa",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/StageVisibilityEditingTest.php": {
+    "mtime": 1794857845.8625264,
+    "seen": 1794858696.190764,
+    "ast_hash": "574d972bde210d85fcb5276458449209",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Unit/StageVisibilityTest.php": {
+    "mtime": 1794857773.2608924,
+    "seen": 1794858696.242304,
+    "ast_hash": "368d50cc1594db3056155d807445dd52",
+    "semantic_hash": ""
+  },
   "apps/web/package-lock.json": {
-    "mtime": 1794584900.4253554,
-    "seen": 1794584909.171615,
-    "ast_hash": "7487af82812ee8ec963dd552f66be94c",
+    "mtime": 1794852086.6879566,
+    "seen": 1794854752.5279121,
+    "ast_hash": "ced8297b4d6fbbef5260f21663ebddc8",
     "semantic_hash": ""
   }
 }

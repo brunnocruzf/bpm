@@ -4,6 +4,7 @@ namespace App\Runtime;
 
 use App\Decision\DecisionRuntime;
 use App\Flow\AssignmentRule;
+use App\Flow\RequesterSeparation;
 use App\Forms\ProcessedSubmission;
 use App\Forms\SubmissionContext;
 use App\Models\ProcessDefinitionVersion;
@@ -37,9 +38,34 @@ class AssignmentResolver
     /**
      * Decisão para a tarefa que o engine acabou de criar. Sem regra, o grupo é a raia.
      *
-     * @return array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, decision?:array<string,mixed>|null}
+     * @return array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, decision?:array<string,mixed>|null, separation?:array{from:string,to:string}}
      */
     public function forTask(ProcessStageVersion $stage, ProcessInstance $instance): array
+    {
+        $assignment = $this->decide($stage, $instance);
+        $separation = RequesterSeparation::of($stage);
+        if ($separation === null || $assignment['assigneeId'] !== null || $assignment['group'] === null) {
+            return $assignment;
+        }
+        // segregação de funções: se só quem abriu a solicitação poderia executar a tarefa do grupo, ela vai à contingência
+        $fallback = $separation['fallbackGroup'];
+        if ($fallback !== null && $fallback !== $assignment['group'] && ! $this->hasOtherWorker($assignment['group'], $instance->requester_id)) {
+            $assignment['separation'] = ['from' => $assignment['group'], 'to' => $fallback];
+            $assignment['group'] = $fallback;
+        }
+
+        return $assignment;
+    }
+
+    /** Há no grupo alguém, além de quem abriu a solicitação, que possa executar tarefas? */
+    private function hasOtherWorker(string $group, string $requesterId): bool
+    {
+        return User::where('is_active', true)->where('id', '!=', $requesterId)->whereJsonContains('groups', $group)->get()
+            ->contains(fn (User $u) => $u->account_enabled !== false && $u->hasRole('task_worker') && $u->inGroup($group));
+    }
+
+    /** @return array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, decision?:array<string,mixed>|null, separation?:array{from:string,to:string}} */
+    private function decide(ProcessStageVersion $stage, ProcessInstance $instance): array
     {
         $rule = AssignmentRule::of($stage);
         if ($rule === null) {

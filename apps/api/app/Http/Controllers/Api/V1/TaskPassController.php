@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\TaskProjection;
 use App\Runtime\Access;
+use App\Runtime\StageVisibility;
 use App\Runtime\RuntimePresenter;
 use App\Runtime\TaskPassing;
 use App\Support\ApiProblem;
@@ -39,6 +40,7 @@ class TaskPassController extends ApiController
         if (! $task || ! Access::canViewInstance($this->user(), $task->instance)) {
             throw ApiProblem::notFound('Tarefa não encontrada ou sem permissão de acesso.');
         }
+        StageVisibility::assertTaskVisible($this->user(), $task); // ADR-0029
 
         return $task;
     }

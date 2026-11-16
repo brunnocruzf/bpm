@@ -2,12 +2,13 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { ApiError } from './api/http'
 import { auth } from './auth'
 import { useSession } from './stores/session'
-import { docsRoutes } from './docs/catalog'
+import { docsKnowledgeRoute } from './docsKnowledge/catalog'
 import { canOpen } from './permissions'
 
 const routes: RouteRecordRaw[] = [
-  // portal de documentação de integrações: pública, antes do layout autenticado
-  docsRoutes,
+  // Base de conhecimento (/docs): pública, antes do layout autenticado. Substitui o portal estático de integrações
+  // (src/docs): a coleção "integracoes" agora vem da API, e o caminho estático /docs/integracoes vencia a rota da Base
+  docsKnowledgeRoute,
   // restauração em andamento: pública, a API responde sem banco
   { path: '/manutencao', name: 'maintenance', component: () => import('./views/MaintenanceView.vue'), meta: { public: true } },
   // login: Microsoft Entra ID e conta local. Visitante (ambiente de demonstração) e SuperAdmin (emergência) têm

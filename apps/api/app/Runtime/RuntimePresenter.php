@@ -34,9 +34,11 @@ class RuntimePresenter
     ) {}
 
     /** @return array<string,mixed> */
-    public function instanceSummary(ProcessInstance $i): array
+    public function instanceSummary(ProcessInstance $i, ?User $viewer = null, ?array $hiddenKeys = null): array
     {
+        $hiddenKeys ??= $viewer ? StageVisibility::hiddenKeys($viewer, $i) : []; // ADR-0029: etapa oculta não aparece em "onde está"
         $active = $i->relationLoaded('tasks') ? $i->tasks->filter(fn ($t) => $t->isActive()) : $i->tasks()->whereIn('status', TaskProjection::ACTIVE)->with('assignee')->get();
+        $active = $active->reject(fn ($t) => in_array($t->stage_key, $hiddenKeys, true));
 
         return [
             'id' => $i->id,
@@ -69,14 +71,19 @@ class RuntimePresenter
     public function instanceDetail(ProcessInstance $i, User $user): array
     {
         $i->load('catalog', 'definitionVersion', 'tasks.assignee', 'tasks.completedByUser');
-        $submissions = FormSubmission::where('process_instance_id', $i->id)->with('stage')->orderBy('created_at')->get();
-        $completedElements = $i->tasks->where('status', TaskProjection::COMPLETED)->map(fn ($t) => $t->stage_key)->unique()->values()->all();
-        $activeElements = $i->tasks->filter(fn ($t) => $t->isActive())->map(fn ($t) => $t->stage_key)->unique()->values()->all();
+        // ADR-0029: o que é de etapa oculta para este usuário não sai daqui (tarefas, respostas, aprovações, anexos, diagrama)
+        $hidden = StageVisibility::hiddenKeys($user, $i);
+        $hiddenTaskIds = StageVisibility::hiddenTaskIds($i, $hidden);
+        $visibleTasks = $i->tasks->reject(fn ($t) => in_array($t->stage_key, $hidden, true));
+        $submissions = FormSubmission::where('process_instance_id', $i->id)->with('stage')->orderBy('created_at')->get()
+            ->reject(fn ($s) => in_array($s->stage?->stage_key, $hidden, true));
+        $completedElements = $visibleTasks->where('status', TaskProjection::COMPLETED)->map(fn ($t) => $t->stage_key)->unique()->values()->all();
+        $activeElements = $visibleTasks->filter(fn ($t) => $t->isActive())->map(fn ($t) => $t->stage_key)->unique()->values()->all();
 
         return [
-            ...$this->instanceSummary($i),
-            'tasks' => $i->tasks->map(fn ($t) => $this->taskSummary($t, $user, false))->all(),
-            'submissions' => $submissions->map(fn ($s) => [
+            ...$this->instanceSummary($i, $user, $hidden),
+            'tasks' => $visibleTasks->values()->map(fn ($t) => $this->taskSummary($t, $user, false))->all(),
+            'submissions' => $submissions->values()->map(fn ($s) => [
                 'id' => $s->id,
                 'stageKey' => $s->stage?->stage_key,
                 'stageName' => $s->stage?->name,
@@ -84,21 +91,25 @@ class RuntimePresenter
                 'revision' => $s->revision,
                 'createdAt' => $s->created_at->toIso8601String(),
             ])->all(),
-            'history' => $this->history($i, $user),
-            'approvals' => ApprovalPresenter::panel($i, $user), // N11
-            'calls' => CallPresenter::children($i, $user), // N12: filhas abertas por "Chamar fluxo"
+            'history' => $this->history($i, $user, null, $hidden),
+            'approvals' => ApprovalPresenter::panel($i, $user, $hidden), // N11
+            'calls' => CallPresenter::children($i, $user, $hidden), // N12: filhas abertas por "Chamar fluxo"
             'calledBy' => CallPresenter::parent($i, $user),
-            'waiting' => CallPresenter::waiting($i),
+            'waiting' => CallPresenter::waiting($i, $hidden),
             'comments' => app(InstanceComments::class)->present($i, $user),
-            'attachments' => $i->attachments()->orderBy('created_at')->get()->map(fn ($a) => AttachmentService::present($a))->all(),
+            'attachments' => $i->attachments()->orderBy('created_at')->get()
+                ->reject(fn ($a) => $a->task_projection_id !== null && in_array($a->task_projection_id, $hiddenTaskIds, true))
+                ->values()->map(fn ($a) => AttachmentService::present($a))->all(),
             'supplierActions' => $this->actions->present($i, true),
             'diagram' => [
-                'bpmnXml' => $i->definitionVersion->bpmn_xml,
+                'bpmnXml' => StageVisibility::maskDiagram((string) $i->definitionVersion->bpmn_xml, $i, $hidden),
                 'activeElements' => $activeElements,
                 'completedElements' => array_values(array_diff($completedElements, $activeElements)),
                 'endElement' => $i->end_stage_key,
             ],
-            'pendingCommands' => EngineCommand::where('process_instance_id', $i->id)->whereNotIn('state', [EngineCommand::CONFIRMED])->get(['id', 'command', 'state', 'attempts'])->toArray(),
+            'pendingCommands' => EngineCommand::where('process_instance_id', $i->id)->whereNotIn('state', [EngineCommand::CONFIRMED])
+                ->when($hiddenTaskIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('task_projection_id')->orWhereNotIn('task_projection_id', $hiddenTaskIds)))
+                ->get(['id', 'command', 'state', 'attempts'])->toArray(),
             'cancel' => app(InstanceCancellation::class)->info($i, $user),
             'cancellation' => app(InstanceCancellation::class)->present($i),
         ];
@@ -202,8 +213,9 @@ class RuntimePresenter
     }
 
     /** @return list<array<string,mixed>> */
-    public function history(ProcessInstance $instance, User $user, ?TaskProjection $exclude = null): array
+    public function history(ProcessInstance $instance, User $user, ?TaskProjection $exclude = null, ?array $hiddenKeys = null): array
     {
+        $hiddenKeys ??= StageVisibility::hiddenKeys($user, $instance); // ADR-0029
         $instance->loadMissing('definitionVersion');
         $stages = $instance->definitionVersion->stages()->get()->keyBy('stage_key');
         $canSensitive = Permissions::allows($user, Permissions::DATA_SENSITIVE);
@@ -219,6 +231,9 @@ class RuntimePresenter
 
         foreach ($submissions as $submission) {
             if ($submission->task_projection_id && in_array($submission->task_projection_id, $hiddenVotes, true)) {
+                continue;
+            }
+            if (in_array($submission->stage?->stage_key, $hiddenKeys, true)) {
                 continue;
             }
             $allowed = $canSensitive || $submission->author_id === $user->id;
@@ -244,7 +259,7 @@ class RuntimePresenter
 
         $submissionTaskIds = $submissions->pluck('task_projection_id')->filter()->all();
         foreach (TaskProjection::where('process_instance_id', $instance->id)->where('status', TaskProjection::COMPLETED)
-            ->whereNotIn('id', $submissionTaskIds)->orderBy('completed_at')->get() as $task) {
+            ->whereNotIn('id', $submissionTaskIds)->whereNotIn('stage_key', $hiddenKeys)->orderBy('completed_at')->get() as $task) {
             $history[] = $this->systemHistoryEntry(
                 'task:'.$task->id,
                 $task->stage_key,
@@ -257,6 +272,9 @@ class RuntimePresenter
             ->whereIn('action', ['integration.completed', 'integration.failed', 'engine.command_failed'])
             ->orderBy('occurred_at')->get() as $event) {
             $stageKey = $event->stage_key ?: (string) ($event->data['stageKey'] ?? '');
+            if ($stageKey !== '' && in_array($stageKey, $hiddenKeys, true)) {
+                continue;
+            }
             $history[] = $this->systemHistoryEntry(
                 'event:'.$event->id,
                 $stageKey,
@@ -299,9 +317,11 @@ class RuntimePresenter
     }
 
     /** @return list<array<string,mixed>> */
-    public function timeline(ProcessInstance $i, ?User $viewer = null): array
+    public function timeline(ProcessInstance $i, ?User $viewer = null, ?array $hiddenKeys = null): array
     {
-        $approval = ApprovalPresenter::timeline($i, $viewer); // N11: votos, sem o sentido do voto até a decisão
+        $hiddenKeys ??= $viewer ? StageVisibility::hiddenKeys($viewer, $i) : []; // ADR-0029
+        $hiddenTaskIds = StageVisibility::hiddenTaskIds($i, $hiddenKeys);
+        $approval = ApprovalPresenter::timeline($i, $viewer, $hiddenKeys); // N11: votos, sem o sentido do voto até a decisão
         /** @var list<array{at:string,type:string,title:string,detail:string,taskId?:string,commentId?:string}> $events */
         $events = [[
             'at' => $i->started_at->toIso8601String(), 'type' => 'started',
@@ -311,6 +331,9 @@ class RuntimePresenter
         $moving = EngineCommand::where('process_instance_id', $i->id)->where('command', EngineCommand::MOVE)
             ->whereNotIn('state', [EngineCommand::CONFIRMED, EngineCommand::FAILED])->pluck('task_projection_id')->flip();
         foreach ($i->tasks()->with('assignee', 'completedByUser')->get() as $t) {
+            if (in_array($t->stage_key, $hiddenKeys, true)) {
+                continue;
+            }
             if (in_array($t->id, $approval['taskIds'], true)) {
                 continue; // a tarefa de um aprovador aparece como voto da rodada
             }
@@ -335,6 +358,8 @@ class RuntimePresenter
         }
         $labels = [
             'task.assignment_fallback' => 'Responsável indisponível: tarefa enviada ao grupo de contingência',
+            'task.requester_only_member' => 'Quem abriu a solicitação era o único que poderia executar a etapa: tarefa enviada ao grupo de contingência',
+            'task.requester_blocked' => 'Quem abriu a solicitação tentou executar a própria etapa: recusado',
             'task.claimed' => 'Tarefa assumida', 'task.released' => 'Tarefa liberada', 'task.reassigned' => 'Tarefa reatribuída',
             'supplier_action.completed' => 'Ação do plano concluída', 'integration.completed' => 'Integração executada', 'integration.failed' => 'Falha de integração (nova tentativa agendada)',
             'engine.command_failed' => 'Falha ao comunicar com o engine',
@@ -344,6 +369,9 @@ class RuntimePresenter
             'instance.migrated' => 'Solicitação passou para outra versão', 'instance.migration_undone' => 'Solicitação voltou para a versão anterior',
         ];
         foreach (AuditEvent::where('process_instance_id', $i->id)->whereIn('action', array_keys($labels))->orderBy('occurred_at')->get() as $e) {
+            if (StageVisibility::eventHidden($e, $hiddenKeys, $hiddenTaskIds)) {
+                continue;
+            }
             $detail = $e->action === 'instance.cancel_requested' ? trim(($e->actor_name ?? '').' · Motivo: '.($e->data['reason'] ?? ''), ' ·') : ($e->actor_name ?? '');
             $title = $labels[$e->action];
             if ($e->action === 'task.reassigned' && ($e->data['by'] ?? null) === 'self') { // M13
@@ -394,7 +422,7 @@ class RuntimePresenter
         }
         array_push($events, ...$approval['events']);
         if ($viewer) {
-            array_push($events, ...CallPresenter::timeline($i, $viewer)); // N12
+            array_push($events, ...CallPresenter::timeline($i, $viewer, $hiddenKeys)); // N12
         }
         if ($i->ended_at) {
             $events[] = ['at' => $i->ended_at->toIso8601String(), 'type' => 'ended', 'title' => 'Solicitação encerrada', 'detail' => StageCatalog::END_RESULTS[$i->result] ?? (string) $i->result];

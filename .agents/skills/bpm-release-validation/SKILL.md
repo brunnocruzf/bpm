@@ -36,7 +36,7 @@ Use Playwright ou Chrome DevTools para fluxos de navegador, acessibilidade, rede
 
 ### Documentação e contratos
 
-- Após alterar uma fonte coberta por `apps/web/scripts/sync-docs.mjs`, execute `npm --prefix apps/web run docs:sync` e revise somente as cópias esperadas.
+- Após alterar um guia de `docs/` coberto por `apps/api/scripts/sync-docs.mjs`, execute `node apps/api/scripts/sync-docs.mjs` e revise somente as cópias esperadas em `apps/api/resources/docs`; o `php artisan docs:import` as leva para a Base de conhecimento.
 - Ao alterar rotas ou payloads, confira `apps/api/openapi.yaml`, tipos em `apps/web/src/api`, validação servidor e testes de contrato.
 - Ao alterar regras arquiteturais, atualize a ADR correspondente e documentos derivados necessários.
 

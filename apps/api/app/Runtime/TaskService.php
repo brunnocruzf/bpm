@@ -37,8 +37,19 @@ class TaskService
         private readonly AssignmentResolver $assignments,
     ) {}
 
+    /** Segregação de funções (config.separation): a recusa entra na auditoria, fora da transação que ela cancelaria. */
+    private function refuseRequester(User $user, TaskProjection $task, string $action): void
+    {
+        if ($block = Access::requesterBlock($user, $task)) {
+            AuditLogger::record('task.requester_blocked', 'task_projection', $task->id, ['action' => $action, 'stage' => $task->name], $task->process_instance_id, context: ['object_name' => $task->name]);
+            throw ApiProblem::forbidden($block['message'], $block['code']);
+        }
+    }
+
     public function claim(User $user, TaskProjection $task): TaskProjection
     {
+        $this->refuseRequester($user, $task, 'claim');
+
         return DB::transaction(function () use ($user, $task) {
             $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
             if ($task->assignee_id === $user->id && $task->status === TaskProjection::CLAIMED) {
@@ -157,6 +168,9 @@ class TaskService
     /** @param array<string,mixed> $data */
     public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false, array $audit = []): TaskProjection
     {
+        if (! $asTester) {
+            $this->refuseRequester($user, $task, 'complete');
+        }
         [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester, $audit) {
             $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
             if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {

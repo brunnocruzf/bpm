@@ -16,6 +16,9 @@ use App\Http\Controllers\Api\V1\AttachmentController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BusinessCalendarController;
 use App\Http\Controllers\Api\V1\DefinitionController;
+use App\Http\Controllers\Api\V1\DirectoryPeopleController;
+use App\Http\Controllers\Api\V1\DocsAdminController;
+use App\Http\Controllers\Api\V1\DocsController;
 use App\Http\Controllers\Api\V1\DraftEditLockController;
 use App\Http\Controllers\Api\V1\DraftHistoryController;
 use App\Http\Controllers\Api\V1\DraftTestController;
@@ -74,6 +77,14 @@ Route::prefix('v1')->group(function () {
         Route::get('public/branding', [PublicController::class, 'branding']);
         Route::get('public/branding/assets/{id}', [PublicController::class, 'brandingAsset'])->whereUuid('id');
         Route::get('public/auth-config', [PublicController::class, 'authConfig']);
+        // Base de conhecimento (/docs): leitura pública, sem login. As rotas fixas vêm antes de {collection}.
+        Route::prefix('docs')->controller(DocsController::class)->group(function () {
+            Route::get('', 'home');
+            Route::get('search', 'search');
+            Route::get('assets/{id}', 'asset')->whereUuid('id');
+            Route::get('{collection}', 'collection')->where('collection', '[a-z0-9-]+');
+            Route::get('{collection}/{slug}', 'page')->where(['collection' => '[a-z0-9-]+', 'slug' => '[a-z0-9-]+']);
+        });
     });
 
     // Login SuperAdmin (acesso de emergência): limite por rota + limite/bloqueio por usuário e IP no serviço.
@@ -242,6 +253,7 @@ Route::prefix('v1')->group(function () {
         Route::get('attachments/{id}/url', [AttachmentController::class, 'url'])->whereUuid('id');
         Route::get('lookups/{source}', [LookupController::class, 'show'])->middleware('throttle:120,1');
         Route::get('form-people', [FormPeopleController::class, 'index'])->middleware('throttle:120,1');
+        Route::get('directory/people', [DirectoryPeopleController::class, 'index'])->middleware('throttle:120,1'); // editor de fluxos: visibilidade da etapa (ADR-0029)
 
         // Administração
         Route::get('admin/integrations', [AdminController::class, 'integrations']);
@@ -365,6 +377,25 @@ Route::prefix('v1')->group(function () {
         // Notificações (processes.manage): entregas, dead-letter e reprocessamento
         Route::get('admin/notifications', [NotificationController::class, 'index']);
         Route::post('admin/notifications/{id}/retry', [NotificationController::class, 'retry'])->whereUuid('id');
+
+        // Base de conhecimento (/docs): escrita só para Bpm.Admin (docs.manage); a leitura é pública, acima
+        Route::prefix('docs')->controller(DocsAdminController::class)->middleware('throttle:60,1')->group(function () {
+            Route::post('collections', 'createCollection');
+            Route::patch('collections/{collection}', 'updateCollection');
+            Route::delete('collections/{collection}', 'deleteCollection');
+            Route::post('assets', 'uploadAsset');
+            Route::put('shortcuts', 'saveShortcuts');
+            Route::post('{collection}/pages', 'createPage');
+            Route::patch('{collection}/{slug}', 'movePage');
+            Route::delete('{collection}/{slug}', 'deletePage');
+            Route::get('{collection}/{slug}/draft', 'draft');
+            Route::put('{collection}/{slug}/draft', 'saveDraft')->middleware('throttle:240,1');
+            Route::delete('{collection}/{slug}/draft', 'discardDraft');
+            Route::post('{collection}/{slug}/publish', 'publish');
+            Route::get('{collection}/{slug}/versions', 'versions');
+            Route::get('{collection}/{slug}/versions/{n}', 'version')->whereNumber('n');
+            Route::post('{collection}/{slug}/versions/{n}/restore', 'restore')->whereNumber('n');
+        });
 
         // Regras de decisão editáveis (N13, processes.manage)
         Route::prefix('admin/decision-tables')->controller(DecisionTableController::class)->group(function () {

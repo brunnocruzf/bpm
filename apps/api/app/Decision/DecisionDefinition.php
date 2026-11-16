@@ -86,7 +86,7 @@ final class DecisionDefinition
                 }
                 $text = $text === null ? null : trim((string) $text);
                 try {
-                    DecisionCell::parse($text, $types[(string) $key]);
+                    DecisionCell::parse($text, $types[(string) $key], true);
                 } catch (InvalidArgumentException $e) {
                     $errors["rows.$n.conditions.$key"][] = "Linha $number, ".self::label($inputs, (string) $key).': '.$e->getMessage();
                 }
@@ -131,6 +131,14 @@ final class DecisionDefinition
         foreach ($def['rows'] as $n => $row) {
             if (trim((string) $row['result']) === '') {
                 $problems[] = 'Linha '.($n + 1).': preencha o resultado.';
+            }
+            // rascunho antigo com "5.000" (ponto de milhar sem vírgula): não publica sem corrigir
+            foreach ($def['inputs'] as $in) {
+                try {
+                    DecisionCell::parse($row['conditions'][$in['key']] ?? null, (string) $in['type'], true);
+                } catch (InvalidArgumentException $e) {
+                    $problems[] = 'Linha '.($n + 1).', '.$in['label'].': '.$e->getMessage();
+                }
             }
         }
 

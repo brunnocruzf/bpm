@@ -107,7 +107,7 @@ Os papéis efetivos são os App Roles do token somados aos mapeamentos explícit
 
 ## Rotas da SPA
 
-`/` catálogo · `/flows/:flowKey/edit` editor (Etapas · Formulários · Diagrama · Configurações) · `/flows/:flowKey/start` · `/flows/:flowKey/results` · `/tasks` e `/tasks/:id` · `/instances/:id` · `/monitor` · `/admin/*` (grupos, integrações e entregas) · `/login` (só Entra e usuário local), `/login/local`, `/demo` (visitante) e `/superadmin` (emergência) — os dois últimos sem link na tela de login; `/login/visitante` e `/login/superadmin` redirecionam (ADR-0022) · portal de documentação embutido (`apps/web/src/docs`, sincronizado de `docs/` por `apps/web/scripts/sync-docs.mjs`).
+`/` catálogo · `/flows/:flowKey/edit` editor (Etapas · Formulários · Diagrama · Configurações) · `/flows/:flowKey/start` · `/flows/:flowKey/results` · `/tasks` e `/tasks/:id` · `/instances/:id` · `/monitor` · `/admin/*` (grupos, integrações e entregas) · `/login` (só Entra e usuário local), `/login/local`, `/demo` (visitante) e `/superadmin` (emergência) — os dois últimos sem link na tela de login; `/login/visitante` e `/login/superadmin` redirecionam (ADR-0022) · Base de conhecimento pública em `/docs` (`apps/web/src/docsKnowledge`; o conteúdo mora na API e é importado de `docs/` por `php artisan docs:import`, a partir de `apps/api/resources/docs`, gerada por `apps/api/scripts/sync-docs.mjs`).
 
 Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENV_LABEL` e `VITE_APP_VERSION` (gravada pelo build da imagem; ADR-0023).
 
