@@ -542,6 +542,9 @@ export interface InstanceSummary {
   dueAt?: string | null
 }
 
+/** Motivo de uma ação bloqueada na tarefa (missing_role, not_in_group, assigned_to_other, task_closed, not_tester, reassign_forbidden). */
+export interface TaskBlock { code: string; message: string }
+
 export interface TaskSummary {
   id: string
   name: string
@@ -561,7 +564,11 @@ export interface TaskSummary {
   canClaim: boolean
   canRelease: boolean
   canReassign: boolean
-  /** M13: quem assumiu pode passar a tarefa a um colega do mesmo grupo */
+  /** por que a conta não pode trabalhar, assumir ou reatribuir; null quando pode. A mensagem vem pronta em pt-BR. */
+  workBlock?: TaskBlock | null
+  claimBlock?: TaskBlock | null
+  reassignBlock?: TaskBlock | null
+  /** M13:quem assumiu pode passar a tarefa a um colega do mesmo grupo */
   canPass?: boolean
   /** M09: a etapa permite devolver e quem pergunta pode executá-la */
   canReturn?: boolean
@@ -1019,6 +1026,8 @@ export interface ReportJobView {
 export interface UserNotification {
   id: string
   type: 'task_assigned' | 'task_reassigned' | 'task_passed' | 'task_returned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
+    | 'instance_comment_mentioned' | 'instance_commented' | 'approval_decided' | 'approval_cancelled' | 'comment_hidden' | 'integration_failed' | 'instance_waiting_fix' | 'call_flow_failed'
+  /** pronto na API; o front não monta o texto */
   title: string
   /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado" */
   subtitle: string | null

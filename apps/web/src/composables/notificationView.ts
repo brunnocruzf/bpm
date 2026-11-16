@@ -11,8 +11,17 @@ const ICONS: Record<string, string> = {
   task_escalated: 'pi-exclamation-triangle',
   instance_cancelled: 'pi-times-circle',
   instance_ended: 'pi-check-circle',
+  instance_comment_mentioned: 'pi-comments',
+  instance_commented: 'pi-comments',
+  approval_decided: 'pi-check-circle',
+  approval_cancelled: 'pi-check-circle',
+  comment_hidden: 'pi-eye-slash',
+  integration_failed: 'pi-exclamation-triangle',
+  instance_waiting_fix: 'pi-wrench',
+  call_flow_failed: 'pi-exclamation-triangle',
 }
-export const notificationIcon = (n: UserNotification) => ICONS[n.type] ?? 'pi-bell'
+/** A aprovação reprovada usa o X; a API só diz isso no fim do título: "Aprovação concluída: {etapa} (reprovada)". */
+export const notificationIcon = (n: UserNotification) => (n.type === 'approval_decided' && /\(reprovada\)\s*$/.test(n.title) ? 'pi-times-circle' : ICONS[n.type] ?? 'pi-bell')
 
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()

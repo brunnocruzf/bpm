@@ -82,8 +82,11 @@ class TaskPassing
             throw ApiProblem::validation(['justification' => ['Escreva a justificativa com 10 a 500 caracteres.']]);
         }
         $target = User::where('id', $targetUserId)->where('is_active', true)->first();
-        if (! $target || $target->id === $user->id || ! $target->inGroup($task->candidate_group) || ! $target->hasRole('task_worker')) {
-            throw ApiProblem::validation(['userId' => ['Escolha um colega ativo do grupo responsável pela etapa.']]);
+        if ($target && $target->id === $user->id) {
+            throw ApiProblem::validation(['userId' => ['Escolha um colega: não dá para passar a tarefa a você mesmo.']]);
+        }
+        if ($block = Access::targetBlock($target ?? User::find($targetUserId), $task)) {
+            throw ApiProblem::validation(['userId' => [$block['message']]]);
         }
 
         return DB::transaction(function () use ($user, $task, $target, $justification) {

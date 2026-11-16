@@ -29,6 +29,12 @@ class InAppNotifier
         'instance.comment_mentioned' => 'instance_comment_mentioned',
     ];
 
+    /** Tipos que não vêm de um e-mail (títulos próprios). A coluna `type` aceita 40 caracteres: um teste confere todos. */
+    public const DIRECT_TYPES = [
+        'task_reassigned', 'task_passed', 'task_returned', 'instance_commented', 'approval_decided', 'approval_cancelled', 'comment_hidden',
+        'integration_failed', 'instance_waiting_fix', 'call_flow_failed',
+    ];
+
     public function __construct(private readonly TeamsNotifier $teams) {}
 
     /**
@@ -113,6 +119,15 @@ class InAppNotifier
             'instance_cancelled' => 'Solicitação cancelada',
             'instance_ended' => 'Solicitação encerrada',
             'instance_comment_mentioned' => 'Mencionou você',
+            'instance_commented' => 'Novo comentário',
+            'approval_decided' => 'Aprovação concluída: '.$stage,
+            'approval_cancelled' => 'Decisão já tomada: '.$stage,
+            'comment_hidden' => 'Seu comentário foi ocultado',
+            'integration_failed' => 'Integração falhou: '.$stage,
+            'instance_waiting_fix' => 'Solicitação aguardando uma correção',
+            'call_flow_failed' => 'Fluxo chamado não terminou: '.$stage,
+            'migration_finished' => 'Migração de versão',
+            'draft_taken' => 'Edição do rascunho assumida',
             default => 'Notificação',
         };
     }

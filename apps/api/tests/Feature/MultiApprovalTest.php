@@ -12,11 +12,13 @@ use App\Forms\FormioBuilder as F;
 use App\Models\ApprovalRound;
 use App\Models\AuditEvent;
 use App\Models\EngineCommand;
+use App\Models\NotificationMessage;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion as S;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Support\FakeFlowable;
@@ -124,6 +126,18 @@ class MultiApprovalTest extends TestCase
         $this->assertSame([2, 0], [$decisive['aprovacao_aprovar_aprovacoes'], $decisive['aprovacao_aprovar_reprovacoes']]);
         $cancel = AuditEvent::where('action', 'approval.vote_cancelled')->sole();
         $this->assertSame('decisão já tomada', $cancel->data['reason']);
+
+        // avisos: o solicitante recebe e-mail e sino com o resultado agregado; quem não respondeu recebe só o sino, e ninguém vê voto
+        $titleDecided = 'Aprovação concluída: Avaliação de urgência (aprovada)';
+        $bell = UserNotification::where('type', 'approval_decided')->get();
+        $this->assertSame([$this->dev('cq')->id, $titleDecided], [$bell->sole()->user_id, $bell->sole()->title]);
+        $mail = NotificationMessage::where('event', 'approval.decided')->sole();
+        $this->assertSame($this->dev('cq')->id, $mail->recipient_user_id);
+        $this->assertStringContainsString('Aprovada por 2 de 3', $mail->body);
+        $this->assertStringNotContainsString('Motivo.', $mail->body);
+        $cancelled = UserNotification::where('type', 'approval_cancelled')->get();
+        $this->assertSame([$c->assignee_id, 'Decisão já tomada: Avaliação de urgência — sua resposta não é mais necessária'], [$cancelled->sole()->user_id, $cancelled->sole()->title]);
+        $this->assertSame(0, NotificationMessage::where('recipient_user_id', $c->assignee_id)->where('event', 'approval.decided')->count());
 
         // a tarefa que sobrou não aceita mais resposta
         $this->vote($c, 'aprovar')->assertStatus(409);

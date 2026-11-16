@@ -9,6 +9,7 @@ use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Notifications\Notifier;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use Illuminate\Support\Str;
@@ -140,6 +141,7 @@ class ApprovalRounds
                 MultiApproval::variable($round->stage_key, 'reprovacoes') => $rejections,
             ];
             $this->cancelRemaining($round, $task, $instance);
+            $this->notifyDecided($round, $instance, $user);
         }
 
         return $vars;
@@ -153,7 +155,32 @@ class ApprovalRounds
             AuditLogger::record('approval.vote_cancelled', 'task_projection', $other->id, [
                 'reason' => self::CANCEL_REASON, 'stageName' => $round->stage_name, 'userId' => $other->assignee_id, 'userName' => $other->assignee?->name,
             ], $instance->id, context: ['stage_key' => $round->stage_key, 'object_name' => $other->name]);
+            $this->notifyCancelled($round, $other);
         }
+    }
+
+    /**
+     * Aprovação decidida: o solicitante recebe e-mail e sino com o resultado agregado ("Aprovado por 2 de 3"), sem o voto de ninguém.
+     */
+    private function notifyDecided(ApprovalRound $round, ProcessInstance $instance, User $actor): void
+    {
+        if ($instance->requester_id === $actor->id) {
+            return; // quem fez a ação não é avisado do que fez
+        }
+        $instance->loadMissing('catalog');
+        $approved = $round->result === MultiApproval::RESULT_APPROVED;
+        $summary = $approved ? 'Aprovada por '.$round->approvals.' de '.$round->total : 'Reprovada por '.$round->rejections.' de '.$round->total;
+        $title = 'Aprovação concluída: '.$round->stage_name.($approved ? ' (aprovada)' : ' (reprovada)');
+        app(Notifier::class)->notifyUsers([$instance->requester_id], 'approval_decided', $title, $instance->id, null, 'approval.decided:'.$round->id, [
+            'event' => 'approval.decided', 'subject' => $title.' · '.$instance->number,
+            'body' => 'A etapa «'.$round->stage_name.'» da solicitação '.$instance->number.' ('.($instance->catalog->name ?? '').') foi decidida. '.$summary.'. Acompanhe (login necessário): '.app(Notifier::class)->link('/instances/'.$instance->id),
+        ]);
+    }
+
+    /** A tarefa de quem não respondeu saiu da caixa: "decisão já tomada" (só sino). */
+    private function notifyCancelled(ApprovalRound $round, TaskProjection $task): void
+    {
+        app(Notifier::class)->notifyUsers([$task->assignee_id], 'approval_cancelled', 'Decisão já tomada: '.$round->stage_name.' — sua resposta não é mais necessária', $task->process_instance_id, null, 'approval.cancelled:'.$task->id);
     }
 
     /** Tarefa da rodada que o motor removeu depois da decisão: registra o cancelamento com o motivo. */
@@ -167,6 +194,7 @@ class ApprovalRounds
         AuditLogger::record('approval.vote_cancelled', 'task_projection', $task->id, [
             'reason' => self::CANCEL_REASON, 'stageName' => $round->stage_name, 'userId' => $task->assignee_id, 'userName' => $task->assignee?->name,
         ], $task->process_instance_id, context: ['stage_key' => $round->stage_key, 'object_name' => $task->name]);
+        $this->notifyCancelled($round, $task);
 
         return true;
     }

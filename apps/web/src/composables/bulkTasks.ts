@@ -39,6 +39,13 @@ export function listNumbers(tasks: TaskSummary[]): string {
   return `${numbers.slice(0, 3).join(', ')} e outras ${numbers.length - 3}`
 }
 
+/** O motivo da API, quando todas as selecionadas estão bloqueadas pelo mesmo; com motivos diferentes, a barra fica no texto genérico. */
+function sameBlock(tasks: TaskSummary[], field: 'claimBlock' | 'reassignBlock'): string | null {
+  const messages = new Set(tasks.map((t) => t[field]?.message ?? null))
+  const [only] = messages
+  return messages.size === 1 && only ? only : null
+}
+
 export function eligibility(selected: TaskSummary[]): BulkEligibility {
   const claim = selected.filter((t) => t.canClaim)
   const release = selected.filter((t) => t.canRelease)
@@ -47,9 +54,9 @@ export function eligibility(selected: TaskSummary[]): BulkEligibility {
   const complete = selected.length > 0 && notSimple.length === 0 ? selected : []
   const hints: BulkEligibility['hints'] = []
   if (selected.length) {
-    if (!claim.length) hints.push({ action: 'claim', label: LABEL.claim, text: 'nenhuma das selecionadas pode ser assumida por você.' })
+    if (!claim.length) hints.push({ action: 'claim', label: LABEL.claim, text: sameBlock(selected, 'claimBlock') ?? 'nenhuma das selecionadas pode ser assumida por você.' })
     if (!release.length) hints.push({ action: 'release', label: LABEL.release, text: 'nenhuma das selecionadas está assumida por você.' })
-    if (!reassign.length) hints.push({ action: 'reassign', label: LABEL.reassign, text: 'nenhuma das selecionadas pode ser reatribuída por você.' })
+    if (!reassign.length) hints.push({ action: 'reassign', label: LABEL.reassign, text: sameBlock(selected, 'reassignBlock') ?? 'nenhuma das selecionadas pode ser reatribuída por você.' })
     if (!complete.length) {
       hints.push({
         action: 'complete',

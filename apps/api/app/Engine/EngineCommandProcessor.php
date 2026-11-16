@@ -276,7 +276,24 @@ class EngineCommandProcessor
             'available_at' => now()->addSeconds($delay),
         ]);
         Log::warning('Comando de engine em reconciliação', ['command' => $c->id, 'type' => $c->command, 'attempt' => $c->attempts]);
+        if ($c->attempts >= 3) {
+            $this->notifyStuck($c); // só avisa quando a conciliação não se resolveu sozinha nas primeiras tentativas
+        }
         $this->dispatcher->dispatch($c, $delay);
+    }
+
+    /** Aviso de integração parada (item 5 de notificações): uma vez por comando, mesmo que a tentativa se repita. */
+    private function notifyStuck(EngineCommand $c): void
+    {
+        try {
+            $instance = $c->process_instance_id ? ProcessInstance::find($c->process_instance_id) : null;
+            if ($instance) {
+                $stage = $c->task_projection_id ? TaskProjection::whereKey($c->task_projection_id)->value('name') : null;
+                $this->notifier->integrationStuck($instance, $stage, 'command:'.$c->id);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Aviso de comando parado não saiu', ['command' => $c->id, 'error' => Masker::error($e)]);
+        }
     }
 
     private function fail(EngineCommand $c, string $message): void
@@ -297,6 +314,7 @@ class EngineCommandProcessor
                 // o engine recusou: a solicitação segue em andamento e o cancelamento pode ser pedido de novo
                 ProcessInstance::whereKey($c->process_instance_id)->whereNull('cancelled_at')->update(['cancel_requested_at' => null, 'cancelled_by' => null, 'cancel_reason' => null]);
             }
+            $this->notifyStuck($c);
             AuditLogger::record('engine.command_failed', 'engine_command', $c->id, ['command' => $c->command, 'error' => $message], $c->process_instance_id, outcome: 'failure', context: ['outbox_id' => $c->id, 'task_id' => $c->task_projection_id]);
         });
         Log::error('Comando de engine falhou', ['command' => $c->id, 'type' => $c->command]);

@@ -127,6 +127,12 @@ class RuntimePresenter
             'canClaim' => Access::canClaim($user, $t),
             'canRelease' => $t->status === TaskProjection::CLAIMED && $t->candidate_group !== null && ($t->assignee_id === $user->id || Permissions::allows($user, Permissions::PROCESSES_MANAGE)),
             'canReassign' => in_array($t->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true) && Permissions::allows($user, Permissions::PROCESSES_MANAGE),
+            // por que não pode trabalhar/assumir/reatribuir (texto pronto em português; null quando pode)
+            'workBlock' => Access::workBlock($user, $t),
+            'claimBlock' => Access::claimBlock($user, $t),
+            'reassignBlock' => in_array($t->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)
+                ? (Permissions::allows($user, Permissions::PROCESSES_MANAGE) ? null : ['code' => 'reassign_forbidden', 'message' => 'Só quem administra processos pode reatribuir tarefas.'])
+                : ['code' => 'task_closed', 'message' => 'Esta tarefa já foi concluída ou cancelada.'],
             'canPass' => TaskPassing::block($user, $t) === null,
             'canReturn' => TaskReturn::canReturn($user, $t),
             // M12: etapa de aprovação simples, e se o usuário pode concluir esta tarefa em lote

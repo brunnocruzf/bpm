@@ -6,6 +6,7 @@ use App\Authorization\Permissions;
 use App\Models\Attachment;
 use App\Models\InstanceComment;
 use App\Models\ProcessInstance;
+use App\Models\TaskProjection;
 use App\Models\User;
 use App\Notifications\Notifier;
 use App\Support\ApiProblem;
@@ -69,8 +70,16 @@ class InstanceComments
             foreach ($mentioned as $recipient) {
                 if ($recipient->id !== $author->id) {
                     $this->notifier->instanceCommentMentioned($instance, $comment, $author, $recipient);
+                } else {
+                    // quem se menciona também é avisado, só no sino (sem e-mail: foi ele que escreveu)
+                    $this->notifier->notifyUsers([$author->id], 'instance_comment_mentioned', 'Você se mencionou em '.$instance->number, $instance->id, null, 'instance.comment.mentioned:'.$comment->id);
                 }
             }
+            // comentário novo: avisa no sino o solicitante e quem responde pela solicitação agora, menos o autor e os já mencionados
+            $this->notifier->notifyUsers(
+                array_values(array_diff($this->watchers($instance), [$author->id], $mentioned->pluck('id')->all())),
+                'instance_commented', $author->name.' comentou em '.$instance->number, $instance->id, null, 'instance.commented:'.$comment->id,
+            );
 
             return $comment;
         });
@@ -85,8 +94,25 @@ class InstanceComments
             'hidden_at' => now('UTC'), 'hidden_by' => $actor->id, 'hidden_by_name' => $actor->name, 'hidden_reason' => trim($reason),
         ]);
         AuditLogger::record('instance.comment_hidden', 'instance_comment', $comment->id, ['reason' => trim($reason)], $instance->id, $actor);
+        if ($comment->author_id !== $actor->id) {
+            // o motivo fica no comentário; o aviso só diz que foi ocultado
+            $this->notifier->notifyUsers([$comment->author_id], 'comment_hidden', 'Seu comentário em '.$instance->number.' foi ocultado', $instance->id, null, 'instance.comment.hidden:'.$comment->id);
+        }
 
         return $comment->fresh();
+    }
+
+    /**
+     * Quem acompanha a solicitação para avisos de comentário: o solicitante e as pessoas com uma tarefa aberta.
+     * Tarefa só de grupo não gera sino (ADR-0027, §1: aviso a grupo vai por e-mail da caixa do grupo).
+     *
+     * @return list<string>
+     */
+    private function watchers(ProcessInstance $instance): array
+    {
+        $assignees = TaskProjection::where('process_instance_id', $instance->id)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->whereNotNull('assignee_id')->pluck('assignee_id')->all();
+
+        return array_values(array_unique(array_filter([$instance->requester_id, ...$assignees])));
     }
 
     /** @return list<array<string,mixed>> */

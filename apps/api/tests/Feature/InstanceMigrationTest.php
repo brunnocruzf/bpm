@@ -11,11 +11,13 @@ use App\Migration\InstanceMigrations;
 use App\Models\AuditEvent;
 use App\Models\InstanceMigration;
 use App\Models\InstanceMigrationItem;
+use App\Models\NotificationMessage;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion as S;
 use App\Models\TaskDraft;
 use App\Models\TaskProjection;
+use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Support\FakeFlowable;
@@ -155,6 +157,12 @@ class InstanceMigrationTest extends TestCase
         $this->assertSame($dueAt?->toIso8601String(), $task->fresh()->due_at?->toIso8601String());
         $this->assertSame('rascunho', TaskDraft::where('task_projection_id', $task->id)->firstOrFail()->payload['parecer']);
         $this->assertSame(1, AuditEvent::where('action', 'instance.migrated')->where('process_instance_id', $a->id)->count());
+
+        // aviso só por e-mail (o sino exige uma solicitação): a quem pediu, e nenhum sino
+        $mail = NotificationMessage::where('event', 'migration.finished')->where('recipient_user_id', $this->dev('publisher')->id)->sole();
+        $this->assertSame('Migração para a v2 concluída', $mail->subject);
+        $this->assertStringContainsString('/flows/migra/migrations/'.$migrationId, $mail->body);
+        $this->assertSame(0, UserNotification::where('type', 'migration_finished')->count());
 
         $event = collect($this->as('admin')->getJson("/api/v1/process-instances/{$a->id}/timeline")->json('data'))->firstWhere('type', 'instance.migrated');
         $this->assertSame('Passou para a versão 2', $event['title']);

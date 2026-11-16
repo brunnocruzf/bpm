@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Engine/EngineCommandProcessor.php": {
-    "mtime": 1794583612.9178429,
-    "seen": 1794584119.7853656,
-    "ast_hash": "71ce9fb239f6aa2512789efb3ae45410",
+    "mtime": 1794792679.1257434,
+    "seen": 1794793607.1312191,
+    "ast_hash": "31d1f421994c1b419ff4324556003187",
     "semantic_hash": ""
   },
   "apps/api/app/Engine/EngineRejected.php": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Engine/ExternalJobWorker.php": {
-    "mtime": 1794615190.4672682,
-    "seen": 1794615668.062972,
-    "ast_hash": "db0d7271fb99159e642a453d5b53d5a0",
+    "mtime": 1794792716.0358627,
+    "seen": 1794793607.1330585,
+    "ast_hash": "c302826b0ea62008870d03cb859b8a20",
     "semantic_hash": ""
   },
   "apps/api/app/Engine/FlowableRestClient.php": {
@@ -1146,14 +1146,14 @@
     "semantic_hash": ""
   },
   "apps/api/app/Notifications/Notifier.php": {
-    "mtime": 1794691561.0987754,
-    "seen": 1794692245.0157213,
-    "ast_hash": "b4eafa42c12c6e67fda0f5a21344eaf5",
+    "mtime": 1794793225.1624298,
+    "seen": 1794793607.4223838,
+    "ast_hash": "91533eb19cc39cb9ea80f0a8444b08b3",
     "semantic_hash": ""
   },
   "apps/api/app/Notifications/RecipientResolver.php": {
-    "mtime": 1791893774.7379296,
-    "seen": 1794488761.7330015,
+    "mtime": 1794792654.2583063,
+    "seen": 1794793607.422399,
     "ast_hash": "c6d4b35649261c290837f376cc59904a",
     "semantic_hash": ""
   },
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/Access.php": {
-    "mtime": 1794691561.0997748,
-    "seen": 1794692245.0395455,
-    "ast_hash": "3a7855ef0f0e5f4d37ad625fde987433",
+    "mtime": 1794794579.4612575,
+    "seen": 1794795159.3480392,
+    "ast_hash": "94174e36d7f780bc28a4eb799d91bb34",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/AssignmentResolver.php": {
@@ -1290,9 +1290,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/RuntimePresenter.php": {
-    "mtime": 1794691615.8510575,
-    "seen": 1794692245.0456367,
-    "ast_hash": "0550da7e076e413fd1d9680a9277ea55",
+    "mtime": 1794794596.912674,
+    "seen": 1794795159.3614383,
+    "ast_hash": "c7b59543ddf48cd6ca2595cf66868484",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/SequenceService.php": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskService.php": {
-    "mtime": 1794691575.6105428,
-    "seen": 1794692245.0531163,
-    "ast_hash": "b1937ce359f1e10913c2de78717b6e7d",
+    "mtime": 1794794582.6527562,
+    "seen": 1794795159.36932,
+    "ast_hash": "c3746f6df28f7bc47ed8702d3d6e1235",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/VirusScanner.php": {
@@ -1440,9 +1440,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Support/ApiProblem.php": {
-    "mtime": 1794409555.64387,
-    "seen": 1794488761.7330544,
-    "ast_hash": "0799a3b826d8d8682e047009fc5931f8",
+    "mtime": 1794794588.331771,
+    "seen": 1794795159.4177368,
+    "ast_hash": "aae90fea7a3cccbcaefec5016901c6d3",
     "semantic_hash": ""
   },
   "apps/api/app/Support/AuditLogger.php": {
@@ -2112,9 +2112,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/api/types.ts": {
-    "mtime": 1794618572.8466825,
-    "seen": 1794618631.3208413,
-    "ast_hash": "edb7e1c2000cad06ad1ce0e93dfe64da",
+    "mtime": 1794794795.9512343,
+    "seen": 1794795159.625456,
+    "ast_hash": "c2be91e1cbe79a4db76f8ca76602aa70",
     "semantic_hash": ""
   },
   "apps/web/src/auth/auth.spec.ts": {
@@ -2250,15 +2250,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/diagram/editing.spec.ts": {
-    "mtime": 1794339579.004528,
-    "seen": 1794488761.7332284,
-    "ast_hash": "f0a7cff4d6bb336032604621f3380877",
+    "mtime": 1794791271.37517,
+    "seen": 1794791770.7940428,
+    "ast_hash": "2f6d10740cf3b11fb6f3fd4c8f3e82b7",
     "semantic_hash": ""
   },
   "apps/web/src/components/diagram/editing.ts": {
-    "mtime": 1794339434.622282,
-    "seen": 1794488761.7332299,
-    "ast_hash": "aba4aa3db76aac69541ddc3d49d8ccf7",
+    "mtime": 1794791183.9518929,
+    "seen": 1794791770.794053,
+    "ast_hash": "353d8dc87822a5e3105a022f8d2693c6",
     "semantic_hash": ""
   },
   "apps/web/src/components/diagram/interactions.spec.ts": {
@@ -2340,9 +2340,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/editor/DiagramTab.vue": {
-    "mtime": 1794514222.8202257,
-    "seen": 1794517293.8838947,
-    "ast_hash": "7dead45e3072da52becb29d44d9818c0",
+    "mtime": 1794791237.5701964,
+    "seen": 1794791770.8146498,
+    "ast_hash": "17ff0bbc0f7c1869bcf8362b95ee6155",
     "semantic_hash": ""
   },
   "apps/web/src/components/editor/EditIdleNotice.vue": {
@@ -3036,15 +3036,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/views/TaskView.spec.ts": {
-    "mtime": 1794615392.198641,
-    "seen": 1794615668.6197393,
-    "ast_hash": "09db2fb932382251ef3c2669e9d1effd",
+    "mtime": 1794794829.3259974,
+    "seen": 1794795159.8561747,
+    "ast_hash": "158b0bb70dcf9da6947ab638aa8aa837",
     "semantic_hash": ""
   },
   "apps/web/src/views/TaskView.vue": {
-    "mtime": 1794615174.1150196,
-    "seen": 1794615668.619745,
-    "ast_hash": "fbf5a7c40fc60b41927962baa9dbf267",
+    "mtime": 1794794801.0744343,
+    "seen": 1794795159.8561866,
+    "ast_hash": "2fcffc72ae8ad0577c304a40f015913f",
     "semantic_hash": ""
   },
   "apps/web/src/views/admin/AdminGroupsView.spec.ts": {
@@ -4662,8 +4662,8 @@
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/NotificationCenterController.php": {
-    "mtime": 1794573937.7566836,
-    "seen": 1794574728.4687574,
+    "mtime": 1794792640.4753137,
+    "seen": 1794793607.2167437,
     "ast_hash": "a571c208cad6605d490bc7c9771014e7",
     "semantic_hash": ""
   },
@@ -4674,20 +4674,20 @@
     "semantic_hash": ""
   },
   "apps/api/app/Models/UserNotification.php": {
-    "mtime": 1794584798.2523272,
-    "seen": 1794584909.1692271,
+    "mtime": 1794792640.4810686,
+    "seen": 1794793607.4138172,
     "ast_hash": "752ee30f65247eb78ed8d498f6b70625",
     "semantic_hash": ""
   },
   "apps/api/app/Notifications/InAppNotifier.php": {
-    "mtime": 1794586693.2845447,
-    "seen": 1794587113.677259,
-    "ast_hash": "5acde1085f0157c2aef4d76ccdeb82d7",
+    "mtime": 1794793775.2499642,
+    "seen": 1794795159.3109212,
+    "ast_hash": "f54556f0d89da3406e60830b995babf5",
     "semantic_hash": ""
   },
   "apps/api/app/Notifications/TeamsNotifier.php": {
-    "mtime": 1794573874.9694746,
-    "seen": 1794574728.4697163,
+    "mtime": 1794792640.484147,
+    "seen": 1794793607.4224098,
     "ast_hash": "ab6806afedcf8a6a377e794032e55874",
     "semantic_hash": ""
   },
@@ -4722,9 +4722,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/composables/notificationView.ts": {
-    "mtime": 1794584325.785254,
-    "seen": 1794584909.1707106,
-    "ast_hash": "11b5cd59061d2c73fd63cb8bd7ff3b41",
+    "mtime": 1794793441.4610794,
+    "seen": 1794793607.9062219,
+    "ast_hash": "0295be2974a065f0995bd66b0f0cea9f",
     "semantic_hash": ""
   },
   "apps/web/src/stores/notifications.ts": {
@@ -4746,9 +4746,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0027-central-de-notificacoes-e-teams.md": {
-    "mtime": 1794574268.4693174,
-    "seen": 1794574728.4727468,
-    "ast_hash": "076b24281fe07698b6c9efe8d0f8abee",
+    "mtime": 1794793085.1266546,
+    "seen": 1794793608.0392134,
+    "ast_hash": "505dd62abd58b286f5d513ba4352d31a",
     "semantic_hash": ""
   },
   "apps/api/app/Http/Controllers/Api/V1/TaskPassController.php": {
@@ -4764,9 +4764,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskPassing.php": {
-    "mtime": 1794611581.406212,
-    "seen": 1794612539.7513611,
-    "ast_hash": "5f436937438ea7a108a33f8550edc50d",
+    "mtime": 1794794589.785702,
+    "seen": 1794795159.3681273,
+    "ast_hash": "41f23b13f3f5602048b40fb01a72d694",
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/TaskReturn.php": {
@@ -4794,9 +4794,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/components/runtime/PassTaskDialog.spec.ts": {
-    "mtime": 1794584198.689455,
-    "seen": 1794584272.2973707,
-    "ast_hash": "e9dafc650925c8ccd9b21922cc7a2474",
+    "mtime": 1794794813.7064033,
+    "seen": 1794795159.7578058,
+    "ast_hash": "b7e1505dcc9e7616bd73ba398cc59af0",
     "semantic_hash": ""
   },
   "apps/web/src/components/runtime/PassTaskDialog.vue": {
@@ -4986,9 +4986,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Runtime/InstanceComments.php": {
-    "mtime": 1794586976.3061378,
-    "seen": 1794587113.6773732,
-    "ast_hash": "33396ebf9a485823f3f8bf10cd0c1d6f",
+    "mtime": 1794793775.246992,
+    "seen": 1794795159.3580265,
+    "ast_hash": "f67ca05eb237fc768ba6b19c57f027e4",
     "semantic_hash": ""
   },
   "apps/api/database/migrations/2026_11_13_001400_create_instance_comment_table_n09.php": {
@@ -5130,15 +5130,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/composables/bulkTasks.spec.ts": {
-    "mtime": 1794597400.8000724,
-    "seen": 1794597971.8524446,
-    "ast_hash": "00203d237ff2fccb575979cf634cf4de",
+    "mtime": 1794794824.888814,
+    "seen": 1794795159.782025,
+    "ast_hash": "96eab0ca91344b359856da7bcb408efd",
     "semantic_hash": ""
   },
   "apps/web/src/composables/bulkTasks.ts": {
-    "mtime": 1794597400.7982473,
-    "seen": 1794597971.8524485,
-    "ast_hash": "0db0ab5e249bf93849b15c4387ff6fdf",
+    "mtime": 1794794810.8759599,
+    "seen": 1794795159.7820332,
+    "ast_hash": "68dedc5bcb74219f12de894e9cf78293",
     "semantic_hash": ""
   },
   "apps/web/src/views/InboxView.spec.ts": {
@@ -5310,9 +5310,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Approval/ApprovalRounds.php": {
-    "mtime": 1794612818.9121065,
-    "seen": 1794612993.6290438,
-    "ast_hash": "2d737463692a38ca8e23968258b206c8",
+    "mtime": 1794793775.248754,
+    "seen": 1794795159.0257866,
+    "ast_hash": "df7700a6971f7aaecd156d9a05909691",
     "semantic_hash": ""
   },
   "apps/api/app/Approval/MultiApproval.php": {
@@ -5358,9 +5358,9 @@
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/MultiApprovalTest.php": {
-    "mtime": 1794613211.1918154,
-    "seen": 1794614608.9448354,
-    "ast_hash": "c289374a832f544cbc9fca4efc1dd08c",
+    "mtime": 1794793775.2499642,
+    "seen": 1794795159.5622675,
+    "ast_hash": "9deea1f79e40a18590d1c3e7a8802114",
     "semantic_hash": ""
   },
   "apps/api/tests/Integration/MultiApprovalEndToEndTest.php": {
@@ -5376,9 +5376,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/CallFlow/CallFlows.php": {
-    "mtime": 1794614828.477017,
-    "seen": 1794615668.0593364,
-    "ast_hash": "1abd4d530066d5fe07f77520d2f47185",
+    "mtime": 1794792778.238216,
+    "seen": 1794793607.1225462,
+    "ast_hash": "024c7cbc74dd64b902988f5e3d3728d8",
     "semantic_hash": ""
   },
   "apps/api/app/CallFlow/CallPresenter.php": {
@@ -5448,9 +5448,9 @@
     "semantic_hash": ""
   },
   "apps/api/app/Migration/InstanceMigrations.php": {
-    "mtime": 1794615943.8837588,
-    "seen": 1794616842.3216276,
-    "ast_hash": "f3b828c45587d69d8c9ea6822ae66b13",
+    "mtime": 1794792764.1167498,
+    "seen": 1794793607.2979028,
+    "ast_hash": "7e03ba2152f5a969de9f669dcf552ec4",
     "semantic_hash": ""
   },
   "apps/api/app/Migration/MigrationCheck.php": {
@@ -5478,9 +5478,9 @@
     "semantic_hash": ""
   },
   "apps/api/tests/Feature/InstanceMigrationTest.php": {
-    "mtime": 1794616141.9542751,
-    "seen": 1794616842.5131953,
-    "ast_hash": "3f02cff1fa1eae6da9cde79fc58d56d7",
+    "mtime": 1794792994.1586347,
+    "seen": 1794793607.6581826,
+    "ast_hash": "e4e0505ba1da975d311b1369af82f046",
     "semantic_hash": ""
   },
   "apps/api/tests/Integration/InstanceMigrationEndToEndTest.php": {
@@ -5559,6 +5559,54 @@
     "mtime": 1794618247.3740149,
     "seen": 1794618631.5528262,
     "ast_hash": "0f3b355bf73292d19da4cc659eafb828",
+    "semantic_hash": ""
+  },
+  "apps/web/src/components/diagram/LaneGroupPicker.vue": {
+    "mtime": 1794791238.727172,
+    "seen": 1794791770.7930381,
+    "ast_hash": "559feba019b6cd14e41630648323be49",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1794791256.3362534,
+    "seen": 1794791771.087782,
+    "ast_hash": "443102b232c690f0c597f485b02d175c",
+    "semantic_hash": ""
+  },
+  "BPM_PROJECT_CONTEXT.md": {
+    "mtime": 1794789431.116723,
+    "seen": 1794791771.0877962,
+    "ast_hash": "875a8cf9cb54e4ca9ad2dd520e6357ea",
+    "semantic_hash": ""
+  },
+  "QA_PROJECT_CONTEXT.md": {
+    "mtime": 1794791245.6857443,
+    "seen": 1794791771.0888553,
+    "ast_hash": "9d12d73b74d72995bcd281e36cf0da1c",
+    "semantic_hash": ""
+  },
+  "apps/api/database/migrations/2026_11_16_000100_widen_user_notification_type.php": {
+    "mtime": 1794792642.979984,
+    "seen": 1794793607.608569,
+    "ast_hash": "2fff7b47c1d25081407e6f8e94dfa8cd",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/NotificationsCompleteTest.php": {
+    "mtime": 1794793797.204458,
+    "seen": 1794795159.5645068,
+    "ast_hash": "5317dea2b440ef0dc8d173dfbcac8e0c",
+    "semantic_hash": ""
+  },
+  "apps/web/src/composables/notificationView.spec.ts": {
+    "mtime": 1794793445.400489,
+    "seen": 1794793607.9062083,
+    "ast_hash": "3a39d8b843cd51c6611d2f07932eb341",
+    "semantic_hash": ""
+  },
+  "apps/api/tests/Feature/TaskAccessMessagesTest.php": {
+    "mtime": 1794794639.6941469,
+    "seen": 1794795159.579343,
+    "ast_hash": "70cdc781d566fa9a570d5b8dc1bcbe07",
     "semantic_hash": ""
   },
   "apps/web/package-lock.json": {

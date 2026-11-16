@@ -3,6 +3,7 @@
 namespace App\Runtime;
 
 use App\Authorization\Permissions;
+use App\Models\BpmGroup;
 use App\Models\DraftTest;
 use App\Models\FormSubmission;
 use App\Models\ProcessCatalog;
@@ -46,6 +47,89 @@ final class Access
         }
 
         return $user->inGroup($task->candidate_group);
+    }
+
+    /**
+     * Por que o usuário não pode trabalhar na tarefa (null = pode). O motivo real pode ser o papel, e não o grupo: quem está
+     * no grupo mas não tem Bpm.TaskWorker não pode assumir nem responder, e a mensagem diz isso. Só fala da própria conta
+     * e do grupo da tarefa.
+     *
+     * @return array{code:string,message:string}|null
+     */
+    public static function workBlock(User $user, TaskProjection $task): ?array
+    {
+        if (self::canWork($user, $task)) {
+            return null;
+        }
+
+        return self::block($user, $task, false);
+    }
+
+    /**
+     * Por que o usuário não pode assumir a tarefa (null = pode, ou já é dele). Mesmos códigos de workBlock.
+     *
+     * @return array{code:string,message:string}|null
+     */
+    public static function claimBlock(User $user, TaskProjection $task): ?array
+    {
+        if (self::canClaim($user, $task) || ($task->status === TaskProjection::CLAIMED && $task->assignee_id === $user->id)) {
+            return null;
+        }
+
+        return self::block($user, $task, true);
+    }
+
+    /** @return array{code:string,message:string} */
+    private static function block(User $user, TaskProjection $task, bool $claiming): array
+    {
+        $group = $task->candidate_group ? (BpmGroup::where('key', $task->candidate_group)->value('name') ?? $task->candidate_group) : null;
+        $hasRole = $user->hasRole('task_worker');
+        $roleMessage = fn (bool $inGroup) => $inGroup && $group
+            ? "Sua conta está no grupo $group, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador."
+            : 'Sua conta não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador.';
+
+        if (ProcessInstance::whereKey($task->process_instance_id)->where('is_test', true)->exists()) {
+            return ['code' => 'not_tester', 'message' => 'Esta solicitação é um teste de rascunho: só quem a testa pode agir nela.'];
+        }
+        if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
+            return ['code' => 'task_closed', 'message' => 'Esta tarefa já foi concluída ou cancelada.'];
+        }
+        if ($task->assignee_id !== null && $task->assignee_id !== $user->id) {
+            $name = User::whereKey($task->assignee_id)->value('name');
+
+            return ['code' => 'assigned_to_other', 'message' => $name ? "Esta tarefa está com $name." : 'Esta tarefa está com outra pessoa.'];
+        }
+        if ($task->assignee_id === $user->id) { // é dele, e só falta o papel
+            return ['code' => 'missing_role', 'message' => $roleMessage(false)];
+        }
+        if (! $user->inGroup($task->candidate_group)) {
+            return ['code' => 'not_in_group', 'message' => $group ? "Esta tarefa é do grupo $group, e a sua conta não pertence a ele." : 'Esta tarefa é de um grupo ao qual a sua conta não pertence.'];
+        }
+
+        return ['code' => 'missing_role', 'message' => $roleMessage(true)];
+    }
+
+    /**
+     * Por que a pessoa de destino não pode receber a tarefa (reatribuir ou passar a um colega); null = pode.
+     *
+     * @return array{code:string,message:string}|null
+     */
+    public static function targetBlock(?User $target, TaskProjection $task): ?array
+    {
+        $group = $task->candidate_group ? (BpmGroup::where('key', $task->candidate_group)->value('name') ?? $task->candidate_group) : null;
+        if (! $target || $target->is_active === false) {
+            return ['code' => 'target_inactive', 'message' => 'A pessoa escolhida não existe ou está inativa.'];
+        }
+        if ($task->candidate_group !== null && ! $target->inGroup($task->candidate_group)) {
+            return ['code' => 'target_not_in_group', 'message' => "{$target->name} não pertence ao grupo $group, que é o responsável por esta tarefa."];
+        }
+        if (! $target->hasRole('task_worker')) {
+            return ['code' => 'target_missing_role', 'message' => $group
+                ? "{$target->name} está no grupo $group, mas não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador."
+                : "{$target->name} não tem o papel de executor de tarefas (Bpm.TaskWorker). Peça a um administrador."];
+        }
+
+        return null;
     }
 
     public static function canClaim(User $user, TaskProjection $task): bool
