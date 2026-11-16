@@ -218,7 +218,7 @@ components:
       required: [id, type, title, reference, url, createdAt]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [task_assigned, task_reassigned, task_passed, task_returned, task_reminder, task_overdue, task_escalated, instance_cancelled, instance_ended] }
+        type: { type: string, enum: [task_assigned, task_reassigned, task_passed, task_returned, task_reminder, task_overdue, task_escalated, instance_cancelled, instance_ended, instance_comment_mentioned, instance_commented, approval_decided, approval_cancelled, comment_hidden, integration_failed, instance_waiting_fix, call_flow_failed] }
         title: { type: string, description: "ex.: Nova tarefa: 11 — Gerar RACF" }
         subtitle: { type: string, nullable: true, description: "número · nome do fluxo" }
         reference: { type: object, properties: { kind: { type: string, enum: [task, instance] }, taskId: { type: string, nullable: true }, instanceId: { type: string } } }

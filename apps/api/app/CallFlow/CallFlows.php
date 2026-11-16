@@ -6,6 +6,7 @@ use App\Models\InstanceLink;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Models\User;
+use App\Notifications\Notifier;
 use App\Runtime\InstanceService;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
@@ -40,10 +41,11 @@ class CallFlows
         if ($child->status === ProcessInstance::COMPLETED) {
             return ['done' => true, 'outputs' => $this->bringBack($link, $parent, $child, $cfg), 'message' => null];
         }
-        if ($child->status === ProcessInstance::CANCELLED) {
+        if (in_array($child->status, [ProcessInstance::CANCELLED, ProcessInstance::ERROR], true)) {
             if ($link->status !== InstanceLink::CANCELLED) {
                 $link->update(['status' => InstanceLink::CANCELLED, 'finished_at' => now('UTC')]);
                 AuditLogger::record('call_flow.child_cancelled', 'instance_link', $link->id, ['childNumber' => $child->number, 'stageName' => $stage->name], $parent->id, context: ['stage_key' => $stage->stage_key]);
+                app(Notifier::class)->callFlowFailed($parent, $stage->name, 'link:'.$link->id);
             }
 
             return ['done' => false, 'outputs' => [], 'message' => 'A solicitação filha '.$child->number.' foi cancelada. A etapa segue esperando uma providência.'];

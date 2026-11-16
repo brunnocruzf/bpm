@@ -13,6 +13,7 @@ use App\Models\ProcessStageVersion;
 use App\Models\TaskDraft;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Notifications\Notifier;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Masker;
@@ -74,6 +75,7 @@ class InstanceMigrations
                 $migration->update(['status' => InstanceMigration::DONE, 'finished_at' => now('UTC')]);
                 $counts = $this->counts($migration);
                 AuditLogger::record('migration.finished', 'instance_migration', $migration->id, ['fromVersion' => $migration->from_version, 'toVersion' => $migration->to_version] + $counts, null, null, context: ['object_name' => $to->catalog->name]);
+                app(Notifier::class)->migrationFinished($migration, $counts['failed'] > 0 ? 'failed' : 'done', $counts, null);
             }
             if ($done >= $limit) {
                 break;
@@ -206,6 +208,7 @@ class InstanceMigrations
         }
         $migration->update(['status' => InstanceMigration::UNDONE, 'undone_at' => now('UTC')]);
         AuditLogger::record('migration.undone', 'instance_migration', $migration->id, ['fromVersion' => $migration->from_version, 'toVersion' => $migration->to_version] + $this->counts($migration), null, $user);
+        app(Notifier::class)->migrationFinished($migration, 'undone', $this->counts($migration), $user);
 
         return $migration->fresh();
     }

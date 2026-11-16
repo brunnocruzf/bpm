@@ -6,7 +6,9 @@ use App\Jobs\SendNotification;
 use App\Models\BpmGroup;
 use App\Models\DraftTest;
 use App\Models\InstanceComment;
+use App\Models\InstanceMigration;
 use App\Models\NotificationMessage;
+use App\Models\ProcessCatalog;
 use App\Models\ProcessInstance;
 use App\Models\ReportJob;
 use App\Models\ReportSchedule;
@@ -155,17 +157,114 @@ class Notifier
 
     public function instanceCommentMentioned(ProcessInstance $instance, InstanceComment $comment, User $from, User $recipient): void
     {
-        $this->enqueue([
-            'idempotency_key' => 'instance.comment.mentioned:'.$comment->id.':'.$recipient->id,
-            'event' => 'instance.comment_mentioned',
-            'recipient' => 'user:'.$recipient->id,
-            'recipient_user_id' => $recipient->id,
-            'recipient_address' => $recipient->email,
-            'recipient_name' => $recipient->name,
-            'subject' => $from->name.' mencionou você',
+        $this->notifyUsers([$recipient->id], 'instance_comment_mentioned', $from->name.' mencionou você', $instance->id, null, 'instance.comment.mentioned:'.$comment->id, [
+            'event' => 'instance.comment_mentioned', 'subject' => $from->name.' mencionou você',
             'body' => 'Você foi mencionado por '.$from->name.' na solicitação '.$instance->number.'. Consulte: '.$this->url('/instances/'.$instance->id),
-            'process_instance_id' => $instance->id,
         ]);
+    }
+
+    /**
+     * Aviso a pessoas por um evento do processo: sino (e Teams) com o título dado e, se `$mail` vier, e-mail pelo outbox.
+     * Uma vez por evento e destinatário (`$key`). Nunca recebe dado de formulário: só nomes, números e resultado.
+     * Pessoa inativa não recebe; sem e-mail válido o sino sai e o e-mail fica registrado como pulado.
+     *
+     * @param  list<string|null>  $userIds
+     * @param  array{event:string,subject:string,body:string}|null  $mail  null = só sino
+     */
+    public function notifyUsers(array $userIds, string $type, string $title, ?string $instanceId, ?string $taskId, string $key, ?array $mail = null): void
+    {
+        foreach (User::whereIn('id', array_values(array_unique(array_filter($userIds))))->get() as $user) {
+            if ($user->is_active === false) {
+                continue;
+            }
+            $bellKey = $key.':'.$type;
+            if ($instanceId !== null) { // o sino exige uma solicitação (ADR-0027); sem ela, só e-mail
+                $this->inApp->direct($user->id, $type, $title, $instanceId, $taskId, $bellKey);
+            }
+            if ($mail === null) {
+                continue;
+            }
+            $valid = $user->email !== null && filter_var($user->email, FILTER_VALIDATE_EMAIL) !== false;
+            $this->enqueue([
+                'idempotency_key' => $key.':mail:'.$user->id, 'event' => $mail['event'], 'recipient' => 'user:'.$user->id, 'recipient_user_id' => $user->id,
+                'recipient_address' => $user->email, 'recipient_name' => $user->name,
+                'subject' => mb_substr($mail['subject'], 0, 200), 'body' => $mail['body'],
+                'process_instance_id' => $instanceId, 'task_projection_id' => $taskId, '_bell' => false,
+                ...($valid ? [] : ['state' => NotificationMessage::SKIPPED, 'error_code' => 'no_recipient']),
+            ]);
+        }
+    }
+
+    /**
+     * Uma integração falhou (ou ficou em conciliação) e a solicitação está parada. Uma vez por `$key` (comando ou job),
+     * nunca por tentativa. Administradores (reprocessam e reconciliam) e quem publicou o fluxo recebem e-mail e sino; o
+     * solicitante recebe só um sino sem detalhe técnico. Sem payload, URL da integração nem dado de formulário.
+     */
+    public function integrationStuck(ProcessInstance $instance, ?string $stageName, string $key): void
+    {
+        $instance->loadMissing('catalog', 'definitionVersion');
+        $stage = $stageName ?: 'processamento da solicitação';
+        $title = 'Integração falhou em '.$instance->number.': '.$stage;
+        $team = array_values(array_diff(array_unique(array_filter([...$this->adminIds(), $instance->definitionVersion?->published_by])), [$instance->requester_id]));
+        $this->notifyUsers($team, 'integration_failed', $title, $instance->id, null, 'integration.failed:'.$key, [
+            'event' => 'integration.failed', 'subject' => $title,
+            'body' => 'A solicitação '.$instance->number.' ('.($instance->catalog->name ?? '').') parou na etapa «'.$stage.'» porque uma integração com outro sistema não concluiu. Abra a solicitação e o diagnóstico (login necessário): '.$this->url('/instances/'.$instance->id),
+        ]);
+        $this->notifyUsers([$instance->requester_id], 'instance_waiting_fix', 'Sua solicitação '.$instance->number.' está aguardando uma correção', $instance->id, null, 'integration.failed:'.$key);
+    }
+
+    /**
+     * Chamar fluxo (N12): a solicitação filha terminou cancelada ou a chamada falhou. Avisa o solicitante da mãe e quem
+     * administra processos, por e-mail e sino. Filha concluída não avisa. Uma vez por `$key`.
+     */
+    public function callFlowFailed(ProcessInstance $mother, string $stageName, string $key): void
+    {
+        $mother->loadMissing('catalog');
+        $title = 'Fluxo chamado não terminou: '.$stageName;
+        $processAdmins = User::where('is_active', true)->get()->filter(fn (User $u) => $u->hasRole('process_admin'))->pluck('id')->all();
+        $this->notifyUsers(array_values(array_unique([$mother->requester_id, ...$processAdmins])), 'call_flow_failed', $title, $mother->id, null, 'call_flow.failed:'.$key, [
+            'event' => 'call_flow.failed', 'subject' => $title.' · '.$mother->number,
+            'body' => 'A etapa «'.$stageName.'» da solicitação '.$mother->number.' ('.($mother->catalog->name ?? '').') chamou outro fluxo, e a solicitação aberta por ele foi cancelada ou terminou com erro. A solicitação segue esperando uma providência. Consulte (login necessário): '.$this->url('/instances/'.$mother->id),
+        ]);
+    }
+
+    /**
+     * Migração de versões (N14) terminou ou foi desfeita. SÓ E-MAIL: uma migração cobre várias solicitações e o sino exige
+     * uma solicitação (ADR-0027, §2 e §3). Vai a quem pediu e aos administradores de processos, menos a quem desfez.
+     *
+     * @param  'done'|'failed'|'undone'  $kind
+     * @param  array<string,int>  $counts
+     */
+    public function migrationFinished(InstanceMigration $migration, string $kind, array $counts, ?User $actor): void
+    {
+        $catalog = ProcessCatalog::find($migration->catalog_id);
+        $processAdmins = User::where('is_active', true)->get()->filter(fn (User $u) => $u->hasRole('process_admin'))->pluck('id')->all();
+        $to = $migration->to_version;
+        $subject = match ($kind) {
+            'undone' => 'Migração para a v'.$to.' desfeita',
+            'failed' => 'Migração para a v'.$to.' concluída com '.$counts['failed'].($counts['failed'] === 1 ? ' falha' : ' falhas'),
+            default => 'Migração para a v'.$to.' concluída',
+        };
+        $flow = (string) ($catalog->name ?? '');
+        $body = $kind === 'undone'
+            ? 'A migração de «'.$flow.'» da v'.$migration->from_version.' para a v'.$to.' foi desfeita. Voltaram à versão anterior: '.$counts['undone'].'; ficaram como estavam: '.$counts['undoFailed'].'.'
+            : 'A migração de «'.$flow.'» da v'.$migration->from_version.' para a v'.$to.' terminou. Migradas: '.($counts['migrated'] + $counts['migratedDraftKept']).' (com rascunho mantido: '.$counts['migratedDraftKept'].'); não migradas: '.$counts['failed'].'.';
+        if ($catalog) {
+            $body .= ' Relatório (login necessário): '.$this->url('/flows/'.$catalog->key.'/migrations/'.$migration->id);
+        }
+        $ids = array_values(array_diff(array_unique(array_filter([$migration->requested_by, ...$processAdmins])), $actor ? [$actor->id] : []));
+        $this->notifyUsers($ids, 'migration_finished', $subject, null, null, 'migration.'.$kind.':'.$migration->id, ['event' => 'migration.finished', 'subject' => $subject, 'body' => $body]);
+    }
+
+    /** Administradores ativos (papel admin ou administrador de processos). @return list<string> */
+    public function adminIds(): array
+    {
+        return User::where('is_active', true)->get()->filter(fn (User $u) => $u->hasRole('admin', 'process_admin'))->pluck('id')->all();
+    }
+
+    public function link(string $path): string
+    {
+        return $this->url($path);
     }
 
     /** Enfileira lembrete ou aviso de vencimento sem incluir dados do formulário. */

@@ -1019,6 +1019,8 @@ export interface ReportJobView {
 export interface UserNotification {
   id: string
   type: 'task_assigned' | 'task_reassigned' | 'task_passed' | 'task_returned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
+    | 'instance_comment_mentioned' | 'instance_commented' | 'approval_decided' | 'approval_cancelled' | 'comment_hidden' | 'integration_failed' | 'instance_waiting_fix' | 'call_flow_failed'
+  /** pronto na API; o front não monta o texto */
   title: string
   /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado" */
   subtitle: string | null

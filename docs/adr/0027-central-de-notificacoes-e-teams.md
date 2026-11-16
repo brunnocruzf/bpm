@@ -1,6 +1,6 @@
 # ADR-0027 — Central de notificações (sino) e canal opcional do Teams
 
-- **Status:** proposto (2026-11-13), em implementação; ainda sem commit
+- **Status:** aceito. Publicado na v0.17.0; atualizado em 2026-11-16 (tipos de aviso e coluna `type`)
 - **Relaciona:** ADR-0012 (e-mail e outbox de notificações), ADR-0016 (catálogo de integrações REST)
 
 ## Decisão
@@ -10,8 +10,11 @@
    encerrada para o grupo) não têm pessoa e ficam só no e-mail. Quem não tem e-mail cadastrado ainda recebe o sino.
 2. **Só título, tipo e referência.** Tabela `user_notification`: tipo, título, subtítulo (número e nome do fluxo), a
    solicitação e a tarefa. Nenhum dado de formulário. Expira em 90 dias (`BPM_NOTIFICATION_CENTER_DAYS`), apagada por
-   `bpm:notification-center-expire` (diário, 03:50). Tipos: `task_assigned`, `task_reassigned`, `task_reminder`,
-   `task_overdue`, `task_escalated`, `instance_cancelled`, `instance_ended`. Testes de rascunho não geram sino.
+   `bpm:notification-center-expire` (diário, 03:50). Tipos: `task_assigned`, `task_reassigned`, `task_passed`, `task_returned`,
+   `task_reminder`, `task_overdue`, `task_escalated`, `instance_cancelled`, `instance_ended`, `instance_comment_mentioned`,
+   `instance_commented`, `approval_decided`, `approval_cancelled`, `comment_hidden`, `integration_failed`,
+   `instance_waiting_fix` e `call_flow_failed`. A coluna `type` aceita 40 caracteres (eram 24, e "instance_comment_mentioned"
+   não cabia: no PostgreSQL o sino da menção falhava em silêncio). Testes de rascunho não geram sino.
 3. **Notificação não é autorização.** `GET me/notifications` só mostra as de solicitações a que a pessoa ainda tem acesso
    (`Access::canViewInstance`); perder o acesso esconde a notificação e tira o número do contador. O link é `/tasks/{id}`
    quando ela ainda pode trabalhar na tarefa e `/instances/{id}` caso contrário. A conta olha as 1000 mais recentes.
@@ -27,6 +30,21 @@
    (`notification.teams_failed`); o e-mail e o sino já existem.
 7. **Ponto da preferência por canal (M15).** `InAppNotifier` é onde, no futuro, a preferência de cada pessoa decide entre sino,
    Teams e e-mail. Hoje vale para todos.
+
+## Atualização (2026-11-16): avisos que antes eram silenciosos
+
+Novos avisos, todos no mesmo ponto (`Notifier::notifyUsers`: sino e, onde o item pede, e-mail), com idempotência por evento e
+destinatário, sem dado de formulário nem voto individual, e sem sino em solicitação de teste:
+
+- Menção em comentário, inclusive a si mesmo (só sino para o autor); comentário sem menção (sino ao solicitante e a quem está
+  com a tarefa, pessoa; tarefa só de grupo não gera sino, pela decisão 1); comentário ocultado (sino ao autor).
+- Aprovação múltipla decidida: e-mail e sino ao solicitante, sino a quem teve a tarefa cancelada por "decisão já tomada".
+- Integração parada (comando FAILED, comando em conciliação a partir da 3ª tentativa, ou job sem tentativas): e-mail e sino aos
+  administradores (`Bpm.Admin`, `Bpm.ProcessAdmin`) e a quem publicou o fluxo; sino sem detalhe técnico ao solicitante
+  (`instance_waiting_fix`).
+- Chamar fluxo (N12): filha cancelada, com erro ou chamada sem tentativas; e-mail e sino ao solicitante da mãe e a `Bpm.ProcessAdmin`.
+- Migração de versões (N14): **só e-mail**, a quem pediu e a `Bpm.ProcessAdmin`. O sino exige uma solicitação (itens 2 e 3 desta
+  decisão); aceitar um destino de fluxo ou de migração, como o aviso de edição de rascunho tomada, fica para outra decisão.
 
 ## Fora do escopo
 
