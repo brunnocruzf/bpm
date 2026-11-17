@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/http'
 import type { CatalogItem } from '@/api/types'
@@ -25,6 +25,10 @@ const items = ref<CatalogItem[]>([])
 const loading = ref(true)
 const search = ref('')
 const category = ref((route.query.category as string) || 'Todas')
+const showArchived = computed({
+  get: () => session.can('admin') && route.query.archived === '1',
+  set: (value: boolean) => { void router.replace({ query: { ...route.query, archived: value ? '1' : undefined } }) },
+})
 const showNew = ref(false)
 const showImport = ref(false)
 // importar pacote é do designer; quem não pode vê só o "Novo fluxo", sem a seta
@@ -34,24 +38,82 @@ const newFlowItems = [{ label: 'Importar pacote…', icon: 'pi pi-upload', comma
 const deleting = ref<CatalogItem | null>(null)
 
 const filtered = computed(() => items.value.filter((f) =>
+  (!f.archived || showArchived.value) &&
   (category.value === 'Todas' || f.category === category.value) &&
   (!search.value || `${f.name} ${f.description ?? ''}`.toLowerCase().includes(search.value.toLowerCase())),
 ))
+const pinned = computed(() => filtered.value.filter((f) => f.pinned && !f.archived))
+const rest = computed(() => filtered.value.filter((f) => !f.pinned && !f.archived))
+const archivedRows = computed(() => filtered.value.filter((f) => f.archived))
+const ordered = computed(() => [...pinned.value, ...rest.value, ...archivedRows.value])
+// linha de grupo antes do primeiro item de cada bloco; sem fixados nem arquivados a lista fica sem grupos
+const groupStart = computed(() => {
+  const starts = new Map<string, { icon: string; label: string }>()
+  if (!pinned.value.length && !archivedRows.value.length) return starts
+  if (pinned.value.length) starts.set(pinned.value[0].key, { icon: 'pi pi-thumbtack', label: 'Fixados por você' })
+  if (rest.value.length) starts.set(rest.value[0].key, { icon: 'pi pi-list', label: 'Todos os fluxos' })
+  if (archivedRows.value.length) starts.set(archivedRows.value[0].key, { icon: 'pi pi-inbox', label: 'Arquivados' })
+  return starts
+})
+const pinning = ref(new Set<string>())
+const unarchiving = ref(new Set<string>())
+const table = ref<HTMLTableElement | null>(null)
 
+async function focusPin(key: string, previous: Element | null) {
+  await nextTick()
+  // A pessoa pode ter usado Tab enquanto a chamada estava pendente: não roube o foco nesse caso.
+  if (document.activeElement !== previous && document.activeElement !== document.body) return
+  const button = Array.from(table.value?.querySelectorAll<HTMLButtonElement>('.flow-pin') ?? []).find((el) => el.dataset.flowKey === key)
+  button?.focus()
+}
+async function togglePin(f: CatalogItem, event: Event) {
+  if (pinning.value.has(f.key)) return
+  const previous = f.pinned
+  const button = event.currentTarget as HTMLButtonElement
+  const hadFocus = document.activeElement === button
+  pinning.value.add(f.key)
+  f.pinned = !previous
+  if (hadFocus) void focusPin(f.key, button)
+  try {
+    await api(`/flows/${f.key}/pin`, { method: previous ? 'DELETE' : 'PUT' })
+    notify.success(previous ? 'Fixação removida.' : 'Fixado no topo.')
+  } catch (e) {
+    const current = items.value.find((item) => item.key === f.key)
+    if (current) current.pinned = previous
+    notify.error(e)
+    if (hadFocus) void focusPin(f.key, button)
+  } finally { pinning.value.delete(f.key) }
+}
+async function unarchive(f: CatalogItem, event?: Event) {
+  if (unarchiving.value.has(f.key)) return
+  const button = event?.currentTarget as HTMLButtonElement | undefined
+  const hadFocus = !!button && document.activeElement === button
+  unarchiving.value.add(f.key)
+  try {
+    await api(`/flows/${f.key}/unarchive`, { method: 'POST' })
+    notify.success('Fluxo desarquivado.')
+    await load()
+    if (hadFocus) await focusPin(f.key, button ?? null)
+  } catch (e) { notify.error(e) } finally { unarchiving.value.delete(f.key) }
+}
+
+let loadId = 0
 async function load() {
+  const id = ++loadId
   loading.value = true
   try {
-    items.value = (await api<{ data: CatalogItem[] }>('/catalog/processes')).data
+    const result = await api<{ data: CatalogItem[] }>('/catalog/processes', showArchived.value ? { query: { includeArchived: 1 } } : undefined)
+    if (id === loadId) items.value = result.data
   } catch (e) {
-    notify.error(e)
+    if (id === loadId) notify.error(e)
   } finally {
-    loading.value = false
+    if (id === loadId) loading.value = false
   }
 }
 
 // M08: rascunhos de abertura do próprio usuário (a API só devolve os que ele pode abrir e que não expiraram)
 const confirm = useConfirm()
-const startDrafts = computed(() => items.value.filter((f) => f.startDraft && f.canStart !== false))
+const startDrafts = computed(() => items.value.filter((f) => !f.archived && f.startDraft && f.canStart !== false))
 const discarding = ref<string | null>(null)
 function draftWhen(iso: string) {
   const d = new Date(iso)
@@ -83,7 +145,8 @@ function discardStartDraft(f: CatalogItem) {
 }
 
 watch(() => route.query.category, (c) => { category.value = (c as string) || 'Todas' })
-watch(category, (c) => { if ((route.query.category || 'Todas') !== c) router.replace({ query: c === 'Todas' ? {} : { category: c } }) })
+watch(category, (c) => { if ((route.query.category || 'Todas') !== c) router.replace({ query: { ...route.query, category: c === 'Todas' ? undefined : c } }) })
+watch(showArchived, load)
 onMounted(load)
 
 // abaixo de 1280 px a coluna Área e a coluna Em edição por somem (viram linhas dentro da célula) e as ações se agrupam
@@ -125,6 +188,7 @@ function openMore(event: Event, f: CatalogItem) {
   moreItems.value = [
     { label: 'Acompanhar', command: () => router.push({ name: 'monitor', query: { flow: f.key } }) },
     { label: 'Respostas', command: () => router.push({ name: 'flow-results', params: { flowKey: f.key } }) },
+    ...(f.archived && session.can('admin') ? [{ label: 'Desarquivar', command: () => { void unarchive(f) } }] : []),
   ]
   moreMenu.value?.toggle(event)
 }
@@ -183,13 +247,14 @@ function versionStatus(f: CatalogItem) {
         <option v-for="c in session.meta?.categories" :key="c">{{ c }}</option>
       </select>
       <span class="tm-muted" style="font-size:12px">{{ filtered.length }} fluxo(s)</span>
+      <label v-if="session.can('admin')" class="show-archived" for="catalog-archived"><input id="catalog-archived" v-model="showArchived" type="checkbox" /> Mostrar arquivados</label>
     </div>
     <input v-model="search" class="tm-input" placeholder="Buscar processo..." aria-label="Buscar processo" />
   </div>
   <div class="tm-table-wrap">
-    <table class="tm-table catalog-table" :class="{ wide }">
-      <colgroup v-if="wide"><col><col style="width:90px"><col style="width:140px"><col style="width:160px"><col style="width:100px"><col style="width:330px"></colgroup>
-      <colgroup v-else><col><col style="width:236px"><col style="width:100px"><col style="width:152px"></colgroup>
+    <table ref="table" class="tm-table catalog-table" :class="{ wide }">
+      <colgroup v-if="wide"><col><col style="width:90px"><col style="width:140px"><col style="width:160px"><col style="width:100px"><col :style="{ width: showArchived ? '370px' : '330px' }"></colgroup>
+      <colgroup v-else><col><col style="width:200px"><col style="width:100px"><col :style="{ width: showArchived ? '240px' : '152px' }"></colgroup>
       <thead>
         <tr v-if="wide"><th>Fluxo</th><th>Área</th><th>Versão / estado</th><th>Em edição por</th><th>Atualizado</th><th>Ações</th></tr>
         <tr v-else><th>Fluxo</th><th>Versão / estado</th><th>Atualizado</th><th>Ações</th></tr>
@@ -197,9 +262,13 @@ function versionStatus(f: CatalogItem) {
       <tbody>
         <tr v-if="loading"><td :colspan="wide ? 6 : 4" class="tm-empty">Carregando...</td></tr>
         <tr v-else-if="!filtered.length"><td :colspan="wide ? 6 : 4"><div class="tm-empty"><strong>Nenhum fluxo encontrado</strong>Crie um novo fluxo ou ajuste os filtros.</div></td></tr>
-        <tr v-for="f in filtered" :key="f.key">
+        <template v-for="f in ordered" :key="f.key">
+        <tr v-if="groupStart.get(f.key)" class="flow-group"><th scope="colgroup" :colspan="wide ? 6 : 4"><i :class="groupStart.get(f.key)!.icon" aria-hidden="true" /> {{ groupStart.get(f.key)!.label }}</th></tr>
+        <tr :class="{ 'flow-archived': f.archived }" :data-flow-key="f.key">
           <td>
             <div class="tm-flow-cell">
+              <button v-if="!f.archived" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><i class="pi pi-thumbtack" aria-hidden="true" /></button>
+              <span v-else class="flow-pin-spacer" aria-hidden="true" />
               <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
               <div class="flow-text">
                 <div class="tm-flow-title ell" :title="f.name">{{ f.name }}</div>
@@ -212,8 +281,9 @@ function versionStatus(f: CatalogItem) {
             <div class="stack">
               <div class="line">
                 <span class="tm-muted" style="font-size:11px">v{{ versionStatus(f).version }}</span>
-                <StatusPill kind="version" :status="versionStatus(f).status" />
-                <span v-if="versionStatus(f).status === 'published' && !versionStatus(f).deployed" class="tm-pill amber" v-tooltip="'Aguardando confirmação do engine'">Implantando</span>
+                <span v-if="f.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
+                <StatusPill v-else kind="version" :status="versionStatus(f).status" />
+                <span v-if="!f.archived && versionStatus(f).status === 'published' && !versionStatus(f).deployed" class="tm-pill amber" v-tooltip="'Aguardando confirmação do engine'">Implantando</span>
                 <span v-if="f.hasDraft && f.publishedVersion" class="tm-pill neutral" v-tooltip="'Há um rascunho em edição'">v{{ f.draftVersion }} rascunho</span>
               </div>
               <div v-if="!wide && f.draftEditor" class="line">
@@ -235,7 +305,8 @@ function versionStatus(f: CatalogItem) {
           </td>
           <td>
             <div class="acts">
-              <RouterLink v-if="f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
+              <button v-if="f.archived && session.can('admin')" class="tm-btn small" type="button" :disabled="unarchiving.has(f.key)" @click="unarchive(f, $event)"><i :class="unarchiving.has(f.key) ? 'pi pi-spinner pi-spin' : 'pi pi-undo'" aria-hidden="true" /> Desarquivar</button>
+              <RouterLink v-else-if="!f.archived && f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
               <template v-if="wide">
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
@@ -246,6 +317,7 @@ function versionStatus(f: CatalogItem) {
             </div>
           </td>
         </tr>
+        </template>
       </tbody>
     </table>
   </div>
@@ -280,7 +352,19 @@ function versionStatus(f: CatalogItem) {
 .catalog-table { table-layout: fixed; width: 100%; min-width: 0; }
 /* nenhuma célula invade a vizinha: o que não cabe quebra (versão) ou corta com reticências (nomes) */
 .catalog-table td { overflow: hidden; }
-.catalog-table:not(.wide) { min-width: 640px; }
+.catalog-table:not(.wide) { min-width: 760px; }
+.flow-pin { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: #6b7a8a; cursor: pointer; }
+.flow-pin i { font-size: 13px; }
+.flow-pin.pinned, .flow-pin:hover, .flow-pin:focus-visible { background: var(--brand-soft); color: var(--brand-text); }
+.flow-pin:focus-visible, .show-archived input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.flow-pin[aria-disabled="true"] { cursor: progress; }
+.catalog-table .flow-group th { background: #f4f7f9; color: #43566a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.catalog-table .flow-group i { margin-right: 5px; font-size: 12px; color: #43566a; }
+.flow-pin-spacer { width: 28px; flex: 0 0 28px; }
+.catalog-table .flow-archived td { background: #fafbfc; }
+.flow-archived .tm-flow-icon, .flow-archived .tm-flow-title { opacity: .72; }
+.show-archived { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.show-archived input { accent-color: var(--brand); }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flow-text { min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
@@ -293,6 +377,7 @@ function versionStatus(f: CatalogItem) {
 .release { font-size: 11px; }
 .editor-pill i { flex: none; }
 .nowrap { white-space: nowrap; }
+.acts > * { flex-shrink: 0; }
 .acts { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; white-space: nowrap; }
 .who { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .who-text { min-width: 0; }

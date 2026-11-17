@@ -30,6 +30,7 @@ import HistoryTab from '@/components/editor/HistoryTab.vue'
 import HistoryDialogs from '@/components/editor/HistoryDialogs.vue'
 import DiagramTab from '@/components/editor/DiagramTab.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
+import FlowArchivePanel from '@/components/editor/FlowArchivePanel.vue'
 import FormJsonDialog from '@/components/forms/FormJsonDialog.vue'
 
 interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; createdAt: string | null; updatedAt: string | null }
@@ -888,6 +889,7 @@ onBeforeUnmount(() => {
       <div class="editor-title-row">
         <h1>{{ flow?.name }}</h1>
         <StatusPill kind="version" :status="version.status" :label="`${version.status === 'draft' ? 'Rascunho' : version.status === 'published' ? 'Publicado' : 'Substituída'} v${version.version}`" />
+        <span v-if="flow?.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
         <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
         <!-- com a edição: a explicação e o "Liberar edição" ficam junto da etiqueta, no lugar da faixa de baixo -->
         <template v-if="editable && lock.mode.value === 'mine'">
@@ -1106,6 +1108,7 @@ onBeforeUnmount(() => {
           <button class="tm-btn" :disabled="busy || exportTarget == null" @click="downloadPackage"><i class="pi pi-download" aria-hidden="true" /> Exportar pacote</button>
         </div>
       </section>
+      <FlowArchivePanel v-if="flow && session.can('admin')" :flow="flow" @changed="(updated) => { flow = { ...flow!, archived: updated.archived, status: updated.status } }" />
       <section class="tm-panel">
         <div class="tm-panel-head"><div class="tm-panel-title">Histórico de versões</div></div>
         <table class="tm-table" style="min-width:0">

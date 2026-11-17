@@ -23,6 +23,7 @@ final class FlowPresenter
             'category' => $c->category,
             'description' => $c->description,
             'status' => $c->status,
+            'archived' => $c->status === 'archived' ? ['at' => $c->archived_at?->toIso8601String(), 'by' => ['id' => $c->archived_by, 'name' => $c->archived_by_name]] : null,
             'instancePrefix' => $c->instance_prefix,
             'initiatorGroups' => $c->initiator_groups ?? [],
             'requesterCanCancel' => $c->requester_can_cancel ?? true,

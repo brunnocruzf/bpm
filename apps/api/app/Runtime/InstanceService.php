@@ -39,7 +39,14 @@ class InstanceService
     /** @param array<string,mixed> $data */
     public function start(User $user, string $flowKey, array $data): ProcessInstance
     {
-        $catalog = ProcessCatalog::where('key', $flowKey)->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+        return DB::transaction(fn () => $this->startLocked($user, $flowKey, $data));
+    }
+
+    /** @param array<string,mixed> $data */
+    private function startLocked(User $user, string $flowKey, array $data): ProcessInstance
+    {
+        $catalog = ProcessCatalog::where('key', $flowKey)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+        $catalog->assertAcceptsRequests();
         $version = $catalog->publishedVersion;
         if (! Access::canStart($user, $catalog)) {
             throw ApiProblem::forbidden('Você não pode iniciar este fluxo.');

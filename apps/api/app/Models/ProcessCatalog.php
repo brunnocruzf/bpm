@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ApiProblem;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,9 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $category
  * @property string|null $description
+ * @property Carbon|null $archived_at
+ * @property string|null $archived_by
+ * @property string|null $archived_by_name
  * @property string $status
  * @property string $instance_prefix
  * @property array<int,string>|null $initiator_groups
@@ -35,7 +39,7 @@ class ProcessCatalog extends Model
 
     protected function casts(): array
     {
-        return ['initiator_groups' => 'array', 'requester_can_cancel' => 'boolean', 'block_publish_on_failing_scenarios' => 'boolean'];
+        return ['archived_at' => 'datetime', 'initiator_groups' => 'array', 'requester_can_cancel' => 'boolean', 'block_publish_on_failing_scenarios' => 'boolean'];
     }
 
     /** @return HasMany<ProcessDefinitionVersion, $this> */
@@ -55,6 +59,13 @@ class ProcessCatalog extends Model
     public function calendar(): BelongsTo
     {
         return $this->belongsTo(BusinessCalendar::class, 'calendar_id');
+    }
+
+    public function assertAcceptsRequests(): void
+    {
+        if ($this->status === 'archived') {
+            throw ApiProblem::conflict('Este fluxo está arquivado e não aceita novas solicitações. Peça a um administrador para desarquivá-lo.', 'flow_archived');
+        }
     }
 
     public function latestVersion(): ?ProcessDefinitionVersion

@@ -101,6 +101,22 @@ class CallFlowTest extends TestCase
         $this->drainOutbox();
     }
 
+    public function test_archived_child_can_still_be_called_with_validation_warning(): void
+    {
+        $parent = $this->publishParentAndStart();
+        $this->as('admin')->postJson('/api/v1/flows/filha/archive')->assertOk();
+        $result = app(FlowValidator::class)->validate(FlowGraph::load($parent->definitionVersion));
+        $this->assertStringContainsString('call_flow_archived', json_encode($result));
+        $this->engine->nextTasksOnStart = ['abrir'];
+        $this->engine->nextTasksOnComplete = ['tratar'];
+        $this->runWorker();
+        $child = ProcessInstance::findOrFail(InstanceLink::sole()->child_instance_id);
+        $this->as('admin')->getJson('/api/v1/catalog/instance-flows')->assertOk()->assertJsonFragment(['key' => 'filha']);
+        $task = TaskProjection::where('process_instance_id', $child->id)->where('stage_key', 'tratar')->firstOrFail();
+        $this->as('fiscal')->postJson("/api/v1/tasks/{$task->id}/claim")->assertOk();
+        $this->as('fiscal')->withHeader('Idempotency-Key', 'archived-child-complete')->postJson("/api/v1/tasks/{$task->id}/complete", ['data' => ['resposta' => 'OK']])->assertStatus(202);
+    }
+
     public function test_the_child_is_opened_once_with_the_mapped_inputs_and_the_parent_waits(): void
     {
         $parent = $this->publishParentAndStart();

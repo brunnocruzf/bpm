@@ -406,6 +406,9 @@ class FlowValidator
 
             return;
         }
+        if ($catalog->status === 'archived') {
+            $this->warning('call_flow_archived', 'O fluxo chamado está arquivado. As chamadas por este fluxo continuam funcionando.', $s);
+        }
         $target = CallFlowConfig::targetVersion($cfg);
         if (! $target) {
             $this->error('call_flow_target', "\"$name\": a versão ".($cfg['version'] ?? 'mais recente')." do fluxo \"{$catalog->name}\" não está disponível. Escolha outra versão ou use a mais recente.", $s);
