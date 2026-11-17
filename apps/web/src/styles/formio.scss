@@ -64,6 +64,11 @@
     background: #f4f7f9;
     color: #3d5063;
   }
+  // campo com ícone ou prefixo/sufixo (calendário, R$, %): a caixa do ícone tem a mesma altura e o mesmo alinhamento do campo
+  .input-group { flex-wrap: nowrap; align-items: stretch; }
+  .input-group > .form-control { height: 32px; }
+  .input-group-append, .input-group-prepend { display: flex; align-items: stretch; }
+  .input-group-text { box-sizing: border-box; height: 32px; margin: 0; padding: 0 12px; align-items: center; font-size: 13px; line-height: 1; }
   .card { border-color: #e4eaf0; border-radius: 9px; }
   .card-header { background: #fafcfd; font-size: 12px; font-weight: 700; color: #2c3e50; }
   .field-required::after, .field-required:after { color: #c6504e; }
