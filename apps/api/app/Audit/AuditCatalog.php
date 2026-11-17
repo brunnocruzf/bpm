@@ -27,6 +27,8 @@ final class AuditCatalog
     public const EVENTS = [
         // Definição
         'flow.created' => ['definition', 'Fluxo criado'],
+        'flow.archived' => ['definition', 'Fluxo arquivado'],
+        'flow.unarchived' => ['definition', 'Fluxo desarquivado'],
         'flow.updated' => ['definition', 'Dados do fluxo alterados'],
         'flow.deleted' => ['definition', 'Fluxo em rascunho excluído'],
         'scenario.saved' => ['definition', 'Cenário de teste guardado'],

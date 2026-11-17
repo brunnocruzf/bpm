@@ -63,7 +63,7 @@ async function load() {
 
 onMounted(async () => {
   load()
-  try { flows.value = (await api<{ data: CatalogItem[] }>('/catalog/processes')).data.filter((f) => f.publishedVersion) } catch { /* filtro opcional */ }
+  try { flows.value = (await api<{ data: CatalogItem[] }>('/catalog/instance-flows')).data.filter((f) => f.publishedVersion) } catch { /* filtro opcional */ }
 })
 </script>
 

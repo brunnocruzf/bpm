@@ -52,6 +52,8 @@ class StartDraftController extends ApiController
         $fields = $this->fieldKeys($version);
         $data = array_intersect_key($validated['data'], array_flip($fields));
         $draft = DB::transaction(function () use ($catalog, $version, $data, $request) {
+            $locked = ProcessCatalog::whereKey($catalog->id)->lockForUpdate()->firstOrFail();
+            $this->assertCanStart($locked);
             $draft = StartDraft::query()->where('user_id', $this->user()->id)->where('catalog_id', $catalog->id)->lockForUpdate()->first();
             if (! $draft) {
                 $draft = new StartDraft(['user_id' => $this->user()->id, 'catalog_id' => $catalog->id]);
@@ -90,6 +92,7 @@ class StartDraftController extends ApiController
 
     private function assertCanStart(ProcessCatalog $catalog): void
     {
+        $catalog->assertAcceptsRequests();
         if (! Access::canStart($this->user(), $catalog)) {
             throw ApiProblem::forbidden('Você não pode iniciar este fluxo.');
         }

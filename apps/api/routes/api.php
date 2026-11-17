@@ -118,10 +118,15 @@ Route::prefix('v1')->group(function () {
         Route::delete('business-calendars/{id}', [BusinessCalendarController::class, 'destroy'])->whereUuid('id');
 
         // Catálogo e fluxos
+        Route::get('catalog/instance-flows', [FlowController::class, 'instanceFlows']);
         Route::get('catalog/processes', [FlowController::class, 'catalog']);
         Route::post('flows', [FlowController::class, 'store']);
         Route::post('flows/import/preview', [PackageController::class, 'preview'])->middleware('throttle:20,1');
         Route::post('flows/import/apply', [PackageController::class, 'apply'])->middleware('throttle:10,1');
+        Route::post('flows/{key}/archive', [FlowController::class, 'archive']);
+        Route::post('flows/{key}/unarchive', [FlowController::class, 'unarchive']);
+        Route::put('flows/{key}/pin', [FlowController::class, 'pin']);
+        Route::delete('flows/{key}/pin', [FlowController::class, 'unpin']);
         Route::get('flows/{key}', [FlowController::class, 'show']);
         Route::patch('flows/{key}', [FlowController::class, 'update']);
         Route::delete('flows/{key}', [FlowController::class, 'destroy'])->middleware('throttle:20,1');

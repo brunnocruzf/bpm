@@ -27,6 +27,7 @@ class InstanceController extends ApiController
     public function startForm(string $key, SubmissionProcessor $processor): JsonResponse
     {
         $catalog = $this->findCatalog($key);
+        $catalog->assertAcceptsRequests();
         $version = $catalog->publishedVersion ?? throw ApiProblem::conflict('Este fluxo ainda não possui versão publicada.', 'not_published');
         $user = $this->user();
         $opening = FlowGraph::load($version)->openingStage();

@@ -338,6 +338,9 @@ export interface CatalogItem {
   category: string
   description: string | null
   status: string
+  archived: { at: string; by: { id: string; name: string } } | null
+  /** Preferência pessoal, devolvida pelo catálogo para o usuário autenticado. */
+  pinned: boolean
   instancePrefix: string
   initiatorGroups?: string[]
   publishedVersion: { version: number; deployed: boolean; publishedAt: string | null } | null
