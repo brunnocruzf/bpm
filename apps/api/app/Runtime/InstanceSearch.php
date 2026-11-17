@@ -49,7 +49,7 @@ class InstanceSearch
      * @param  array<string,mixed>  $schema
      * @param  array<string,mixed>  $payload
      */
-    public static function indexSubmission(ProcessInstance $instance, array $schema, array $payload): void
+    public static function indexSubmission(ProcessInstance $instance, array $schema, array $payload, ?string $restrictedStageKey = null): void
     {
         if ($instance->is_test) {
             return;
@@ -60,7 +60,7 @@ class InstanceSearch
             if (! self::searchable($c) || SensitiveData::isSensitive($c) || ! (is_string($value) || is_int($value) || is_float($value))) {
                 continue;
             }
-            self::put($instance->id, 'field', $key, mb_substr((string) ($c['label'] ?? $key), 0, 120), (string) $value);
+            self::put($instance->id, 'field', $key, mb_substr((string) ($c['label'] ?? $key), 0, 120), (string) $value, $restrictedStageKey);
         }
     }
 
@@ -72,9 +72,13 @@ class InstanceSearch
     {
         $q = self::normalize($query);
         $like = addcslashes($q, '%_\\');
-        $ids = InstanceSearchEntry::query()->select('process_instance_id')->where(fn ($w) => $w
+        $matches = fn ($w) => $w
             ->where(fn ($n) => $n->where('kind', 'number')->whereRaw("normalized LIKE ? ESCAPE '\\'", [$like.'%']))
-            ->orWhere(fn ($o) => $o->where('kind', '!=', 'number')->whereRaw("normalized LIKE ? ESCAPE '\\'", ['%'.$like.'%'])));
+            ->orWhere(fn ($o) => $o->where('kind', '!=', 'number')->whereRaw("normalized LIKE ? ESCAPE '\\'", ['%'.$like.'%']));
+        // ADR-0029: o valor de um campo de etapa restrita não acha a solicitação (nem aparece no "achado em") para quem não vê a etapa
+        $hiddenEntries = $this->hiddenEntryIds($user, $matches);
+        $ids = InstanceSearchEntry::query()->select('process_instance_id')->where($matches)
+            ->when($hiddenEntries !== [], fn ($w) => $w->whereNotIn('id', $hiddenEntries));
         $base = Access::visibleInstances($user)->whereIn('id', $ids);
         // no topo, contar só até $cap + 1 (sem ordenar) evita percorrer milhares de resultados de um nome comum
         $total = $cap > 0 ? DB::query()->fromSub((clone $base)->select('id')->limit($cap + 1), 'capped')->count() : (clone $base)->count();
@@ -84,9 +88,12 @@ class InstanceSearch
             ->orderByRaw("CASE WHEN LOWER(number) = ? THEN 0 WHEN LOWER(number) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END", [$q, $like.'%'])
             ->orderByDesc('started_at')->forPage($page, $perPage)->get();
 
-        $entries = InstanceSearchEntry::whereIn('process_instance_id', $instances->pluck('id'))->get()->groupBy('process_instance_id');
+        $entries = InstanceSearchEntry::whereIn('process_instance_id', $instances->pluck('id'))
+            ->when($hiddenEntries !== [], fn ($w) => $w->whereNotIn('id', $hiddenEntries))->get()->groupBy('process_instance_id');
+        $hiddenStages = StageVisibility::hiddenKeysFor($user, $instances);
         $stages = TaskProjection::whereIn('process_instance_id', $instances->pluck('id'))->whereIn('status', TaskProjection::ACTIVE)
-            ->orderBy('created_at')->get(['process_instance_id', 'name'])->groupBy('process_instance_id');
+            ->orderBy('created_at')->get(['process_instance_id', 'name', 'stage_key'])
+            ->reject(fn ($t) => in_array($t->stage_key, $hiddenStages[$t->process_instance_id] ?? [], true))->groupBy('process_instance_id');
         $order = ['number' => 0, 'requester' => 1, 'field' => 2];
 
         return [
@@ -107,6 +114,27 @@ class InstanceSearch
         ];
     }
 
+    /**
+     * Entradas de busca de campos preenchidos em etapa restrita que o usuário não pode ver. Só olha as entradas que casam
+     * com a busca e têm `stage_key` (nulo = etapa sem restrição), então a busca comum não paga nada a mais.
+     *
+     * @param  callable  $matches  condição de busca sobre a tabela de entradas
+     * @return list<string>
+     */
+    private function hiddenEntryIds(User $user, callable $matches): array
+    {
+        if (Access::seesAll($user)) {
+            return [];
+        }
+        $restricted = InstanceSearchEntry::query()->whereNotNull('stage_key')->where($matches)->limit(2000)->get(['id', 'process_instance_id', 'stage_key']);
+        if ($restricted->isEmpty()) {
+            return [];
+        }
+        $hidden = StageVisibility::hiddenKeysFor($user, ProcessInstance::whereIn('id', $restricted->pluck('process_instance_id')->unique())->get(['id', 'definition_version_id', 'is_test', 'data']));
+
+        return $restricted->filter(fn ($e) => in_array($e->stage_key, $hidden[$e->process_instance_id] ?? [], true))->pluck('id')->all();
+    }
+
     /** @return list<array{key:string,name:string,runningCount:int}> */
     private function flows(User $user, string $q): array
     {
@@ -117,7 +145,7 @@ class InstanceSearch
             ->values()->all();
     }
 
-    private static function put(string $instanceId, string $kind, string $fieldKey, ?string $label, string $value): void
+    private static function put(string $instanceId, string $kind, string $fieldKey, ?string $label, string $value, ?string $stageKey = null): void
     {
         $value = trim($value);
         if ($value === '') {
@@ -127,7 +155,7 @@ class InstanceSearch
         }
         InstanceSearchEntry::updateOrCreate(
             ['process_instance_id' => $instanceId, 'kind' => $kind, 'field_key' => $fieldKey],
-            ['label' => $label, 'value' => mb_substr($value, 0, 300), 'normalized' => self::normalize($value)],
+            ['label' => $label, 'value' => mb_substr($value, 0, 300), 'normalized' => self::normalize($value), 'stage_key' => $stageKey],
         );
     }
 }

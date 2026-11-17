@@ -15,6 +15,7 @@ use App\Models\ReportSchedule;
 use App\Models\ReportScheduleRun;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Runtime\StageVisibility;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\BrandingSettings;
 use App\Settings\Types\EmailSettings;
@@ -171,10 +172,16 @@ class Notifier
      * @param  list<string|null>  $userIds
      * @param  array{event:string,subject:string,body:string}|null  $mail  null = só sino
      */
-    public function notifyUsers(array $userIds, string $type, string $title, ?string $instanceId, ?string $taskId, string $key, ?array $mail = null): void
+    public function notifyUsers(array $userIds, string $type, string $title, ?string $instanceId, ?string $taskId, string $key, ?array $mail = null, ?string $stageKey = null): void
     {
+        // ADR-0029: o aviso que cita uma etapa não vai a quem não pode ver essa etapa (a etapa vem do argumento ou da tarefa)
+        $stageKey ??= $taskId ? TaskProjection::whereKey($taskId)->value('stage_key') : null;
+        $instance = $stageKey !== null && $instanceId !== null ? ProcessInstance::find($instanceId) : null;
         foreach (User::whereIn('id', array_values(array_unique(array_filter($userIds))))->get() as $user) {
             if ($user->is_active === false) {
+                continue;
+            }
+            if ($instance !== null && ! StageVisibility::isVisible($user, $instance, $stageKey)) {
                 continue;
             }
             $bellKey = $key.':'.$type;
@@ -200,13 +207,13 @@ class Notifier
      * nunca por tentativa. Administradores (reprocessam e reconciliam) e quem publicou o fluxo recebem e-mail e sino; o
      * solicitante recebe só um sino sem detalhe técnico. Sem payload, URL da integração nem dado de formulário.
      */
-    public function integrationStuck(ProcessInstance $instance, ?string $stageName, string $key): void
+    public function integrationStuck(ProcessInstance $instance, ?string $stageName, string $key, ?string $stageKey = null): void
     {
         $instance->loadMissing('catalog', 'definitionVersion');
         $stage = $stageName ?: 'processamento da solicitação';
         $title = 'Integração falhou em '.$instance->number.': '.$stage;
         $team = array_values(array_diff(array_unique(array_filter([...$this->adminIds(), $instance->definitionVersion?->published_by])), [$instance->requester_id]));
-        $this->notifyUsers($team, 'integration_failed', $title, $instance->id, null, 'integration.failed:'.$key, [
+        $this->notifyUsers($team, 'integration_failed', $title, $instance->id, null, 'integration.failed:'.$key, stageKey: $stageKey, mail: [
             'event' => 'integration.failed', 'subject' => $title,
             'body' => 'A solicitação '.$instance->number.' ('.($instance->catalog->name ?? '').') parou na etapa «'.$stage.'» porque uma integração com outro sistema não concluiu. Abra a solicitação e o diagnóstico (login necessário): '.$this->url('/instances/'.$instance->id),
         ]);
@@ -217,12 +224,12 @@ class Notifier
      * Chamar fluxo (N12): a solicitação filha terminou cancelada ou a chamada falhou. Avisa o solicitante da mãe e quem
      * administra processos, por e-mail e sino. Filha concluída não avisa. Uma vez por `$key`.
      */
-    public function callFlowFailed(ProcessInstance $mother, string $stageName, string $key): void
+    public function callFlowFailed(ProcessInstance $mother, string $stageName, string $key, ?string $stageKey = null): void
     {
         $mother->loadMissing('catalog');
         $title = 'Fluxo chamado não terminou: '.$stageName;
         $processAdmins = User::where('is_active', true)->get()->filter(fn (User $u) => $u->hasRole('process_admin'))->pluck('id')->all();
-        $this->notifyUsers(array_values(array_unique([$mother->requester_id, ...$processAdmins])), 'call_flow_failed', $title, $mother->id, null, 'call_flow.failed:'.$key, [
+        $this->notifyUsers(array_values(array_unique([$mother->requester_id, ...$processAdmins])), 'call_flow_failed', $title, $mother->id, null, 'call_flow.failed:'.$key, stageKey: $stageKey, mail: [
             'event' => 'call_flow.failed', 'subject' => $title.' · '.$mother->number,
             'body' => 'A etapa «'.$stageName.'» da solicitação '.$mother->number.' ('.($mother->catalog->name ?? '').') chamou outro fluxo, e a solicitação aberta por ele foi cancelada ou terminou com erro. A solicitação segue esperando uma providência. Consulte (login necessário): '.$this->url('/instances/'.$mother->id),
         ]);

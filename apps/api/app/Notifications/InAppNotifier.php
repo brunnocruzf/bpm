@@ -8,6 +8,7 @@ use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Runtime\StageVisibility;
 use Throwable;
 
 /**
@@ -88,6 +89,9 @@ class InAppNotifier
         $task = $taskId ? TaskProjection::find($taskId) : null;
         if (! $instance || $instance->is_test) {
             return null;
+        }
+        if ($task && ! StageVisibility::isVisible($user, $instance, $task->stage_key)) {
+            return null; // ADR-0029: etapa restrita não vira sino nem Teams para quem não a vê
         }
         $key = 'n:'.$user->id.':'.(strlen($raw) > 150 ? hash('sha256', $raw) : $raw);
         if ($existing = UserNotification::where('dedupe_key', $key)->first()) {

@@ -10,11 +10,17 @@ import {
   type ConditionRow, type ConditionState, type FieldInfo,
 } from './conditions'
 
-const props = defineProps<{ modelValue: unknown; fields: FieldInfo[]; componentLabel: string }>()
+/**
+ * `variant="stage"` (visibilidade da etapa, ADR-0029): sem título e sem o "Mostrar/Ocultar" (que a seção da etapa já
+ * tem para os dois modos), com os textos da etapa, e a lista vazia de condições guarda o rascunho em vez de voltar ao
+ * padrão do Form.io.
+ */
+const props = withDefaults(defineProps<{ modelValue: unknown; fields: FieldInfo[]; componentLabel: string; variant?: 'field' | 'stage' }>(), { variant: 'field' })
 const emit = defineEmits<{ change: [conditional: Record<string, unknown>, problems: number] }>()
 
+const isStage = computed(() => props.variant === 'stage')
 const uid = useId()
-const state = reactive<ConditionState>(fromConditional(props.modelValue))
+const state = reactive<ConditionState>(fromConditional(props.modelValue, { keepEmpty: props.variant === 'stage' }))
 const rowsEl = ref<HTMLElement>()
 
 // linhas que a pessoa já mexeu (ou que vieram gravadas): só nelas o erro aparece na própria linha. O aviso
@@ -35,7 +41,7 @@ const operators = (row: ConditionRow) => operatorsFor(fieldOf(row)?.kind)
 // publica o estado em cada mudança, e uma vez ao abrir: o formato antigo (when/eq) sai migrado mesmo sem edição
 let lastEmitted = ''
 function publish() {
-  const conditional = toConditional(state, props.fields)
+  const conditional = toConditional(state, props.fields, { keepEmpty: isStage.value })
   lastEmitted = JSON.stringify(conditional)
   emit('change', conditional, problems.value.length)
 }
@@ -45,7 +51,7 @@ watch(() => props.fields, publish)
 // o Form.io entrega o valor do componente depois de montá-lo (e de novo ao trocar a versão do rascunho): o painel acompanha
 watch(() => props.modelValue, (value) => {
   if (JSON.stringify(value) === lastEmitted) return
-  Object.assign(state, fromConditional(value))
+  Object.assign(state, fromConditional(value, { keepEmpty: isStage.value }))
   touched.splice(0, touched.length, ...state.conditions.map(() => true))
 })
 
@@ -87,10 +93,10 @@ const sentence = computed(() => summary.value.map((p) => p.text).join(''))
 
 <template>
   <div class="tm-cond">
-    <h2 class="cx-h">Quando mostrar este campo</h2>
-    <p class="cx-lead">Escolha as condições sem escrever código. O campo aparece ou some conforme o resultado.</p>
+    <h2 v-if="!isStage" class="cx-h">Quando mostrar este campo</h2>
+    <p v-if="!isStage" class="cx-lead">Escolha as condições sem escrever código. O campo aparece ou some conforme o resultado.</p>
 
-    <div class="cx-seg-group" role="radiogroup" aria-label="Ação">
+    <div v-if="!isStage" class="cx-seg-group" role="radiogroup" aria-label="Ação">
       <button type="button" class="cx-seg" :class="{ on: state.show }" role="radio" :aria-checked="state.show" :tabindex="state.show ? 0 : -1" @click="setShow(true)" @keydown="onShowKey">Mostrar quando</button>
       <button type="button" class="cx-seg" :class="{ on: !state.show }" role="radio" :aria-checked="!state.show" :tabindex="!state.show ? 0 : -1" @click="setShow(false)" @keydown="onShowKey">Ocultar quando</button>
     </div>
@@ -168,12 +174,12 @@ const sentence = computed(() => summary.value.map((p) => p.text).join(''))
     </div>
 
     <div v-if="problems.length" class="cx-sum warn" role="status">
-      <div>Há {{ problems.length }} {{ problems.length === 1 ? 'ponto' : 'pontos' }} a corrigir. Enquanto houver erro, a condição não é salva e o campo continua como estava.</div>
+      <div>Há {{ problems.length }} {{ problems.length === 1 ? 'ponto' : 'pontos' }} a corrigir. Enquanto houver erro, {{ isStage ? 'a visibilidade não é salva e a etapa continua como estava.' : 'a condição não é salva e o campo continua como estava.' }}</div>
     </div>
     <div v-else-if="summary.length" class="cx-sum" aria-live="polite" :aria-label="sentence">
       <div><template v-for="(p, i) in summary" :key="i"><b v-if="p.strong">{{ p.text }}</b><template v-else>{{ p.text }}</template></template></div>
     </div>
-    <p v-if="!count" class="cx-hint" aria-live="polite">Sem condições, o campo fica sempre visível. Campos de repetidor e de arquivo não aparecem na lista.</p>
+    <p v-if="!count" class="cx-hint" aria-live="polite">{{ isStage ? 'Sem condições, a regra não restringe nada: a etapa fica visível para todos.' : 'Sem condições, o campo fica sempre visível.' }} Campos de repetidor e de arquivo não aparecem na lista.</p>
     <p v-else class="cx-hint">Campos de repetidor e de arquivo não aparecem na lista.</p>
   </div>
 </template>

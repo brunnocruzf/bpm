@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\TaskProjection;
 use App\Runtime\Access;
-use App\Runtime\StageVisibility;
 use App\Runtime\RuntimePresenter;
+use App\Runtime\StageVisibility;
 use App\Runtime\TaskReturn;
 use App\Support\ApiProblem;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +30,7 @@ class TaskReturnController extends ApiController
         }
 
         // isOpening é só interno (dispensa o grupo do solicitante na abertura)
-        return response()->json(['data' => array_map(fn ($t) => array_diff_key($t, ['isOpening' => true]), $this->returns->targets($task))]);
+        return response()->json(['data' => array_map(fn ($t) => array_diff_key($t, ['isOpening' => true]), $this->returns->targets($task, $this->user()))]);
     }
 
     /** POST /tasks/{id}/return */

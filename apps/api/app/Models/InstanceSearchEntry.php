@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $label
  * @property string $value
  * @property string $normalized
+ * @property string|null $stage_key etapa restrita (ADR-0029) em que o campo foi preenchido; nula nas demais
  */
 class InstanceSearchEntry extends Model
 {
@@ -22,5 +23,5 @@ class InstanceSearchEntry extends Model
 
     protected $table = 'instance_search';
 
-    protected $fillable = ['process_instance_id', 'kind', 'field_key', 'label', 'value', 'normalized'];
+    protected $fillable = ['process_instance_id', 'kind', 'field_key', 'label', 'value', 'normalized', 'stage_key'];
 }

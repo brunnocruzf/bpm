@@ -171,7 +171,7 @@ class ApprovalRounds
         $approved = $round->result === MultiApproval::RESULT_APPROVED;
         $summary = $approved ? 'Aprovada por '.$round->approvals.' de '.$round->total : 'Reprovada por '.$round->rejections.' de '.$round->total;
         $title = 'Aprovação concluída: '.$round->stage_name.($approved ? ' (aprovada)' : ' (reprovada)');
-        app(Notifier::class)->notifyUsers([$instance->requester_id], 'approval_decided', $title, $instance->id, null, 'approval.decided:'.$round->id, [
+        app(Notifier::class)->notifyUsers([$instance->requester_id], 'approval_decided', $title, $instance->id, null, 'approval.decided:'.$round->id, stageKey: $round->stage_key, mail: [
             'event' => 'approval.decided', 'subject' => $title.' · '.$instance->number,
             'body' => 'A etapa «'.$round->stage_name.'» da solicitação '.$instance->number.' ('.($instance->catalog->name ?? '').') foi decidida. '.$summary.'. Acompanhe (login necessário): '.app(Notifier::class)->link('/instances/'.$instance->id),
         ]);
