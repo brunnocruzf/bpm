@@ -85,6 +85,9 @@ const KIND_BY_TYPE: Record<string, FieldKind> = {
   checkbox: 'checkbox',
 }
 
+/** O tipo de comparação de um tipo de componente do Form.io; undefined para repetidor, arquivo, seleção múltipla e demais. */
+export const kindForType = (type: string): FieldKind | undefined => KIND_BY_TYPE[type]
+
 /** Contêineres só de layout: os campos de dentro continuam no mesmo nível dos dados. */
 const LAYOUT_TYPES = ['panel', 'fieldset', 'well', 'columns']
 
@@ -134,12 +137,37 @@ export function fieldsFromSchema(components: unknown, selfKey: string, opts: { t
   return out
 }
 
+/**
+ * Campos de todo o fluxo (`version.fields` da API) na forma que o construtor de condições entende, para a visibilidade
+ * da etapa. Só entram os tipos que o servidor sabe comparar: repetidor, arquivo, seleção múltipla e pessoa ficam de fora.
+ */
+export function fieldsFromFlow(fields: { key: string; label: string; type: string; values?: { value: string; label: string }[] }[]): FieldInfo[] {
+  const out: FieldInfo[] = []
+  const seen = new Set<string>()
+  for (const f of fields ?? []) {
+    const kind = kindForType(f.type)
+    if (!kind || !f.key || seen.has(f.key)) continue
+    seen.add(f.key)
+    out.push({
+      key: f.key,
+      label: (f.label ?? '').trim() || f.key,
+      kind,
+      readOnly: false,
+      values: kind === 'choice' ? (f.values ?? []).filter((o) => o && o.value !== undefined && o.value !== '').map((o) => ({ label: String(o.label ?? o.value), value: String(o.value) })) : [],
+    })
+  }
+  return out
+}
+
 const parseShow = (show: unknown): boolean => !(show === false || show === 'false')
 
-/** Lê o `conditional` do componente (formato novo ou antigo) para o estado da tela. */
-export function fromConditional(raw: unknown): ConditionState {
+/**
+ * Lê o `conditional` do componente (formato novo ou antigo) para o estado da tela. Com `keepEmpty` (visibilidade da
+ * etapa) uma lista vazia de condições também mantém o "Mostrar/Ocultar" e o conector, em vez de voltar ao padrão.
+ */
+export function fromConditional(raw: unknown, opts: { keepEmpty?: boolean } = {}): ConditionState {
   const cond = raw && typeof raw === 'object' ? (raw as Record<string, any>) : {}
-  if (Array.isArray(cond.conditions) && cond.conditions.length) {
+  if (Array.isArray(cond.conditions) && (cond.conditions.length || (opts.keepEmpty && typeof cond.show === 'boolean'))) {
     return {
       show: parseShow(cond.show),
       conjunction: cond.conjunction === 'any' ? 'any' : 'all',
@@ -169,9 +197,12 @@ export function coerceValue(kind: FieldKind | undefined, value: ConditionValue |
   return String(value)
 }
 
-/** O `conditional` gravado no componente. Sem condições volta ao padrão do Form.io (campo sempre visível). */
-export function toConditional(state: ConditionState, fields: FieldInfo[]): Record<string, unknown> {
-  if (!state.conditions.length) return { show: null, when: null, eq: '' }
+/**
+ * O `conditional` gravado no componente. Sem condições volta ao padrão do Form.io (campo sempre visível), a menos que
+ * `keepEmpty` (visibilidade da etapa, que guarda o rascunho incompleto com o "Mostrar/Ocultar" escolhido).
+ */
+export function toConditional(state: ConditionState, fields: FieldInfo[], opts: { keepEmpty?: boolean } = {}): Record<string, unknown> {
+  if (!state.conditions.length) return opts.keepEmpty ? { show: state.show, conjunction: state.conjunction, conditions: [] } : { show: null, when: null, eq: '' }
   return {
     show: state.show,
     conjunction: state.conjunction,

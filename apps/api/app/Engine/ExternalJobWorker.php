@@ -82,7 +82,7 @@ class ExternalJobWorker
                 $this->engine->failJob((string) $job['id'], $workerId, Masker::error($e), $retries, 'PT5M');
                 AuditLogger::record('integration.failed', 'process_stage_version', $stage->id, ['operation' => $stage->configValue('operation'), 'reason' => $e->reason, 'retriesLeft' => $retries], $instance->id);
                 if ($retries === 0) {
-                    app(Notifier::class)->integrationStuck($instance, $stage->name, 'job:'.$job['id']); // sem tentativas: o job foi para análise
+                    app(Notifier::class)->integrationStuck($instance, $stage->name, 'job:'.$job['id'], $stage->stage_key); // sem tentativas: o job foi para análise
                 }
             } catch (Throwable $e) {
                 Log::error('Falha no worker de integração', ['job' => $job['id'], 'error' => Masker::error($e)]);
@@ -120,7 +120,7 @@ class ExternalJobWorker
             $this->engine->failJob((string) $job['id'], $workerId, Masker::error($e), $retries, 'PT2M');
             AuditLogger::record('integration.failed', 'process_stage_version', $stage->id, ['operation' => 'call_flow', 'reason' => Masker::error($e), 'retriesLeft' => $retries], $instance->id);
             if ($retries === 0) {
-                app(Notifier::class)->callFlowFailed($instance, $stage->name, 'job:'.$job['id']);
+                app(Notifier::class)->callFlowFailed($instance, $stage->name, 'job:'.$job['id'], $stage->stage_key);
             }
         }
     }

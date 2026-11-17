@@ -45,7 +45,7 @@ class CallFlows
             if ($link->status !== InstanceLink::CANCELLED) {
                 $link->update(['status' => InstanceLink::CANCELLED, 'finished_at' => now('UTC')]);
                 AuditLogger::record('call_flow.child_cancelled', 'instance_link', $link->id, ['childNumber' => $child->number, 'stageName' => $stage->name], $parent->id, context: ['stage_key' => $stage->stage_key]);
-                app(Notifier::class)->callFlowFailed($parent, $stage->name, 'link:'.$link->id);
+                app(Notifier::class)->callFlowFailed($parent, $stage->name, 'link:'.$link->id, $stage->stage_key);
             }
 
             return ['done' => false, 'outputs' => [], 'message' => 'A solicitação filha '.$child->number.' foi cancelada. A etapa segue esperando uma providência.'];

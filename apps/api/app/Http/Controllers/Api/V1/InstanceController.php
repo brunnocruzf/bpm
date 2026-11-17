@@ -14,6 +14,7 @@ use App\Runtime\Idempotency;
 use App\Runtime\InstanceCancellation;
 use App\Runtime\InstanceService;
 use App\Runtime\RuntimePresenter;
+use App\Runtime\StageVisibility;
 use App\Support\ApiProblem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class InstanceController extends ApiController
         return Idempotency::run($request, $user, 'instance.start', function () use ($service, $user, $data) {
             $instance = $service->start($user, $data['flowKey'], $data['data']);
 
-            return [202, ['instance' => $this->presenter->instanceSummary($instance->load('catalog', 'definitionVersion')), 'message' => 'Solicitação recebida. Processando no engine.']];
+            return [202, ['instance' => $this->presenter->instanceSummary($instance->load('catalog', 'definitionVersion'), $user), 'message' => 'Solicitação recebida. Processando no engine.']];
         }, required: true);
     }
 
@@ -74,9 +75,10 @@ class InstanceController extends ApiController
         $perPage = min(100, max(5, (int) $request->query('perPage', 20)));
         GridFilters::sortInstances($query, $request);
         $page = $query->paginate($perPage);
+        $hidden = StageVisibility::hiddenKeysFor($user, $page->items()); // ADR-0029: uma consulta para a página inteira
 
         return response()->json([
-            'data' => collect($page->items())->map(fn ($i) => $this->presenter->instanceSummary($i))->all(),
+            'data' => collect($page->items())->map(fn ($i) => $this->presenter->instanceSummary($i, $user, $hidden[$i->id] ?? []))->all(),
             'meta' => ['page' => $page->currentPage(), 'perPage' => $page->perPage(), 'total' => $page->total(), 'lastPage' => $page->lastPage()],
         ]);
     }
@@ -89,7 +91,8 @@ class InstanceController extends ApiController
             $base->whereHas('catalog', fn ($q) => $q->where('key', $flow));
         }
         $ids = (clone $base)->pluck('id');
-        $completedTasks = TaskProjection::whereIn('process_instance_id', $ids)->where('status', TaskProjection::COMPLETED)->whereNotNull('due_at')->where('completed_at', '>=', now()->subDays(30))->get(['due_at', 'completed_at']);
+        $hiddenTasks = StageVisibility::hiddenTaskIdsFor($user, $ids); // ADR-0029: etapa restrita não entra nas contagens de quem não a vê
+        $completedTasks = TaskProjection::whereIn('process_instance_id', $ids)->whereNotIn('id', $hiddenTasks)->where('status', TaskProjection::COMPLETED)->whereNotNull('due_at')->where('completed_at', '>=', now()->subDays(30))->get(['due_at', 'completed_at']);
         $onTime = $completedTasks->count() ? round(100 * $completedTasks->filter(fn ($t) => $t->completed_at <= $t->due_at)->count() / $completedTasks->count()) : null;
 
         return response()->json([
@@ -98,7 +101,7 @@ class InstanceController extends ApiController
                 ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $user->groups ?: ['__none__'])))->count(),
             'completedThisMonth' => (clone $base)->where('status', ProcessInstance::COMPLETED)->where('ended_at', '>=', now()->startOfMonth())->count(),
             'onTimePercent' => $onTime,
-            'overdueTasks' => TaskProjection::whereIn('process_instance_id', $ids)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->where('due_at', '<', now())->count(),
+            'overdueTasks' => TaskProjection::whereIn('process_instance_id', $ids)->whereNotIn('id', $hiddenTasks)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->where('due_at', '<', now())->count(),
         ]);
     }
 
@@ -123,7 +126,7 @@ class InstanceController extends ApiController
             $instance = $cancellation->request($instance, $user, trim($data['reason']), (bool) ($data['confirmIntegrations'] ?? false));
 
             return [202, [
-                'instance' => $this->presenter->instanceSummary($instance),
+                'instance' => $this->presenter->instanceSummary($instance, $user),
                 'cancellation' => $cancellation->present($instance),
                 'message' => 'Cancelamento pedido. A solicitação será encerrada em instantes.',
             ]];

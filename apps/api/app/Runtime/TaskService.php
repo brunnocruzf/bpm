@@ -222,7 +222,7 @@ class TaskService
                 'created_at' => now('UTC'),
             ]);
             $instance->update(['data' => array_merge($instance->data ?? [], $processed->contextPatch())]);
-            InstanceSearch::indexSubmission($instance, $stage->form->schema, $processed->data); // M11
+            InstanceSearch::indexSubmission($instance, $stage->form->schema, $processed->data, StageVisibility::restrictedKey($instance, $stage->stage_key)); // M11 + ADR-0029
             $this->attachments->linkToInstance($instance, $processed->data);
 
             if ($stage->configValue('actionPlan.mode') === 'capture') {

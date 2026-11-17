@@ -391,11 +391,33 @@ export interface Stage {
     escalation?: EscalationRule[]
     multiApproval?: MultiApprovalConfig
     callFlow?: CallFlowConfig
+    /** ADR-0029: ausente = visível para todos */
+    visibility?: StageVisibility
   }
   form: { id: string; formKey: string; title: string; status: string; fieldCount: number } | null
   incomingCount: number
   outgoing: Transition[]
 }
+
+/** Condição de visibilidade no formato do Form.io v5 (`ConditionalEvaluator` no servidor). */
+export interface VisibilityCondition { component: string; operator: string; value?: string | number | boolean | null }
+
+/**
+ * Visibilidade da etapa (ADR-0029). `show: true` é "Mostrar quando" e `false` é "Ocultar quando". Com `by: 'people'` valem
+ * `users` e `groups`; com `by: 'field'`, `conjunction` e `conditions`. Quem executa a etapa e administrador, auditor e
+ * gestor de processos sempre a veem.
+ */
+export interface StageVisibility {
+  show: boolean
+  by: 'people' | 'field'
+  users?: string[]
+  groups?: string[]
+  conjunction?: 'all' | 'any'
+  conditions?: VisibilityCondition[]
+}
+
+/** Opção de `GET /directory/people`: usuário ativo ou grupo, para o editor de fluxos. */
+export interface DirectoryPerson { type: 'user' | 'group'; id: string; name: string; area: string | null; active: boolean }
 
 export interface EscalationRule {
   trigger: { mode: 'at_due' | 'business_hours_after'; value?: number }

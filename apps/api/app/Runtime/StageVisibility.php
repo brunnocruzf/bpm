@@ -53,6 +53,12 @@ final class StageVisibility
         return ! $instance->is_test && self::rulesFor((string) $instance->definition_version_id) !== [];
     }
 
+    /** A chave da etapa quando ela é restrita nesta solicitação (a busca marca o campo preenchido nela); senão nulo. */
+    public static function restrictedKey(ProcessInstance $instance, string $stageKey): ?string
+    {
+        return $instance->is_test || ! isset(self::rulesFor((string) $instance->definition_version_id)[$stageKey]) ? null : $stageKey;
+    }
+
     /** @return list<string> chaves das etapas ocultas para este usuário nesta solicitação */
     public static function hiddenKeys(User $viewer, ProcessInstance $instance): array
     {
@@ -134,6 +140,51 @@ final class StageVisibility
      */
     public static function hiddenTaskIdsFor(User $viewer, iterable $instanceIds): array
     {
+        $hidden = self::hiddenMapFor($viewer, $instanceIds);
+        $out = [];
+        foreach (array_chunk(array_keys($hidden), 1000) as $chunk) {
+            foreach (TaskProjection::whereIn('process_instance_id', $chunk)->get(['id', 'process_instance_id', 'stage_key']) as $task) {
+                if (in_array($task->stage_key, $hidden[$task->process_instance_id] ?? [], true)) {
+                    $out[] = $task->id;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Ids das respostas (submissões) de etapas ocultas para o usuário, nas solicitações informadas (resultados).
+     *
+     * @param  iterable<string>  $instanceIds
+     * @return list<string>
+     */
+    public static function hiddenSubmissionIdsFor(User $viewer, iterable $instanceIds): array
+    {
+        $hidden = self::hiddenMapFor($viewer, $instanceIds);
+        $out = [];
+        foreach (array_chunk(array_keys($hidden), 1000) as $chunk) {
+            $rows = FormSubmission::query()->join('process_stage_version as stage', 'stage.id', '=', 'form_submission.stage_version_id')
+                ->whereIn('form_submission.process_instance_id', $chunk)
+                ->get(['form_submission.id as id', 'form_submission.process_instance_id as instance_id', 'stage.stage_key as stage_key']);
+            foreach ($rows as $row) {
+                if (in_array($row->getAttribute('stage_key'), $hidden[$row->getAttribute('instance_id')] ?? [], true)) {
+                    $out[] = (string) $row->getAttribute('id');
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Só carrega as solicitações de versões que têm alguma etapa restrita.
+     *
+     * @param  iterable<string>  $instanceIds
+     * @return array<string,list<string>> solicitação → chaves ocultas
+     */
+    private static function hiddenMapFor(User $viewer, iterable $instanceIds): array
+    {
         $ids = collect($instanceIds)->values()->all();
         if ($ids === [] || Access::seesAll($viewer)) {
             return [];
@@ -151,16 +202,8 @@ final class StageVisibility
             $instances = ProcessInstance::whereIn('id', $chunk)->whereIn('definition_version_id', $restricted)->get(['id', 'definition_version_id', 'is_test', 'data']);
             $hidden += self::hiddenKeysFor($viewer, $instances);
         }
-        $out = [];
-        foreach (array_chunk(array_keys($hidden), 1000) as $chunk) {
-            foreach (TaskProjection::whereIn('process_instance_id', $chunk)->get(['id', 'process_instance_id', 'stage_key']) as $task) {
-                if (in_array($task->stage_key, $hidden[$task->process_instance_id] ?? [], true)) {
-                    $out[] = $task->id;
-                }
-            }
-        }
 
-        return $out;
+        return $hidden;
     }
 
     /**

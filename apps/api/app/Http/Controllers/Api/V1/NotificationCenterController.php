@@ -6,6 +6,7 @@ use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\UserNotification;
 use App\Runtime\Access;
+use App\Runtime\StageVisibility;
 use App\Support\ApiProblem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,12 +75,18 @@ class NotificationCenterController extends ApiController
             ->when($onlyUnread, fn ($q) => $q->whereNull('read_at'))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::SCAN)->get();
         $instances = ProcessInstance::whereIn('id', $rows->pluck('process_instance_id')->unique())->get()->keyBy('id');
+        // ADR-0029: o aviso de uma tarefa de etapa que o usuário deixou de ver (a visibilidade por campo muda com os dados) some
+        $hidden = StageVisibility::hiddenKeysFor($user, $instances);
+        $stageOf = $hidden === [] ? collect() : TaskProjection::whereIn('id', $rows->pluck('task_projection_id')->filter()->unique())->pluck('stage_key', 'id');
         $access = [];
 
-        return $rows->filter(function (UserNotification $n) use ($instances, $user, &$access) {
+        return $rows->filter(function (UserNotification $n) use ($instances, $user, &$access, $hidden, $stageOf) {
             $instance = $instances->get($n->process_instance_id);
+            if ($instance === null || ! ($access[$instance->id] ??= Access::canViewInstance($user, $instance))) {
+                return false;
+            }
 
-            return $instance !== null && ($access[$instance->id] ??= Access::canViewInstance($user, $instance));
+            return ! ($n->task_projection_id && in_array($stageOf->get($n->task_projection_id), $hidden[$instance->id] ?? [], true));
         })->values();
     }
 

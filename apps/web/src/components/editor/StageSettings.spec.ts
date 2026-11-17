@@ -220,3 +220,56 @@ describe('Chamar fluxo (N12)', () => {
     expect(wrapper.text()).not.toContain('Operação')
   })
 })
+
+describe('Visibilidade da etapa (ADR-0029)', () => {
+  const visible = (w: ReturnType<typeof render>) => w.find('[data-test="stage-visibility"]').exists()
+
+  it('aparece em tarefa humana, em integração e em chamada de fluxo, e não na abertura nem em timer, decisão ou fim', () => {
+    expect(visible(render())).toBe(true)
+    expect(visible(render({}, { stage: { ...stage({ operation: null }), key: 'integrar', type: 'service_task' } }))).toBe(true)
+    expect(visible(render({}, { stage: { ...stage({ operation: null, callFlow: { flowKey: null, version: null, wait: true, inputs: [], outputs: [] } }), key: 'chamar', type: 'service_task' } }))).toBe(true)
+    expect(visible(render({}, { isOpening: true }))).toBe(false)
+    for (const type of ['timer', 'end', 'exclusive_gateway', 'start'] as const) {
+      expect(visible(render({}, { stage: { ...stage(), key: 'x', type } }))).toBe(false)
+    }
+  })
+
+  it('o padrão é "Todos": sem chave na configuração e nada enviado', () => {
+    const wrapper = render()
+
+    expect(wrapper.find('button[data-mode="all"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.emitted('update')).toBeUndefined()
+  })
+
+  it('escolher usuário/grupo grava config.visibility junto do resto da configuração', async () => {
+    const wrapper = render({ allowReturn: true })
+    await wrapper.find('button[data-mode="people"]').trigger('click')
+
+    expect(lastConfig(wrapper)).toEqual({ allowReturn: true, visibility: { show: true, by: 'people', users: [], groups: [] } })
+  })
+
+  it('"Todos" tira a chave em vez de gravar um valor', async () => {
+    const wrapper = render({ allowReturn: true, visibility: { show: false, by: 'people', users: [], groups: ['PONTO_GESTOR'] } })
+    expect(wrapper.find('button[data-mode="people"]').attributes('aria-checked')).toBe('true')
+
+    await wrapper.find('button[data-mode="all"]').trigger('click')
+
+    expect(lastConfig(wrapper)).toEqual({ allowReturn: true })
+    expect('visibility' in lastConfig(wrapper)).toBe(false)
+  })
+
+  it('Ocultar quando preserva o restante da regra', async () => {
+    const wrapper = render({ visibility: { show: true, by: 'people', users: [], groups: ['PONTO_GESTOR'] } })
+    await wrapper.find('button[data-show="false"]').trigger('click')
+
+    expect(lastConfig(wrapper).visibility).toEqual({ show: false, by: 'people', users: [], groups: ['PONTO_GESTOR'] })
+  })
+
+  it('em versão publicada (somente leitura) mostra a regra sem poder mudá-la', async () => {
+    const wrapper = render({ visibility: { show: true, by: 'people', users: [], groups: ['PONTO_GESTOR'] } }, { editable: false })
+
+    expect(wrapper.find('button[data-mode="people"]').attributes('aria-checked')).toBe('true')
+    await wrapper.find('button[data-mode="all"]').trigger('click')
+    expect(wrapper.emitted('update')).toBeUndefined()
+  })
+})

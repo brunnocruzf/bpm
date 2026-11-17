@@ -150,8 +150,16 @@ class AttachmentService
             return $a->uploader_id === $user->id;
         }
         $instance = ProcessInstance::find($a->process_instance_id);
+        if (! $instance || ! Access::canViewInstance($user, $instance)) {
+            return false;
+        }
+        if ($a->task_projection_id === null) {
+            return true;
+        }
+        // ADR-0029: o anexo de uma etapa restrita só baixa quem vê a etapa
+        $stageKey = TaskProjection::whereKey($a->task_projection_id)->value('stage_key');
 
-        return $instance && Access::canViewInstance($user, $instance);
+        return $stageKey === null || StageVisibility::isVisible($user, $instance, $stageKey);
     }
 
     public function signedUrl(Attachment $a, User $user, string $disposition = 'attachment'): string

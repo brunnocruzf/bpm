@@ -289,7 +289,8 @@ class EngineCommandProcessor
             $instance = $c->process_instance_id ? ProcessInstance::find($c->process_instance_id) : null;
             if ($instance) {
                 $stage = $c->task_projection_id ? TaskProjection::whereKey($c->task_projection_id)->value('name') : null;
-                $this->notifier->integrationStuck($instance, $stage, 'command:'.$c->id);
+                $stageKey = $c->task_projection_id ? TaskProjection::whereKey($c->task_projection_id)->value('stage_key') : null;
+                $this->notifier->integrationStuck($instance, $stage, 'command:'.$c->id, $stageKey);
             }
         } catch (Throwable $e) {
             Log::warning('Aviso de comando parado não saiu', ['command' => $c->id, 'error' => Masker::error($e)]);

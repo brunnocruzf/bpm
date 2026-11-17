@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  changeField, coerceValue, fieldsFromSchema, fromConditional, newRow, operatorsFor, summarize, toConditional, validateConditions,
+  changeField, coerceValue, fieldsFromFlow, fieldsFromSchema, fromConditional, newRow, operatorsFor, summarize, toConditional, validateConditions,
   type ConditionState, type FieldInfo,
 } from './conditions'
 
@@ -199,5 +199,37 @@ describe('resumo em uma frase', () => {
   it('destaca campos e valores', () => {
     const strong = summarize({ show: true, conjunction: 'all', conditions: [{ component: 'quantidade', operator: 'lessThan', value: 3 }] }, fields, 'X').filter((p) => p.strong).map((p) => p.text)
     expect(strong).toEqual(['X', 'Quantidade reprovada', '3'])
+  })
+})
+
+describe('visibilidade da etapa (ADR-0029)', () => {
+  const flow = [
+    { key: 'valor', label: 'Valor', type: 'number' },
+    { key: 'tipo', label: 'Tipo', type: 'select', values: [{ value: 'a', label: 'A' }, { value: '', label: 'vazio' }] },
+    { key: 'ativo', label: 'Ativo', type: 'checkbox' },
+    { key: 'tipo', label: 'Repetido', type: 'select' },
+    { key: 'anexo', label: 'Anexo', type: 'file' },
+    { key: 'acoes', label: 'Ações', type: 'datagrid' },
+    { key: 'marcas', label: 'Marcas', type: 'selectboxes' },
+    { key: 'pessoa', label: 'Pessoa', type: 'person' },
+    { key: 'semRotulo', label: ' ', type: 'textfield' },
+  ]
+
+  it('traz os campos de todo o fluxo que o servidor sabe comparar, sem repetir', () => {
+    const list = fieldsFromFlow(flow)
+
+    expect(list.map((f) => f.key)).toEqual(['valor', 'tipo', 'ativo', 'semRotulo'])
+    expect(list.find((f) => f.key === 'tipo')).toMatchObject({ kind: 'choice', values: [{ value: 'a', label: 'A' }] })
+    expect(list.find((f) => f.key === 'semRotulo')?.label).toBe('semRotulo')
+  })
+
+  it('lista vazia de condições guarda o Mostrar/Ocultar e o conector só com keepEmpty', () => {
+    const raw = { show: false, conjunction: 'any', conditions: [] }
+
+    expect(fromConditional(raw, { keepEmpty: true })).toEqual({ show: false, conjunction: 'any', conditions: [] })
+    expect(fromConditional(raw)).toEqual({ show: true, conjunction: 'all', conditions: [] })
+    expect(fromConditional({ show: null, conjunction: 'all', conditions: [] }, { keepEmpty: true })).toEqual({ show: true, conjunction: 'all', conditions: [] })
+    expect(toConditional({ show: false, conjunction: 'any', conditions: [] }, [], { keepEmpty: true })).toEqual({ show: false, conjunction: 'any', conditions: [] })
+    expect(toConditional({ show: false, conjunction: 'any', conditions: [] }, [])).toEqual({ show: null, when: null, eq: '' })
   })
 })

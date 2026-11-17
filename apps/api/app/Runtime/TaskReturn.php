@@ -64,9 +64,10 @@ class TaskReturn
      *
      * @return list<array<string,mixed>>
      */
-    public function targets(TaskProjection $origin): array
+    public function targets(TaskProjection $origin, ?User $viewer = null): array
     {
         $instance = $origin->instance;
+        $hidden = $viewer ? StageVisibility::hiddenKeys($viewer, $instance) : []; // ADR-0029: não se devolve a uma etapa que o usuário não vê
         $stages = ProcessStageVersion::where('definition_version_id', $instance->definition_version_id)->get()->keyBy('id');
         $transitions = ProcessTransitionVersion::where('definition_version_id', $instance->definition_version_id)->get();
         $originStage = $stages[$origin->stage_version_id] ?? null;
@@ -87,7 +88,7 @@ class TaskReturn
         $out = [];
         foreach ($done as $task) {
             $stage = $stages[$task->stage_version_id] ?? null;
-            if (! $stage || $stage->stage_type !== ProcessStageVersion::USER_TASK) {
+            if (! $stage || $stage->stage_type !== ProcessStageVersion::USER_TASK || in_array($task->stage_key, $hidden, true)) {
                 continue;
             }
             $between = array_intersect_key($this->walk($stage->id, $transitions, backwards: false), $reachesOrigin);
@@ -126,7 +127,7 @@ class TaskReturn
         if ($length < self::MIN_REASON || $length > self::MAX_REASON) {
             throw ApiProblem::validation(['reason' => ['Escreva o motivo com 10 a 500 caracteres.']]);
         }
-        $target = collect($this->targets($task))->firstWhere('stageKey', $targetStageKey);
+        $target = collect($this->targets($task, $user))->firstWhere('stageKey', $targetStageKey);
         if (! $target) {
             throw ApiProblem::validation(['targetStageKey' => ['Escolha uma etapa já concluída desta solicitação.']]);
         }

@@ -4,12 +4,13 @@ import { api } from '@/api/http'
 import type { DecisionTableSummary, DecisionTableDetail } from '@/components/decision/types'
 import { loadPublishedDecisionTable } from '@/components/decision/published'
 import MultiSelect from 'primevue/multiselect'
-import type { AssignmentMode, Condition, FieldInfo, Stage, StageType, UserFieldInfo, VirtualField } from '@/api/types'
+import type { AssignmentMode, Condition, FieldInfo, Stage, StageType, StageVisibility, UserFieldInfo, VirtualField } from '@/api/types'
 import { STAGE_TYPE_LABELS } from '@/composables/format'
 import { useSession } from '@/stores/session'
 import DeadlineReminders from './DeadlineReminders.vue'
 import RoutingEditor from './RoutingEditor.vue'
 import StageNotification from './StageNotification.vue'
+import StageVisibilitySettings from './StageVisibilitySettings.vue'
 import MultiApprovalSettings from '@/components/approval/MultiApprovalSettings.vue'
 import CallFlowSettings from '@/components/callflow/CallFlowSettings.vue'
 
@@ -111,6 +112,14 @@ function saveConfig() {
 }
 function setConfig(key: string, value: unknown) {
   config.value = { ...config.value, [key]: value }
+  saveConfig()
+}
+// ADR-0029: sem a chave a etapa é visível para todos; "Todos" tira a chave em vez de gravar um valor
+function setVisibility(value: StageVisibility | null) {
+  if (value) return setConfig('visibility', value)
+  const next = { ...config.value }
+  delete next.visibility
+  config.value = next
   saveConfig()
 }
 // campos do formulário desta etapa, para definir a resposta fixa registrada ao vencer o prazo
@@ -457,6 +466,10 @@ function userFieldLabel(key: string) {
             <span><b>Aprovação simples <span class="tm-pill brand">novo</span></b><small>Permite concluir várias tarefas desta etapa de uma vez na caixa de tarefas. Só vale para etapas com um único campo de decisão, sem outros campos obrigatórios.</small></span>
           </label>
         </div>
+        <StageVisibilitySettings
+          v-if="!isOpening" :visibility="config.visibility" :stage-key="stage.key" :stage-name="stage.name" :fields="fields" :groups="groups" :editable="editable"
+          @update="setVisibility"
+        />
         <div class="tm-field">
           <label>Notificar ao concluir</label>
           <MultiSelect :model-value="config.notifyOnComplete ?? []" :options="groups" option-label="name" option-value="key" placeholder="Nenhum grupo" :disabled="!editable" display="chip" style="width:100%" @update:model-value="(v) => setConfig('notifyOnComplete', v)" />
@@ -522,6 +535,11 @@ function userFieldLabel(key: string) {
           <MultiSelect :model-value="config.notify ?? []" :options="groups" option-label="name" option-value="key" placeholder="Somente o solicitante" :disabled="!editable" display="chip" style="width:100%" @update:model-value="(v) => setConfig('notify', v)" />
         </div>
       </template>
+
+      <StageVisibilitySettings
+        v-if="stage.type === 'service_task' && !isOpening" :visibility="config.visibility" :stage-key="stage.key" :stage-name="stage.name" :fields="fields" :groups="groups" :editable="editable"
+        @update="setVisibility"
+      />
 
       <RoutingEditor :stage="stage" :stages="stages" :fields="fields" :virtual-fields="virtualFields" :editable="editable" @save="(t) => emit('transitions', t)" />
     </div>
