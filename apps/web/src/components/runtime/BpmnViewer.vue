@@ -26,9 +26,13 @@ let viewer: any = null
 // Acompanhamento: barra reduzida (zoom, Ajustar, Tela cheia e Minimapa) e destaque ao passar o mouse; sem painel de detalhes.
 const view = useDiagramView({ layout, editing: () => false, autoMinimap: props.autoMinimap })
 
+// Posição e zoom da pessoa sobrevivem a uma atualização do mesmo desenho (etapa avançou); só um desenho novo reenquadra.
+let renderedXml: string | null = null
+
 async function render() {
   if (!view.canvasEl.value || !props.xml) return
   const { default: NavigatedViewer } = await import('bpmn-js/lib/NavigatedViewer')
+  const keptViewbox = viewer && renderedXml === props.xml ? safeViewbox(viewer) : null
   viewer?.destroy()
   view.detach()
   viewer = new NavigatedViewer({ container: view.canvasEl.value, additionalModules: [diagramThemeModule, minimapModule], textRenderer: diagramTextRenderer, minimap: { open: false } })
@@ -57,6 +61,8 @@ async function render() {
     }
     layout.value = result
     view.attach(viewer)
+    if (keptViewbox) { try { canvas.viewbox(keptViewbox) } catch { /* mantém o enquadramento inicial */ } }
+    renderedXml = props.xml
     viewer.get('eventBus').on('element.click', (e: any) => emit('select', e.element.id))
     error.value = ''
   } catch (e: any) {
@@ -65,12 +71,17 @@ async function render() {
   }
 }
 
+function safeViewbox(v: any) {
+  try { return v.get('canvas').viewbox() } catch { return null }
+}
+
 function safeMark(canvas: any, id: string, cls: string) {
   try { canvas.addMarker(id, cls) } catch { /* elemento inexistente nesta versão */ }
 }
 
 onMounted(render)
-watch(() => [props.xml, props.active.join(','), props.completed.join(',')], render)
+// chave em texto: um getter que devolvia array novo disparava a cada recarga (polling de 15 s) mesmo sem mudança
+watch(() => [props.xml, props.active.join(','), props.completed.join(',')].join('\u0001'), render)
 onBeforeUnmount(() => viewer?.destroy())
 </script>
 
