@@ -205,6 +205,7 @@ Route::prefix('v1')->group(function () {
         Route::post('process-instances', [InstanceController::class, 'store'])->middleware('throttle:30,1');
         Route::get('process-instances', [InstanceController::class, 'index']);
         Route::get('process-instances/metrics', [InstanceController::class, 'metrics']);
+        Route::get('process-instances/performance', [InstanceController::class, 'performance']);
         Route::get('process-instances/{id}', [InstanceController::class, 'show'])->whereUuid('id');
         Route::get('process-instances/{id}/timeline', [InstanceController::class, 'timeline'])->whereUuid('id');
         Route::get('process-instances/{id}/approvals', [InstanceController::class, 'approvals'])->whereUuid('id');

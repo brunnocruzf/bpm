@@ -1476,6 +1476,30 @@ paths:
         '503': { $ref: '#/components/responses/Problem' }
   /process-instances/metrics:
     get: { summary: "Indicadores (em andamento, aguardando, concluídas no mês, % no prazo)", responses: { '200': { description: OK } } }
+  /process-instances/performance:
+    get:
+      summary: "Aba Desempenho do /monitor: indicadores de um fluxo no período, só sobre as solicitações que o usuário vê e sem as etapas restritas a ele (ADR-0029). Medianas e percentuais vêm null abaixo de summary.minSample (5). Dias com uma casa decimal. stalled: etapas abertas há mais de 5 dias"
+      parameters:
+        - { name: flow, in: query, required: true, schema: { type: string } }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: period, in: query, description: Dias para trás, schema: { type: integer, enum: [30, 90, 180, 365], default: 30 } }
+        - { name: area, in: query, description: Contém (área do solicitante), schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [summary, stages, weekly, load, stalled, versions]
+                properties:
+                  summary: { type: object, properties: { medianTotalDays: { type: [number, 'null'] }, onTimePercent: { type: [integer, 'null'] }, opened: { type: integer }, completed: { type: integer }, cancelled: { type: integer }, reworkPercent: { type: [integer, 'null'] }, sample: { type: integer }, minSample: { type: integer } } }
+                  stages: { type: array, items: { type: object, properties: { key: { type: string }, name: { type: string }, waitingDays: { type: [number, 'null'] }, executionDays: { type: [number, 'null'] }, onTimePercent: { type: [integer, 'null'] }, occurrences: { type: integer }, lowSample: { type: boolean } } } }
+                  weekly: { type: array, items: { type: object, properties: { week: { type: string, format: date, description: Segunda-feira da semana }, opened: { type: integer }, completed: { type: integer } } } }
+                  load: { type: array, items: { type: object, properties: { stage: { type: string }, assignee: { type: [string, 'null'] }, open: { type: integer }, overdue: { type: integer } } } }
+                  stalled: { type: array, items: { type: object, properties: { instanceId: { type: string, format: uuid }, number: { type: string }, stage: { type: string }, assignee: { type: [string, 'null'] }, idleDays: { type: integer }, overdue: { type: boolean } } } }
+                  versions: { type: array, items: { type: integer }, description: Versões do fluxo com solicitações visíveis, para o filtro }
+        '422': { $ref: '#/components/responses/Problem' }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado. N11: approvals[] (painel de votos, ver /process-instances/{id}/approvals). N12 (chamada de fluxo): calls[] na mãe, uma entrada por filha {linkId, stageKey, stageName, wait, linkStatus: running|finished|cancelled, child: {number, flowKey, flowName, version, status, resultLabel, currentStages[], startedAt, endedAt, canOpen, id (null sem acesso), sentData[{key,label,value}] (null sem acesso)} ou null enquanto a filha não foi aberta, lockedText (quando canOpen é falso: 'Você vê só a situação. Para abrir esta solicitação é preciso ter acesso ao fluxo «X».')}; calledBy na filha {number, flowKey, flowName, stageName, canOpen, id (null sem acesso), text: 'Aberta por outro fluxo'}; waiting na mãe que espera uma filha {label: 'Esperando outro fluxo', stageKey, stageName, childFlowKey}. Linha do tempo (…/timeline): call_flow.started ('Chamou o fluxo «X»'), call_flow.finished ('Solicitação filha N concluída'), call_flow.child_cancelled e, na filha, call_flow.parent ('Solicitação aberta por chamada de fluxo'), com child ou parent no corpo", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }

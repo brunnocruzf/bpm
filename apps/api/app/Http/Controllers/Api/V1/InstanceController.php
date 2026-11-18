@@ -13,6 +13,7 @@ use App\Runtime\GridFilters;
 use App\Runtime\Idempotency;
 use App\Runtime\InstanceCancellation;
 use App\Runtime\InstanceService;
+use App\Runtime\PerformanceMetrics;
 use App\Runtime\RuntimePresenter;
 use App\Runtime\StageVisibility;
 use App\Support\ApiProblem;
@@ -104,6 +105,21 @@ class InstanceController extends ApiController
             'onTimePercent' => $onTime,
             'overdueTasks' => TaskProjection::whereIn('process_instance_id', $ids)->whereNotIn('id', $hiddenTasks)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->where('due_at', '<', now())->count(),
         ]);
+    }
+
+    /** GET /process-instances/performance — aba Desempenho do /monitor, sempre de um fluxo. */
+    public function performance(Request $request, PerformanceMetrics $metrics): JsonResponse
+    {
+        $v = $request->validate([
+            'flow' => ['required', 'string', 'max:120'],
+            'version' => ['nullable', 'integer', 'min:1'],
+            'period' => ['nullable', 'integer', 'in:30,90,180,365'],
+            'area' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return response()->json($metrics->for($this->user(), [
+            'flow' => $v['flow'], 'version' => $v['version'] ?? null, 'period' => (int) ($v['period'] ?? 30), 'area' => $v['area'] ?? null,
+        ]));
     }
 
     public function show(string $id): JsonResponse
