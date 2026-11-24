@@ -237,7 +237,7 @@ export interface EditState {
 }
 
 /** Áreas do histórico de um rascunho (as Configurações do fluxo ficam de fora). */
-export type HistoryArea = 'stage' | 'form' | 'diagram' | 'edit' | 'history'
+export type HistoryArea = 'stage' | 'form' | 'diagram' | 'edit' | 'history' | 'agent'
 /** Áreas que têm Desfazer/Refazer, uma por aba do editor. */
 export type UndoArea = 'stages' | 'forms' | 'diagram'
 export interface HistoryUser { id: string; name: string; photo?: { version?: string } | null }
@@ -262,6 +262,9 @@ export interface HistoryItem {
   restoredTo?: { id: string; at: string } | null
   canUndo: boolean
   cannotUndoReason?: string | null
+  /** agent = aplicado pelo agente de BPMN (selo "via agente") */
+  origin?: "user" | "agent"
+  agent?: { itemCount: number; itemTitles: string[]; requestSummary: string; /** itens da proposta que ficaram de fora; `number` é a posição (1 a N) na proposta */ skippedItems?: { number: number; title: string; reason: 'not_selected' | string }[] } | null
 }
 
 export interface HistoryPage {
@@ -1070,4 +1073,73 @@ export interface TeamsSettingValue {
   connection: TeamsConnection | null
   eligibleConnections: TeamsConnection[]
   preview: { title: string; subtitle: string; due: string; action: string; note: string }
+}
+
+// ---------- Agente de BPMN (IA) — ADR-0030 ----------
+export type AiProvider = 'anthropic' | 'openai_compatible' | 'mock'
+export type AiTestCode = 'credential_invalid' | 'target_blocked' | 'timeout' | 'throttled' | 'provider_error'
+export interface AiConnectionTest { ok: boolean; provider: string; model: string; responseTimeMs: number; code: AiTestCode | null; testedAt?: string; current?: boolean }
+export interface AiAgentConfig {
+  enabled: boolean
+  provider: AiProvider
+  baseUrl: string | null
+  model: string
+  requestsPerUserPerDay: number
+  maxPromptCharacters: number
+  retentionDays: number
+  /** só metadados: a chave nunca volta da API */
+  secret: { configured: boolean; source: string | null; updatedAt: string | null; updatedByName?: string | null }
+  lastConnectionTest: AiConnectionTest | null
+  /** instância de demonstração: o agente nunca pode ser ligado (PUT e teste dão 409) */
+  demo?: boolean
+  version: number
+}
+export interface AiAgentUsage { date: string; requests: number; people: number; maxPerPerson: number; resetsAt?: string }
+export type AiUnavailableReason = 'organization_disabled' | 'forbidden' | 'edit_locked' | 'published_read_only' | 'daily_limit_reached' | 'demo_unavailable'
+export interface AiAvailability {
+  available: boolean
+  reason: 'available' | AiUnavailableReason | null
+  usedToday: number
+  dailyLimit: number
+  remainingToday: number
+  resetsAt?: string
+  consentRequired?: boolean
+  /** provedor da organização e limite do pedido, para o aviso e o contador da gaveta (opcionais até o servidor mandar) */
+  provider?: AiProvider
+  maxPromptCharacters?: number
+}
+export type AiConversationStatus = 'preparing' | 'text_only' | 'proposal' | 'stale' | 'unsupported' | 'invalid' | 'provider_unavailable' | 'limit_reached' | 'applied' | 'discarded' | 'cancelled'
+export type AiChange = 'new' | 'changed' | 'removed'
+export type AiItemType = 'stage' | 'route' | 'condition' | 'assignee' | 'form_field' | 'text'
+export interface AiAssignee { kind: string; name: string }
+export interface AiConditionLeg { label: string; toName: string }
+export interface AiPreview {
+  stageKey?: string
+  name?: string
+  kind?: string
+  afterStageKey?: string | null
+  assignee?: AiAssignee
+  fromKey?: string
+  toKey?: string
+  fromName?: string
+  toName?: string
+  before?: AiConditionLeg[] | AiAssignee
+  after?: AiConditionLeg[] | AiAssignee
+  stageName?: string
+  field?: { key: string; label: string; type: string; required: boolean }
+}
+/** `pending`: o que ainda fica por fazer depois de aplicar (ex.: grupo de contingência, condição da decisão); vazio quando nada */
+export interface AiProposalItem { id: string; type: AiItemType; change: AiChange; label: string; description: string; selected: boolean; preview: AiPreview; pending?: string[] }
+export interface AiValidationProblem { severity?: string; message?: string; stageKey?: string | null; [key: string]: unknown }
+export interface AiConversation {
+  id: string
+  status: AiConversationStatus
+  prompt?: string | null
+  responseText?: string | null
+  proposal?: { baseRevision: number; summary: string; items: AiProposalItem[] } | null
+  staleBy?: { name: string; changedAt: string } | null
+  errorCode?: AiTestCode | 'invalid_proposal' | 'unsupported_operation' | null
+  applied?: { at: string; itemIds: string[]; skippedItemIds: string[]; historyEntryId: string; validation: { valid: boolean; problems: AiValidationProblem[] } } | null
+  createdAt: string
+  updatedAt: string
 }

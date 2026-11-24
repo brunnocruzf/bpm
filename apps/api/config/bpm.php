@@ -241,6 +241,11 @@ return [
         'require_distinct_publisher' => (bool) env('BPM_REQUIRE_DISTINCT_PUBLISHER', false),
     ],
 
+    'ai' => [
+        // Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) ficam bloqueados até a aprovação de
+        // DPO e Segurança (pendências 17 e 28). Com false só o provedor de teste (mock) faz chamadas, e nenhuma é externa.
+        'real_providers' => (bool) env('BPM_AI_REAL_PROVIDERS', false),
+    ],
     'drafts' => [
         // Edição exclusiva do rascunho (ADR-0024): minutos sem atividade (renew) até a edição voltar a ficar livre.
         'edit_idle_minutes' => max(1, (int) env('BPM_DRAFT_EDIT_IDLE_MINUTES', 15)),

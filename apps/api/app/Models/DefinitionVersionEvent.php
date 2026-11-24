@@ -41,8 +41,11 @@ class DefinitionVersionEvent extends Model
 
     public const AREA_HISTORY = 'history';
 
+    /** Alterações aplicadas pelo agente de BPMN (ADR-0030): um evento só por proposta aplicada. */
+    public const AREA_AGENT = 'agent';
+
     /** Áreas em que há alteração do rascunho, e portanto Desfazer. */
-    public const CHANGE_AREAS = [self::AREA_STAGE, self::AREA_FORM, self::AREA_DIAGRAM];
+    public const CHANGE_AREAS = [self::AREA_STAGE, self::AREA_FORM, self::AREA_DIAGRAM, self::AREA_AGENT];
 
     public $timestamps = false;
 

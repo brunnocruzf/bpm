@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AiAgentSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AuditController;
 use App\Http\Controllers\Api\V1\Admin\BackupController;
 use App\Http\Controllers\Api\V1\Admin\DecisionTableController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\RoleMembershipController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
 use App\Http\Controllers\Api\V1\AdminController;
+use App\Http\Controllers\Api\V1\AiAgentController;
 use App\Http\Controllers\Api\V1\AttachmentController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BusinessCalendarController;
@@ -108,6 +110,8 @@ Route::prefix('v1')->group(function () {
         Route::get('me/notifications', [NotificationCenterController::class, 'index']);
         Route::get('me/notifications/summary', [NotificationCenterController::class, 'summary']);
         Route::post('me/notifications/read', [NotificationCenterController::class, 'read']);
+        Route::get('me/ai-agent/consent', [AiAgentController::class, 'consent']);
+        Route::post('me/ai-agent/consent', [AiAgentController::class, 'accept']);
         Route::get('me/photo', [UserPhotoController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('meta', [SessionController::class, 'meta']);
@@ -171,6 +175,14 @@ Route::prefix('v1')->group(function () {
             Route::get('history/{id}/restore-preview', [DraftHistoryController::class, 'restorePreview'])->whereUuid('id');
             Route::post('history/{id}/undo', [DraftHistoryController::class, 'undo'])->whereUuid('id');
             Route::post('history/{id}/restore', [DraftHistoryController::class, 'restore'])->whereUuid('id');
+            // Agente de BPMN (ADR-0030, F2): conversa e proposta; só o autor vê a própria conversa
+            Route::get('ai-agent/availability', [AiAgentController::class, 'availability']);
+            Route::get('ai-agent/conversations', [AiAgentController::class, 'index']);
+            Route::post('ai-agent/conversations', [AiAgentController::class, 'store'])->middleware('throttle:30,1');
+            Route::get('ai-agent/conversations/{id}', [AiAgentController::class, 'show'])->whereUuid('id');
+            Route::delete('ai-agent/conversations/{id}', [AiAgentController::class, 'cancel'])->whereUuid('id');
+            Route::post('ai-agent/conversations/{id}/apply', [AiAgentController::class, 'apply'])->whereUuid('id');
+            Route::post('ai-agent/conversations/{id}/discard', [AiAgentController::class, 'discard'])->whereUuid('id');
             Route::delete('/', [DefinitionController::class, 'discardDraft'])->middleware('throttle:20,1');
             Route::post('stages', [DefinitionController::class, 'addStage']);
             Route::put('stages-order', [DefinitionController::class, 'reorderStages']);
@@ -320,6 +332,11 @@ Route::prefix('v1')->group(function () {
             Route::get('branding/assets/{id}', [SettingsController::class, 'previewAsset'])->whereUuid('id');
             Route::post('branding/reset', [SettingsController::class, 'resetBranding']);
             Route::post('teams/test', [SettingsController::class, 'testTeams'])->middleware('throttle:10,1');
+            // Agente de BPMN (ADR-0030, F1): contrato próprio, sem o envelope genérico das outras configurações
+            Route::get('ai-agent', [AiAgentSettingsController::class, 'get']);
+            Route::put('ai-agent', [AiAgentSettingsController::class, 'update'])->middleware('throttle:30,1');
+            Route::post('ai-agent/test', [AiAgentSettingsController::class, 'test'])->middleware('throttle:10,1');
+            Route::get('ai-agent/usage', [AiAgentSettingsController::class, 'usage']);
             Route::post('entra/auth/validate', [SettingsController::class, 'validateEntraAuth'])->middleware('throttle:10,1');
             Route::post('entra/auth/token-test', [SettingsController::class, 'tokenTest'])->middleware('throttle:10,1');
             Route::post('entra/auth/activate', [SettingsController::class, 'activateEntraAuth']);

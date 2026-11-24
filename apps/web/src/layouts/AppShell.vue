@@ -25,6 +25,8 @@ const sidebarOpen = ref(false)
 const userMenu = ref()
 const newCategoryOpen = ref(false)
 const envLabel = computed(() => import.meta.env.VITE_ENV_LABEL || brand.branding.appName)
+const year = new Date().getFullYear()
+const footerLogo = computed(() => brand.branding.assets.main || brand.branding.assets.compact)
 const version = releaseVersion()
 const method = auth.method()
 const methodLabel = { entra: 'Login: Microsoft Entra ID', demo: 'Visitante — ambiente de demonstração', superadmin: 'SuperAdmin — acesso de emergência', local: 'Login: conta local' }[method ?? 'entra']
@@ -135,6 +137,11 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       <div class="tm-page">
         <RouterView :key="route.path" />
       </div>
+      <footer class="tm-footer">
+        <img v-if="footerLogo" :src="footerLogo" alt="" class="tm-footer-logo" />
+        <p>Projeto desenvolvido pela equipe de Desenvolvimento da TMSA.</p>
+        <p class="tm-footer-copy">© {{ year }} {{ brand.branding.orgName || 'TMSA' }}. Todos os direitos reservados.</p>
+      </footer>
     </main>
   </div>
   <NewCategoryDialog v-model:visible="newCategoryOpen" />

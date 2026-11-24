@@ -74,6 +74,28 @@ describe('aba Histórico', () => {
     expect(w.text()).toContain('3 alterações') // o evento de edição não conta
   })
 
+  it('evento do agente: selo "via agente", prefixo em negrito, filtro "Agente" e detalhe com o pedido resumido', async () => {
+    const agente = item({
+      id: 'ag', area: 'agent', kind: 'ai_applied', origin: 'agent', summary: 'Agente: aplicou 4 mudanças propostas (Aprovação do gestor, campo Valor estimado)',
+      agent: { itemCount: 4, itemTitles: ['Etapa “Aprovação do gestor”', 'Campo “Valor estimado (R$)”'], requestSummary: 'Depois da análise prévia, inclua uma aprovação do gestor…', skippedItems: [{ number: 5, title: 'Rota “Análise → Fim” removida', reason: 'not_selected' }] },
+    })
+    routes({ '/history': page([agente]), '/history/ag': detail(agente) })
+    const w = await render()
+    const row = w.find('.h-row')
+    expect(row.find('.h-sum b').text()).toBe('Agente:')
+    expect(row.text()).toContain('aplicou 4 mudanças propostas')
+    expect(row.text()).toContain('via agente')
+    expect(row.find('.h-undo').exists()).toBe(true)
+    expect(w.find('select[aria-label="Filtrar por área"]').text()).toContain('Agente')
+    await row.find('.h-main').trigger('click')
+    await flushPromises()
+    expect(w.find('.hd-agent').text()).toContain('Depois da análise prévia, inclua uma aprovação do gestor…')
+    expect(w.find('.hd-agent').text()).toContain('Etapa “Aprovação do gestor”')
+    expect(w.find('.hd-agent').text()).toContain('a auditoria guarda só o resumo')
+    expect(w.find('.hd-agent').text()).toContain('Ficou de fora')
+    expect(w.find('.hd-agent').text()).toContain('Item 5 (Rota “Análise → Fim” removida): a pessoa não selecionou')
+  })
+
   it('o botão Desfazer tem rótulo completo e sem a edição fica desabilitado', async () => {
     routes({ '/history': page([item({ id: 'a' })]) })
     const w = await render({ editable: false })

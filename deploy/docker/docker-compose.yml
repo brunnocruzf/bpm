@@ -259,8 +259,8 @@ services:
 
   queue-worker:
     image: bpm-tmsa/api:dev
-    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios)
-    command: ["php", "artisan", "queue:work", "database", "--queue=engine,notifications,directory,reports,default", "--sleep=1", "--tries=1", "--timeout=3500", "--max-time=3600"]
+    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios), ai (agente de BPMN, ADR-0030)
+    command: ["php", "artisan", "queue:work", "database", "--queue=engine,notifications,directory,reports,ai,default", "--sleep=1", "--tries=1", "--timeout=3500", "--max-time=3600"]
     environment:
       <<: *api-env
     secrets: *api-secrets

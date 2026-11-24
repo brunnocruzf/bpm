@@ -4,14 +4,17 @@ import { api } from '@/api/http'
 import type { SettingView } from '@/api/types'
 import { fmtDateTime } from '@/composables/format'
 import SettingStatus from '@/components/settings/SettingStatus.vue'
+import { agentApi, settingsState, STATE_PILL } from '@/composables/aiAgent'
 import { SETTINGS_SECTIONS as sections } from './sections'
 
 defineEmits<{ changed: [] }>()
 const items = ref<Record<string, SettingView & { slug: string }>>({})
+const agentPill = ref<{ label: string; tone: string } | null>(null)
 
 onMounted(async () => {
   const res = await api<{ data: (SettingView & { slug: string })[] }>('/admin/settings')
   items.value = Object.fromEntries(res.data.map((s) => [s.slug, s]))
+  try { agentPill.value = STATE_PILL[settingsState(await agentApi.config())] } catch { /* a seção mostra o erro */ }
 })
 </script>
 
@@ -33,6 +36,7 @@ onMounted(async () => {
         <div class="tm-hint" v-if="items[s.slug].lastValidatedAt">Última validação: {{ items[s.slug].lastValidation?.ok ? 'OK' : 'falhou' }} em {{ fmtDateTime(items[s.slug].lastValidatedAt) }}</div>
       </template>
       <span v-if="!items[s.slug] && s.slug === 'calendars'" class="tm-pill neutral">Disponível</span>
+      <span v-if="!items[s.slug] && s.slug === 'ai-agent' && agentPill" class="tm-pill" :class="agentPill.tone">{{ agentPill.label }}</span>
     </RouterLink>
   </div>
 </template>

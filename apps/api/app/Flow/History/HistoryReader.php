@@ -68,6 +68,8 @@ class HistoryReader
             'reverts' => $reverted ? ['id' => $reverted->id, 'at' => $reverted->at->toIso8601String()] : null,
             'restoredTo' => $point ? ['id' => $point->id, 'at' => $point->at->toIso8601String()] : null,
             'canUndo' => $can, 'cannotUndoReason' => $reason,
+            'origin' => $e->area === Event::AREA_AGENT ? 'agent' : 'user',
+            'agent' => $e->area === Event::AREA_AGENT ? ($e->context['agent'] ?? null) : null,
         ];
     }
 

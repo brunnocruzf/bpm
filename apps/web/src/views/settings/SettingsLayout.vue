@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/http'
 import type { SettingView } from '@/api/types'
 import SettingStatus from '@/components/settings/SettingStatus.vue'
+import { agentApi, settingsState, STATE_PILL } from '@/composables/aiAgent'
 import { useBranding } from '@/stores/branding'
 import { SETTINGS_SECTIONS } from './sections'
 
@@ -12,6 +13,8 @@ const brand = useBranding()
 const statuses = ref<Record<string, string>>({})
 
 const sections = SETTINGS_SECTIONS
+// o agente de IA tem configuração própria (ADR-0030): o selo vem dela, não da lista de configurações
+const agentPill = ref<{ label: string; tone: string } | null>(null)
 
 async function refresh() {
   try {
@@ -20,6 +23,7 @@ async function refresh() {
   } catch {
     /* a própria seção mostra o erro */
   }
+  try { agentPill.value = STATE_PILL[settingsState(await agentApi.config())] } catch { agentPill.value = null }
 }
 onMounted(refresh)
 </script>
@@ -33,6 +37,7 @@ onMounted(refresh)
       <RouterLink v-for="s in sections" :key="s.name" :to="{ name: s.name }" class="nav-item" :class="{ active: route.name === s.name }">
         <i class="pi" :class="s.icon" aria-hidden="true" /><span>{{ s.label }}</span>
         <SettingStatus v-if="statuses[s.slug]" :status="statuses[s.slug]" class="nav-status" />
+        <span v-else-if="s.slug === 'ai-agent' && agentPill" class="tm-pill nav-status" :class="agentPill.tone">{{ agentPill.label }}</span>
       </RouterLink>
     </nav>
     <section class="settings-content">
@@ -54,4 +59,6 @@ onMounted(refresh)
 .nav-item span { flex: 1; min-width: 150px; }
 .nav-status { font-size: 10px; margin-left: 26px; }
 .settings-content { min-width: 0; }
+/* em coluna única o menu rola junto com a página: grudado, ele cobriria o conteúdo da seção */
+@media (max-width: 1000px) { .settings-nav { position: static; } }
 </style>
