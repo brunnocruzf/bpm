@@ -6,7 +6,7 @@ import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
 import Menu from 'primevue/menu'
 import { api, apiBlob, ApiError, errorMessage, saveBlob } from '@/api/http'
-import type { CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageAddType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
+import type { AiConversation, CatalogItem, Condition, FormSchema, HistoryRef, HistoryResult, StageAddType, UndoArea, UndoState, ValidationProblem, Version } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
 import { useEditLock } from '@/composables/useEditLock'
@@ -32,6 +32,12 @@ import DiagramTab from '@/components/editor/DiagramTab.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
 import FlowArchivePanel from '@/components/editor/FlowArchivePanel.vue'
 import FormJsonDialog from '@/components/forms/FormJsonDialog.vue'
+import AgentButton from '@/components/agent/AgentButton.vue'
+import AgentDrawer from '@/components/agent/AgentDrawer.vue'
+import ProposalDiagram from '@/components/agent/ProposalDiagram.vue'
+import ProposalFormPreview from '@/components/agent/ProposalFormPreview.vue'
+import { agentButtonState } from '@/composables/aiAgent'
+import { useAgentChat } from '@/composables/useAgentChat'
 
 interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; createdAt: string | null; updatedAt: string | null }
 
@@ -207,6 +213,75 @@ async function applyHistoryResult(res: HistoryResult) {
   builderRev.value++
   await ensureSchema(stage.value?.form?.formKey)
 }
+
+// ---------- Agente de BPMN (IA, ADR-0030): a tela só reflete o que a API devolve; quem aplica é o servidor ----------
+const agentBase = computed(() => (version.value && session.can('design') ? base.value : null))
+const agent = useAgentChat(agentBase, { beforeApply: () => savePending() })
+const agentOpen = ref(false)
+// abaixo de 960 px a gaveta é tela cheia: ao ver a proposta no diagrama ou no formulário ela sai da frente; "Sair da pré-visualização" a traz de volta
+const agentFullQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 960px)') : null
+const agentFull = ref(agentFullQuery?.matches ?? false)
+const onAgentFull = (e: MediaQueryListEvent) => (agentFull.value = e.matches)
+agentFullQuery?.addEventListener('change', onAgentFull)
+onBeforeUnmount(() => agentFullQuery?.removeEventListener('change', onAgentFull))
+const agentButtonRef = ref<InstanceType<typeof AgentButton> | null>(null)
+const agentButton = computed(() => agentButtonState(agent.availability.value, { holderName: lock.edit.value?.holder?.name, canAdmin: session.can('admin') }))
+watch([agentBase, () => lock.mode.value, () => version.value?.status], () => {
+  if (agentBase.value) void agent.loadAvailability()
+  else agent.availability.value = null
+}, { immediate: true })
+watch(agentBase, (now, before) => { if (now !== before) { agentOpen.value = false; agent.stopPolling(); agent.thread.value = []; agent.exitPreview() } })
+// sem a edição (ou com o agente indisponível) a gaveta fecha: só o limite do dia deixa abrir para consulta
+watch(() => agentButton.value.visible && !agentButton.value.disabled, (ok) => { if (!ok && agentOpen.value) closeAgent(false) })
+function closeAgent(refocus = true) {
+  agentOpen.value = false
+  agent.stopPolling()
+  agent.exitPreview()
+  if (refocus) void nextTick(() => agentButtonRef.value?.focus())
+}
+function toggleAgent() {
+  if (agentOpen.value) closeAgent()
+  else agentOpen.value = true
+}
+/** a gaveta ocupa o lado direito: a página reserva o espaço enquanto ela está aberta */
+watch(agentOpen, (open) => document.querySelector('.tm-main')?.classList.toggle('agent-open', open))
+onBeforeUnmount(() => document.querySelector('.tm-main')?.classList.remove('agent-open'))
+async function refreshAfterAgent() {
+  await reloadVersion()
+  Object.keys(schemas).forEach((k) => delete schemas[k])
+  builderRev.value++
+  await ensureSchema(stage.value?.form?.formKey)
+  await loadUndoState()
+}
+async function onAgentApplied(c: AiConversation) {
+  await refreshAfterAgent()
+  const found = c.applied?.validation.problems
+  if (found) problems.value = found as unknown as ValidationProblem[]
+}
+async function onAgentUndone(res: HistoryResult) {
+  await applyHistoryResult(res)
+  problems.value = res.version.validation?.problems ?? problems.value
+}
+const agentPreview = computed(() => {
+  const p = agent.preview.value
+  const c = agent.previewConversation.value
+  return p && c ? { p, c } : null
+})
+const diagramPreview = computed(() => (agentPreview.value?.p.target === 'diagram' && tab.value === 'diagram' ? agentPreview.value : null))
+const formPreview = computed(() => (agentPreview.value?.p.target === 'form' && tab.value === 'forms' ? agentPreview.value : null))
+watch(() => agent.preview.value, (p) => {
+  if (p?.target === 'diagram' && tab.value !== 'diagram') void switchTab('diagram')
+  if (p?.target === 'form' && tab.value !== 'forms') void switchTab('forms')
+})
+watch(tab, (t) => {
+  const target = agent.preview.value?.target
+  if (target && ((target === 'diagram' && t !== 'diagram') || (target === 'form' && t !== 'forms'))) agent.exitPreview()
+})
+function agentHistory(entryId: string) {
+  historyFocus.value = { id: entryId, n: (historyFocus.value?.n ?? 0) + 1 }
+  void switchTab('history')
+}
+function agentFocusStage(key: string) { selectedKey.value = key; void switchTab('stages') }
 
 const conflict = ref<{ message: string; blockedBy: HistoryRef | null } | null>(null)
 const historyFocus = ref<{ id: string; n: number } | null>(null)
@@ -902,6 +977,7 @@ onBeforeUnmount(() => {
     <p class="tm-subtitle editor-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
     <!-- sempre no alto, à direita: qual versão está aberta e o passo final (publicar, nova versão ou voltar ao rascunho) -->
     <div class="editor-head-actions">
+      <AgentButton v-if="!canTest" ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
       <select class="tm-select" :value="version.version" aria-label="Versão" @change="load(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="v in versions" :key="v.version" :value="v.version">v{{ v.version }} · {{ v.status === 'draft' ? 'rascunho' : v.status === 'published' ? 'publicada' : 'substituída' }}</option>
       </select>
@@ -920,6 +996,7 @@ onBeforeUnmount(() => {
           <button v-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
         </div>
         <button v-else-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
+        <AgentButton v-if="canTest" ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
 
 
         <template v-if="readOnlyDraft">
@@ -1017,8 +1094,17 @@ onBeforeUnmount(() => {
 
   <template v-if="version">
     <!-- ETAPAS -->
+    <ProposalFormPreview
+      v-if="formPreview"
+      :version="version"
+      :conversation="formPreview.c"
+      :selected="agent.selection[formPreview.c.id] ?? []"
+      :focus-id="formPreview.p.itemId"
+      :schemas="schemas"
+      @exit="agent.exitPreview()"
+    />
     <StagesWorkspace
-      v-if="tab === 'stages' || tab === 'forms'"
+      v-else-if="tab === 'stages' || tab === 'forms'"
       :key="tab"
       :mode="tab"
       :version="version"
@@ -1130,7 +1216,7 @@ onBeforeUnmount(() => {
     <!-- montado na primeira visita e mantido: trocar de aba só esconde -->
     <DiagramTab
       v-if="diagramVisited"
-      v-show="tab === 'diagram'"
+      v-show="tab === 'diagram' && !diagramPreview"
       ref="diagramRef"
       @stack="onDiagramStack"
       :flow-key="flowKey"
@@ -1143,6 +1229,15 @@ onBeforeUnmount(() => {
       @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
       @imported="(v) => applyVersion(v)"
     />
+    <!-- pré-visualização da proposta do agente: desenho só de leitura, o rascunho não muda -->
+    <ProposalDiagram
+      v-if="diagramPreview"
+      :version="version"
+      :conversation="diagramPreview.c"
+      :selected="agent.selection[diagramPreview.c.id] ?? []"
+      :focus-id="diagramPreview.p.itemId"
+      @exit="agent.exitPreview()"
+    />
 
     <div class="editor-foot">
       <span class="tm-muted" style="font-size:11px">{{ status }}</span>
@@ -1150,6 +1245,20 @@ onBeforeUnmount(() => {
     </div>
   </template>
   <div v-else class="tm-panel tm-empty">Carregando fluxo...</div>
+
+  <AgentDrawer
+    v-if="agentOpen && version && flow && agentButton.visible"
+    v-show="!(agentFull && agent.preview.value)"
+    :chat="agent"
+    :flow-name="flow.name"
+    :version-number="version.version"
+    :can-admin="session.can('admin')"
+    @close="closeAgent()"
+    @applied="onAgentApplied"
+    @undone="onAgentUndone"
+    @history="agentHistory"
+    @focus-stage="agentFocusStage"
+  />
 
   <Dialog v-model:visible="showLibrary" modal header="Usar formulário como modelo" :style="{ width: 'min(640px, 96vw)' }">
     <p class="tm-muted" style="font-size:12px;margin-top:0">O schema será copiado para o formulário desta etapa como uma cópia independente; alterações futuras no original não afetam esta etapa.</p>

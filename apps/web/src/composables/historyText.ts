@@ -33,11 +33,18 @@ export function composeSummary(item: Pick<HistoryItem, 'summary' | 'reverts' | '
   return text
 }
 
+/** "Agente: aplicou 4 mudanças…": o prefixo vai em negrito na lista (board 24). */
+export function splitAgentSummary(text: string): { lead: string; rest: string } | null {
+  const m = /^(Agente:)\s*(.*)$/.exec(text)
+  return m ? { lead: m[1], rest: m[2] } : null
+}
+
 export const AREA_LABEL: Record<string, { label: string; tone: string }> = {
   stage: { label: 'Etapa', tone: 'brand' },
   form: { label: 'Formulário', tone: 'blue' },
   diagram: { label: 'Diagrama', tone: 'violet' },
   edit: { label: 'Edição', tone: 'neutral' },
+  agent: { label: 'Agente', tone: 'brand' },
   history: { label: 'Histórico', tone: 'neutral' },
 }
 

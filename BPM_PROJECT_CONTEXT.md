@@ -17,7 +17,7 @@ Referência viva para tarefas de produto, negócio, requisitos e BPM. Resume o q
 | Item | Valor |
 |---|---|
 | Projeto | BPM TMSA [C] ([README.md](README.md)) |
-| Data da análise | 2026-11-15 |
+| Data da análise | 2026-11-15 (atualizado em 2026-11-18) |
 | Escopo examinado | Repositório `C:\projetos\bpmn`, branch `hmg`, commit `5dd7808`, última tag `v0.20.0` (2026-11-14). Documentação (`README.md`, `docs/`), referências locais em `.github/`, seeds de processos, catálogos do código, matriz de testes, histórico do Git e o roadmap do Traycer (fora do repositório). |
 | Responsável/editor | Não identificado nas fontes consultadas. O autor dos commits é "Brunno da Cruz" (`git log`); isso não prova autoridade de decisão. |
 | Repositório remoto | Azure DevOps `TMSADEV/Redmine/_git/bpmn` [C] ([SETUP_IMS.md](SETUP_IMS.md)). Branches `hmg` (trabalho), `prod` (principal), `hmg_ims` (IMS) [C] ([.github/agents/BPM.agent.md](.github/agents/BPM.agent.md) §Git; `git branch -a`). |
@@ -110,7 +110,8 @@ Fonte: roadmap do Traycer.
 | N04 | Painel de desempenho do processo | parcial |
 | N05 | Ausência e substituto | pendente |
 | N10 | Portal do participante externo | bloqueado |
-| M20, M21, M23, M25, N07, N15, N16 | Papéis por fluxo, 2º fator local, retenção/LGPD, menu conforme permissão, API pública/webhooks, SSO genérico, assistente de modelagem | "nc" (sem onda) |
+| N16 | Agente de BPMN (IA): configurações, conversa no editor e fluxo a partir de arquivo (F1+F2 agora, F3 posterior) | andamento (tickets com Dev Back-end e Dev Front-end em 2026-11-18) |
+| M20, M21, M23, M25, N07, N15 | Papéis por fluxo, 2º fator local, retenção/LGPD, menu conforme permissão, API pública/webhooks, SSO genérico | "nc" (sem onda) |
 
 [V] M25 aparece como "nc" no roadmap, mas o commit `c0f460b` cita M25 entre os itens entregues no front. Confirmar o estado.
 
@@ -345,6 +346,7 @@ Somente o que está documentado [C]:
 | AX sem contrato real | ADR-0006; pendências 19–21, 33 | PO 159 não roda ponta a ponta em produção | Obter contratos, usuário de serviço e ambiente de homologação |
 | Fornecedor externo sem autenticação | pendências 15; N10 bloqueado | Operação depende de usuários internos | Decisão de segurança (External ID/B2B ou token de uso único) |
 | LGPD e retenção indefinidas | pendências 17, 28 | Risco de conformidade | DPO/jurídico |
+| Uso de chave real do Agente de BPMN (IA) | pendências 17, 28 | Risco de conformidade e segurança antes do parecer do DPO e da segurança corporativa | Aguardar aprovação formal antes de habilitar chave real em ambiente corporativo/conectado |
 | Carbone sem parecer de licença | ADR-0011; pendências 29 | Risco jurídico assumido | Obter parecer |
 | Produção sem plataforma definida | pendências 22 | Sem HA nem observabilidade | Decisão de infraestrutura |
 | WebSocket do sino bloqueado no proxy de homologação | Memória do agente (não documentado no repositório) [I] | Notificação em tempo real indisponível em hmg | Validar e registrar no runbook |
@@ -408,3 +410,4 @@ Ordenadas por impacto no desenho de processo ou na decisão de produto.
 | Data | Mudança | Fonte |
 |---|---|---|
 | 2026-11-15 | Criação a partir da descoberta no workspace | Seção 13 |
+| 2026-11-18 | N16 volta ao escopo e entra em implementação (F1+F2 com Dev Back e Dev Front); pendência de segurança/DPO registrada | Aprovação do usuário e tickets do Designer |

@@ -41,8 +41,17 @@ const canUndo = computed(() => props.editable && !!event.value?.canUndo && !even
           <h2>{{ title }}</h2>
           <p class="tm-muted">{{ event.user.name }} · {{ whenLabel(event.at) }}</p>
         </div>
-        <span class="tm-pill" :class="area.tone">{{ area.label }}</span>
+        <span class="hd-pills"><span class="tm-pill" :class="area.tone"><i v-if="event.area === 'agent'" class="pi pi-sparkles" aria-hidden="true" /> {{ area.label }}</span><span v-if="event.origin === 'agent'" class="tm-pill neutral">via agente</span></span>
       </div>
+      <dl v-if="event.origin === 'agent' && event.agent" class="hd-agent">
+        <dt>Quem aplicou</dt><dd>{{ event.user.name }} (autoria da alteração, para a separação entre autor e publicador)</dd>
+        <dt>Pedido</dt><dd>“{{ event.agent.requestSummary }}” <span class="tm-muted">(a auditoria guarda só o resumo; o texto completo fica na conversa de quem pediu)</span></dd>
+        <dt>{{ event.agent.itemCount === 1 ? 'Mudança' : 'Mudanças' }}</dt><dd><ul><li v-for="t in event.agent.itemTitles" :key="t">{{ t }}</li></ul></dd>
+        <template v-if="event.agent.skippedItems?.length">
+          <dt>Ficou de fora</dt>
+          <dd><ul><li v-for="s in event.agent.skippedItems" :key="s.number">Item {{ s.number }} ({{ s.title }}): {{ s.reason === 'not_selected' ? 'a pessoa não selecionou' : s.reason }}</li></ul></dd>
+        </template>
+      </dl>
       <p v-if="context" class="hd-context">{{ context }}</p>
 
       <table v-if="detail?.changes.length" class="hd-table">
@@ -90,6 +99,11 @@ const canUndo = computed(() => props.editable && !!event.value?.canUndo && !even
 .hd-table td.after { background: var(--green-soft); }
 .hd-later { margin: 6px 0 0; padding-left: 16px; }
 .hd-small { margin: 10px 0 0; line-height: 1.5; }
+.hd-pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hd-agent { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 12px; color: #344455; margin: 10px 0 0; }
+.hd-agent dt { color: #53677a; }
+.hd-agent dd { margin: 0; }
+.hd-agent ul { margin: 0; padding-left: 16px; }
 .hd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .hd-skel i { display: block; height: 14px; margin: 10px 0; border-radius: 6px; background: #eef2f5; }
 .hd-skel i:nth-child(2) { width: 70%; }

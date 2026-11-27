@@ -31,9 +31,9 @@ class DraftHistory
      * @param  callable():T  $mutation
      * @return T
      */
-    public function capture(ProcessDefinitionVersion $version, User $user, string $area, string $kind, callable $mutation): mixed
+    public function capture(ProcessDefinitionVersion $version, User $user, string $area, string $kind, callable $mutation, ?string $summary = null, ?array $context = null): mixed
     {
-        return DB::transaction(function () use ($version, $user, $area, $kind, $mutation) {
+        return DB::transaction(function () use ($version, $user, $area, $kind, $mutation, $summary, $context) {
             $before = DraftSnapshot::take($version);
             $result = $mutation();
             $after = DraftSnapshot::take($version);
@@ -43,7 +43,7 @@ class DraftHistory
             }
             if ($b !== [] || $a !== []) {
                 [$key, $label] = HistoryText::target($kind, $before, $after);
-                $this->insert($version, $user, $area, $kind, HistoryText::summarize($kind, $before, $after), $key, $label, array_keys($a + $b), $b, $a);
+                $this->insert($version, $user, $area, $kind, $summary ?? HistoryText::summarize($kind, $before, $after), $key, $label, array_keys($a + $b), $b, $a, null, $context);
             }
 
             return $result;

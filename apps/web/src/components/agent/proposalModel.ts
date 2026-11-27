@@ -1,0 +1,165 @@
+/**
+ * Pré-visualização da proposta do agente: monta, só na tela, o grafo "rascunho + proposta" e as marcas
+ * (nova, alterada, removida). Nunca escreve no rascunho nem no schema: parte de uma cópia de leitura.
+ */
+import type { AiChange, AiProposalItem, Stage, Version } from '@/api/types'
+import type { DiagramLayoutInput } from '../diagram/layout'
+
+export type StageMarks = Record<string, AiChange>
+export interface ProposalGraph {
+  input: DiagramLayoutInput
+  stageMarks: StageMarks
+  /** chave do caminho no layout: `${origem}>${destino}` */
+  flowMarks: Record<string, AiChange>
+  /** etapas e caminhos de itens que a pessoa desmarcou: aparecem esmaecidos */
+  dimmed: Set<string>
+  /** etapa (ou caminho) do item em foco */
+  focus: string | null
+}
+
+const flowKey = (src: string, tgt: string, label?: string | null) => `${src}>${tgt}${label ? `|${label}` : ''}`
+
+export function layoutTypeOf(kind: string | undefined): string {
+  const k = (kind ?? '').toLowerCase()
+  if (k.includes('gateway') || k.includes('decision') || k.includes('decisao')) return 'exclusive_gateway'
+  if (k.includes('service') || k.includes('integra')) return 'service_task'
+  if (k.includes('timer')) return 'timer'
+  if (k === 'end' || k.includes('fim')) return 'end'
+  return 'user_task'
+}
+
+const KEY_OF_NEW = /^new:/
+/** Itens que a pessoa vê na pré-visualização do diagrama (tudo que não é só campo de formulário ou texto). */
+export const touchesDiagram = (item: AiProposalItem) => item.type !== 'text'
+
+export function buildProposalGraph(
+  version: Version,
+  items: AiProposalItem[],
+  selected: string[],
+  focusId: string | null,
+  laneName: (key: string) => string = (k) => k,
+): ProposalGraph {
+  const sorted = [...version.stages].sort((a, b) => a.position - b.position)
+  const lanes: { key: string; name: string }[] = []
+  for (const s of sorted) {
+    const key = s.lane ?? ''
+    if (key && !lanes.some((l) => l.key === key)) lanes.push({ key, name: laneName(key) })
+  }
+  if (!lanes.length) lanes.push({ key: '__processo', name: 'Processo' })
+  const firstLane = lanes[0].key
+  const laneOf = (s: Stage) => s.lane || firstLane
+
+  const stages: DiagramLayoutInput['stages'] = sorted.map((s) => ({ key: s.key, name: s.name, type: s.type, lane: laneOf(s) }))
+  const stageIndex = new Map(stages.map((s) => [s.key, s]))
+  const byName = new Map(stages.map((s) => [s.name, s.key]))
+  const flows = new Map<string, DiagramLayoutInput['flows'][number]>()
+  for (const s of sorted) {
+    for (const t of s.outgoing) {
+      if (!stageIndex.has(t.target)) continue
+      const label = t.label || t.conditionText || null
+      flows.set(flowKey(s.key, t.target, label), { id: `f:${flowKey(s.key, t.target, label)}`, src: s.key, tgt: t.target, label, default: t.isDefault })
+    }
+  }
+
+  const stageMarks: StageMarks = {}
+  const flowMarks: Record<string, AiChange> = {}
+  const dimmed = new Set<string>()
+  const onItem = (item: AiProposalItem, id: string) => { if (!selected.includes(item.id)) dimmed.add(id) }
+  let focus: string | null = null
+  const focused = (item: AiProposalItem, id: string) => { if (item.id === focusId) focus = id }
+
+  const addStage = (key: string, name: string, kind: string | undefined, lane: string) => {
+    if (stageIndex.has(key)) return
+    const s = { key, name, type: layoutTypeOf(kind), lane }
+    stages.push(s)
+    stageIndex.set(key, s)
+    byName.set(name, key)
+  }
+  const resolve = (key?: string | null, name?: string | null) => (key && stageIndex.has(key) ? key : name ? byName.get(name) ?? null : null)
+  const addFlow = (src: string | null, tgt: string | null, label: string | null, change: AiChange, item: AiProposalItem) => {
+    if (!src || !tgt || !stageIndex.has(src) || !stageIndex.has(tgt)) return
+    const k = flowKey(src, tgt, label)
+    const existing = flows.get(k) ?? [...flows.values()].find((f) => f.src === src && f.tgt === tgt && (change !== 'new' || (f.label ?? null) === (label ?? null)))
+    const id = existing?.id ?? `f:${k}`
+    if (!existing) flows.set(k, { id, src, tgt, label, default: false })
+    flowMarks[id] = change
+    onItem(item, id)
+    focused(item, id)
+  }
+
+  // 1) etapas novas primeiro: as rotas e as decisões podem apontar para elas
+  for (const item of items) {
+    const p = item.preview
+    if (item.type !== 'stage' || item.change !== 'new' || !p.stageKey) continue
+    const after = p.afterStageKey ? stageIndex.get(p.afterStageKey) : null
+    addStage(p.stageKey, p.name ?? item.label, p.kind, after?.lane ?? firstLane)
+    stageMarks[p.stageKey] = 'new'
+    onItem(item, p.stageKey)
+    if (p.afterStageKey && stageIndex.has(p.afterStageKey)) addFlow(p.afterStageKey, p.stageKey, null, 'new', item)
+    focused(item, p.stageKey)
+  }
+  // 2) o resto: alterações, remoções, rotas e decisões
+  for (const item of items) {
+    const p = item.preview
+    if (item.type === 'stage' && item.change !== 'new') {
+      const key = resolve(p.stageKey, p.name)
+      if (!key) continue
+      stageMarks[key] = item.change
+      onItem(item, key)
+      focused(item, key)
+      if (item.change === 'removed') {
+        for (const f of flows.values()) if (f.src === key || f.tgt === key) { flowMarks[f.id] = 'removed'; onItem(item, f.id) }
+      }
+    } else if (item.type === 'route') {
+      addFlow(resolve(p.fromKey, p.fromName), resolve(p.toKey, p.toName), null, item.change, item)
+    } else if (item.type === 'condition') {
+      const src = resolve(p.stageKey)
+      if (!src) continue
+      const after = Array.isArray(p.after) ? p.after : []
+      const before = Array.isArray(p.before) ? p.before : []
+      const same = (a: { label: string; toName: string }, b: { label: string; toName: string }) => a.label === b.label && a.toName === b.toName
+      for (const leg of after) {
+        if (!before.some((b) => same(b, leg))) addFlow(src, resolve(null, leg.toName), leg.label, before.length ? 'changed' : 'new', item)
+      }
+      for (const leg of before) {
+        if (after.some((a) => same(a, leg))) continue
+        const tgt = resolve(null, leg.toName)
+        const old = [...flows.values()].find((f) => f.src === src && f.tgt === tgt)
+        if (old) { flowMarks[old.id] = 'removed'; onItem(item, old.id) }
+      }
+      if (!stageMarks[src]) stageMarks[src] = 'changed'
+    } else if (item.type === 'form_field' || item.type === 'assignee') {
+      const key = resolve(p.stageKey, p.stageName)
+      if (key && !stageMarks[key]) { stageMarks[key] = 'changed'; onItem(item, key) }
+      if (key) focused(item, key)
+    }
+  }
+  for (const [key, change] of Object.entries(stageMarks)) if (KEY_OF_NEW.test(key) && change !== 'new') delete stageMarks[key]
+
+  return {
+    input: { pool: version.catalog.name, lanes, stages, flows: [...flows.values()] },
+    stageMarks, flowMarks, dimmed, focus,
+  }
+}
+
+/** Campos do formulário da etapa com a marca de "novo" do campo proposto (board 22). */
+export interface FormPreviewField { key: string; label: string; type: string; required: boolean; change: AiChange | null; dimmed: boolean }
+export function buildFormPreview(
+  existing: { key: string; label: string; type: string; required?: boolean }[],
+  items: AiProposalItem[],
+  stageKey: string | null,
+  selected: string[],
+): FormPreviewField[] {
+  const fields: FormPreviewField[] = existing.map((f) => ({ key: f.key, label: f.label, type: f.type, required: !!f.required, change: null, dimmed: false }))
+  for (const item of items) {
+    const p = item.preview
+    if (item.type !== 'form_field' || !p.field || (stageKey && p.stageKey !== stageKey)) continue
+    const dimmed = !selected.includes(item.id)
+    const at = fields.findIndex((f) => f.key === p.field!.key)
+    if (item.change === 'removed') { if (at >= 0) fields[at] = { ...fields[at], change: 'removed', dimmed } ; continue }
+    const next: FormPreviewField = { key: p.field.key, label: p.field.label, type: p.field.type, required: !!p.field.required, change: item.change, dimmed }
+    if (at >= 0) fields[at] = next
+    else fields.push(next)
+  }
+  return fields
+}

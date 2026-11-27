@@ -52,7 +52,7 @@ class DraftHistoryController extends ApiController
     {
         $version = $this->readable($key, $v);
         $filters = $request->validate([
-            'area' => ['nullable', 'in:stage,form,diagram,edit,history'],
+            'area' => ['nullable', 'in:stage,form,diagram,edit,history,agent'],
             'userId' => ['nullable', 'uuid'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],

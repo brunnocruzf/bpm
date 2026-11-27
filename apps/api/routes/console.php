@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\AiAgentService;
 use App\Audit\AuditRetentionService;
 use App\Backup\BackupAgent;
 use App\Backup\BackupFailure;
@@ -165,6 +166,13 @@ Artisan::command('bpm:draft-tests-cleanup', function (DraftTestService $tests) {
         $this->info("Testes de rascunho: {$r['expired']} expirado(s), {$r['removed']} removido(s)");
     }
 })->purpose('Encerra e apaga os testes de rascunho vencidos (BPM_DRAFT_TEST_RETENTION_DAYS) e as implantações de teste sem uso');
+
+Artisan::command('bpm:ai-purge', function (AiAgentService $agent) {
+    $n = $agent->purge();
+    if ($n) {
+        $this->info("Agente de BPMN: $n conversa(s) vencida(s) apagada(s)");
+    }
+})->purpose('Apaga as conversas do agente de BPMN vencidas pela guarda (ai.agent.retentionDays); histórico e auditoria continuam');
 
 Artisan::command('bpm:notification-center-expire', function () {
     $n = UserNotification::where('expires_at', '<=', now('UTC'))->delete();
@@ -393,6 +401,7 @@ Schedule::command('bpm:reports-schedule')->everyMinute()->withoutOverlapping()->
 Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
 Schedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
+Schedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();

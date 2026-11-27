@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { api, ApiError, errorMessage } from '@/api/http'
 import type { HistoryDetail, HistoryItem, HistoryPage, HistoryRef, HistoryResult, RestorePreview } from '@/api/types'
-import { AREA_LABEL, composeSummary, dayLabel, whenLabel } from '@/composables/historyText'
+import { AREA_LABEL, composeSummary, dayLabel, splitAgentSummary, whenLabel } from '@/composables/historyText'
 import { fmtDayNum, fmtTime } from '@/composables/format'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useUserPhotos } from '@/components/admin/users/photos'
@@ -38,7 +38,7 @@ const emit = defineEmits<{
   discardLocal: []
 }>()
 
-const AREAS = [['', 'Todas as áreas'], ['stage', 'Etapas'], ['form', 'Formulários'], ['diagram', 'Diagrama'], ['edit', 'Edição']] as const
+const AREAS = [['', 'Todas as áreas'], ['stage', 'Etapas'], ['form', 'Formulários'], ['diagram', 'Diagrama'], ['agent', 'Agente'], ['edit', 'Edição']] as const
 const PERIODS = [['all', 'Desde a criação do rascunho'], ['today', 'Hoje'], ['7d', '7 dias']] as const
 
 const session = useSession()
@@ -239,10 +239,11 @@ defineExpose({ reload: () => load(), select })
                   <UserAvatar :name="it.user.name" :size="30" :src="photoOf(it.user)" />
                   <span class="h-body">
                     <span class="h-who"><b>{{ it.user.name }}</b> <time :datetime="it.at">{{ fmtTime(it.at) }}</time></span>
-                    <span class="h-sum">{{ composeSummary(it) }}<span v-if="it.undone" class="tm-sr-only"> (desfeita)</span></span>
+                    <span class="h-sum"><template v-if="it.origin === 'agent' && splitAgentSummary(composeSummary(it))"><b>{{ splitAgentSummary(composeSummary(it))!.lead }}</b> {{ splitAgentSummary(composeSummary(it))!.rest }}</template><template v-else>{{ composeSummary(it) }}</template><span v-if="it.undone" class="tm-sr-only"> (desfeita)</span></span>
                     <span v-if="it.restoredTo && it.cannotUndoReason" class="h-reason">{{ it.cannotUndoReason }}</span>
                     <span class="h-pills">
-                      <span class="tm-pill" :class="(AREA_LABEL[it.area] ?? AREA_LABEL.edit).tone">{{ (AREA_LABEL[it.area] ?? AREA_LABEL.edit).label }}</span>
+                      <span class="tm-pill" :class="(AREA_LABEL[it.area] ?? AREA_LABEL.edit).tone"><i v-if="it.area === 'agent'" class="pi pi-sparkles" aria-hidden="true" /> {{ (AREA_LABEL[it.area] ?? AREA_LABEL.edit).label }}</span>
+                      <span v-if="it.origin === 'agent'" class="tm-pill neutral">via agente</span>
                       <span v-if="it.undone && it.undoneBy" class="tm-pill neutral">Desfeita por {{ it.undoneBy.user.name }} às {{ fmtTime(it.undoneBy.at) }}</span>
                       <span v-if="it.reverts" class="tm-pill neutral">Desfez uma alteração</span>
                       <span v-if="it.restoredTo" class="tm-pill neutral">Voltou ao ponto</span>

@@ -12,5 +12,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { name: 'settings-publishing', slug: 'publishing', label: 'Publicação de fluxos', icon: 'pi-send', description: 'Se quem alterou o rascunho pode publicá-lo ou se outra pessoa precisa fazer isso.' },
   { name: 'settings-form-packages', slug: 'form-packages', label: 'Pacotes de formulário', icon: 'pi-box', description: 'Quais conjuntos de componentes aparecem na paleta do editor de formulários.' },
   { name: 'settings-teams', slug: 'teams', label: 'Notificações no Teams', icon: 'pi-comments', description: 'Os avisos por e-mail também vão pelo Teams, por uma conexão do catálogo.' },
+  { name: 'settings-ai-agent', slug: 'ai-agent', label: 'Agente de BPMN (IA)', icon: 'pi-sparkles', description: 'Ajuda quem desenha fluxos a montar etapas, rotas e formulários a partir de um pedido em texto.' },
   { name: 'settings-calendars', slug: 'calendars', label: 'Calendários úteis', icon: 'pi-calendar', description: 'Expediente, feriados e fuso usados nos prazos de novas tarefas.' },
 ]

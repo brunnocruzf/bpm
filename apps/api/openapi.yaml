@@ -89,6 +89,63 @@ components:
         lastValidation: { type: [object, 'null'] }
         lastValidatedAt: { type: [string, 'null'], format: date-time }
         activatedAt: { type: [string, 'null'], format: date-time }
+    AiAgentConfig:
+      type: object
+      required: [enabled, provider, model, requestsPerUserPerDay, maxPromptCharacters, retentionDays, demo, secret, lastConnectionTest]
+      properties:
+        enabled: { type: boolean, description: "Começa desligado; habilitação exige teste de conexão bem-sucedido com os valores salvos. Sempre indisponível na instância de demonstração." }
+        provider: { type: string, enum: [anthropic, openai_compatible, mock] }
+        baseUrl: { type: [string, 'null'], format: uri, description: Obrigatório somente para openai_compatible; validado pela TargetPolicy e pela BPM_INTEGRATION_ALLOWED_HOSTS. }
+        model: { type: string, maxLength: 120 }
+        requestsPerUserPerDay: { type: integer, minimum: 1, maximum: 500, default: 30 }
+        maxPromptCharacters: { type: integer, minimum: 1, maximum: 20000, default: 2000 }
+        retentionDays: { type: integer, minimum: 1, maximum: 365, default: 30 }
+        demo: { type: boolean, readOnly: true, description: "true na instância de demonstração: PUT e teste respondem 409 e a configuração é somente leitura." }
+        secret: { type: object, readOnly: true, properties: { configured: { type: boolean }, source: { type: [string, 'null'] }, updatedAt: { type: [string, 'null'], format: date-time }, updatedByName: { type: [string, 'null'] } }, description: Somente metadados; a chave nunca é retornada. }
+        lastConnectionTest: { type: [object, 'null'], properties: { current: { type: boolean, description: "false quando provedor, endereço, modelo ou chave mudaram depois do teste; só current = true permite habilitar." }, ok: { type: boolean }, provider: { type: string }, model: { type: string }, responseTimeMs: { type: integer }, code: { type: [string, 'null'], enum: [credential_invalid, target_blocked, timeout, throttled, provider_error, null] }, testedAt: { type: string, format: date-time } } }
+        version: { type: integer }
+    AiAvailability:
+      type: object
+      required: [available, reason, usedToday, dailyLimit, remainingToday, provider, maxPromptCharacters]
+      properties:
+        available: { type: boolean }
+        reason: { type: [string, 'null'], enum: [available, organization_disabled, forbidden, edit_locked, published_read_only, daily_limit_reached, demo_unavailable, null] }
+        usedToday: { type: integer }
+        dailyLimit: { type: integer }
+        remainingToday: { type: integer }
+        resetsAt: { type: string, format: date-time }
+        provider: { type: string, enum: [anthropic, openai_compatible, mock], description: "Provedor configurado, para o aviso de dados enviados; sem baseUrl nem chave." }
+        maxPromptCharacters: { type: integer, description: "Limite do campo de pedido, vindo da configuração." }
+        consentRequired: { type: boolean, description: True until this user records notice of provider data processing. }
+    AiConversation:
+      type: object
+      required: [id, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [preparing, text_only, proposal, stale, unsupported, invalid, provider_unavailable, limit_reached, applied, discarded, cancelled] }
+        prompt: { type: [string, 'null'], description: Presente somente ao autor da conversa; nunca incluído em eventos de auditoria. }
+        responseText: { type: [string, 'null'] }
+        proposal: { type: [object, 'null'], properties: { baseRevision: { type: integer }, summary: { type: string }, items: { type: array, items: { $ref: '#/components/schemas/AiProposalItem' } } } }
+        staleBy: { type: [object, 'null'], properties: { name: { type: string }, changedAt: { type: string, format: date-time } } }
+        applied: { type: [object, 'null'], description: "Presente quando status = applied, também após recarregar.", properties: { at: { type: string, format: date-time }, itemIds: { type: array, items: { type: string } }, skippedItemIds: { type: array, items: { type: string } }, historyEntryId: { type: string, format: uuid, description: "Evento único do histórico (area agent, kind ai_applied); serve para POST history/{id}/undo (ADR-0024) e para 'Ver no histórico'." }, validation: { type: object, properties: { valid: { type: boolean }, problems: { type: array, items: { type: object } } } } } }
+        errorCode: { type: [string, 'null'], enum: [credential_invalid, target_blocked, timeout, throttled, provider_error, invalid_proposal, unsupported_operation, null] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AiProposalItem:
+      type: object
+      required: [id, type, change, label, description, selected, preview, pending]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [stage, route, condition, assignee, form_field, text] }
+        label: { type: string }
+        description: { type: string }
+        selected: { type: boolean }
+        pending: { type: array, items: { type: string }, description: "Avisos do que fica por definir depois de aplicar (ex.: grupo de contingência, condição das saídas de uma decisão nova); vazio quando nada. O agente nunca escolhe grupo de contingência." }
+        change: { type: string, enum: [new, changed, removed], description: "Regra do diagrama (mesma do BpmnGenerator): item condition NUNCA cria etapa-gateway, só condições nas rotas saindo de preview.stageKey. Decisão como etapa-gateway vem como item stage (kind exclusive_gateway) mais os itens route/condition das saídas." }
+        preview:
+          type: object
+          additionalProperties: true
+          description: "Formato por type. stage: { stageKey, name, kind, afterStageKey, assignee: { kind: group|requester_manager|user|..., name } }. route: { fromKey, toKey, fromName, toName }. condition: { stageKey, before: [{ label, toName }], after: [{ label, toName }] }. form_field: { stageKey, stageName, field: { key, label, type, required } }. assignee: { stageKey, before: { kind, name }, after: { kind, name } }. text: {}. stageKey de etapa nova é chave provisória estável dentro da proposta (new:1, new:2...), nunca reaproveitada fora dela."
     ReportJob:
       type: object
       properties:
@@ -274,8 +331,10 @@ components:
         seq: { type: integer }
         at: { type: string, format: date-time }
         user: { type: object, properties: { id: { type: [string, 'null'] }, name: { type: string }, photo: { type: [object, 'null'] } } }
-        area: { type: string, enum: [stage, form, diagram, edit, history] }
-        kind: { type: string, examples: [stage_added, stage_updated, stage_deleted, stages_reordered, transitions_changed, form_saved, form_copied, diagram_imported, undo, redo, restore, edit_acquired, edit_released, edit_taken_over, edit_expired, draft_created, published] }
+        area: { type: string, enum: [stage, form, diagram, edit, history, agent], description: "agent: alterações aplicadas pelo agente de BPMN (kind ai_applied), desfazíveis como um único evento." }
+        origin: { type: string, enum: [user, agent], description: "agent = aplicado pelo agente de BPMN (selo 'via agente')." }
+        agent: { type: [object, 'null'], description: "Somente quando origin = agent. Nunca traz o texto completo do pedido.", properties: { itemCount: { type: integer }, itemTitles: { type: array, items: { type: string } }, requestSummary: { type: string, maxLength: 160 }, skippedItems: { type: array, description: "Itens da proposta que não foram aplicados; vazia quando tudo entrou. number = posição 1-based do item na proposta.", items: { type: object, properties: { number: { type: integer }, title: { type: string }, reason: { type: string, enum: [not_selected] } } } } } }
+        kind: { type: string, examples: [ai_applied, stage_added, stage_updated, stage_deleted, stages_reordered, transitions_changed, form_saved, form_copied, diagram_imported, undo, redo, restore, edit_acquired, edit_released, edit_taken_over, edit_expired, draft_created, published] }
         summary: { type: string }
         targetKey: { type: [string, 'null'] }
         targetLabel: { type: [string, 'null'] }
@@ -1152,6 +1211,68 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, message: { type: string } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /admin/settings/ai-agent:
+    get:
+      summary: "F1: configuração do agente, somente metadados do segredo (settings.manage)"
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiAgentConfig' } } } }, '403': { $ref: '#/components/responses/Problem' } }
+    put:
+      summary: "F1: salva configuração não secreta e, opcionalmente, uma nova chave (somente escrita); alterações invalidam o teste de conexão"
+      description: "Não aceita habilitar sem teste bem-sucedido dos valores salvos. A chave é gravada pelo SecretStore e nunca aparece na resposta. Provedor MOCK não faz chamadas externas. Destinos externos exigem TargetPolicy e BPM_INTEGRATION_ALLOWED_HOSTS; ai.agent não usa a exceção de host declarado em integration_connection (ADR-0016)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled, provider, model], properties: { enabled: { type: boolean }, provider: { type: string, enum: [anthropic, openai_compatible, mock] }, baseUrl: { type: [string, 'null'], format: uri }, model: { type: string, maxLength: 120 }, apiKey: { type: [string, 'null'], format: password, writeOnly: true, maxLength: 4096 }, requestsPerUserPerDay: { type: integer, minimum: 1, maximum: 500 }, maxPromptCharacters: { type: integer, minimum: 1, maximum: 20000 }, retentionDays: { type: integer, minimum: 1, maximum: 365 } } }
+      responses: { '200': { description: Salvo, content: { application/json: { schema: { $ref: '#/components/schemas/AiAgentConfig' } } } }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/settings/ai-agent/test:
+    post:
+      summary: "F1: teste de conexão mínimo sem dados do fluxo, timeout de 15 segundos; destinos externos exigem TargetPolicy e BPM_INTEGRATION_ALLOWED_HOSTS (settings.manage)"
+      description: "Durante a fase inicial, usar somente o driver MOCK. Teste real é bloqueado até aprovação de DPO e Segurança. Retorna code credential_invalid, target_blocked, timeout, throttled ou provider_error em falha."
+      responses: { '200': { description: Resultado do teste, content: { application/json: { schema: { type: object, required: [ok, provider, model, responseTimeMs], properties: { ok: { type: boolean }, provider: { type: string }, model: { type: string }, responseTimeMs: { type: integer }, code: { type: [string, 'null'], enum: [credential_invalid, target_blocked, timeout, throttled, provider_error, null] } } } } } }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /admin/settings/ai-agent/usage:
+    get:
+      summary: "F1: uso agregado desde meia-noite local para o painel administrativo (settings.manage)"
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [date, requests, people, maxPerPerson], properties: { date: { type: string, format: date }, requests: { type: integer }, people: { type: integer }, maxPerPerson: { type: integer }, resetsAt: { type: string, format: date-time } } } } } }, '403': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/ai-agent/availability:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get:
+      summary: "F2: disponibilidade efetiva e uso diário do agente para este rascunho; autorização decidida pelo servidor"
+      responses: { '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/AiAvailability' } } } }, '401': { $ref: '#/components/responses/Problem' } }
+  /me/ai-agent/consent:
+    get:
+      summary: "F2: informa se a pessoa já registrou ciência sobre os dados enviados ao provedor"
+      responses: { '200': { description: Estado da ciência, content: { application/json: { schema: { type: object, required: [accepted, acceptedAt], properties: { accepted: { type: boolean }, acceptedAt: { type: [string, 'null'], format: date-time } } } } } }, '401': { $ref: '#/components/responses/Problem' } }
+    post:
+      summary: "F2: registra ciência individual e datada antes do primeiro uso"
+      responses: { '204': { description: Registrada }, '401': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/ai-agent/conversations:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
+    get:
+      summary: "F2: lista conversas deste autor neste rascunho, sem conversas alheias"
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AiConversation' } } } } } }, '403': { $ref: '#/components/responses/Problem' } }
+    post:
+      summary: "F2: enfileira pedido na fila ai; devolve imediatamente o recurso acompanhado por polling"
+      description: "adjustmentToConversationId: 'Pedir ajuste' numa proposta e 'Propor a correção' numa resposta só de texto (nova conversa, a original continua legível). regenerateConversationId: 'Gerar de novo' numa proposta desatualizada, sobre a revisão atual. Informar os dois é 422. Driver MOCK: o pedido que contém #mock:<status> (preparing, text_only, proposal, stale, unsupported, invalid, provider_unavailable, limit_reached) devolve esse estado; sem marca, proposal."
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [prompt], properties: { prompt: { type: string, minLength: 1, maxLength: 20000 }, regenerateConversationId: { type: [string, 'null'], format: uuid }, adjustmentToConversationId: { type: [string, 'null'], format: uuid } } } } } }
+      responses: { '202': { description: Enfileirado, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '423': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '429': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/ai-agent/conversations/{id}:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    get:
+      summary: "F2: consulta status, resposta ou proposta por polling; somente autor e rascunho de origem"
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }, '404': { $ref: '#/components/responses/Problem' } }
+    delete:
+      summary: "F2: cancela conversa ainda em processamento"
+      responses: { '204': { description: Cancelada }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/ai-agent/conversations/{id}/apply:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/EditSession' }]
+    post:
+      summary: "F2: aplica itens explicitamente selecionados numa única captura de histórico; exige revisão não desatualizada"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [selectedItemIds], properties: { selectedItemIds: { type: array, minItems: 1, uniqueItems: true, items: { type: string } } } } } } }
+      responses: { '200': { description: Aplicada, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/AiConversation' }, validation: { type: object, properties: { valid: { type: boolean }, problems: { type: array, items: { type: object } } } } } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { description: "ai_proposal_stale ou estado não aplicável", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }, '423': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /definitions/{key}/versions/{version}/ai-agent/conversations/{id}/discard:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
+    post: { summary: "F2: descarta proposta e registra evento resumido de auditoria", responses: { '204': { description: Descartada }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /catalog/instance-flows:
     get:
       summary: "Fluxos com solicitações visíveis ao usuário, inclusive arquivados; para filtros de consulta, nunca para abrir solicitações"
