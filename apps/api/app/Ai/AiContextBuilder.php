@@ -32,11 +32,12 @@ final class AiContextBuilder
             $fields = [];
             if ($s->form) {
                 foreach (FormioSchema::dataComponents((array) ($s->form->schema['components'] ?? [])) as $c) {
-                    $fields[] = ['key' => $c['key'], 'label' => (string) ($c['label'] ?? $c['key']), 'type' => $c['type'], 'required' => (bool) ($c['validate']['required'] ?? false)];
+                    $fields[] = ['key' => $c['key'], 'label' => (string) ($c['label'] ?? $c['key']), 'type' => $c['type'], 'required' => (bool) ($c['validate']['required'] ?? false),
+                        'description' => (string) ($c['description'] ?? ''), 'placeholder' => (string) ($c['placeholder'] ?? '')];
                 }
             }
             $stages[] = [
-                'key' => $s->stage_key, 'name' => $s->name, 'type' => $s->stage_type, 'group' => $s->lane,
+                'key' => $s->stage_key, 'name' => $s->name, 'description' => (string) ($s->description ?? ''), 'type' => $s->stage_type, 'group' => $s->lane,
                 'assignment' => AssignmentRule::of($s)['mode'] ?? AssignmentRule::GROUP, 'fields' => $fields,
             ];
         }

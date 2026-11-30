@@ -145,7 +145,7 @@ components:
         preview:
           type: object
           additionalProperties: true
-          description: "Formato por type. stage: { stageKey, name, kind, afterStageKey, assignee: { kind: group|requester_manager|user|..., name } }. route: { fromKey, toKey, fromName, toName }. condition: { stageKey, before: [{ label, toName }], after: [{ label, toName }] }. form_field: { stageKey, stageName, field: { key, label, type, required } }. assignee: { stageKey, before: { kind, name }, after: { kind, name } }. text: {}. stageKey de etapa nova é chave provisória estável dentro da proposta (new:1, new:2...), nunca reaproveitada fora dela."
+          description: "Formato por type. stage: { stageKey, name, kind, afterStageKey, assignee: { kind: group|requester_manager|user|..., name } }. route: { fromKey, toKey, fromName, toName }. condition: { stageKey, before: [{ label, toName }], after: [{ label, toName }] }. form_field: { stageKey, stageName, field: { key, label, type, required } }. assignee: { stageKey, before: { kind, name }, after: { kind, name } }. text: {}. Itens de edição (change = changed): form_field { stageKey, stageName, field: { key, label, type, required } (valores depois), changes: [label|description|placeholder|required], before: {só as propriedades alteradas}, after: {idem} } altera só texto e obrigatoriedade de um campo existente (a key nunca muda); stage { stageKey, name (depois), kind, afterStageKey: null, assignee: null, changes: [name|description], before, after } renomeia/descreve etapa existente. stageKey de etapa nova é chave provisória estável dentro da proposta (new:1, new:2...), nunca reaproveitada fora dela."
     ReportJob:
       type: object
       properties:

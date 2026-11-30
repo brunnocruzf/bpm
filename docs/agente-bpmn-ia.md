@@ -24,6 +24,10 @@ Só o texto do pedido e a definição do rascunho: etapas, rotas, nomes de grupo
 
 Para provedores externos, o destino precisa passar pela política de destinos e constar em `BPM_INTEGRATION_ALLOWED_HOSTS`, inclusive o host da Anthropic. O agente não é uma conexão REST, então não usa a exceção de host declarado pelo cadastro (ADR-0016). Redirecionamentos não são seguidos e a chave nunca vai na URL.
 
+## O que o agente faz com o que já existe
+
+Além de criar etapas, rotas, condições e campos, o agente altera o **texto** do que já está no rascunho: o rótulo, o texto de ajuda, o texto de exemplo e a obrigatoriedade de um campo de formulário, e o nome e a descrição de uma etapa. A **chave** de um campo (e a de uma etapa) nunca muda, porque condições de rota, regras de decisão, mapeamentos e respostas de solicitações a usam: um pedido para "renomear" um campo muda só o rótulo, e o agente explica isso. Tipo, validações e qualquer outra propriedade do campo não são tocados. Campos dentro de um repetidor ainda não são editáveis. Remover campo ou etapa não faz parte do agente.
+
 ## O que o agente nunca faz
 
 Publica, testa o rascunho, mexe em versão publicada, em configurações, em grupos ou em integrações. Ele não cria grupo: se faltar um, avisa. Respostas fora do formato ou com etapa, campo, operador ou grupo inexistente são recusadas por inteiro, sem mudança parcial.
@@ -38,4 +42,4 @@ Publica, testa o rascunho, mexe em versão publicada, em configurações, em gru
 
 ## Estados simulados (provedor mock)
 
-Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.
+Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. `edit` propõe ajustar o rótulo do primeiro campo existente e o nome da primeira tarefa. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.

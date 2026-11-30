@@ -13,7 +13,7 @@ use InvalidArgumentException;
  */
 final class AiProposalValidator
 {
-    public const OPS = ['add_stage', 'set_route', 'remove_route', 'set_assignee', 'add_form_field', 'note'];
+    public const OPS = ['add_stage', 'set_route', 'remove_route', 'set_assignee', 'add_form_field', 'update_form_field', 'rename_stage', 'note'];
 
     private const STAGE_TYPES = ['user_task', 'exclusive_gateway', 'parallel_gateway', 'end'];
 
@@ -25,7 +25,7 @@ final class AiProposalValidator
 
     private const MAX_OPERATIONS = 25;
 
-    /** @var array<string,array{name:string,type:string,group:?string,assignment:string,fields:list<array<string,mixed>>}> chave (ou ref) → etapa */
+    /** @var array<string,array{name:string,description?:string,new?:true,type:string,group:?string,assignment:string,fields:list<array<string,mixed>>}> chave (ou ref) → etapa */
     private array $stages = [];
 
     /** @var array<string,string> */
@@ -74,6 +74,8 @@ final class AiProposalValidator
                 'set_route' => $this->routeItem($op),
                 'remove_route' => $this->removeRouteItem($op),
                 'set_assignee' => $this->assigneeItem($op),
+                'update_form_field' => $this->updateFieldItem($op),
+                'rename_stage' => $this->renameStageItem($op),
                 'add_form_field' => $this->fieldItem($op),
                 default => $this->textItem($op),
             };
@@ -97,7 +99,7 @@ final class AiProposalValidator
             $this->groups[$g['key']] = $g['name'];
         }
         foreach ($context['stages'] ?? [] as $s) {
-            $this->stages[$s['key']] = ['name' => $s['name'], 'type' => $s['type'], 'group' => $s['group'], 'assignment' => $s['assignment'], 'fields' => $s['fields']];
+            $this->stages[$s['key']] = ['description' => $s['description'] ?? '', 'name' => $s['name'], 'type' => $s['type'], 'group' => $s['group'], 'assignment' => $s['assignment'], 'fields' => $s['fields']];
             foreach ($s['fields'] as $f) {
                 $this->fieldLabels[$f['key']] = $f['label'];
             }
@@ -119,7 +121,7 @@ final class AiProposalValidator
         if (! in_array($op['type'] ?? null, self::STAGE_TYPES, true)) {
             throw new AiProposalRejected('invalid', 'Tipo de etapa que o editor não oferece.');
         }
-        $this->stages[$ref] = ['name' => $name, 'type' => $op['type'], 'group' => null, 'assignment' => 'group', 'fields' => []];
+        $this->stages[$ref] = ['new' => true, 'name' => $name, 'type' => $op['type'], 'group' => null, 'assignment' => 'group', 'fields' => []];
         $this->refItem[$ref] = $itemId;
     }
 
@@ -328,7 +330,7 @@ final class AiProposalValidator
             throw new AiProposalRejected('invalid', 'O campo "'.$key.'" já existe na etapa "'.$stage['name'].'".');
         }
         $required = (bool) ($field['required'] ?? false);
-        $this->stages[$op['stage']]['fields'][] = ['key' => $key, 'label' => $label, 'type' => $field['type'], 'required' => $required];
+        $this->stages[$op['stage']]['fields'][] = ['key' => $key, 'label' => $label, 'type' => $field['type'], 'required' => $required, 'new' => true];
         $this->fieldLabels[$key] = $label;
 
         return [
@@ -336,6 +338,123 @@ final class AiProposalValidator
             'description' => 'Na etapa "'.$stage['name'].'"'.($required ? ', obrigatório' : '').'.',
             'preview' => ['stageKey' => $op['stage'], 'stageName' => $stage['name'], 'field' => ['key' => $key, 'label' => $label, 'type' => $field['type'], 'required' => $required]],
             'dependsOn' => $this->deps($op['stage']), 'op' => ['op' => 'add_form_field', 'stage' => $op['stage'], 'field' => ['key' => $key, 'label' => $label, 'type' => $field['type'], 'required' => $required]],
+        ];
+    }
+
+    /**
+     * Edita só texto e obrigatoriedade de um campo que já existe. A chave (key), o tipo, as validações e qualquer outra
+     * propriedade do schema nunca mudam: condições de rota, regras de decisão, mapeamentos e respostas referenciam a chave.
+     *
+     * @param  array<string,mixed>  $op
+     * @return array<string,mixed>
+     */
+    private function updateFieldItem(array $op): array
+    {
+        if (array_diff(array_keys($op), ['op', 'stage', 'key', 'label', 'description', 'placeholder', 'required']) !== []) {
+            throw new AiProposalRejected('invalid', 'O agente só altera rótulo, texto de ajuda, texto de exemplo e obrigatoriedade de um campo; a chave e o resto do campo não mudam.');
+        }
+        $stageKey = $op['stage'] ?? null;
+        $stage = $this->stage($stageKey);
+        if (isset($this->stages[$stageKey]['new']) || $stage['type'] !== 'user_task') {
+            throw new AiProposalRejected('invalid', 'Só dá para editar campos de uma tarefa que já existe no rascunho.');
+        }
+        $index = collect($stage['fields'])->search(fn ($f) => $f['key'] === ($op['key'] ?? null));
+        if ($index === false || ! empty($stage['fields'][$index]['new'])) {
+            throw new AiProposalRejected('invalid', 'Campo inexistente na etapa "'.$stage['name'].'".');
+        }
+        $current = $stage['fields'][$index];
+        $changes = [];
+        foreach (['label' => 120, 'description' => 500, 'placeholder' => 500] as $prop => $max) {
+            if (! array_key_exists($prop, $op)) {
+                continue;
+            }
+            $value = is_string($op[$prop]) ? trim(strip_tags($op[$prop])) : null;
+            if ($value === null || mb_strlen($value) > $max || ($prop === 'label' && $value === '')) {
+                throw new AiProposalRejected('invalid', 'Texto inválido para '.['label' => 'o rótulo', 'description' => 'o texto de ajuda', 'placeholder' => 'o texto de exemplo'][$prop].' (até '.$max.' caracteres'.($prop === 'label' ? ', não vazio' : '').').');
+            }
+            $changes[$prop] = $value;
+        }
+        if (array_key_exists('required', $op)) {
+            if (! is_bool($op['required'])) {
+                throw new AiProposalRejected('invalid', 'Obrigatoriedade inválida.');
+            }
+            $changes['required'] = $op['required'];
+        }
+        $changes = array_filter($changes, fn ($v, $k) => ($current[$k] ?? ($k === 'required' ? false : '')) !== $v, ARRAY_FILTER_USE_BOTH);
+        if ($changes === []) {
+            throw new AiProposalRejected('invalid', 'O campo "'.$current['label'].'" já está assim: a mudança não altera nada.');
+        }
+        $before = array_intersect_key($current, $changes);
+        $this->stages[$stageKey]['fields'][$index] = $changes + $current;
+        $this->fieldLabels[$current['key']] = $changes['label'] ?? $current['label'];
+        $names = ['label' => 'rótulo', 'description' => 'texto de ajuda', 'placeholder' => 'texto de exemplo', 'required' => 'obrigatoriedade'];
+        $parts = [];
+        foreach ($changes as $prop => $value) {
+            $parts[] = $prop === 'required' ? ($value ? 'passa a ser obrigatório' : 'deixa de ser obrigatório') : $names[$prop].' de "'.$before[$prop].'" para "'.$value.'"';
+        }
+        $after = $changes + $current;
+
+        return [
+            'type' => 'form_field', 'change' => 'changed', 'pending' => [], 'label' => 'Campo "'.$current['label'].'"',
+            'description' => 'Na etapa "'.$stage['name'].'": '.implode('; ', $parts).'.',
+            'preview' => [
+                'stageKey' => $stageKey, 'stageName' => $stage['name'],
+                'field' => ['key' => $current['key'], 'label' => $after['label'], 'type' => $current['type'], 'required' => $after['required']],
+                'changes' => array_keys($changes), 'before' => $before, 'after' => $changes,
+            ],
+            'dependsOn' => [], 'op' => ['op' => 'update_form_field', 'stage' => $stageKey, 'key' => $current['key']] + $changes,
+        ];
+    }
+
+    /**
+     * Renomeia a etapa e/ou muda a descrição; a chave da etapa não muda.
+     *
+     * @param  array<string,mixed>  $op
+     * @return array<string,mixed>
+     */
+    private function renameStageItem(array $op): array
+    {
+        if (array_diff(array_keys($op), ['op', 'stage', 'name', 'description']) !== []) {
+            throw new AiProposalRejected('invalid', 'O agente só altera o nome e a descrição de uma etapa; a chave não muda.');
+        }
+        $stageKey = $op['stage'] ?? null;
+        $stage = $this->stage($stageKey);
+        if (isset($this->stages[$stageKey]['new'])) {
+            throw new AiProposalRejected('invalid', 'Só dá para renomear uma etapa que já existe no rascunho.');
+        }
+        $changes = [];
+        foreach (['name' => 120, 'description' => 2000] as $prop => $max) {
+            if (! array_key_exists($prop, $op)) {
+                continue;
+            }
+            $value = is_string($op[$prop]) ? trim(strip_tags($op[$prop])) : null;
+            if ($value === null || mb_strlen($value) > $max || ($prop === 'name' && $value === '')) {
+                throw new AiProposalRejected('invalid', 'Texto inválido para '.($prop === 'name' ? 'o nome' : 'a descrição').' da etapa (até '.$max.' caracteres'.($prop === 'name' ? ', não vazio' : '').').');
+            }
+            $changes[$prop] = $value;
+        }
+        $changes = array_filter($changes, fn ($v, $k) => ($stage[$k] ?? '') !== $v, ARRAY_FILTER_USE_BOTH);
+        if ($changes === []) {
+            throw new AiProposalRejected('invalid', 'A etapa "'.$stage['name'].'" já está assim: a mudança não altera nada.');
+        }
+        $before = array_intersect_key($stage, $changes);
+        $this->stages[$stageKey] = $changes + $stage;
+        $parts = [];
+        if (isset($changes['name'])) {
+            $parts[] = 'passa a se chamar "'.$changes['name'].'"';
+        }
+        if (isset($changes['description'])) {
+            $parts[] = 'nova descrição';
+        }
+
+        return [
+            'type' => 'stage', 'change' => 'changed', 'pending' => [], 'label' => 'Etapa "'.$stage['name'].'"',
+            'description' => ucfirst(implode('; ', $parts)).'.',
+            'preview' => [
+                'stageKey' => $stageKey, 'name' => $changes['name'] ?? $stage['name'], 'kind' => $stage['type'], 'afterStageKey' => null, 'assignee' => null,
+                'changes' => array_keys($changes), 'before' => $before, 'after' => $changes,
+            ],
+            'dependsOn' => [], 'op' => ['op' => 'rename_stage', 'stage' => $stageKey] + $changes,
         ];
     }
 

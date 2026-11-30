@@ -14,9 +14,12 @@ final class MockProvider implements AiProvider
 {
     public const STATES = ['preparing', 'text_only', 'proposal', 'stale', 'unsupported', 'invalid', 'provider_unavailable', 'limit_reached'];
 
+    /** Além dos estados: `#mock:edit` propõe renomear o primeiro campo existente e a primeira tarefa. */
+    public const MARKERS = [...self::STATES, 'edit'];
+
     public static function marker(string $prompt): ?string
     {
-        return preg_match('/#mock:([a-z_]+)/i', $prompt, $m) && in_array(strtolower($m[1]), self::STATES, true) ? strtolower($m[1]) : null;
+        return preg_match('/#mock:([a-z_]+)/i', $prompt, $m) && in_array(strtolower($m[1]), self::MARKERS, true) ? strtolower($m[1]) : null;
     }
 
     public function complete(string $prompt, array $context, ?array $previous = null): array
@@ -26,6 +29,21 @@ final class MockProvider implements AiProvider
                 throw new AiProviderException('provider_error', 'O provedor simulado está indisponível.');
             case 'limit_reached':
                 throw new AiProviderException('throttled', 'O provedor simulado atingiu o limite.');
+            case 'edit':
+                $operations = [];
+                foreach ($context['stages'] ?? [] as $stage) {
+                    if (($stage['type'] ?? null) !== 'user_task') {
+                        continue;
+                    }
+                    if ($stage['fields'] !== [] && ! array_filter($operations, fn ($o) => $o['op'] === 'update_form_field')) {
+                        $operations[] = ['op' => 'update_form_field', 'stage' => $stage['key'], 'key' => $stage['fields'][0]['key'], 'label' => $stage['fields'][0]['label'].' (revisado)'];
+                    }
+                    if (! array_filter($operations, fn ($o) => $o['op'] === 'rename_stage')) {
+                        $operations[] = ['op' => 'rename_stage', 'stage' => $stage['key'], 'name' => $stage['name'].' (revisada)'];
+                    }
+                }
+
+                return ['text' => 'Proponho ajustar o rótulo de um campo e o nome de uma etapa. A chave do campo não muda.', 'operations' => $operations];
             case 'text_only':
                 return ['text' => 'Para isso é preciso saber qual é o critério. Me diga qual campo do formulário decide o caminho e eu proponho as rotas.', 'operations' => []];
             case 'unsupported':

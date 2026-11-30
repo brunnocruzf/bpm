@@ -3,7 +3,11 @@
 namespace Tests\Feature;
 
 use App\Ai\AiAgentService;
+use App\Ai\AiContextBuilder;
+use App\Ai\AiProposalRejected;
+use App\Ai\AiProposalValidator;
 use App\Flow\History\DraftSnapshot;
+use App\Forms\FormioBuilder;
 use App\Jobs\ProcessAiConversation;
 use App\Models\AiConversation;
 use App\Models\AppSettingRevision;
@@ -344,5 +348,119 @@ class AiAgentTest extends TestCase
         AiConversation::query()->update(['created_at' => now()->subMinutes(36)]);
         app(AiAgentService::class)->purge();
         $this->as('designer')->getJson(self::BASE.'/ai-agent/conversations/'.$c['id'])->assertJsonPath('status', 'provider_unavailable')->assertJsonPath('errorCode', 'timeout');
+    }
+
+    /** Formulário da etapa 1 com um campo existente, como o fluxo real do usuário. */
+    private function withSupplierField(): void
+    {
+        $this->as('designer')->putJson(self::BASE.'/forms/f_etapa_1', ['schema' => ['components' => [
+            FormioBuilder::text('codigo_fornecedor', 'Código do fornecedor', ['required' => true, 'description' => 'Código no ERP']),
+            FormioBuilder::text('observacao', 'Observação'),
+        ]]])->assertOk();
+    }
+
+    private function operations(array $ops): array
+    {
+        $version = $this->version();
+
+        return (new AiProposalValidator)->validate($ops, app(AiContextBuilder::class)->build($version));
+    }
+
+    public function test_renaming_a_field_label_and_a_stage_is_one_event_and_one_undo_restores(): void
+    {
+        $this->enable();
+        $this->withSupplierField();
+        $before = DraftSnapshot::take($this->version());
+        $c = $this->ask('#mock:edit');
+        $this->assertSame('proposal', $c['status']);
+        [$field, $stage] = $c['proposal']['items'];
+        $this->assertSame(['form_field', 'changed', ['label']], [$field['type'], $field['change'], $field['preview']['changes']]);
+        $this->assertSame('codigo_fornecedor', $field['preview']['field']['key']);
+        $this->assertSame('Código do fornecedor', $field['preview']['before']['label']);
+        $this->assertSame('Código do fornecedor (revisado)', $field['preview']['after']['label']);
+        $this->assertSame(['stage', 'changed', 'etapa_1'], [$stage['type'], $stage['change'], $stage['preview']['stageKey']]);
+        $this->assertSame('Etapa 1 (revisada)', $stage['preview']['after']['name']);
+        $this->assertSame($before, DraftSnapshot::take($this->version()), 'propor não muda o rascunho');
+
+        $events = DefinitionVersionEvent::where('definition_version_id', $this->version()->id)->count();
+        $this->as('designer')->postJson(self::BASE.'/ai-agent/conversations/'.$c['id'].'/apply', ['selectedItemIds' => ['i1', 'i2']])->assertOk();
+        $this->assertSame($events + 1, DefinitionVersionEvent::where('definition_version_id', $this->version()->id)->count(), 'um único evento');
+
+        $form = $this->version()->stages()->where('stage_key', 'etapa_1')->firstOrFail()->form;
+        $components = collect($form->schema['components'])->keyBy('key');
+        $this->assertSame('Código do fornecedor (revisado)', $components['codigo_fornecedor']['label']);
+        $this->assertSame('text', $components['codigo_fornecedor']['type'] === 'textfield' ? 'text' : 'outro');
+        $this->assertTrue($components['codigo_fornecedor']['validate']['required'], 'obrigatoriedade e validações intactas');
+        $this->assertSame('Código no ERP', $components['codigo_fornecedor']['description']);
+        $this->assertSame('Etapa 1 (revisada)', $this->version()->stages()->where('stage_key', 'etapa_1')->value('name'));
+
+        $event = DefinitionVersionEvent::where('kind', 'ai_applied')->firstOrFail();
+        $this->as('designer')->postJson(self::BASE.'/history/'.$event->id.'/undo')->assertOk();
+        $this->assertSame($before, DraftSnapshot::take($this->version()));
+    }
+
+    public function test_editing_ops_change_only_text_and_required_and_refuse_everything_else(): void
+    {
+        $this->withSupplierField();
+        $ok = $this->operations([['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'label' => 'ID do fornecedor', 'required' => false, 'description' => '']]);
+        $this->assertSame(['label', 'description', 'required'], $ok[0]['preview']['changes']);
+        $this->assertSame('ID do fornecedor', $ok[0]['preview']['field']['label']);
+
+        $bad = [
+            'campo inexistente' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'nao_existe', 'label' => 'X']],
+            'etapa inexistente' => [['op' => 'update_form_field', 'stage' => 'nao_existe', 'key' => 'codigo_fornecedor', 'label' => 'X']],
+            'mudar a chave' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'newKey' => 'id_fornecedor', 'label' => 'X']],
+            'mudar o tipo' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'type' => 'number']],
+            'mudar validações' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'validate' => ['custom' => 'x']]],
+            'rótulo vazio' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'label' => '  ']],
+            'rótulo longo' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'label' => str_repeat('a', 121)]],
+            'rótulo não texto' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'label' => ['x']]],
+            'obrigatório não booleano' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'required' => 'sim']],
+            'nada muda' => [['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'label' => 'Código do fornecedor']],
+            'campo criado na mesma proposta' => [
+                ['op' => 'add_form_field', 'stage' => 'etapa_1', 'field' => ['key' => 'novo', 'label' => 'Novo', 'type' => 'textfield', 'required' => false]],
+                ['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'novo', 'label' => 'Outro'],
+            ],
+            'etapa sem formulário' => [['op' => 'update_form_field', 'stage' => 'fim', 'key' => 'x', 'label' => 'X']],
+            'renomear com chave' => [['op' => 'rename_stage', 'stage' => 'etapa_1', 'name' => 'X', 'key' => 'outra']],
+            'renomear vazio' => [['op' => 'rename_stage', 'stage' => 'etapa_1', 'name' => '']],
+            'renomear igual' => [['op' => 'rename_stage', 'stage' => 'etapa_1', 'name' => 'Etapa 1']],
+            'renomear etapa nova' => [
+                ['op' => 'add_stage', 'ref' => 'new:1', 'name' => 'Nova', 'type' => 'user_task', 'after' => 'etapa_1'],
+                ['op' => 'rename_stage', 'stage' => 'new:1', 'name' => 'Outra'],
+            ],
+        ];
+        foreach ($bad as $case => $ops) {
+            try {
+                $this->operations($ops);
+                $this->fail("deveria recusar: $case");
+            } catch (AiProposalRejected $e) {
+                $this->assertSame('invalid', $e->kind, $case);
+            }
+        }
+    }
+
+    public function test_a_rejected_edit_leaves_the_form_untouched_and_the_context_carries_keys_and_labels(): void
+    {
+        config(['bpm.ai.real_providers' => true]);
+        $this->withSupplierField();
+        $before = DraftSnapshot::take($this->version());
+        Http::fake(['https://api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => json_encode(['text' => 'x', 'operations' => [
+            ['op' => 'update_form_field', 'stage' => 'etapa_1', 'key' => 'codigo_fornecedor', 'newKey' => 'id_fornecedor', 'label' => 'ID do fornecedor'],
+        ]])]]])]);
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => false, 'provider' => 'anthropic', 'model' => 'claude-x', 'apiKey' => 'k'])->assertOk();
+        $this->as('admin')->postJson('/api/v1/admin/settings/ai-agent/test')->assertOk();
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => true, 'provider' => 'anthropic', 'model' => 'claude-x'])->assertOk();
+        $this->as('designer')->postJson('/api/v1/me/ai-agent/consent')->assertNoContent();
+
+        $c = $this->ask('altere o nome do campo Código do fornecedor para id do fornecedor');
+        $this->assertSame('invalid', $c['status']);
+        $this->assertSame($before, DraftSnapshot::take($this->version()));
+        Http::assertSent(function ($r) {
+            $body = json_decode($r->body(), true); // o corpo vai escapado em JSON: confere o texto já decodificado
+            $sent = ($body['messages'][0]['content'] ?? '').($body['system'] ?? '');
+
+            return str_contains($sent, 'codigo_fornecedor') && str_contains($sent, 'Código do fornecedor') && str_contains($sent, 'update_form_field');
+        });
     }
 }

@@ -96,7 +96,11 @@ abstract class HttpProvider implements AiProvider
 Você ajuda a montar fluxos BPMN. Responda SOMENTE com um objeto JSON: {"text": string, "unsupported": boolean, "operations": [...]}.
 Operações permitidas (campo "op"): add_stage {ref:"new:N", name, type: user_task|exclusive_gateway|parallel_gateway|end, after: chave existente ou ref, assignment?: {mode: group|requester|requester_manager, group?: CHAVE_DO_GRUPO}},
 set_route {from, to, label?, condition?: {match: all|any, rules:[{field, operator, value}]}, default?: boolean}, remove_route {from, to},
-set_assignee {stage, mode: group|requester|requester_manager, group?}, add_form_field {stage, field:{key,label,type: textfield|textarea|number|email|checkbox|datetime,required}}, note {text}.
+set_assignee {stage, mode: group|requester|requester_manager, group?}, add_form_field {stage, field:{key,label,type: textfield|textarea|number|email|checkbox|datetime,required}},
+update_form_field {stage, key, label?, description?, placeholder?, required?} (altera só texto e obrigatoriedade de um campo que JÁ existe; "key" é a chave existente do campo e NUNCA muda),
+rename_stage {stage, name?, description?} (renomeia uma etapa existente; a chave da etapa não muda), note {text}.
+Para achar um campo pelo nome que a pessoa usa, procure o rótulo ("label") em stages[].fields[] e use a "key" desse campo. Pedido para mudar a chave de um campo: não proponha; explique em "text" que só o rótulo muda e proponha update_form_field com label.
+Não há operação para remover campo nem etapa. Exemplo: {"text":"Troco o rótulo.","unsupported":false,"operations":[{"op":"update_form_field","stage":"etapa_1","key":"codigo_fornecedor","label":"ID do fornecedor"}]}
 Use apenas chaves de etapas, campos e grupos que existem na definição; nunca invente grupos. Se o pedido estiver fora disso (publicar, criar grupos, integrações), use unsupported=true e explique em "text".
 TXT;
 }

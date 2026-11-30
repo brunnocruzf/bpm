@@ -6,6 +6,7 @@ use App\Flow\FlowGraph;
 use App\Flow\FormSchemaService;
 use App\Flow\StageService;
 use App\Forms\FormioBuilder;
+use App\Forms\FormioSchema;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion as Stage;
 use App\Models\User;
@@ -49,6 +50,10 @@ final class AiProposalApplier
                 $this->assign($this->stage($version, $resolve($op['stage'])), $op['mode'], $op['group'] ?? null, $user);
             } elseif ($op['op'] === 'add_form_field') {
                 $this->addField($this->stage($version, $resolve($op['stage'])), $op['field'], $user);
+            } elseif ($op['op'] === 'update_form_field') {
+                $this->updateField($this->stage($version, $op['stage']), $op, $user);
+            } elseif ($op['op'] === 'rename_stage') {
+                $this->stages->update($this->stage($version, $op['stage']), array_intersect_key($op, ['name' => 1, 'description' => 1]), $user);
             }
         }
         $this->routes($version, $ops, $resolve, $user);
@@ -89,6 +94,66 @@ final class AiProposalApplier
         $schema = (array) $form->schema;
         $schema['components'] = [...(array) ($schema['components'] ?? []), $component];
         $this->forms->save($form, $schema, null, $user);
+    }
+
+    /**
+     * Muda só rótulo, ajuda, exemplo e obrigatoriedade do campo existente; o resto do componente (chave, tipo, validações) fica intacto e o
+     * schema segue pelo sanitizador do FormSchemaService, como qualquer salvamento do editor.
+     *
+     * @param  array<string,mixed>  $op
+     */
+    private function updateField(Stage $stage, array $op, User $user): void
+    {
+        $form = $stage->form ?? throw ApiProblem::validation(['proposal' => ['A etapa "'.$stage->name.'" não tem formulário.']]);
+        $schema = (array) $form->schema;
+        $components = (array) ($schema['components'] ?? []);
+        if (! $this->patch($components, (string) $op['key'], $op)) {
+            throw ApiProblem::validation(['proposal' => ['O campo "'.$op['key'].'" não existe mais na etapa "'.$stage->name.'".']]);
+        }
+        $schema['components'] = $components;
+        $this->forms->save($form, $schema, null, $user);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $components
+     * @param  array<string,mixed>  $op
+     */
+    private function patch(array &$components, string $key, array $op): bool
+    {
+        foreach ($components as $i => $c) {
+            $type = $c['type'] ?? '';
+            if (($c['key'] ?? null) === $key && in_array($type, FormioSchema::INPUTS, true)) {
+                foreach (['label', 'description', 'placeholder'] as $prop) {
+                    if (array_key_exists($prop, $op)) {
+                        $components[$i][$prop] = $op[$prop];
+                    }
+                }
+                if (array_key_exists('required', $op)) {
+                    $components[$i]['validate'] = [...(array) ($c['validate'] ?? []), 'required' => $op['required']];
+                }
+
+                return true;
+            }
+            if ($type === 'columns') {
+                foreach ((array) ($c['columns'] ?? []) as $j => $col) {
+                    $inner = (array) ($col['components'] ?? []);
+                    if ($this->patch($inner, $key, $op)) {
+                        $components[$i]['columns'][$j]['components'] = $inner;
+
+                        return true;
+                    }
+                }
+            } elseif (in_array($type, FormioSchema::LAYOUT, true)) {
+                $inner = (array) ($c['components'] ?? []);
+                if ($this->patch($inner, $key, $op)) {
+                    $components[$i]['components'] = $inner;
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
