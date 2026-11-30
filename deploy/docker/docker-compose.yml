@@ -52,6 +52,8 @@ x-api-env: &api-env
   BPM_SUPERADMIN_ALLOWED_IPS: ${BPM_SUPERADMIN_ALLOWED_IPS:-}
   # Catálogo de integrações REST (ADR-0016): exceções declaradas pela plataforma (o host de cada conexão já é liberado por ela)
   BPM_INTEGRATION_ALLOWED_HOSTS: ${BPM_INTEGRATION_ALLOWED_HOSTS:-}
+  # Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) só com true; o job da fila ai também lê esta chave
+  BPM_AI_REAL_PROVIDERS: ${BPM_AI_REAL_PROVIDERS:-false}
   # Emulador de Azure Blob (somente dev/test; a API recusa em produção). Formato: http://host:10000/{conta}
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}
   BPM_ENTRA_TENANT_ID: ${BPM_ENTRA_TENANT_ID:-}

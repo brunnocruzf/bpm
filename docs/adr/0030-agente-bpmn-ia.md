@@ -39,3 +39,9 @@ O editor poderá receber pedidos em linguagem natural e propor mudanças estrutu
 - O evento do histórico de uma proposta aplicada tem área `agent` e tipo `ai_applied`, é desfazível como um só e carrega `context.agent` (quantidade, títulos, resumo do pedido de até 160 caracteres e itens que ficaram de fora).
 - "Limite atingido" como estado da conversa vem do provedor (`throttled`). O limite diário por pessoa responde `429 ai_daily_limit` ao criar o pedido.
 - "Instância de demonstração" é a chave de organização `demo` com visitante ligado (`AuthMethods::demoInstance`), não qualquer instância com visitante.
+
+## Liberação do provedor real (2026-11-30)
+- O pedido de liberar o provedor real na TMSA e na IMS veio do usuário, que assumiu a aprovação de DPO e Segurança (pendências 17 e 28). Registrar a aprovação formal em `docs/pendencias-validacao.md` continua com quem a deu.
+- `BPM_AI_REAL_PROVIDERS` passa a ser repassada ao container pelo `docker-compose.yml` (bloco `x-api-env`, que `api`, `queue-worker` e `scheduler` compartilham; o job da fila `ai` precisa vê-la). O padrão continua `false`.
+- Com `true`, o que muda: o teste de conexão e os pedidos chamam o provedor de verdade, e o texto do pedido e a definição do rascunho (etapas, rotas, nomes de grupos e campos dos formulários) saem para o provedor. A chave é cadastrada na tela de Configurações e o host do provedor (ex.: `openrouter.ai`) precisa constar em `BPM_INTEGRATION_ALLOWED_HOSTS`.
+- A demonstração (ADR-0022) continua sem agente mesmo com a chave `true`: disponibilidade, criação de pedido, salvar a configuração e testar a conexão respondem indisponível/409 quando `AuthMethods::demoInstance()` é verdadeiro. O `.env.demo.example` mantém `false`.
