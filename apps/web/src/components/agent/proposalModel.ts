@@ -6,6 +6,17 @@ import type { AiChange, AiProposalItem, Stage, Version } from '@/api/types'
 import type { DiagramLayoutInput } from '../diagram/layout'
 
 export type StageMarks = Record<string, AiChange>
+/** propriedades editáveis na proposta, na ordem em que aparecem */
+export const PROP_LABEL: Record<string, string> = { label: 'Rótulo', description: 'Descrição', placeholder: 'Dica do campo', required: 'Obrigatório', name: 'Nome' }
+export interface PropDiff { prop: string; title: string; before: string; after: string }
+const show = (prop: string, v: unknown) => (prop === 'required' ? (v ? 'sim' : 'não') : typeof v === 'string' && v === '' ? '(vazio)' : String(v ?? '(vazio)'))
+/** antes e depois de um item "changed" (campo ou etapa), pronto para mostrar em texto */
+export function propDiffs(item: AiProposalItem): PropDiff[] {
+  const p = item.preview
+  const before = (p.before && !Array.isArray(p.before) ? p.before : {}) as Record<string, unknown>
+  const after = (p.after && !Array.isArray(p.after) ? p.after : {}) as Record<string, unknown>
+  return (p.changes ?? []).filter((c) => c in before || c in after).map((c) => ({ prop: c, title: PROP_LABEL[c] ?? c, before: show(c, before[c]), after: show(c, after[c]) }))
+}
 export interface ProposalGraph {
   input: DiagramLayoutInput
   stageMarks: StageMarks
@@ -15,6 +26,8 @@ export interface ProposalGraph {
   dimmed: Set<string>
   /** etapa (ou caminho) do item em foco */
   focus: string | null
+  /** etapas existentes renomeadas pela proposta: nome de antes (o desenho mostra o novo) */
+  renamed: Record<string, string>
 }
 
 const flowKey = (src: string, tgt: string, label?: string | null) => `${src}>${tgt}${label ? `|${label}` : ''}`
@@ -62,6 +75,7 @@ export function buildProposalGraph(
   }
 
   const stageMarks: StageMarks = {}
+  const renamed: Record<string, string> = {}
   const flowMarks: Record<string, AiChange> = {}
   const dimmed = new Set<string>()
   const onItem = (item: AiProposalItem, id: string) => { if (!selected.includes(item.id)) dimmed.add(id) }
@@ -104,6 +118,9 @@ export function buildProposalGraph(
     if (item.type === 'stage' && item.change !== 'new') {
       const key = resolve(p.stageKey, p.name)
       if (!key) continue
+      // etapa existente renomeada: continua a mesma etapa (chave real), só com o nome novo
+      const current = stageIndex.get(key)
+      if (item.change === 'changed' && current && p.name && p.name !== current.name) { renamed[key] = current.name; current.name = p.name; byName.set(p.name, key) }
       stageMarks[key] = item.change
       onItem(item, key)
       focused(item, key)
@@ -138,12 +155,12 @@ export function buildProposalGraph(
 
   return {
     input: { pool: version.catalog.name, lanes, stages, flows: [...flows.values()] },
-    stageMarks, flowMarks, dimmed, focus,
+    stageMarks, flowMarks, dimmed, focus, renamed,
   }
 }
 
 /** Campos do formulário da etapa com a marca de "novo" do campo proposto (board 22). */
-export interface FormPreviewField { key: string; label: string; type: string; required: boolean; change: AiChange | null; dimmed: boolean }
+export interface FormPreviewField { key: string; label: string; type: string; required: boolean; change: AiChange | null; dimmed: boolean; diffs?: PropDiff[] }
 export function buildFormPreview(
   existing: { key: string; label: string; type: string; required?: boolean }[],
   items: AiProposalItem[],
@@ -157,7 +174,7 @@ export function buildFormPreview(
     const dimmed = !selected.includes(item.id)
     const at = fields.findIndex((f) => f.key === p.field!.key)
     if (item.change === 'removed') { if (at >= 0) fields[at] = { ...fields[at], change: 'removed', dimmed } ; continue }
-    const next: FormPreviewField = { key: p.field.key, label: p.field.label, type: p.field.type, required: !!p.field.required, change: item.change, dimmed }
+    const next: FormPreviewField = { key: p.field.key, label: p.field.label, type: p.field.type, required: !!p.field.required, change: item.change, dimmed, ...(item.change === 'changed' ? { diffs: propDiffs(item) } : {}) }
     if (at >= 0) fields[at] = next
     else fields.push(next)
   }

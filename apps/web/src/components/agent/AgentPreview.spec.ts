@@ -75,6 +75,37 @@ describe('pré-visualização no diagrama', () => {
   })
 })
 
+describe('edição: rótulo de campo e nome de etapa', () => {
+  const schemas = { f_s1: { components: [{ key: 'codigo', label: 'Código do fornecedor', type: 'textfield', validate: { required: false } }] } }
+  const edits = {
+    id: 'c2', status: 'proposal', createdAt: '2026-11-17T14:31:00Z', updatedAt: '2026-11-17T14:31:00Z',
+    proposal: { baseRevision: 14, summary: '2', items: [
+      { id: 'e1', type: 'form_field', change: 'changed', label: 'id do fornecedor', description: '', selected: true, pending: [], preview: { stageKey: 's1', stageName: 'Análise prévia', field: { key: 'codigo', label: 'id do fornecedor', type: 'textfield', required: false }, changes: ['label'], before: { label: 'Código do fornecedor' }, after: { label: 'id do fornecedor' } } },
+      { id: 'e2', type: 'stage', change: 'changed', label: 'Análise prévia (revisada)', description: '', selected: true, pending: [], preview: { stageKey: 's1', name: 'Análise prévia (revisada)', kind: 'human_task', afterStageKey: null, assignee: null, changes: ['name'], before: { name: 'Análise prévia' }, after: { name: 'Análise prévia (revisada)' } } },
+    ] },
+  } as unknown as AiConversation
+
+  it('formulário: mostra "antes → depois" do rótulo com texto (ALTERADO), e a etapa com o nome novo', () => {
+    const w = mount(ProposalFormPreview, { props: { version, conversation: edits, selected: ['e1', 'e2'], focusId: 'e1', schemas } })
+    expect(w.text()).toContain('ALTERADO')
+    expect(w.find('.pf-diff').text()).toContain('Rótulo:')
+    expect(w.find('.pf-old').text()).toBe('Código do fornecedor')
+    expect(w.find('.pf-new').text()).toBe('id do fornecedor')
+    expect(w.find('.pf-diff').text()).toContain('mudaria para')
+    expect(w.find('.pf-list').text()).toContain('Análise prévia (revisada)')
+    expect(w.find('.pf-list').text()).toContain('antes: Análise prévia')
+    expect(w.text()).not.toContain('NOVO')
+  })
+
+  it('diagrama: etapa renomeada aparece com o nome novo, a marca ALTERADA e o nome de antes, sem etapa nova', () => {
+    const w = mount(ProposalDiagram, { props: { version, conversation: edits, selected: ['e1', 'e2'], focusId: 'e2' } })
+    expect(w.text()).toContain('ALTERADA')
+    expect(w.text()).not.toContain('NOVA')
+    expect(w.findAll('ul.tm-sr-only li').map((l) => l.text())).toContain('Etapa alterada: Análise prévia (revisada) (antes: Análise prévia)')
+    expect(w.text()).toContain('antes: Análise prévia')
+  })
+})
+
 describe('pré-visualização no formulário', () => {
   const schemas = { f_s1: { components: [{ key: 'codigo', label: 'Código do item', type: 'textfield', validate: { required: false } }] } }
   it('o campo novo aparece marcado ao lado dos existentes e as etapas novas entram na lista', () => {

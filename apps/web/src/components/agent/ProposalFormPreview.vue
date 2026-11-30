@@ -8,6 +8,8 @@ import type { AiConversation, FormSchema, Version } from '@/api/types'
 import { CHANGE_TAG } from '@/composables/aiAgent'
 import { buildFormPreview } from './proposalModel'
 
+const FIELD_TAG: Record<string, string> = { new: 'NOVO', changed: 'ALTERADO', removed: 'REMOVIDO' }
+
 type Comp = { key?: string; label?: string; type?: string; validate?: { required?: boolean }; components?: Comp[]; columns?: { components?: Comp[] }[] }
 
 const props = defineProps<{ version: Version; conversation: AiConversation; selected: string[]; focusId: string | null; schemas: Record<string, FormSchema> }>()
@@ -15,11 +17,15 @@ const emit = defineEmits<{ exit: [] }>()
 
 const items = computed(() => props.conversation.proposal?.items ?? [])
 const formItems = computed(() => items.value.filter((i) => i.type === 'form_field'))
-/** Etapas com formulário: as do rascunho mais as etapas novas que a proposta cria. */
+/** Etapas com formulário: as do rascunho (com o nome novo, se a proposta a renomeia) mais as etapas novas que a proposta cria. */
 const stages = computed(() => {
-  const list: { key: string; name: string; change: 'new' | 'changed' | null; formKey: string | null }[] = props.version.stages
+  const renames = new Map(items.value.filter((i) => i.type === 'stage' && i.change === 'changed' && i.preview.stageKey && i.preview.name).map((i) => [i.preview.stageKey!, i.preview.name!]))
+  const list: { key: string; name: string; was?: string; change: 'new' | 'changed' | null; formKey: string | null }[] = props.version.stages
     .filter((s) => s.type === 'user_task')
-    .map((s) => ({ key: s.key, name: s.name, change: formItems.value.some((i) => i.preview.stageKey === s.key) ? 'changed' as const : null, formKey: s.form?.formKey ?? null }))
+    .map((s) => {
+      const now = renames.get(s.key)
+      return { key: s.key, name: now ?? s.name, ...(now && now !== s.name ? { was: s.name } : {}), change: formItems.value.some((i) => i.preview.stageKey === s.key) || now ? 'changed' as const : null, formKey: s.form?.formKey ?? null }
+    })
   for (const i of items.value) {
     if (i.type === 'stage' && i.change === 'new' && i.preview.stageKey && !list.some((s) => s.key === i.preview.stageKey)) list.push({ key: i.preview.stageKey, name: i.preview.name ?? i.label, change: 'new', formKey: null })
   }
@@ -71,19 +77,22 @@ onMounted(reveal)
       <nav class="pf-list" aria-label="Formulários por etapa">
         <b class="pf-h">Formulários por etapa</b>
         <button v-for="(s, i) in stages" :key="s.key" type="button" class="pf-st" :class="{ act: s.key === stageKey }" :aria-current="s.key === stageKey ? 'true' : undefined" @click="stageKey = s.key">
-          <span class="ag-n" aria-hidden="true">{{ i + 1 }}</span><span class="pf-name">{{ s.name }}</span>
+          <span class="ag-n" aria-hidden="true">{{ i + 1 }}</span><span class="pf-name">{{ s.name }}<small v-if="s.was" class="pf-was">antes: {{ s.was }}</small></span>
           <span v-if="s.change" class="ag-tag" :class="CHANGE_TAG[s.change].cls">{{ CHANGE_TAG[s.change].label }}</span>
         </button>
       </nav>
       <div class="pf-form">
-        <h3>{{ current?.name }}</h3>
+        <h3>{{ current?.name }}<small v-if="current?.was" class="pf-was"> (antes: {{ current.was }})</small></h3>
         <p class="tm-muted">Formulário da etapa · {{ newCount }} {{ newCount === 1 ? 'campo' : 'campos' }} na proposta</p>
         <p v-if="!fields.length" class="tm-muted">Este formulário ainda não tem campos.</p>
         <div v-for="f in fields" :key="f.key" class="ag-fld" :data-focus="f.key === focusField" :class="[f.change ? CHANGE_TAG[f.change].cls : '', { dim: f.dimmed }]">
-          <span v-if="f.change" class="ag-tag tagpos" :class="CHANGE_TAG[f.change].cls">{{ f.change === 'new' ? 'NOVO' : CHANGE_TAG[f.change].label.toUpperCase() }}</span>
+          <span v-if="f.change" class="ag-tag tagpos" :class="CHANGE_TAG[f.change].cls">{{ FIELD_TAG[f.change] }}</span>
           <span class="pf-label" :class="{ del: f.change === 'removed' }">{{ f.label }}<abbr v-if="f.required" title="obrigatório"> *</abbr></span>
           <span class="pf-box" aria-hidden="true" />
           <small class="tm-muted">{{ typeLabel(f.type) }}<template v-if="f.required">, obrigatório</template>.</small>
+          <ul v-if="f.diffs?.length" class="pf-diff" aria-label="O que muda neste campo">
+            <li v-for="d in f.diffs" :key="d.prop"><b>{{ d.title }}:</b> <span class="pf-old">{{ d.before }}</span><span class="tm-sr-only"> mudaria para </span><i class="pi pi-arrow-right" aria-hidden="true" /> <span class="pf-new">{{ d.after }}</span></li>
+          </ul>
         </div>
       </div>
     </div>
@@ -117,6 +126,12 @@ onMounted(reveal)
 .pf-box { display: block; height: 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
 .ag-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e6ecf1; color: #43566a; font-size: 10.5px; font-weight: 700; flex: none; }
 .ag-tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; }
+.pf-was { display: block; font-weight: 400; font-size: 11px; color: #5f6f80; }
+h3 .pf-was { display: inline; }
+.pf-diff { list-style: none; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: #fffaf0; border: 1px solid #f0d49a; display: grid; gap: 3px; font-size: 12px; color: #5b4310; }
+.pf-diff i { font-size: 10px; margin: 0 4px; }
+.pf-old { text-decoration: line-through; color: #7a5200; }
+.pf-new { font-weight: 700; }
 .ag-tag.new { background: #e1f4e8; color: #17653a; }
 .ag-tag.chg { background: #fff1d6; color: #7a5200; }
 .ag-tag.del { background: #fde4e4; color: #9a1f24; }

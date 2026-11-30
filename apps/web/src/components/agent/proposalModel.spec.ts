@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiProposalItem, Stage, Version } from '@/api/types'
-import { buildFormPreview, buildProposalGraph } from './proposalModel'
+import { buildFormPreview, buildProposalGraph, propDiffs } from './proposalModel'
 
 const stage = (key: string, name: string, type: Stage['type'], lane: string | null, position: number, to: { target: string; label?: string }[] = []): Stage => ({
   id: key, key, elementId: key, name, type, lane, position, description: null, config: {}, form: null, incomingCount: 0,
@@ -66,6 +66,42 @@ describe('pré-visualização: grafo do rascunho com a proposta por cima', () =>
   it('sem etapas em raia, usa uma raia única "Processo"', () => {
     const plain = { catalog: { name: 'F' }, stages: [stage('a', 'A', 'start', null, 0, [{ target: 'b' }]), stage('b', 'B', 'end', null, 1)] } as unknown as Version
     expect(buildProposalGraph(plain, [], [], null).input.lanes).toEqual([{ key: '__processo', name: 'Processo' }])
+  })
+})
+
+describe('edição de campo e de etapa existentes', () => {
+  const rename = item({ id: 'r', type: 'stage', change: 'changed', preview: { stageKey: 's1', name: 'Análise prévia (revisada)', kind: 'human_task', afterStageKey: null, assignee: null, changes: ['name'], before: { name: 'Análise prévia' }, after: { name: 'Análise prévia (revisada)' } } })
+  const edit = item({ id: 'e', type: 'form_field', change: 'changed', preview: { stageKey: 's1', stageName: 'Análise prévia', field: { key: 'codigo', label: 'id do fornecedor', type: 'textfield', required: true }, changes: ['label', 'required'], before: { label: 'Código do fornecedor', required: false }, after: { label: 'id do fornecedor', required: true } } })
+
+  it('etapa renomeada continua a mesma etapa: nome novo no desenho, sem nó novo, e o de antes guardado', () => {
+    const g = buildProposalGraph(version, [rename], ['r'], 'r')
+    expect(g.input.stages.map((s) => s.key)).toEqual(['ini', 's1', 'fim'])
+    expect(g.input.stages.find((s) => s.key === 's1')?.name).toBe('Análise prévia (revisada)')
+    expect(g.renamed).toEqual({ s1: 'Análise prévia' })
+    expect(g.stageMarks.s1).toBe('changed')
+    expect(g.focus).toBe('s1')
+    expect(g.input.flows).toHaveLength(2)
+  })
+
+  it('antes e depois em texto: só o que mudou, com "(vazio)" e sim/não', () => {
+    expect(propDiffs(edit)).toEqual([
+      { prop: 'label', title: 'Rótulo', before: 'Código do fornecedor', after: 'id do fornecedor' },
+      { prop: 'required', title: 'Obrigatório', before: 'não', after: 'sim' },
+    ])
+    const cleared = item({ id: 'c', type: 'form_field', change: 'changed', preview: { changes: ['placeholder'], before: { placeholder: 'Ex.: 123' }, after: { placeholder: '' } } })
+    expect(propDiffs(cleared)[0]).toMatchObject({ title: 'Dica do campo', before: 'Ex.: 123', after: '(vazio)' })
+  })
+
+  it('campo editado troca o rótulo na prévia, mantém a key e leva o antes e depois', () => {
+    const out = buildFormPreview([{ key: 'codigo', label: 'Código do fornecedor', type: 'textfield' }], [edit], 's1', ['e'])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ key: 'codigo', label: 'id do fornecedor', required: true, change: 'changed', dimmed: false })
+    expect(out[0].diffs?.map((d) => d.title)).toEqual(['Rótulo', 'Obrigatório'])
+  })
+
+  it('campo novo continua sem antes e depois', () => {
+    const novo = item({ id: 'n', type: 'form_field', change: 'new', preview: { stageKey: 's1', field: { key: 'valor', label: 'Valor', type: 'number', required: false } } })
+    expect(buildFormPreview([], [novo], 's1', ['n'])[0].diffs).toBeUndefined()
   })
 })
 

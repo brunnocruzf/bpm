@@ -85,7 +85,11 @@ function badgeAt(pts: number[][], label: string): string {
 /** Texto para quem não vê as cores: uma frase por marca. */
 const summary = computed(() => {
   const out: string[] = []
-  for (const s of graph.value.input.stages) { const m = graph.value.stageMarks[s.key]; if (m) out.push(`Etapa ${CHANGE_TAG[m].label.toLowerCase()}: ${s.name}`) }
+  for (const s of graph.value.input.stages) {
+    const m = graph.value.stageMarks[s.key]
+    const was = graph.value.renamed[s.key]
+    if (m) out.push(`Etapa ${CHANGE_TAG[m].label.toLowerCase()}: ${s.name}${was ? ` (antes: ${was})` : ''}`)
+  }
   for (const f of graph.value.input.flows) {
     const m = graph.value.flowMarks[f.id]
     if (!m) continue
@@ -140,6 +144,7 @@ const summary = computed(() => {
           <rect v-else :x="s.x" :y="s.y" :width="s.w" :height="s.h" rx="8" :fill="COLORS[markOf(s.key)].fill" :stroke="COLORS[markOf(s.key)].stroke" :stroke-width="markOf(s.key) === 'none' ? 1.5 : 3" :stroke-dasharray="markOf(s.key) === 'removed' ? '6 4' : undefined" />
           <g v-if="s.type === 'user_task' || s.type === 'service_task'">
             <text v-for="(line, i) in wrap(s.name)" :key="i" :x="s.cx" :y="s.cy - (wrap(s.name).length - 1) * 7 + i * 14 + 4" text-anchor="middle" font-size="12" font-weight="600" :fill="COLORS[markOf(s.key)].text" :text-decoration="markOf(s.key) === 'removed' ? 'line-through' : undefined">{{ line }}</text>
+            <text v-if="graph.renamed[s.key]" :x="s.cx" :y="s.y + s.h + 14" text-anchor="middle" font-size="11" font-style="italic" fill="#43566a">antes: {{ graph.renamed[s.key].length > 22 ? graph.renamed[s.key].slice(0, 21) + '…' : graph.renamed[s.key] }}</text>
           </g>
           <g v-else-if="s.label">
             <text v-for="(line, i) in s.label.lines" :key="i" :x="s.label.x + s.label.width / 2" :y="s.label.y + 11 + i * 14" text-anchor="middle" font-size="11" font-weight="600" fill="#1d2b3a">{{ line }}</text>
@@ -178,7 +183,7 @@ const summary = computed(() => {
 
 <style scoped>
 .pv { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.ag-pv { position: sticky; top: 72px; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #c7dbee; background: #eef5fb; border-radius: 10px; color: #27465f; font-size: 12.5px; margin: 12px 12px 0; flex-wrap: wrap; }
+.ag-pv { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #c7dbee; background: #eef5fb; border-radius: 10px; color: #27465f; font-size: 12.5px; margin: 12px 12px 0; flex-wrap: wrap; }
 .ag-pv b { color: #1d3a52; }
 .ag-pv .sp { flex: 1; }
 .pv-note { margin: 8px 14px 0; font-size: 12px; }

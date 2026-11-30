@@ -1113,18 +1113,22 @@ export type AiChange = 'new' | 'changed' | 'removed'
 export type AiItemType = 'stage' | 'route' | 'condition' | 'assignee' | 'form_field' | 'text'
 export interface AiAssignee { kind: string; name: string }
 export interface AiConditionLeg { label: string; toName: string }
+/** só as propriedades alteradas: rótulo, descrição e dica do campo, nome e descrição da etapa ('' = sem texto); required é boolean */
+export type AiPropValues = { label?: string; description?: string; placeholder?: string; required?: boolean; name?: string }
 export interface AiPreview {
   stageKey?: string
   name?: string
   kind?: string
   afterStageKey?: string | null
-  assignee?: AiAssignee
+  assignee?: AiAssignee | null
+  /** itens "changed" de campo ou etapa: o que mudou (nomes das propriedades) e os valores antes e depois; a key do campo nunca muda */
+  changes?: string[]
   fromKey?: string
   toKey?: string
   fromName?: string
   toName?: string
-  before?: AiConditionLeg[] | AiAssignee
-  after?: AiConditionLeg[] | AiAssignee
+  before?: AiConditionLeg[] | AiAssignee | AiPropValues
+  after?: AiConditionLeg[] | AiAssignee | AiPropValues
   stageName?: string
   field?: { key: string; label: string; type: string; required: boolean }
 }
