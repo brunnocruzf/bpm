@@ -245,6 +245,12 @@ return [
         // Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) ficam bloqueados até a aprovação de
         // DPO e Segurança (pendências 17 e 28). Com false só o provedor de teste (mock) faz chamadas, e nenhuma é externa.
         'real_providers' => (bool) env('BPM_AI_REAL_PROVIDERS', false),
+        // Tempo máximo (segundos) que o provedor tem para responder a um pedido, entre 60 s e 55 min. É o único ajuste: o timeout do job, o
+        // retry_after da conexão database_ai (config/queue.php) e o prazo para dar um pedido preso como falho derivam dele. O teste de conexão
+        // continua em 15 s.
+        'request_timeout_seconds' => min(3300, max(60, (int) env('BPM_AI_REQUEST_TIMEOUT', 1800))),
+        // Conexão de fila do agente (worker próprio, para um pedido lento não parar as outras filas); vazio = conexão padrão.
+        'queue_connection' => env('BPM_AI_QUEUE_CONNECTION') ?: null,
     ],
     'drafts' => [
         // Edição exclusiva do rascunho (ADR-0024): minutos sem atividade (renew) até a edição voltar a ficar livre.

@@ -113,7 +113,7 @@ Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `
 
 ## Operação: filas, agendador e comandos
 
-Filas do `queue-worker`: `engine`, `notifications`, `directory`, `reports`, `default`.
+Filas do `queue-worker`: `engine`, `notifications`, `directory`, `reports`, `default`; a fila `ai` (agente de BPMN) tem worker próprio no mesmo container.
 
 Agendador: `bpm:outbox` (10 s) · `bpm:external-jobs` (15 s) · `bpm:reconcile` (30 s) · `bpm:notifications` (30 s) · `bpm:directory-sync` (5 min) · `bpm:directory-photos` (1 h) · `bpm:reports-expire` (15 min) · `bpm:draft-locks-expire` (1 min) · `bpm:draft-tests-cleanup` (03:45) · `bpm:cleanup-orphans` (1 h) · `bpm:audit-retention` (03:30) · `bpm:openapi-check` (06:10 UTC) · `bpm:backup-tick` (1 min).
 

@@ -15,9 +15,13 @@ class ProcessAiConversation implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 150;
+    public int $timeout;
 
-    public function __construct(public readonly string $conversationId) {}
+    public function __construct(public readonly string $conversationId)
+    {
+        // acima do timeout HTTP do provedor, para a resposta lenta chegar antes de o worker matar o job
+        $this->timeout = (int) config('bpm.ai.request_timeout_seconds') + 60;
+    }
 
     public function handle(AiAgentService $service): void
     {

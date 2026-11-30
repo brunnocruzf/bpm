@@ -30,7 +30,8 @@ Publica, testa o rascunho, mexe em versão publicada, em configurações, em gru
 
 ## Operação
 
-- **Fila própria `ai`**: o `queue-worker` precisa escutar `--queue=engine,notifications,directory,reports,ai,default` (já está no compose). O SPA acompanha por polling.
+- **Fila própria `ai`**, com worker próprio dentro do serviço `queue-worker` (conexão `database_ai`), para um pedido lento não parar as outras filas. O SPA acompanha por polling, sem prazo próprio.
+- **Tempo do provedor**: `BPM_AI_REQUEST_TIMEOUT` (segundos, de 60 a 3300; padrão 1800 = 30 minutos) é o único ajuste. O timeout do job (+60 s), o `retry_after` da conexão `database_ai` (+180 s) e o prazo para dar um pedido preso como falho (+300 s) derivam dele. O teste de conexão fica em 15 s. Esperar 30 minutos na gaveta é muito: se o provedor for lento por fila, 5 a 10 minutos (300 a 600) costuma bastar.
 - **Uso do dia**: pedidos, pessoas e maior uso por pessoa, desde a meia-noite local. Só resultados válidos do provedor contam; falha de provedor não consome o limite.
 - **Guarda**: o agendador apaga de hora em hora as conversas vencidas (`bpm:ai-purge`) e encerra pedidos presos em "preparando" há mais de 30 minutos. O histórico do rascunho e a auditoria continuam.
 - **Auditoria**: pedido, proposta, aplicada e descartada, com quem, quando, rascunho e resumo. O texto do pedido **não** entra na auditoria; fica só na conversa de quem pediu. O evento no histórico do rascunho leva um resumo de até 160 caracteres do pedido.

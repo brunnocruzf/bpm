@@ -192,7 +192,7 @@ class AiAgentService
             'adjustment_of' => $adjustmentOf, 'regenerated_of' => $regenerateOf, 'expires_at' => now()->addDays((int) $config['retentionDays']),
         ]);
         $this->audit('ai.requested', $version, $user, $conversation, ['adjustment' => (bool) $adjustmentOf, 'regenerate' => (bool) $regenerateOf]);
-        ProcessAiConversation::dispatch($conversation->id)->onQueue('ai');
+        ProcessAiConversation::dispatch($conversation->id)->onConnection(config('bpm.ai.queue_connection'))->onQueue('ai');
 
         return $conversation;
     }
@@ -386,10 +386,10 @@ class AiAgentService
         return ['conversation' => $this->present($conversation->fresh()), 'validation' => $validation];
     }
 
-    /** Apaga conversas vencidas pela guarda e encerra pedidos presos em "preparando". O histórico e a auditoria continuam. */
+    /** Apaga conversas vencidas pela guarda e encerra pedidos presos em "preparando" além do tempo do provedor (BPM_AI_REQUEST_TIMEOUT) e uma folga de 5 minutos. O histórico e a auditoria continuam. */
     public function purge(): int
     {
-        Conversation::where('status', Conversation::PREPARING)->where('created_at', '<', now()->subMinutes(30))
+        Conversation::where('status', Conversation::PREPARING)->where('created_at', '<', now()->subSeconds((int) config('bpm.ai.request_timeout_seconds') + 300))
             ->update(['status' => Conversation::PROVIDER_UNAVAILABLE, 'error_code' => 'timeout', 'updated_at' => now()]);
 
         return Conversation::where('expires_at', '<', now())->delete();

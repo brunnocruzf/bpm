@@ -259,7 +259,8 @@ cd deploy/docker && docker compose -f docker-compose.yml -f docker-compose.dev.y
 cd apps/api && cp .env.example .env   # preencha DB_PASSWORD e FLOWABLE_REST_PASSWORD do deploy/docker/.env
 composer install && php artisan key:generate && php artisan migrate --seed
 php artisan serve                     # http://127.0.0.1:8000
-php artisan queue:work --queue=engine,notifications,directory,reports,ai,default   # outro terminal
+php artisan queue:work --queue=engine,notifications,directory,reports,default   # outro terminal
+php artisan queue:work --queue=ai   # agente de BPMN (ADR-0030); em Docker é um worker próprio dentro do queue-worker
 php artisan schedule:work                       # outro terminal
 
 # SPA

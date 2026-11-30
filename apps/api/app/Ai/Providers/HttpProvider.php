@@ -37,7 +37,7 @@ abstract class HttpProvider implements AiProvider
         if ($previous) {
             $user .= "\n\nProposta anterior a ajustar (JSON):\n".json_encode($previous, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         }
-        $doc = self::extractJson($this->call(self::SYSTEM, $user, 4000, 100));
+        $doc = self::extractJson($this->call(self::SYSTEM, $user, 4000, (int) config('bpm.ai.request_timeout_seconds')));
 
         return [
             'text' => is_string($doc['text'] ?? null) ? mb_substr($doc['text'], 0, 4000) : '',

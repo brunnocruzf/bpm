@@ -54,6 +54,10 @@ x-api-env: &api-env
   BPM_INTEGRATION_ALLOWED_HOSTS: ${BPM_INTEGRATION_ALLOWED_HOSTS:-}
   # Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) só com true; o job da fila ai também lê esta chave
   BPM_AI_REAL_PROVIDERS: ${BPM_AI_REAL_PROVIDERS:-false}
+  # Tempo máximo do provedor por pedido (segundos, 60 a 3300; padrão 30 min). O timeout do job e o retry_after da conexão database_ai derivam dele.
+  BPM_AI_REQUEST_TIMEOUT: ${BPM_AI_REQUEST_TIMEOUT:-1800}
+  # Conexão de fila do agente: o worker dedicado (dentro do queue-worker) escuta só a fila ai
+  BPM_AI_QUEUE_CONNECTION: ${BPM_AI_QUEUE_CONNECTION:-database_ai}
   # Emulador de Azure Blob (somente dev/test; a API recusa em produção). Formato: http://host:10000/{conta}
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}
   BPM_ENTRA_TENANT_ID: ${BPM_ENTRA_TENANT_ID:-}
@@ -261,8 +265,15 @@ services:
 
   queue-worker:
     image: bpm-tmsa/api:dev
-    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios), ai (agente de BPMN, ADR-0030)
-    command: ["php", "artisan", "queue:work", "database", "--queue=engine,notifications,directory,reports,ai,default", "--sleep=1", "--tries=1", "--timeout=3500", "--max-time=3600"]
+    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios); ai (agente de BPMN, ADR-0030) em worker próprio, abaixo
+    # A fila ai tem worker próprio no mesmo container (um pedido lento, até BPM_AI_REQUEST_TIMEOUT, não para as outras filas). Fica no mesmo
+    # serviço de propósito: o backup/restauração e o docker-gate já param e iniciam o queue-worker, e um serviço novo ficaria de fora deles.
+    command:
+      - sh
+      - -c
+      - |
+        (while true; do php artisan queue:work database_ai --queue=ai --sleep=1 --tries=1 --timeout=3500 --max-time=3600; sleep 1; done) &
+        exec php artisan queue:work database --queue=engine,notifications,directory,reports,default --sleep=1 --tries=1 --timeout=3500 --max-time=3600
     environment:
       <<: *api-env
     secrets: *api-secrets

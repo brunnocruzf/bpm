@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Ai\AiAgentService;
 use App\Flow\History\DraftSnapshot;
+use App\Jobs\ProcessAiConversation;
 use App\Models\AiConversation;
 use App\Models\AppSettingRevision;
 use App\Models\AuditEvent;
@@ -11,6 +12,7 @@ use App\Models\DefinitionVersionEvent;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -301,5 +303,46 @@ class AiAgentTest extends TestCase
             return str_contains($body, 'Pedido do designer') && str_contains($body, 'Solicitação de compra') && ! str_contains($body, 'CHAVE-SECRETA')
                 && ! str_contains($body, 'sk-ant') && ! str_contains($request->url(), 'CHAVE');
         });
+    }
+
+    public function test_a_slow_provider_gets_thirty_minutes_while_the_connection_test_stays_short(): void
+    {
+        config(['bpm.ai.real_providers' => true]);
+        $timeouts = [];
+        Http::fake(function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[str_contains($request->body(), 'ping') ? 'ping' : 'complete'] = $options['timeout'] ?? null;
+
+            return Http::response(['content' => [['type' => 'text', 'text' => '{"text":"ok","operations":[]}']]]);
+        });
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => false, 'provider' => 'anthropic', 'model' => 'claude-x', 'apiKey' => 'k'])->assertOk();
+        $this->as('admin')->postJson('/api/v1/admin/settings/ai-agent/test')->assertOk();
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => true, 'provider' => 'anthropic', 'model' => 'claude-x'])->assertOk();
+        $this->as('designer')->postJson('/api/v1/me/ai-agent/consent')->assertNoContent();
+        $this->ask('Pedido lento');
+
+        $this->assertSame(15, $timeouts['ping']);
+        $this->assertSame(1800, $timeouts['complete']);
+    }
+
+    public function test_job_timeout_and_queue_retry_after_stay_above_the_provider_timeout(): void
+    {
+        $request = (int) config('bpm.ai.request_timeout_seconds');
+        $job = new ProcessAiConversation('x');
+        $this->assertSame(1800, $request);
+        $this->assertGreaterThan($request, $job->timeout);
+        $this->assertGreaterThan($job->timeout, (int) config('queue.connections.database_ai.retry_after'));
+    }
+
+    public function test_requests_stuck_in_preparing_are_closed_only_after_the_provider_time_plus_margin(): void
+    {
+        $this->enable();
+        $c = $this->as('designer')->postJson(self::BASE.'/ai-agent/conversations', ['prompt' => '#mock:preparing'])->assertStatus(202)->json();
+        AiConversation::query()->update(['created_at' => now()->subMinutes(31)]);
+        $this->assertSame(0, app(AiAgentService::class)->purge());
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/conversations/'.$c['id'])->assertJsonPath('status', 'preparing');
+
+        AiConversation::query()->update(['created_at' => now()->subMinutes(36)]);
+        app(AiAgentService::class)->purge();
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/conversations/'.$c['id'])->assertJsonPath('status', 'provider_unavailable')->assertJsonPath('errorCode', 'timeout');
     }
 }
