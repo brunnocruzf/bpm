@@ -20,6 +20,7 @@ final class FlowPresenter
             'id' => $c->id,
             'key' => $c->key,
             'name' => $c->name,
+            'tourExample' => $c->isTourExample(),
             'category' => $c->category,
             'description' => $c->description,
             'status' => $c->status,

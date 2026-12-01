@@ -62,7 +62,7 @@ class InstanceController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $user = $this->user();
-        $query = Access::visibleInstances($user)->with(['catalog', 'definitionVersion', 'tasks' => fn ($q) => $q->whereIn('status', TaskProjection::ACTIVE)->with('assignee')]);
+        $query = Access::visibleInstances($user, withOwnTour: true)->with(['catalog', 'definitionVersion', 'tasks' => fn ($q) => $q->whereIn('status', TaskProjection::ACTIVE)->with('assignee')]);
 
         if ($flow = $request->query('flow')) {
             $query->whereHas('catalog', fn ($q) => $q->where('key', $flow));

@@ -241,6 +241,12 @@ return [
         'require_distinct_publisher' => (bool) env('BPM_REQUIRE_DISTINCT_PUBLISHER', false),
     ],
 
+    'tour' => [
+        // Tour guiado (ADR-0031): contas criadas a partir desta data (YYYY-MM-DD) recebem o diálogo de primeiro acesso; as anteriores, a faixa dispensável.
+        'new_user_from' => env('BPM_TOUR_NEW_USER_FROM', '2026-11-30'),
+        // dias sem uso até a limpeza diária apagar o exemplo do tour (como o teste de rascunho)
+        'example_retention_days' => max(1, (int) env('BPM_TOUR_EXAMPLE_RETENTION_DAYS', 14)),
+    ],
     'ai' => [
         // Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) ficam bloqueados até a aprovação de
         // DPO e Segurança (pendências 17 e 28). Com false só o provedor de teste (mock) faz chamadas, e nenhuma é externa.

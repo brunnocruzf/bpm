@@ -21,6 +21,10 @@ final class Access
 {
     public static function canStart(User $user, ProcessCatalog $catalog): bool
     {
+        if ($catalog->isTourExample()) {
+            // o dono abre a solicitação do próprio exemplo sem o perfil de iniciador (a administradora da demonstração faz o tour completo)
+            return $catalog->tour_owner_id === $user->id && $catalog->status === 'active';
+        }
         if (! $user->hasRole('initiator') || $catalog->status !== 'active') {
             return false;
         }
@@ -32,7 +36,9 @@ final class Access
     /** Dono do "Testar rascunho" desta solicitação (age em qualquer etapa dela; ninguém mais a vê). */
     public static function isTester(User $user, string $instanceId): bool
     {
-        return DraftTest::where('process_instance_id', $instanceId)->where('user_id', $user->id)->exists();
+        // o dono do exemplo do tour conta como testador das solicitações dele (ADR-0031)
+        return DraftTest::where('process_instance_id', $instanceId)->where('user_id', $user->id)->exists()
+            || ProcessInstance::whereKey($instanceId)->ownTour($user)->exists();
     }
 
     public static function canWork(User $user, TaskProjection $task): bool
@@ -221,9 +227,10 @@ final class Access
     }
 
     /** @return Builder<ProcessInstance> */
-    public static function visibleInstances(User $user): Builder
+    public static function visibleInstances(User $user, bool $withOwnTour = false): Builder
     {
-        $query = ProcessInstance::query()->real();
+        // withOwnTour: só a lista Acompanhar do dono (ADR-0031); contadores, métricas, Desempenho e busca ficam só com solicitações reais
+        $query = $withOwnTour ? ProcessInstance::query()->realOrOwnTour($user) : ProcessInstance::query()->real();
         if (self::seesAll($user)) {
             return $query;
         }

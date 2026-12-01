@@ -45,6 +45,9 @@ trait AuthorizesFormContext
         }
 
         $catalog = ProcessCatalog::where('key', $flowKey)->first() ?? throw $forbidden();
+        if ($catalog->tour_owner_id !== null && $catalog->tour_owner_id !== $user->id) {
+            throw $forbidden();
+        }
         if ($request->filled('version')) {
             if (! $this->canReadDefinitions()) {
                 throw $forbidden();

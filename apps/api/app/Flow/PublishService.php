@@ -76,6 +76,9 @@ class PublishService
 
     public function publish(ProcessDefinitionVersion $version, User $user): ProcessDefinitionVersion
     {
+        if ($version->catalog->isTourExample()) {
+            throw ApiProblem::conflict('Neste exemplo do tour não se publica.', 'tour_example_no_publish'); // ADR-0031
+        }
         StageService::assertDraft($version);
         $this->assertDistinctPublisher($version, $user);
 

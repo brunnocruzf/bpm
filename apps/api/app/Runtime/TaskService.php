@@ -244,7 +244,8 @@ class TaskService
                 'submission' => $submission->id,
                 'revision' => $revision,
                 'fields' => array_keys($processed->data),
-                ...($asTester ? ['actedAsTester' => true] : []),
+                ...($asTester || $instance->catalog?->isTourExample() ? ['actedAsTester' => true] : []),
+                ...($instance->catalog?->isTourExample() ? ['tour' => true] : []), // o dono agiu no exemplo do tour (ADR-0031)
                 ...$audit,
             ], $instance->id);
 

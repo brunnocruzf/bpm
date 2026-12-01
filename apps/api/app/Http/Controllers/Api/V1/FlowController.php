@@ -27,7 +27,7 @@ class FlowController extends ApiController
         $user = $this->user();
         $designer = $this->canReadDefinitions();
 
-        $query = ProcessCatalog::query()->with('publishedVersion')->orderBy('category')->orderBy('name');
+        $query = ProcessCatalog::query()->regular()->with('publishedVersion')->orderBy('category')->orderBy('name'); // o exemplo do tour não é listado (ADR-0031)
         if (! ($user->hasRole('admin') && $request->boolean('includeArchived'))) {
             $query->where('status', '!=', 'archived');
         }
@@ -61,7 +61,7 @@ class FlowController extends ApiController
     public function instanceFlows(): JsonResponse
     {
         $ids = Access::visibleInstances($this->user())->select('catalog_id');
-        $items = ProcessCatalog::whereIn('id', $ids)->orderBy('category')->orderBy('name')->get()
+        $items = ProcessCatalog::regular()->whereIn('id', $ids)->orderBy('category')->orderBy('name')->get()
             ->map(fn (ProcessCatalog $catalog) => FlowPresenter::catalog($catalog));
 
         return response()->json(['data' => $items]);

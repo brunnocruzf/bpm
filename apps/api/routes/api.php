@@ -47,6 +47,7 @@ use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskPassController;
 use App\Http\Controllers\Api\V1\TaskReturnController;
 use App\Http\Controllers\Api\V1\TestScenarioController;
+use App\Http\Controllers\Api\V1\TourController;
 use App\Http\Controllers\Api\V1\UserPhotoController;
 use App\Http\Controllers\Api\V1\UserViewController;
 use App\Http\Controllers\Api\V1\VersionDiffController;
@@ -110,6 +111,14 @@ Route::prefix('v1')->group(function () {
         Route::get('me/notifications', [NotificationCenterController::class, 'index']);
         Route::get('me/notifications/summary', [NotificationCenterController::class, 'summary']);
         Route::post('me/notifications/read', [NotificationCenterController::class, 'read']);
+        // Tour guiado (ADR-0031): só a própria pessoa; nenhuma rota age em dado real
+        Route::get('me/tour', [TourController::class, 'show']);
+        Route::put('me/tour/progress', [TourController::class, 'progress'])->middleware('throttle:120,1');
+        Route::post('me/tour/snooze', [TourController::class, 'snooze']);
+        Route::post('me/tour/dismiss', [TourController::class, 'dismiss']);
+        Route::post('me/tour/reset', [TourController::class, 'reset'])->middleware('throttle:20,1');
+        Route::post('me/tour/example', [TourController::class, 'createExample'])->middleware('throttle:20,1');
+        Route::delete('me/tour/example', [TourController::class, 'removeExample'])->middleware('throttle:20,1');
         Route::get('me/ai-agent/consent', [AiAgentController::class, 'consent']);
         Route::post('me/ai-agent/consent', [AiAgentController::class, 'accept']);
         Route::get('me/photo', [UserPhotoController::class, 'me']);

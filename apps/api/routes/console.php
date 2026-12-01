@@ -35,6 +35,7 @@ use App\Storage\AttachmentStorage;
 use App\Storage\Azure\AzureBlobClient;
 use App\Support\AuditLogger;
 use App\Support\Masker;
+use App\Tour\TourExampleService;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -166,6 +167,13 @@ Artisan::command('bpm:draft-tests-cleanup', function (DraftTestService $tests) {
         $this->info("Testes de rascunho: {$r['expired']} expirado(s), {$r['removed']} removido(s)");
     }
 })->purpose('Encerra e apaga os testes de rascunho vencidos (BPM_DRAFT_TEST_RETENTION_DAYS) e as implantações de teste sem uso');
+
+Artisan::command('bpm:tour-cleanup', function (TourExampleService $examples) {
+    $n = $examples->cleanup();
+    if ($n) {
+        $this->info("Tour guiado: $n exemplo(s) sem uso apagado(s)");
+    }
+})->purpose('Apaga os exemplos do tour guiado sem uso há BPM_TOUR_EXAMPLE_RETENTION_DAYS dias (e as solicitações deles); a auditoria continua');
 
 Artisan::command('bpm:ai-purge', function (AiAgentService $agent) {
     $n = $agent->purge();
@@ -401,6 +409,7 @@ Schedule::command('bpm:reports-schedule')->everyMinute()->withoutOverlapping()->
 Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
 Schedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
+Schedule::command('bpm:tour-cleanup')->dailyAt('03:55')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();

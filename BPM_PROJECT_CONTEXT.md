@@ -17,7 +17,7 @@ Referência viva para tarefas de produto, negócio, requisitos e BPM. Resume o q
 | Item | Valor |
 |---|---|
 | Projeto | BPM TMSA [C] ([README.md](README.md)) |
-| Data da análise | 2026-11-15 (atualizado em 2026-11-18) |
+| Data da análise | 2026-11-15 (atualizado em 2026-11-30) |
 | Escopo examinado | Repositório `C:\projetos\bpmn`, branch `hmg`, commit `5dd7808`, última tag `v0.20.0` (2026-11-14). Documentação (`README.md`, `docs/`), referências locais em `.github/`, seeds de processos, catálogos do código, matriz de testes, histórico do Git e o roadmap do Traycer (fora do repositório). |
 | Responsável/editor | Não identificado nas fontes consultadas. O autor dos commits é "Brunno da Cruz" (`git log`); isso não prova autoridade de decisão. |
 | Repositório remoto | Azure DevOps `TMSADEV/Redmine/_git/bpmn` [C] ([SETUP_IMS.md](SETUP_IMS.md)). Branches `hmg` (trabalho), `prod` (principal), `hmg_ims` (IMS) [C] ([.github/agents/BPM.agent.md](.github/agents/BPM.agent.md) §Git; `git branch -a`). |
@@ -111,6 +111,7 @@ Fonte: roadmap do Traycer.
 | N05 | Ausência e substituto | pendente |
 | N10 | Portal do participante externo | bloqueado |
 | N16 | Agente de BPMN (IA): configurações, conversa no editor e fluxo a partir de arquivo (F1+F2 agora, F3 posterior) | andamento (tickets com Dev Back-end e Dev Front-end em 2026-11-18) |
+| N30 | Tour guiado no primeiro acesso e no bloco Ajuda (exemplo Homologação de fornecedor; Fase 1: motor e Partes 0, 2 e 3; Fase 2: Parte 1) | andamento (tickets com Dev Back-end e Dev Front-end em 2026-11-30; D1 a D6 adotadas pelas recomendações) |
 | M20, M21, M23, M25, N07, N15 | Papéis por fluxo, 2º fator local, retenção/LGPD, menu conforme permissão, API pública/webhooks, SSO genérico | "nc" (sem onda) |
 
 [V] M25 aparece como "nc" no roadmap, mas o commit `c0f460b` cita M25 entre os itens entregues no front. Confirmar o estado.
@@ -411,3 +412,4 @@ Ordenadas por impacto no desenho de processo ou na decisão de produto.
 |---|---|---|
 | 2026-11-15 | Criação a partir da descoberta no workspace | Seção 13 |
 | 2026-11-18 | N16 volta ao escopo e entra em implementação (F1+F2 com Dev Back e Dev Front); pendência de segurança/DPO registrada | Aprovação do usuário e tickets do Designer |
+| 2026-11-30 | N30 (tour guiado) entra em implementação, em duas fases, com exemplo isolado por pessoa; progresso no servidor | Aprovação do usuário do protótipo e tickets do Designer (design-ui-ux/tour-guiado-telas) |

@@ -146,6 +146,29 @@ components:
           type: object
           additionalProperties: true
           description: "Formato por type. stage: { stageKey, name, kind, afterStageKey, assignee: { kind: group|requester_manager|user|..., name } }. route: { fromKey, toKey, fromName, toName }. condition: { stageKey, before: [{ label, toName }], after: [{ label, toName }] }. form_field: { stageKey, stageName, field: { key, label, type, required } }. assignee: { stageKey, before: { kind, name }, after: { kind, name } }. text: {}. Itens de edição (change = changed): form_field { stageKey, stageName, field: { key, label, type, required } (valores depois), changes: [label|description|placeholder|required], before: {só as propriedades alteradas}, after: {idem} } altera só texto e obrigatoriedade de um campo existente (a key nunca muda); stage { stageKey, name (depois), kind, afterStageKey: null, assignee: null, changes: [name|description], before, after } renomeia/descreve etapa existente. stageKey de etapa nova é chave provisória estável dentro da proposta (new:1, new:2...), nunca reaproveitada fora dela."
+    TourExample:
+      type: object
+      required: [status, flowKey, canDesign]
+      description: "Exemplo isolado do tour (ADR-0031): cópia do Homologação de fornecedor, visível só ao dono. status: preparing (implantando no motor), ready, missing (apagado pela limpeza ou por 'Remover'; o front pede para recriar, sem erro)."
+      properties:
+        status: { type: string, enum: [preparing, ready, missing] }
+        flowKey: { type: [string, 'null'], description: "Chave do fluxo do exemplo (use nas rotas normais do editor e da abertura); null quando missing." }
+        flowName: { type: [string, 'null'] }
+        instanceId: { type: [string, 'null'], format: uuid, description: "Solicitação mais recente do exemplo." }
+        instanceNumber: { type: [string, 'null'], description: "Ex.: HF-T0001 (numeração própria, fora da oficial)." }
+        canDesign: { type: boolean, description: "Quem tem o perfil de desenho edita o exemplo pelas rotas normais do editor (sem publicar); os demais recebem a v1 publicada." }
+    TourState:
+      type: object
+      required: [offer, state, part, step, completedParts, snoozeCount, example, updatedAt]
+      properties:
+        offer: { type: string, enum: [dialog, strip, none], description: "O que o front mostra. dialog: pessoa nova sem registro; strip: conta criada antes da data de corte (BPM_TOUR_NEW_USER_FROM), faixa dispensável; none: dispensou, concluiu, adiou duas vezes, já em andamento ou contexto inelegível (modo seguro, sessão SuperAdmin, manutenção). Na demonstração funciona normalmente." }
+        state: { type: string, enum: [not_started, in_progress, completed, dismissed] }
+        part: { type: [integer, 'null'], minimum: 0, maximum: 3 }
+        step: { type: [string, 'null'], description: "Id do passo do roteiro (ex.: 2.4); o servidor só guarda a string." }
+        completedParts: { type: array, items: { type: integer, minimum: 0, maximum: 3 }, uniqueItems: true }
+        snoozeCount: { type: integer, minimum: 0, maximum: 2 }
+        example: { oneOf: [{ $ref: '#/components/schemas/TourExample' }, { type: 'null' }] }
+        updatedAt: { type: [string, 'null'], format: date-time }
     ReportJob:
       type: object
       properties:
@@ -1249,7 +1272,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get:
       summary: "F2: lista conversas deste autor neste rascunho, sem conversas alheias"
-      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AiConversation' } } } } } }, '403': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AiConversation' } } } } } } }, '403': { $ref: '#/components/responses/Problem' } }
     post:
       summary: "F2: enfileira pedido na fila ai; devolve imediatamente o recurso acompanhado por polling"
       description: "adjustmentToConversationId: 'Pedir ajuste' numa proposta e 'Propor a correção' numa resposta só de texto (nova conversa, a original continua legível). regenerateConversationId: 'Gerar de novo' numa proposta desatualizada, sobre a revisão atual. Informar os dois é 422. Driver MOCK: o pedido que contém #mock:<status> (preparing, text_only, proposal, stale, unsupported, invalid, provider_unavailable, limit_reached) devolve esse estado; sem marca, proposal."
@@ -1269,10 +1292,44 @@ paths:
     post:
       summary: "F2: aplica itens explicitamente selecionados numa única captura de histórico; exige revisão não desatualizada"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [selectedItemIds], properties: { selectedItemIds: { type: array, minItems: 1, uniqueItems: true, items: { type: string } } } } } } }
-      responses: { '200': { description: Aplicada, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/AiConversation' }, validation: { type: object, properties: { valid: { type: boolean }, problems: { type: array, items: { type: object } } } } } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { description: "ai_proposal_stale ou estado não aplicável", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }, '423': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { description: Aplicada, content: { application/json: { schema: { type: object, properties: { conversation: { $ref: '#/components/schemas/AiConversation' }, validation: { type: object, properties: { valid: { type: boolean }, problems: { type: array, items: { type: object } } } } } } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { description: "ai_proposal_stale ou estado não aplicável", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }, '423': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /definitions/{key}/versions/{version}/ai-agent/conversations/{id}/discard:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }, { $ref: '#/components/parameters/Id' }]
     post: { summary: "F2: descarta proposta e registra evento resumido de auditoria", responses: { '204': { description: Descartada }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /me/tour:
+    get:
+      summary: "N30: estado do tour guiado da pessoa (progresso no servidor, vale em qualquer navegador) e a oferta que o front deve mostrar"
+      description: "Só a própria pessoa. Nunca guarda texto digitado. example.status = missing quando o exemplo foi apagado (limpeza de 14 dias ou 'Remover'): o front pede para recriar."
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TourState' } } } }, '401': { $ref: '#/components/responses/Problem' } }
+  /me/tour/progress:
+    put:
+      summary: "N30: grava o passo atual (a cada passo concluído)"
+      description: "part 0 a 3, step = id do passo do roteiro (regex ^[0-9]{1,2}\\.[0-9]{1,2}[a-z]?$), completedParts sem repetição. finished = true encerra o tour (state completed) e apaga o exemplo. Sem texto digitado."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [part, step, completedParts], properties: { part: { type: integer, minimum: 0, maximum: 3 }, step: { type: string, maxLength: 8 }, completedParts: { type: array, items: { type: integer, minimum: 0, maximum: 3 }, uniqueItems: true, maxItems: 4 }, finished: { type: boolean } } } } } }
+      responses: { '200': { description: Estado novo, content: { application/json: { schema: { $ref: '#/components/schemas/TourState' } } } }, '422': { $ref: '#/components/responses/Problem' } }
+  /me/tour/snooze:
+    post:
+      summary: "N30: 'Agora não'. Soma um adiamento (máximo 2; no segundo a oferta vira none)"
+      responses: { '200': { description: Estado novo, content: { application/json: { schema: { $ref: '#/components/schemas/TourState' } } } } }
+  /me/tour/dismiss:
+    post:
+      summary: "N30: 'Não mostrar de novo' e dispensar a faixa; persiste em qualquer navegador"
+      responses: { '200': { description: Estado novo, content: { application/json: { schema: { $ref: '#/components/schemas/TourState' } } } } }
+  /me/tour/reset:
+    post:
+      summary: "N30: reinicia o tour (estado not_started, progresso e adiamentos zerados) e apaga o exemplo"
+      responses: { '200': { description: Estado novo, content: { application/json: { schema: { $ref: '#/components/schemas/TourState' } } } } }
+  /me/tour/example:
+    post:
+      summary: "N30: cria o exemplo isolado da pessoa (idempotente: se já existe, devolve o existente; se foi apagado, recria)"
+      description: "Cópia do modelo interno do Homologação de fornecedor, v1 já publicada e marcada como exemplo (tourExample = true), numeração HF-T0001, sem e-mail, Teams nem AX, visível só ao dono. 200 quando pronto; 202 enquanto a implantação no motor termina (o front consulta GET /me/tour a cada 2 s, até 30 s). progress: created, published, ready."
+      responses:
+        '200': { description: Pronto, content: { application/json: { schema: { type: object, properties: { example: { $ref: '#/components/schemas/TourExample' }, progress: { type: array, items: { type: object, properties: { key: { type: string, enum: [created, published, ready] }, done: { type: boolean } } } } } } } } }
+        '202': { description: Preparando, content: { application/json: { schema: { type: object, properties: { example: { $ref: '#/components/schemas/TourExample' }, progress: { type: array, items: { type: object } } } } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: "N30: 'Remover o exemplo do tour': apaga o fluxo do exemplo e as solicitações dele; a auditoria (append-only) mantém os eventos"
+      responses: { '204': { description: Removido }, '404': { $ref: '#/components/responses/Problem' } }
   /catalog/instance-flows:
     get:
       summary: "Fluxos com solicitações visíveis ao usuário, inclusive arquivados; para filtros de consulta, nunca para abrir solicitações"
@@ -1330,7 +1387,7 @@ paths:
         '404': { description: Fluxo inexistente, arquivado ou não visível no catálogo }
   /flows/{key}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
-    get: { summary: "Fluxo e versões. `flow.archived` (null ou { at, by: { id, name } }) e `flow.openInstances` (solicitações reais em andamento; usado no aviso de arquivar). `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)", responses: { '200': { description: OK } } }
+    get: { summary: "Fluxo e versões. `flow.tourExample` (boolean; true no exemplo do tour, visível só ao dono; 404 para os demais; publicar o exemplo responde 409 tour_example_no_publish). `flow.archived` (null ou { at, by: { id, name } }) e `flow.openInstances` (solicitações reais em andamento; usado no aviso de arquivar). `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)", responses: { '200': { description: OK } } }
     patch: { summary: "Atualiza dados, grupos iniciadores, `requesterCanCancel` e `calendarId` (a troca de calendário vale para tarefas novas; prazos existentes não são recalculados)", requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, category: { type: string }, description: { type: [string, 'null'] }, instancePrefix: { type: string }, initiatorGroups: { type: array, items: { type: string } }, requesterCanCancel: { type: boolean }, calendarId: { type: [string, 'null'], format: uuid } } } } } }, responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
     delete:
       summary: "Exclui fluxo NUNCA publicado (só rascunho, sem solicitações); confirmação ?confirm=<identificador>. Publicado → 409 flow_published"
@@ -1579,7 +1636,7 @@ paths:
     post: { summary: "Avança o tempo da etapa de espera atual: o motor dispara o timer agora. 409 no_timer se o teste não está esperando.", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
   /process-instances:
     get:
-      summary: Grid de solicitações visível ao usuário
+      summary: "Grid de solicitações visível ao usuário. N30: itens do exemplo do tour (ADR-0031) vêm com `tourExample: true` e só aparecem para o dono; o front mostra o selo 'Exemplo do tour'. O exemplo não entra em contadores, relatórios, Desempenho, busca nem nas listas do catálogo."
       parameters: [{ name: flow, in: query, schema: { type: string } }, { name: status, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }, { name: page, in: query, schema: { type: integer } }]
       responses: { '200': { description: OK } }
     post:
@@ -1623,7 +1680,7 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
-    get: { summary: "Detalhe com tarefas, respostas, histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado. N11: approvals[] (painel de votos, ver /process-instances/{id}/approvals). N12 (chamada de fluxo): calls[] na mãe, uma entrada por filha {linkId, stageKey, stageName, wait, linkStatus: running|finished|cancelled, child: {number, flowKey, flowName, version, status, resultLabel, currentStages[], startedAt, endedAt, canOpen, id (null sem acesso), sentData[{key,label,value}] (null sem acesso)} ou null enquanto a filha não foi aberta, lockedText (quando canOpen é falso: 'Você vê só a situação. Para abrir esta solicitação é preciso ter acesso ao fluxo «X».')}; calledBy na filha {number, flowKey, flowName, stageName, canOpen, id (null sem acesso), text: 'Aberta por outro fluxo'}; waiting na mãe que espera uma filha {label: 'Esperando outro fluxo', stageKey, stageName, childFlowKey}. Linha do tempo (…/timeline): call_flow.started ('Chamou o fluxo «X»'), call_flow.finished ('Solicitação filha N concluída'), call_flow.child_cancelled e, na filha, call_flow.parent ('Solicitação aberta por chamada de fluxo'), com child ou parent no corpo", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Detalhe com tarefas, respostas, N30: itens do exemplo do tour (ADR-0031) vêm com `tourExample: true` e só aparecem para o dono; o front mostra o selo 'Exemplo do tour'. O exemplo não entra em contadores, relatórios, Desempenho, busca nem nas listas do catálogo.  histórico, anexos, plano de ação e diagrama. `cancel` (CancelInfo) diz se o usuário pode cancelar; `cancellation` (Cancellation ou null) é o pedido de cancelamento registrado. N11: approvals[] (painel de votos, ver /process-instances/{id}/approvals). N12 (chamada de fluxo): calls[] na mãe, uma entrada por filha {linkId, stageKey, stageName, wait, linkStatus: running|finished|cancelled, child: {number, flowKey, flowName, version, status, resultLabel, currentStages[], startedAt, endedAt, canOpen, id (null sem acesso), sentData[{key,label,value}] (null sem acesso)} ou null enquanto a filha não foi aberta, lockedText (quando canOpen é falso: 'Você vê só a situação. Para abrir esta solicitação é preciso ter acesso ao fluxo «X».')}; calledBy na filha {number, flowKey, flowName, stageName, canOpen, id (null sem acesso), text: 'Aberta por outro fluxo'}; waiting na mãe que espera uma filha {label: 'Esperando outro fluxo', stageKey, stageName, childFlowKey}. Linha do tempo (…/timeline): call_flow.started ('Chamou o fluxo «X»'), call_flow.finished ('Solicitação filha N concluída'), call_flow.child_cancelled e, na filha, call_flow.parent ('Solicitação aberta por chamada de fluxo'), com child ou parent no corpo", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
   /process-instances/{id}/cancel:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -1829,7 +1886,7 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
   /tasks:
     get:
-      summary: Inbox
+      summary: "Inbox. N30: itens do exemplo do tour (ADR-0031) vêm com `tourExample: true` e só aparecem para o dono; o front mostra o selo 'Exemplo do tour'. O exemplo não entra em contadores, relatórios, Desempenho, busca nem nas listas do catálogo."
       parameters:
         - { name: scope, in: query, schema: { type: string, enum: [mine, groups, started, completed] }, description: "mine: atribuídas a mim e a fila sem responsável dos meus grupos" }
       responses: { '200': { description: OK } }
@@ -2287,7 +2344,7 @@ paths:
                 retryWaitSeconds: { type: integer, minimum: 0, maximum: 30 }
                 retryStatuses: { type: array, items: { type: integer, enum: [408, 425, 429, 500, 502, 503, 504] } }
                 retryOnNoResponse: { type: boolean }
-      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } }
     delete: { summary: "Remove endpoint (bloqueado se vinculado ativo ou usado em formulários)", responses: { '204': { description: Removido }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints/{id}/test:
     parameters: [{ $ref: '#/components/parameters/Id' }]

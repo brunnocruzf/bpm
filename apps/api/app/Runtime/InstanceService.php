@@ -46,6 +46,7 @@ class InstanceService
     private function startLocked(User $user, string $flowKey, array $data): ProcessInstance
     {
         $catalog = ProcessCatalog::where('key', $flowKey)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+        $catalog->assertVisibleTo($user); // exemplo do tour: só o dono
         $catalog->assertAcceptsRequests();
         $version = $catalog->publishedVersion;
         if (! Access::canStart($user, $catalog)) {
@@ -58,7 +59,8 @@ class InstanceService
             throw ApiProblem::conflict('A versão publicada ainda está sendo implantada no engine. Tente novamente em instantes.', 'deploy_pending');
         }
 
-        $instance = $this->open($user, $catalog, $version, $data);
+        // a solicitação do exemplo do tour sai como de teste: HF-T0001, fora de relatórios, contadores e busca (ADR-0031)
+        $instance = $this->open($user, $catalog, $version, $data, test: $catalog->isTourExample());
         // enviada: o rascunho da abertura sai; anexos usados já foram para a solicitação e os outros voltam a ser órfãos (M08)
         StartDraft::where('user_id', $user->id)->where('catalog_id', $catalog->id)->delete();
 

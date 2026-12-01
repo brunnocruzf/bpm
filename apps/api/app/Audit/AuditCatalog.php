@@ -67,6 +67,8 @@ final class AuditCatalog
         'draft.edit_released' => ['definition', 'Edição do rascunho liberada'],
         'draft.edit_taken_over' => ['definition', 'Edição do rascunho assumida de outra pessoa'],
         'draft.edit_expired' => ['definition', 'Edição do rascunho expirada por inatividade'],
+        'tour.example_created' => ['definition', 'Exemplo do tour criado'],
+        'tour.example_removed' => ['definition', 'Exemplo do tour removido'],
         'ai.requested' => ['definition', 'Pedido ao agente de BPMN'],
         'ai.proposed' => ['definition', 'Agente de BPMN gerou uma proposta'],
         'ai.applied' => ['definition', 'Proposta do agente de BPMN aplicada'],

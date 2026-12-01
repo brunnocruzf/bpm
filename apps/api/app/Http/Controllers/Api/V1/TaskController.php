@@ -30,15 +30,18 @@ class TaskController extends ApiController
         $scope = (string) $request->query('scope', 'mine');
         $groups = $user->groups ?: ['__none__'];
         $query = TaskProjection::query()->with(['instance.catalog', 'assignee', 'completedByUser', 'stage'])
-            ->whereIn('process_instance_id', ProcessInstance::real()->select('id')); // tarefas do "Testar rascunho" ficam fora
+            ->whereIn('process_instance_id', ProcessInstance::realOrOwnTour($user)->select('id')); // tarefas do "Testar rascunho" ficam fora; as do exemplo do tour, só para o dono (ADR-0031)
+        $ownTour = ProcessInstance::ownTour($user)->select('id');
 
         switch ($scope) {
             case 'mine':
                 $query->whereIn('status', [TaskProjection::CLAIMED, TaskProjection::OPEN, TaskProjection::COMPLETING])
-                    ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $groups)));
+                    ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $groups))
+                        ->orWhereIn('process_instance_id', $ownTour)); // o dono age em todas as etapas do exemplo
                 break;
             case 'groups':
-                $query->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED, TaskProjection::COMPLETING])->whereIn('candidate_group', $groups);
+                $query->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED, TaskProjection::COMPLETING])
+                    ->where(fn ($q) => $q->whereIn('candidate_group', $groups)->orWhereIn('process_instance_id', $ownTour));
                 break;
             case 'started':
                 $query->whereIn('status', TaskProjection::ACTIVE)->whereHas('instance', fn ($q) => $q->where('requester_id', $user->id));

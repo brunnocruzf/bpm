@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\ApiProblem;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property bool $requester_can_cancel
  * @property string|null $calendar_id
+ * @property string|null $tour_owner_id exemplo do tour (ADR-0031): fluxo oculto, visível só ao dono
  */
 class ProcessCatalog extends Model
 {
@@ -35,11 +37,34 @@ class ProcessCatalog extends Model
 
     protected $table = 'process_catalog';
 
-    protected $fillable = ['key', 'name', 'category', 'description', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id'];
+    protected $fillable = ['key', 'name', 'category', 'description', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id', 'tour_owner_id'];
 
     protected function casts(): array
     {
         return ['archived_at' => 'datetime', 'initiator_groups' => 'array', 'requester_can_cancel' => 'boolean', 'block_publish_on_failing_scenarios' => 'boolean'];
+    }
+
+    /**
+     * Só fluxos de verdade: o exemplo do tour (tour_owner_id) fica fora de listas, Áreas, filtros e contadores.
+     *
+     * @param  Builder<ProcessCatalog>  $query
+     */
+    public function scopeRegular(Builder $query): void
+    {
+        $query->whereNull($query->qualifyColumn('tour_owner_id'));
+    }
+
+    /** O exemplo do tour é de uma pessoa só: para as demais o fluxo não existe (404). */
+    public function assertVisibleTo(User $user): void
+    {
+        if ($this->tour_owner_id !== null && $this->tour_owner_id !== $user->id) {
+            throw ApiProblem::notFound('Fluxo não encontrado.');
+        }
+    }
+
+    public function isTourExample(): bool
+    {
+        return $this->tour_owner_id !== null;
     }
 
     /** @return HasMany<ProcessDefinitionVersion, $this> */

@@ -138,7 +138,7 @@ class InstanceSearch
     /** @return list<array{key:string,name:string,runningCount:int}> */
     private function flows(User $user, string $q): array
     {
-        return ProcessCatalog::orderBy('name')->get(['id', 'key', 'name'])
+        return ProcessCatalog::regular()->orderBy('name')->get(['id', 'key', 'name'])
             ->filter(fn (ProcessCatalog $c) => str_contains(self::normalize($c->name), $q))->take(5)
             ->map(fn (ProcessCatalog $c) => ['key' => $c->key, 'name' => $c->name,
                 'runningCount' => Access::visibleInstances($user)->where('catalog_id', $c->id)->where('status', ProcessInstance::RUNNING)->count()])

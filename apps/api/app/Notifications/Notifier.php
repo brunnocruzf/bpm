@@ -486,7 +486,14 @@ class Notifier
         }
         $bell = $attrs['_bell'] ?? null; // tipo explícito da notificação interna (N08); não é coluna do outbox
         unset($attrs['_bell']);
-        if (! empty($attrs['process_instance_id']) && ProcessInstance::whereKey($attrs['process_instance_id'])->where('is_test', true)->exists()) {
+        $test = ! empty($attrs['process_instance_id']) ? ProcessInstance::with('catalog')->whereKey($attrs['process_instance_id'])->where('is_test', true)->first() : null;
+        if ($test?->catalog?->isTourExample()) {
+            // exemplo do tour (ADR-0031): nada sai por e-mail nem Teams; o aviso chega só ao sino do dono, uma vez por tarefa e evento
+            $attrs = $this->toTour($attrs, $test);
+            if ($existing = NotificationMessage::where('idempotency_key', $attrs['idempotency_key'])->first()) {
+                return $existing;
+            }
+        } elseif ($test) {
             $attrs = $this->toTester($attrs);
         }
         $message = NotificationMessage::create([
@@ -578,6 +585,24 @@ class Notifier
             'state' => $active ? NotificationMessage::QUEUED : NotificationMessage::SKIPPED,
             'error_code' => $active ? null : 'no_recipient',
             'test_original' => $original,
+        ];
+    }
+
+    /**
+     * Exemplo do tour: a mensagem nasce `skipped` (motivo tour_example), endereçada ao dono; só o sino a usa.
+     *
+     * @param  array<string,mixed>  $attrs
+     * @return array<string,mixed>
+     */
+    private function toTour(array $attrs, ProcessInstance $instance): array
+    {
+        $owner = (string) $instance->catalog->tour_owner_id;
+
+        return [
+            ...$attrs,
+            'idempotency_key' => 'tour:'.$instance->id.':'.($attrs['task_projection_id'] ?? '-').':'.($attrs['event'] ?? '-'),
+            'recipient' => 'user:'.$owner, 'recipient_user_id' => $owner, 'recipient_address' => null, 'recipient_name' => null,
+            'state' => NotificationMessage::SKIPPED, 'error_code' => 'tour_example',
         ];
     }
 

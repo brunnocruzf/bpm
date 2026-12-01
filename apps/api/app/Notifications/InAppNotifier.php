@@ -87,7 +87,9 @@ class InAppNotifier
         }
         $instance = ProcessInstance::with('catalog')->find($instanceId);
         $task = $taskId ? TaskProjection::find($taskId) : null;
-        if (! $instance || $instance->is_test) {
+        // teste de rascunho: nada de sino; exemplo do tour (ADR-0031): só o sino do dono, sem Teams
+        $tour = $instance?->catalog?->isTourExample() ?? false;
+        if (! $instance || ($instance->is_test && ! $tour)) {
             return null;
         }
         if ($task && ! StageVisibility::isVisible($user, $instance, $task->stage_key)) {
@@ -103,7 +105,7 @@ class InAppNotifier
             'subtitle' => mb_substr($instance->number.' · '.($instance->catalog->name ?? ''), 0, 300),
             'process_instance_id' => $instance->id, 'task_projection_id' => $task?->id, 'dedupe_key' => $key,
             'expires_at' => now('UTC')->addDays(max(1, (int) config('bpm.notifications.center_days', 90))),
-            'teams_state' => $this->teams->enabled() ? 'queued' : null,
+            'teams_state' => $this->teams->enabled() && ! $tour ? 'queued' : null,
         ]);
         if ($notification->teams_state === 'queued') {
             SendTeamsNotification::dispatch($notification->id)->onQueue('notifications')->afterCommit();

@@ -64,6 +64,27 @@ class ProcessInstance extends Model
         $query->where($query->qualifyColumn('is_test'), false);
     }
 
+    /**
+     * Solicitações do exemplo do tour da própria pessoa (ADR-0031): is_test, mas visíveis ao dono em Minhas tarefas e Acompanhar.
+     *
+     * @param  Builder<ProcessInstance>  $query
+     */
+    public function scopeOwnTour(Builder $query, User $user): void
+    {
+        $query->where($query->qualifyColumn('is_test'), true)
+            ->whereIn($query->qualifyColumn('catalog_id'), ProcessCatalog::where('tour_owner_id', $user->id)->select('id'));
+    }
+
+    /**
+     * Reais mais as de exemplo do próprio dono: só para as listas dele (nunca para métricas, relatórios, Desempenho ou busca).
+     *
+     * @param  Builder<ProcessInstance>  $query
+     */
+    public function scopeRealOrOwnTour(Builder $query, User $user): void
+    {
+        $query->where(fn ($q) => $q->real()->orWhere(fn ($t) => $t->ownTour($user)));
+    }
+
     protected function casts(): array
     {
         return [
