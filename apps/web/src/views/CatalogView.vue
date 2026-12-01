@@ -23,7 +23,9 @@ const route = useRoute()
 const router = useRouter()
 const session = useSession()
 const notify = useNotify()
-const items = ref<CatalogItem[]>([])
+const catalog = ref<CatalogItem[]>([])
+// Tour guiado (N30): o cartão do exemplo fica guardado à parte e só entra na lista enquanto o tour está em andamento
+const exampleItem = ref<CatalogItem | null>(null)
 const loading = ref(true)
 const search = ref('')
 const category = ref((route.query.category as string) || 'Todas')
@@ -101,6 +103,10 @@ async function unarchive(f: CatalogItem, event?: Event) {
 
 let loadId = 0
 const tour = useTour()
+const items = computed<CatalogItem[]>(() => {
+  const ex = tour.exampleVisible ? exampleItem.value : null
+  return ex ? [ex, ...catalog.value.filter((f) => f.key !== ex.key)] : catalog.value
+})
 async function tourExampleItem(): Promise<CatalogItem | null> {
   const ex = tour.example
   if (!ex || ex.status !== 'ready' || !ex.flowKey) return null
@@ -116,7 +122,7 @@ async function load() {
     const result = await api<{ data: CatalogItem[] }>('/catalog/processes', showArchived.value ? { query: { includeArchived: 1 } } : undefined)
     // Tour guiado (N30): o exemplo da pessoa não vem do catálogo; entra aqui, marcado, para o passo "Inicie a Homologação"
     const example = await tourExampleItem()
-    if (id === loadId) items.value = example ? [example, ...result.data.filter((f) => f.key !== example.key)] : result.data
+    if (id === loadId) { catalog.value = result.data; exampleItem.value = example }
   } catch (e) {
     if (id === loadId) notify.error(e)
   } finally {
@@ -150,7 +156,7 @@ function discardStartDraft(f: CatalogItem) {
       discarding.value = f.key
       try {
         await api(`/flows/${f.key}/start-draft`, { method: 'DELETE' })
-        items.value = items.value.map((i) => (i.key === f.key ? { ...i, startDraft: null } : i))
+        catalog.value = catalog.value.map((i) => (i.key === f.key ? { ...i, startDraft: null } : i))
         notify.success('Rascunho descartado.')
       } catch (e) { notify.error(e) } finally { discarding.value = null }
     },

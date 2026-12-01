@@ -92,6 +92,8 @@ export const useTour = defineStore('tour', () => {
   const pct = computed(() => (total.value ? Math.round((index.value / total.value) * 100) : 0))
   const active = computed(() => running.value && dialog.value === null)
   const example = computed(() => server.value?.example ?? null)
+  /** O cartão "Exemplo do tour" só aparece no Catálogo com uma parte em execução; pausar, sair, concluir ou dispensar o esconde (o exemplo continua no servidor). */
+  const exampleVisible = computed(() => running.value && dialog.value !== 'pause' && server.value?.state !== 'dismissed' && example.value?.status === 'ready')
 
   function partStatus(id: PartId): PartStatus {
     const p = partById(id)
@@ -432,7 +434,7 @@ export const useTour = defineStore('tour', () => {
 
   return {
     server, dialog, stripOpen, partId, steps, index, running, phase, target, readOnly, skipped, observingSince, prepare, busy, confirmRemove,
-    eligible, canDesign, groupName, textOf, part, step, total, number, pct, active, example, resume,
+    eligible, canDesign, groupName, textOf, part, step, total, number, pct, active, example, exampleVisible, resume,
     partStatus, resumeInfo, stepsFor,
     attach, init, refresh, snooze, dismiss, begin, openParts, closeDialog, prepareExample, cancelPrepare, startPart, startReading, resumeTour,
     markDone, skipStep, back, pause, continueTour, exit, redoPart, removeExample, retryStep, runStep, advance,

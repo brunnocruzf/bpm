@@ -10,7 +10,7 @@ const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
 const route = reactive({ query: {} as Record<string, string | undefined> })
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
 vi.mock('@/stores/session', () => ({ useSession: () => ({ photoUrl: 'blob:minha-foto', can: (p: string) => p === 'admin' ? permissions.admin : true, meta: { categories: ['Qualidade'] } }) }))
-const tourState = vi.hoisted(() => ({ example: null as null | { status: string; flowKey: string | null } }))
+const tourState = reactive({ example: null as null | { status: string; flowKey: string | null }, exampleVisible: false })
 vi.mock('@/tour/useTour', () => ({ useTour: () => tourState }))
 vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => navigation }))
@@ -39,6 +39,8 @@ const mounted: { unmount(): void }[] = []
 beforeEach(() => {
   permissions.admin = true
   route.query = {}
+  tourState.example = null
+  tourState.exampleVisible = false
   navigation.replace.mockImplementation(({ query }) => { route.query = query; return Promise.resolve() })
 })
 afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.innerHTML = '' })
@@ -260,5 +262,49 @@ describe('catálogo: rascunho de abertura (M08)', () => {
     const w = await render([item({ startDraft: null })])
     expect(w.text()).not.toContain('Você começou')
     expect(w.text()).toContain('Iniciar')
+  })
+})
+
+describe('catálogo: Exemplo do tour (N30)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+  const hf = () => item({ id: '9', key: 'hf', name: 'Homologação de fornecedor', category: 'Compras' })
+  async function renderWithExample(visible: boolean) {
+    tourState.example = { status: 'ready', flowKey: 'hf' }
+    tourState.exampleVisible = visible
+    matchMedia(true)
+    vi.mocked(api).mockImplementation((async (path: string) => (path === '/flows/hf' ? { flow: hf() } : { data: [item(), item({ id: '2', key: 'sc', name: 'Solicitação de Compra', category: 'Compras' })] })) as never)
+    const w = mount(CatalogView, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub, NewFlowDialog: true, DeleteFlowDialog: true, Menu: true }, directives: { tooltip: {} } } })
+    mounted.push(w)
+    await flushPromises()
+    return w
+  }
+
+  it('com o tour em andamento o cartão aparece, com o selo', async () => {
+    const w = await renderWithExample(true)
+    expect(w.text()).toContain('Homologação de fornecedor')
+    expect(w.text()).toContain('Exemplo do tour')
+    expect(w.find('[data-tour="catalogo-exemplo-iniciar"]').exists()).toBe(true)
+  })
+
+  it.each(['pausado', 'concluído', 'dispensado'])('com o tour %s o cartão não aparece, nem na contagem da lista', async () => {
+    const w = await renderWithExample(false)
+    expect(w.text()).not.toContain('Homologação de fornecedor')
+    expect(w.text()).not.toContain('Exemplo do tour')
+    expect(w.find('[data-tour="catalogo-exemplo-iniciar"]').exists()).toBe(false)
+    expect(w.text()).toContain('2 fluxo(s)')
+  })
+
+  it('mostra e esconde ao mudar o estado do tour, sem recarregar a lista', async () => {
+    const w = await renderWithExample(false)
+    const calls = vi.mocked(api).mock.calls.length
+    tourState.exampleVisible = true
+    await flushPromises()
+    expect(w.text()).toContain('Exemplo do tour')
+    expect(w.text()).toContain('3 fluxo(s)')
+    tourState.exampleVisible = false
+    await flushPromises()
+    expect(w.text()).not.toContain('Exemplo do tour')
+    expect(vi.mocked(api).mock.calls.length).toBe(calls)
   })
 })
