@@ -70,6 +70,34 @@ describe('propriedades do campo na aba "Campo"', () => {
     } finally { tourBus.removeEventListener(EDITOR_GESTURE, on) }
   })
 
+  async function newTextField(labelText: string) {
+    const received: { flowKey: string; name: string }[] = []
+    const on = (e: Event) => received.push((e as CustomEvent).detail)
+    tourBus.addEventListener(EDITOR_GESTURE, on)
+    try {
+      const { w, host } = await render()
+      await w.find('[ref="sidebar-component"][data-key="textfield"]').trigger('keydown', { key: 'Enter', keyCode: 13 })
+      await settle()
+      const label = host().querySelector<HTMLInputElement>('input[name="data[label]"]')!
+      label.value = labelText
+      label.dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+      host().querySelector<HTMLElement>('[ref="saveButton"]')!.click()
+      await settle()
+      return received
+    } finally { tourBus.removeEventListener(EDITOR_GESTURE, on) }
+  }
+
+  it('campo novo aplicado com outro nome também confirma o passo (o nome do roteiro é só exemplo)', async () => {
+    expect(await newTextField('Celular do fornecedor')).toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+    expect(await newTextField('  telefone de contato  ')).toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+  })
+
+  it('rótulo vazio ou só espaços não confirma o passo', async () => {
+    expect(await newTextField('')).not.toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+    expect(await newTextField('   ')).not.toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+  })
+
   it('editar campo existente para "Telefone de contato" não confirma gestos de campo novo do tour', async () => {
     const received: unknown[] = []
     const on = (e: Event) => received.push((e as CustomEvent).detail)

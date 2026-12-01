@@ -83,7 +83,7 @@ async function create() {
     if (props.flowKey && editingNewText) editorGesture(props.flowKey, 'field-opened')
   })
   builder.on('saveComponent', (component: { type?: string; label?: string; key?: string }, _original: unknown, _parent: unknown, _path: unknown, _index: unknown, isNew: boolean) => {
-    if (props.flowKey && editingNewText && isNew && component?.type === 'textfield' && component.label === 'Telefone de contato') editorGesture(props.flowKey, 'field-saved')
+    if (props.flowKey && editingNewText && isNew && component?.type === 'textfield' && !!component.label?.trim()) editorGesture(props.flowKey, 'field-saved')
     if (component.key) existingKeys.add(component.key)
     editingNewText = false
   })
