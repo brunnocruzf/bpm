@@ -63,7 +63,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <section class="tm-panel">
+    <section class="tm-panel" data-tour="regras-tabela">
       <div class="tm-table-wrap">
         <table class="tm-table" style="min-width:0">
           <thead>

@@ -22,13 +22,13 @@ function drag(event: DragEvent, entry: Entry) {
 </script>
 
 <template>
-  <div class="dg-palette" role="toolbar" aria-label="Paleta do diagrama">
+  <div class="dg-palette" data-tour="diagrama-paleta" role="toolbar" aria-label="Paleta do diagrama">
     <div class="pg">Ferramentas</div>
     <button v-for="entry in tools" :key="entry.key" type="button" :aria-pressed="(activeTool ?? 'hand') === entry.toolName" @click="press($event, entry)">
       <i :class="entry.icon" aria-hidden="true" />{{ entry.label }}
     </button>
     <div class="pg">Adicionar</div>
-    <button v-for="entry in creates" :key="entry.key" type="button" draggable="true" @click="press($event, entry)" @dragstart="drag($event, entry)">
+    <button v-for="entry in creates" :key="entry.key" :data-tour="entry.key === 'create.user-task' ? 'diagrama-paleta-tarefa' : undefined" type="button" draggable="true" @click="press($event, entry)" @dragstart="drag($event, entry)">
       <DiagramGlyph :kind="entry.glyph!" />{{ entry.label }}
     </button>
   </div>

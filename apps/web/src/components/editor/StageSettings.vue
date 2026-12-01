@@ -268,7 +268,7 @@ function userFieldLabel(key: string) {
       <MultiApprovalSettings v-if="isMulti" :config="config.multiApproval" :groups="groups" :fields="fields" :user-fields="userFields" :editable="editable" @update="(c) => setConfig('multiApproval', c)" />
 
       <template v-if="stage.type === 'user_task' && !isMulti">
-        <div class="tm-field">
+        <div class="tm-field" data-tour="etapa-quem-executa" :data-tour-group="session.groupName(stage.lane)">
           <label for="st-who">Quem executa? <span class="tm-req">*</span></label>
           <select id="st-who" :value="assignmentMode" :disabled="!editable || isOpening" @change="setAssignmentMode(($event.target as HTMLSelectElement).value as AssignmentMode)">
             <option v-for="m in assignmentModes" :key="m.value" :value="m.value">{{ m.label }}</option>
@@ -372,7 +372,7 @@ function userFieldLabel(key: string) {
           <textarea id="st-desc" v-model="description" :disabled="!editable" placeholder="Explique o que deve ser feito nesta etapa..." @input="onDescription" />
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="tm-field full-row">
+          <div class="tm-field full-row" data-tour="etapa-prazo">
             <label for="st-sla">Prazo</label>
             <div class="deadline-row">
               <input id="st-sla" type="number" min="1" :value="config.slaValue ?? config.slaDays ?? ''" :disabled="!editable" @change="setDeadlineValue(($event.target as HTMLInputElement).value)" />
@@ -451,7 +451,7 @@ function userFieldLabel(key: string) {
             </select>
           </div>
         </div>
-        <div v-if="!isOpening && !isMulti" class="tm-field o4-exec">
+        <div v-if="!isOpening && !isMulti" class="tm-field o4-exec" data-tour="etapa-acoes">
           <label>Ações do executor</label>
           <label class="o4-chk">
             <input type="checkbox" :checked="!!config.allowReturn" :disabled="!editable" @change="setConfig('allowReturn', ($event.target as HTMLInputElement).checked || undefined)" />

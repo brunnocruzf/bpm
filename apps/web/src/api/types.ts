@@ -335,6 +335,8 @@ export interface Meta {
 }
 
 export interface CatalogItem {
+  /** Tour guiado (N30): o fluxo é o exemplo da própria pessoa */
+  tourExample?: boolean
   id: string
   key: string
   name: string
@@ -553,6 +555,8 @@ export interface FormSchema { display?: string; components: any[] }
 export interface CurrentTask { id: string; name: string; candidateGroup: string | null; candidateGroupName: string | null; assigneeName: string | null; dueAt: string | null; overdue: boolean }
 
 export interface InstanceSummary {
+  /** Tour guiado (N30): a solicitação nasceu do exemplo da própria pessoa */
+  tourExample?: boolean
   id: string
   number: string
   flow: { key: string; name: string; category: string }
@@ -574,6 +578,8 @@ export interface InstanceSummary {
 export interface TaskBlock { code: string; message: string }
 
 export interface TaskSummary {
+  /** Tour guiado (N30): tarefa de uma solicitação do exemplo */
+  tourExample?: boolean
   id: string
   name: string
   stageKey: string

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FILL_EXAMPLE, tourBus } from '@/tour/bus'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
@@ -61,7 +62,25 @@ onMounted(async () => {
     // sem rascunho legível, o formulário abre vazio
   }
 })
-onBeforeUnmount(() => window.clearTimeout(autoTimer))
+/** Tour guiado, passo 2.4: "Preencher com exemplo" (só dados fictícios; o anexo fica para a pessoa). */
+function fillExample() {
+  if (!info.value?.form) return
+  const out: Record<string, unknown> = { ...(renderer.value?.getData() ?? {}) }
+  const walk = (list: any[] | undefined) => {
+    for (const c of list ?? []) {
+      if (c.key && c.type === 'select') out[c.key] = c.data?.values?.[0]?.value ?? out[c.key]
+      else if (c.key && /cnpj/i.test(c.key)) out[c.key] = '11.222.333/0001-81'
+      else if (c.key && /razao/i.test(c.key)) out[c.key] = 'Fornecedor Exemplo Ltda'
+      else if (c.key && c.type === 'textfield' && !out[c.key]) out[c.key] = 'Exemplo'
+      walk(c.components)
+      for (const col of c.columns ?? []) walk(col.components)
+    }
+  }
+  walk(info.value.form.schema?.components)
+  info.value = { ...info.value, data: out }
+}
+tourBus.addEventListener(FILL_EXAMPLE, fillExample)
+onBeforeUnmount(() => { window.clearTimeout(autoTimer); tourBus.removeEventListener(FILL_EXAMPLE, fillExample) })
 
 async function saveDraft(auto = false) {
   if (sending.value) return
@@ -150,7 +169,7 @@ async function submit() {
     <div v-if="!info.deployed" class="tm-note warn"><i class="pi pi-clock" /><span>A versão publicada ainda está sendo implantada no engine. Tente novamente em instantes.</span></div>
     <div v-else-if="!info.canStart" class="tm-note err"><i class="pi pi-lock" /><span>Você não tem permissão para abrir solicitações deste fluxo.</span></div>
     <div class="tm-grid-2" style="margin-top:14px">
-      <section class="tm-panel">
+      <section class="tm-panel" data-tour="abertura-formulario">
         <div class="tm-panel-head"><div><div class="tm-panel-title">{{ info.stage?.name ?? 'Abertura' }}</div><div class="tm-panel-caption">{{ info.form?.title }}</div></div></div>
         <div class="tm-panel-body">
           <div v-if="Object.keys(serverErrors).length" class="tm-note err" style="margin-top:0">
@@ -170,7 +189,7 @@ async function submit() {
             <button class="tm-btn ghost" type="button" :disabled="draftBusy" @click="discardDraft"><i class="pi pi-trash" /> Descartar rascunho</button>
           </template>
           <button v-if="info.form" class="tm-btn" type="button" :disabled="draftBusy || !info.canStart" @click="saveDraft(false)"><i class="pi pi-save" /> Salvar rascunho</button>
-          <button class="tm-btn primary" :disabled="sending || !info.deployed || !info.canStart" @click="submit"><i class="pi pi-send" /> Abrir solicitação</button>
+          <button class="tm-btn primary" data-tour="abertura-enviar" :disabled="sending || !info.deployed || !info.canStart" @click="submit"><i class="pi pi-send" /> Abrir solicitação</button>
         </div>
       </section>
       <aside class="tm-panel tm-panel-body" style="font-size:12px;color:#526677;line-height:1.6">

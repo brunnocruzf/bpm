@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
+import { EDITOR_GESTURE, tourBus } from '@/tour/bus'
 
 // montar o construtor real do Form.io no jsdom é lento
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
@@ -33,6 +34,8 @@ async function render() {
       h(FormBuilderPanel, {
         schema: { display: 'form', components: [{ type: 'textfield', key: 'nf', label: 'NF', input: true }] },
         formKey: 'v1:f1:0',
+        flowKey: 'ex',
+        tourOpening: true,
         editHost: host.value,
         onEditing: (open: boolean) => events.push(open),
       }),
@@ -47,6 +50,46 @@ async function render() {
 }
 
 describe('propriedades do campo na aba "Campo"', () => {
+  it('adicionar Texto pelo teclado e aplicar confirma gestos sem incluir dados no evento', async () => {
+    const received: unknown[] = []
+    const on = (e: Event) => received.push((e as CustomEvent).detail)
+    tourBus.addEventListener(EDITOR_GESTURE, on)
+    try {
+      const { w, host } = await render()
+      await w.find('[ref="sidebar-component"][data-key="textfield"]').trigger('keydown', { key: 'Enter', keyCode: 13 })
+      await settle()
+      expect(received).toContainEqual({ flowKey: 'ex', name: 'field-opened' })
+      const label = host().querySelector<HTMLInputElement>('input[name="data[label]"]')!
+      label.value = 'Telefone de contato'
+      label.dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+      host().querySelector<HTMLElement>('[ref="saveButton"]')!.click()
+      await settle()
+      expect(received).toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+      expect(JSON.stringify(received)).not.toContain('Telefone')
+    } finally { tourBus.removeEventListener(EDITOR_GESTURE, on) }
+  })
+
+  it('editar campo existente para "Telefone de contato" não confirma gestos de campo novo do tour', async () => {
+    const received: unknown[] = []
+    const on = (e: Event) => received.push((e as CustomEvent).detail)
+    tourBus.addEventListener(EDITOR_GESTURE, on)
+    try {
+      const { w, host } = await render()
+      const edit = (w.element as HTMLElement).querySelector<HTMLElement>('.builder-component [ref="editComponent"]')!
+      edit.click()
+      await settle()
+      expect(received).not.toContainEqual({ flowKey: 'ex', name: 'field-opened' })
+      const label = host().querySelector<HTMLInputElement>('input[name="data[label]"]')!
+      label.value = 'Telefone de contato'
+      label.dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+      host().querySelector<HTMLElement>('[ref="saveButton"]')!.click()
+      await settle()
+      expect(received).not.toContainEqual({ flowKey: 'ex', name: 'field-saved' })
+    } finally { tourBus.removeEventListener(EDITOR_GESTURE, on) }
+  })
+
   it('abrir a edição de um campo põe a janela do Form.io no painel, não no body, e Cancelar fecha', async () => {
     const { w, events, host } = await render()
     const edit = (w.element as HTMLElement).querySelector<HTMLElement>('.builder-component [ref="editComponent"]')

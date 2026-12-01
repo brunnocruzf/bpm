@@ -25,7 +25,7 @@ onMounted(async () => {
       <p class="tm-subtitle">Integrações e parâmetros da organização. Segredos nunca são exibidos depois de gravados; cada alteração é versionada e auditada.</p>
     </div>
   </div>
-  <div class="cards">
+  <div class="cards" data-tour="configuracoes-cartoes">
     <RouterLink v-for="s in sections" :key="s.name" :to="{ name: s.name }" class="tm-panel card">
       <div class="card-head"><i class="pi" :class="s.icon" aria-hidden="true" /><strong>{{ s.label }}</strong></div>
       <p class="tm-muted">{{ s.description }}</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExampleSeal from '@/components/tour/ExampleSeal.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api/http'
 import type { CancelResult, InstanceDetail, TimelineEvent } from '@/api/types'
@@ -82,10 +83,11 @@ onBeforeUnmount(() => window.clearTimeout(poll))
   </div>
 
   <template v-if="inst">
-    <div class="tm-heading instance-heading">
+    <div class="tm-heading instance-heading" data-tour="instancia-cabecalho">
       <div class="instance-heading-text">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <h1>{{ inst.number }}</h1>
+          <ExampleSeal v-if="inst.tourExample" />
           <span v-if="cancelling" class="tm-pill amber"><span class="tm-spinner small" aria-hidden="true" /> Cancelando…</span>
           <StatusPill v-else :status="inst.status" />
           <span v-if="inst.resultLabel" class="tm-pill brand">{{ inst.resultLabel }}</span>

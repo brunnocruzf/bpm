@@ -4,7 +4,10 @@ import type { Stage, UserFieldInfo } from '@/api/types'
 import StageSettings from './StageSettings.vue'
 
 vi.mock('@/stores/session', () => ({
-  useSession: () => ({ meta: { groups: [{ key: 'PONTO_GESTOR', name: 'Gestor — Ponto' }], serviceOperations: [], endResults: [] } }),
+  useSession: () => ({
+    meta: { groups: [{ key: 'PONTO_GESTOR', name: 'Gestor — Ponto' }], serviceOperations: [], endResults: [] },
+    groupName: (k: string | null | undefined) => (k === 'PONTO_GESTOR' ? 'Gestor — Ponto' : k ?? '—'),
+  }),
 }))
 
 const stage = (config: Record<string, unknown> = {}): Stage => ({

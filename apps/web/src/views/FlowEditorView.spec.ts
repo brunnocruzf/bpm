@@ -6,6 +6,8 @@ import FlowEditorView from './FlowEditorView.vue'
 const notify = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }))
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
 vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: () => true, meta: { categories: [], groups: [] }, groupName: (k: string) => k }) }))
+const tourState = vi.hoisted(() => ({ running: false, partId: null as number | null, example: null as null | { flowKey: string | null }, index: 0, startPart: vi.fn() }))
+vi.mock('@/tour/useTour', () => ({ useTour: () => tourState }))
 const local = vi.hoisted(() => ({ saved: [] as unknown[], stored: null as unknown, deleted: [] as string[] }))
 vi.mock('@/composables/localDrafts', () => ({
   localDraftKey: (u: string, f: string, v: number) => `${u}:${f}:${v}`,
@@ -129,6 +131,18 @@ describe('editor de fluxos: edição exclusiva', () => {
     const bar = w.find('.editor-bar').text()
     expect(bar).toContain('Descartar rascunho')
     expect(bar).not.toContain('Excluir fluxo')
+  })
+
+  it('exemplo do tour: esconde Publicar e ignora ?publish=1', async () => {
+    window.history.replaceState(null, '', '/flows/irr?publish=1')
+    try {
+      const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }), undefined, { flow: { tourExample: true } })
+      expect(w.find('.editor-head-actions').text()).not.toContain('Publicar')
+      expect(w.findComponent({ name: 'PublishDialog' }).props('visible')).toBe(false)
+      expect(vi.mocked(api).mock.calls.filter(([p]) => String(p).endsWith('/validate') || String(p).endsWith('/publish'))).toHaveLength(0)
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('versão publicada: Versão e Nova versão ao lado do título, sem a barra do rascunho', async () => {

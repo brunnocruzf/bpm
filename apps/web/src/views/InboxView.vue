@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import ExampleSeal from '@/components/tour/ExampleSeal.vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { REFRESH, tourBus } from '@/tour/bus'
 import { useRoute, useRouter } from 'vue-router'
 import Paginator from 'primevue/paginator'
 import { api, errorMessage } from '@/api/http'
@@ -246,6 +248,10 @@ function deleteView() {
   })
 }
 
+// Tour guiado: a tarefa do exemplo aparece alguns segundos depois do envio; o tour pede a recarga enquanto procura
+const reloadForTour = () => { void load() }
+tourBus.addEventListener(REFRESH, reloadForTour)
+onBeforeUnmount(() => tourBus.removeEventListener(REFRESH, reloadForTour))
 onMounted(async () => {
   await loadViews()
   const hasUrlState = Object.keys(route.query).some((k) => k === 'scope' || k in filters)
@@ -286,7 +292,7 @@ onMounted(async () => {
       <button v-if="viewDirty" class="tm-btn small primary" type="button" @click="saveViewChanges"><i class="pi pi-save" /> Salvar alterações</button>
     </span>
   </div>
-  <div class="tm-toolbar">
+  <div class="tm-toolbar" data-tour="tarefas-recursos">
     <div class="tm-toolbar-left">
       <select v-model="filters.flow" class="tm-select" aria-label="Fluxo">
         <option value="">Todos os fluxos</option>
@@ -343,9 +349,9 @@ onMounted(async () => {
       <tbody>
         <tr v-if="loading && !tasks.length"><td :colspan="colspan" class="tm-empty">Carregando...</td></tr>
         <tr v-else-if="!tasks.length"><td :colspan="colspan"><div class="tm-empty"><div class="tm-empty-icon"><i class="pi pi-inbox" /></div><strong>Nada por aqui</strong>Não há tarefas neste filtro.</div></td></tr>
-        <tr v-for="t in tasks" :key="t.id" class="clickable" :class="{ sel: selectedIds.has(t.id) }" @click="router.push({ name: 'task', params: { id: t.id } })">
+        <tr v-for="t in tasks" :key="t.id" class="clickable" :data-tour="t.tourExample && /avaliar/i.test(t.name) ? 'tarefa-abrir' : undefined" :data-tour-group="t.tourExample ? t.candidateGroupName ?? undefined : undefined" :class="{ sel: selectedIds.has(t.id) }" @click="router.push({ name: 'task', params: { id: t.id } })">
           <td v-if="bulkEnabled" class="ck" @click.stop><input type="checkbox" :checked="selectedIds.has(t.id)" :aria-label="`Selecionar ${t.instance?.number}`" @change="toggleOne(t.id, ($event.target as HTMLInputElement).checked)" /></td>
-          <td><div class="tm-strong">{{ t.instance?.number }}</div><div class="tm-flow-sub">{{ t.instance?.flowName }}</div></td>
+          <td><div class="tm-strong">{{ t.instance?.number }} <ExampleSeal v-if="t.tourExample" /></div><div class="tm-flow-sub">{{ t.instance?.flowName }}</div></td>
           <td class="tm-strong">{{ t.name }}<div v-if="t.simpleApproval" class="tm-flow-sub"><span class="tm-pill neutral" style="font-size:10px">Aprovação simples</span></div><div v-if="t.approval" class="tm-flow-sub"><span class="tm-pill brand" style="font-size:10px">{{ t.approval.label }}</span></div></td>
           <td>{{ t.candidateGroupName ?? 'Responsável direto' }}<div class="tm-flow-sub">{{ t.assignee?.name ?? 'Não assumida' }}</div></td>
           <td>{{ t.instance?.requesterName }}<div class="tm-flow-sub">{{ t.instance?.requesterArea }}</div></td>

@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/http'
+import ExampleSeal from '@/components/tour/ExampleSeal.vue'
+import { useTour } from '@/tour/useTour'
 import type { CatalogItem } from '@/api/types'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
@@ -98,12 +100,23 @@ async function unarchive(f: CatalogItem, event?: Event) {
 }
 
 let loadId = 0
+const tour = useTour()
+async function tourExampleItem(): Promise<CatalogItem | null> {
+  const ex = tour.example
+  if (!ex || ex.status !== 'ready' || !ex.flowKey) return null
+  try {
+    const res = await api<{ flow: CatalogItem }>(`/flows/${ex.flowKey}`)
+    return { ...res.flow, category: 'Compras', tourExample: true, canStart: true, pinned: false, archived: null }
+  } catch { return null }
+}
 async function load() {
   const id = ++loadId
   loading.value = true
   try {
     const result = await api<{ data: CatalogItem[] }>('/catalog/processes', showArchived.value ? { query: { includeArchived: 1 } } : undefined)
-    if (id === loadId) items.value = result.data
+    // Tour guiado (N30): o exemplo da pessoa não vem do catálogo; entra aqui, marcado, para o passo "Inicie a Homologação"
+    const example = await tourExampleItem()
+    if (id === loadId) items.value = example ? [example, ...result.data.filter((f) => f.key !== example.key)] : result.data
   } catch (e) {
     if (id === loadId) notify.error(e)
   } finally {
@@ -147,6 +160,8 @@ function discardStartDraft(f: CatalogItem) {
 watch(() => route.query.category, (c) => { category.value = (c as string) || 'Todas' })
 watch(category, (c) => { if ((route.query.category || 'Todas') !== c) router.replace({ query: { ...route.query, category: c === 'Todas' ? undefined : c } }) })
 watch(showArchived, load)
+// Tour guiado: o exemplo da pessoa entra (ou sai) da lista quando é criado ou removido
+watch(() => [tour.example?.status, tour.example?.flowKey], () => { void load() })
 onMounted(load)
 
 // abaixo de 1280 px a coluna Área e a coluna Em edição por somem (viram linhas dentro da célula) e as ações se agrupam
@@ -267,11 +282,11 @@ function versionStatus(f: CatalogItem) {
         <tr :class="{ 'flow-archived': f.archived }" :data-flow-key="f.key">
           <td>
             <div class="tm-flow-cell">
-              <button v-if="!f.archived" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><i class="pi pi-thumbtack" aria-hidden="true" /></button>
+              <button v-if="!f.archived && !f.tourExample" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><i class="pi pi-thumbtack" aria-hidden="true" /></button>
               <span v-else class="flow-pin-spacer" aria-hidden="true" />
               <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
               <div class="flow-text">
-                <div class="tm-flow-title ell" :title="f.name">{{ f.name }}</div>
+                <div class="tm-flow-title ell" :title="f.name">{{ f.name }} <ExampleSeal v-if="f.tourExample" /></div>
                 <div class="tm-flow-sub ell">{{ wide ? '' : `${f.category} · ` }}{{ f.description || instancesText(f) }}</div>
               </div>
             </div>
@@ -306,13 +321,13 @@ function versionStatus(f: CatalogItem) {
           <td>
             <div class="acts">
               <button v-if="f.archived && session.can('admin')" class="tm-btn small" type="button" :disabled="unarchiving.has(f.key)" @click="unarchive(f, $event)"><i :class="unarchiving.has(f.key) ? 'pi pi-spinner pi-spin' : 'pi pi-undo'" aria-hidden="true" /> Desarquivar</button>
-              <RouterLink v-else-if="!f.archived && f.canStart" class="tm-btn small primary" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
+              <RouterLink v-else-if="!f.archived && f.canStart" class="tm-btn small primary" :data-tour="f.tourExample ? 'catalogo-exemplo-iniciar' : undefined" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
               <template v-if="wide">
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
                 <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
               </template>
               <button v-else-if="f.publishedVersion" class="tm-btn small icon" aria-label="Mais ações" aria-haspopup="true" v-tooltip.top="'Mais ações'" @click="openMore($event, f)"><i class="pi pi-ellipsis-h" aria-hidden="true" /></button>
-              <RouterLink v-if="session.can('design') || session.can('publish')" class="tm-btn small icon" :to="{ name: 'flow-editor', params: { flowKey: f.key } }" v-tooltip.top="'Editar fluxo'" aria-label="Editar fluxo"><i class="pi pi-pencil" /></RouterLink>
+              <RouterLink v-if="session.can('design') || session.can('publish')" class="tm-btn small icon" :data-tour="f.tourExample ? 'catalogo-exemplo-abrir' : undefined" :to="{ name: 'flow-editor', params: { flowKey: f.key } }" v-tooltip.top="'Editar fluxo'" aria-label="Editar fluxo"><i class="pi pi-pencil" /></RouterLink>
               <button v-if="session.can('design') && !f.publishedVersion && !f.instances" class="tm-btn small icon danger" v-tooltip.top="'Excluir fluxo em rascunho'" :aria-label="`Excluir fluxo ${f.name}`" @click="deleting = f"><i class="pi pi-trash" /></button>
             </div>
           </td>

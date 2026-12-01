@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExampleSeal from '@/components/tour/ExampleSeal.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Paginator from 'primevue/paginator'
@@ -117,7 +118,7 @@ onMounted(async () => {
   </div>
   <div class="tm-tabbar" role="tablist" aria-label="Visão do acompanhamento">
     <button class="tm-tab" :class="{ active: monitorTab === 'requests' }" role="tab" :aria-selected="monitorTab === 'requests'" @click="monitorTab = 'requests'">Solicitações</button>
-    <button class="tm-tab" :class="{ active: monitorTab === 'performance' }" role="tab" :aria-selected="monitorTab === 'performance'" @click="monitorTab = 'performance'">Desempenho</button>
+    <button class="tm-tab" :class="{ active: monitorTab === 'performance' }" role="tab" data-tour="acompanhar-desempenho" :aria-selected="monitorTab === 'performance'" @click="monitorTab = 'performance'">Desempenho</button>
   </div>
   <template v-if="monitorTab === 'performance'">
     <div class="performance-filters">
@@ -236,8 +237,8 @@ onMounted(async () => {
       <tbody>
         <tr v-if="loading && !items.length"><td colspan="9" class="tm-empty">Carregando...</td></tr>
         <tr v-else-if="!items.length"><td colspan="9"><div class="tm-empty"><strong>Nenhuma solicitação</strong>Ajuste os filtros ou abra uma nova pelo catálogo.</div></td></tr>
-        <tr v-for="i in items" :key="i.id" class="clickable" @click="router.push({ name: 'instance', params: { id: i.id } })">
-          <td><div class="tm-strong">{{ i.number }}</div><div class="tm-flow-sub">{{ i.flow.name }}</div></td>
+        <tr v-for="i in items" :key="i.id" class="clickable" :data-tour="i.tourExample ? 'acompanhar-abrir' : undefined" @click="router.push({ name: 'instance', params: { id: i.id } })">
+          <td><div class="tm-strong">{{ i.number }} <ExampleSeal v-if="i.tourExample" /></div><div class="tm-flow-sub">{{ i.flow.name }}</div></td>
           <td>{{ i.requesterName }}</td>
           <td>{{ i.requesterArea ?? '—' }}</td>
           <td>{{ fmtDateTime(i.startedAt) }}</td>

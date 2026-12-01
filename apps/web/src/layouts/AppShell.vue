@@ -12,6 +12,10 @@ import { useNotify } from '@/composables/notify'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
 import GlobalSearch from '@/components/GlobalSearch.vue'
 import { canOpen } from '@/permissions'
+import { useTour } from '@/tour/useTour'
+import { CLOSE_MENU, OPEN_MENU, tourBus } from '@/tour/bus'
+import TourHelp from '@/components/tour/TourHelp.vue'
+import TourStrip from '@/components/tour/TourStrip.vue'
 
 const session = useSession()
 const notifications = useNotifications()
@@ -51,8 +55,17 @@ onMounted(() => {
   timer = window.setInterval(() => session.refreshCounters(), 30000)
   // sino em tempo real (ADR-0028): o WebSocket avisa na hora e o aviso na tela abre o destino; sem ele, consulta a cada 30 s
   notifications.start({ userId: session.me?.id, realtime: session.me?.realtime, one: notify.notification, many: notify.newNotifications })
+  // Tour guiado (N30): oferece diálogo ou faixa uma vez por sessão elegível
+  const tour = useTour()
+  tour.attach(router)
+  void tour.init()
 })
-onBeforeUnmount(() => { window.clearInterval(timer); notifications.stop() })
+// Tour guiado: em janela média o menu lateral está recolhido; o tour o abre quando o próximo alvo é um item dele
+const openMenuForTour = () => { sidebarOpen.value = true }
+const closeMenuForTour = () => { sidebarOpen.value = false }
+tourBus.addEventListener(OPEN_MENU, openMenuForTour)
+tourBus.addEventListener(CLOSE_MENU, closeMenuForTour)
+onBeforeUnmount(() => { window.clearInterval(timer); notifications.stop(); tourBus.removeEventListener(OPEN_MENU, openMenuForTour); tourBus.removeEventListener(CLOSE_MENU, closeMenuForTour) })
 watch(() => route.fullPath, () => { sidebarOpen.value = false })
 </script>
 
@@ -69,9 +82,9 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
         </template>
       </RouterLink>
     </div>
-    <GlobalSearch />
+    <GlobalSearch data-tour="busca-global" />
     <div class="tm-top-actions">
-      <NotificationBell />
+      <NotificationBell data-tour="sino" />
       <div class="tm-user-name"><strong>{{ session.me?.name }}</strong>{{ session.me?.groups.map((g) => g.name).join(', ') || session.me?.area }}</div>
       <button class="tm-avatar" :title="methodLabel" :aria-label="`Menu de ${session.me?.name ?? 'usuário'}`" @click="(e) => userMenu.toggle(e)"><img v-if="session.photoUrl" :src="session.photoUrl" alt="" class="tm-avatar-img" /><template v-else>{{ session.initials }}</template></button>
       <Menu ref="userMenu" :model="menuItems" popup />
@@ -92,11 +105,11 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
     <aside class="tm-sidebar" :class="{ open: sidebarOpen }">
       <nav>
         <div class="tm-side-label">Espaço de trabalho</div>
-        <RouterLink class="tm-side-item" :class="{ active: route.name === 'catalog' }" :to="{ name: 'catalog' }"><i class="pi pi-th-large" />Catálogo de fluxos</RouterLink>
-        <RouterLink class="tm-side-item" :class="{ active: route.name === 'inbox' || route.name === 'task' }" :to="{ name: 'inbox' }">
+        <RouterLink class="tm-side-item" data-tour="menu-catalogo" :class="{ active: route.name === 'catalog' }" :to="{ name: 'catalog' }"><i class="pi pi-th-large" />Catálogo de fluxos</RouterLink>
+        <RouterLink class="tm-side-item" data-tour="menu-minhas-tarefas" :class="{ active: route.name === 'inbox' || route.name === 'task' }" :to="{ name: 'inbox' }">
           <i class="pi pi-inbox" />Minhas tarefas<span v-if="session.me?.counters.openTasks" class="tm-side-count">{{ session.me.counters.openTasks }}</span>
         </RouterLink>
-        <RouterLink class="tm-side-item" :class="{ active: route.name === 'monitor' || route.name === 'instance' }" :to="{ name: 'monitor' }"><i class="pi pi-eye" />Acompanhar</RouterLink>
+        <RouterLink class="tm-side-item" data-tour="menu-acompanhar" :class="{ active: route.name === 'monitor' || route.name === 'instance' }" :to="{ name: 'monitor' }"><i class="pi pi-eye" />Acompanhar</RouterLink>
       </nav>
       <nav>
         <div class="tm-side-label">
@@ -104,26 +117,27 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
           <button v-if="session.can('settingsManage')" type="button" class="tm-side-label-action" title="Nova área" aria-label="Adicionar área" @click="newCategoryOpen = true"><i class="pi pi-plus-circle" aria-hidden="true" /></button>
         </div>
         <RouterLink class="tm-side-item tm-side-sub" :class="{ active: activeCategory === 'Todas' }" :to="{ name: 'catalog' }"><i class="pi pi-folder" />Todas</RouterLink>
-        <RouterLink v-for="c in categories" :key="c" class="tm-side-item tm-side-sub" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" />{{ c }}</RouterLink>
+        <RouterLink v-for="c in categories" :key="c" class="tm-side-item tm-side-sub" :data-tour="c === 'Compras' ? 'menu-area-compras' : undefined" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" />{{ c }}</RouterLink>
       </nav>
-      <nav v-if="canSee('reports') || canSee('audit')">
+      <nav v-if="canSee('reports') || canSee('audit')" data-tour="menu-analise">
         <div class="tm-side-label">Análise</div>
         <RouterLink v-if="canSee('reports')" class="tm-side-item" :class="{ active: route.name === 'reports' }" :to="{ name: 'reports' }"><i class="pi pi-chart-bar" />Relatórios</RouterLink>
         <RouterLink v-if="canSee('audit')" class="tm-side-item" :class="{ active: route.name === 'audit' }" :to="{ name: 'audit' }"><i class="pi pi-shield" />Auditoria</RouterLink>
       </nav>
       <nav v-if="canSee('admin-groups') || canSee('admin-integrations') || canSee('admin-decision-tables')">
         <div class="tm-side-label">Administração</div>
-        <RouterLink v-if="canSee('admin-groups')" class="tm-side-item" :class="{ active: route.name === 'admin-groups' }" :to="{ name: 'admin-groups' }"><i class="pi pi-users" />Usuários e grupos</RouterLink>
-        <RouterLink v-if="canSee('admin-integrations')" class="tm-side-item" :class="{ active: route.name === 'admin-integrations' }" :to="{ name: 'admin-integrations' }"><i class="pi pi-sitemap" />Integrações e entregas</RouterLink>
-        <RouterLink v-if="canSee('admin-decision-tables')" class="tm-side-item" :class="{ active: route.name === 'admin-decision-tables' || route.name === 'admin-decision-table-detail' }" :to="{ name: 'admin-decision-tables' }"><i class="pi pi-table" />Regras de decisão</RouterLink>
+        <RouterLink v-if="canSee('admin-groups')" class="tm-side-item" data-tour="menu-usuarios-grupos" :class="{ active: route.name === 'admin-groups' }" :to="{ name: 'admin-groups' }"><i class="pi pi-users" />Usuários e grupos</RouterLink>
+        <RouterLink v-if="canSee('admin-integrations')" class="tm-side-item" data-tour="menu-integracoes" :class="{ active: route.name === 'admin-integrations' }" :to="{ name: 'admin-integrations' }"><i class="pi pi-sitemap" />Integrações e entregas</RouterLink>
+        <RouterLink v-if="canSee('admin-decision-tables')" class="tm-side-item" data-tour="menu-regras" :class="{ active: route.name === 'admin-decision-tables' || route.name === 'admin-decision-table-detail' }" :to="{ name: 'admin-decision-tables' }"><i class="pi pi-table" />Regras de decisão</RouterLink>
       </nav>
       <nav v-if="canSee('settings')" aria-label="Configurações">
         <div class="tm-side-label">Configurações</div>
-        <RouterLink class="tm-side-item" :class="{ active: String(route.name ?? '').startsWith('settings') }" :to="{ name: 'settings' }"><i class="pi pi-cog" />Configurações</RouterLink>
+        <RouterLink class="tm-side-item" data-tour="menu-configuracoes" :class="{ active: String(route.name ?? '').startsWith('settings') }" :to="{ name: 'settings' }"><i class="pi pi-cog" />Configurações</RouterLink>
       </nav>
       <nav aria-label="Ajuda">
         <div class="tm-side-label">Ajuda</div>
-        <RouterLink class="tm-side-item" :class="{ active: String(route.name ?? '').startsWith('docs-knowledge') }" :to="{ name: 'docs-knowledge-home' }">
+        <TourHelp />
+        <RouterLink class="tm-side-item" data-tour="menu-base-conhecimento" :class="{ active: String(route.name ?? '').startsWith('docs-knowledge') }" :to="{ name: 'docs-knowledge-home' }">
           <i class="pi pi-book" />Base de conhecimento
         </RouterLink>
       </nav>
@@ -135,6 +149,7 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
     </aside>
     <main class="tm-main">
       <div class="tm-page">
+        <TourStrip />
         <RouterView :key="route.path" />
       </div>
       <footer class="tm-footer">

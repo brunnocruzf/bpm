@@ -36,6 +36,9 @@ import AgentButton from '@/components/agent/AgentButton.vue'
 import AgentDrawer from '@/components/agent/AgentDrawer.vue'
 import ProposalDiagram from '@/components/agent/ProposalDiagram.vue'
 import ProposalFormPreview from '@/components/agent/ProposalFormPreview.vue'
+import ExampleSeal from '@/components/tour/ExampleSeal.vue'
+import { editorGesture } from '@/tour/bus'
+import { useTour } from '@/tour/useTour'
 import { agentButtonState } from '@/composables/aiAgent'
 import { useAgentChat } from '@/composables/useAgentChat'
 
@@ -83,8 +86,16 @@ const lock = useEditLock(computed(() => (isDraft.value ? base.value : null)), {
   onFreed: () => notify.info('Você pode começar a editar quando quiser.', 'O rascunho foi liberado'),
 })
 const editable = computed(() => isDraft.value && session.can('design') && lock.mine.value)
+const tour = useTour()
+watch(editable, (can, before) => {
+  if (can) editorGesture(flowKey.value, 'draft-ready')
+  else if (before && tour.running && tour.partId === 1 && tour.example?.flowKey === flowKey.value && tour.index > 3) {
+    // A edição expirada volta ao passo que ensina a retomá-la; nenhuma edição é assumida pelo tour.
+    void tour.startPart(1, true, '1.4')
+  }
+})
 // quem só publica (sem desenhar) publica um rascunho livre; o servidor decide
-const canPublishNow = computed(() => editable.value ? session.can('publish') : isDraft.value && !session.can('design') && session.can('publish') && !lock.edit.value?.holder)
+const canPublishNow = computed(() => !flow.value?.tourExample && (editable.value ? session.can('publish') : isDraft.value && !session.can('design') && session.can('publish') && !lock.edit.value?.holder))
 const readOnlyDraft = computed(() => isDraft.value && session.can('design') && !lock.mine.value)
 const showTakeover = ref(false)
 /** formulário que estava sem salvar quando a edição foi assumida por outra pessoa (para "Copiar JSON") */
@@ -809,6 +820,7 @@ async function validate(showToast = true) {
 }
 
 async function publish() {
+  if (flow.value?.tourExample) return
   if (!(await validate(false))) {
     notify.info('Corrija os problemas apontados antes de publicar.', 'Não foi possível publicar')
     return
@@ -828,6 +840,7 @@ const runningTests = ref(0)
 // N14: migração iniciada pela publicação (a faixa leva ao relatório)
 const migrationNotice = ref<{ id: string; total: number; toVersion: number } | null>(null)
 async function confirmPublish(opts: { migrate: boolean } = { migrate: false }) {
+  if (flow.value?.tourExample) return
   publishBlocked.value = null
   migrationNotice.value = null
   // recusada (inclusive pela segregação autor/publicador): nada muda, o rascunho local fica
@@ -858,7 +871,7 @@ function startDeployPoll() {
 
 async function newVersion() {
   const v: any = await mutate(() => api(`/definitions/${flowKey.value}/versions`, { method: 'POST' }), 'Novo rascunho criado a partir da última versão.')
-  if (v) load(v.version)
+  if (v) { await load(v.version); if (editable.value) editorGesture(flowKey.value, 'draft-ready') }
 }
 
 async function openLibrary() {
@@ -920,10 +933,15 @@ async function switchTab(t: typeof tab.value) {
   if (Object.keys(pending).length) void autosave()
   tab.value = t
   preview.value = false
+  await nextTick()
+  editorGesture(flowKey.value, `tab-${t}`)
 }
 
 async function selectStage(key: string) {
   selectedKey.value = key
+  await nextTick()
+  if (key === 'avaliar') editorGesture(flowKey.value, 'evaluation-selected')
+  if (key === version.value?.openingStageKey) editorGesture(flowKey.value, 'opening-selected')
 }
 
 onMounted(() => {
@@ -958,11 +976,11 @@ onBeforeUnmount(() => {
   </div>
 
   <!-- cabeçalho: título à esquerda, versão e passo final à direita; a barra do rascunho embaixo -->
-  <div v-if="version" class="editor-top">
+  <div v-if="version" class="editor-top" data-tour="editor-cabecalho">
     <div class="editor-title">
       <button class="tm-btn icon" aria-label="Voltar" @click="router.push('/')"><i class="pi pi-angle-left" /></button>
       <div class="editor-title-row">
-        <h1>{{ flow?.name }}</h1>
+        <h1>{{ flow?.name }}</h1><ExampleSeal v-if="flow?.tourExample" />
         <StatusPill kind="version" :status="version.status" :label="`${version.status === 'draft' ? 'Rascunho' : version.status === 'published' ? 'Publicado' : 'Substituída'} v${version.version}`" />
         <span v-if="flow?.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
         <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
@@ -982,13 +1000,13 @@ onBeforeUnmount(() => {
         <option v-for="v in versions" :key="v.version" :value="v.version">v{{ v.version }} · {{ v.status === 'draft' ? 'rascunho' : v.status === 'published' ? 'publicada' : 'substituída' }}</option>
       </select>
       <RouterLink v-if="flow?.publishedVersion" class="tm-btn" :to="{ name: 'flow-migrations', params: { flowKey: flow.key } }"><i class="pi pi-history" aria-hidden="true" /> Migrações</RouterLink>
-      <button v-if="canPublishNow" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" aria-hidden="true" /> Publicar</button>
-      <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" aria-hidden="true" /> Nova versão</button>
-      <button v-if="version.status !== 'draft' && flow?.hasDraft" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)"><i class="pi pi-pencil" aria-hidden="true" /> Abrir rascunho v{{ flow?.draftVersion }}</button>
+      <button v-if="canPublishNow && !flow?.tourExample" data-tour="editor-publicar" class="tm-btn primary" :disabled="busy" @click="publish"><i class="pi pi-send" aria-hidden="true" /> Publicar</button>
+      <button v-if="version.status !== 'draft' && session.can('design') && !flow?.hasDraft" data-tour="editor-nova-versao" class="tm-btn primary" :disabled="busy" @click="newVersion"><i class="pi pi-copy" aria-hidden="true" /> Nova versão</button>
+      <button v-if="version.status !== 'draft' && flow?.hasDraft" data-tour="editor-retomar" class="tm-btn" @click="load(flow?.draftVersion ?? undefined)"><i class="pi pi-pencil" aria-hidden="true" /> Abrir rascunho v{{ flow?.draftVersion }}</button>
     </div>
 
     <!-- barra do rascunho em uma linha só; "Mais" só aparece quando os botões não cabem -->
-    <div v-if="canTest" class="editor-bar-wrap">
+    <div v-if="canTest" class="editor-bar-wrap" data-tour="editor-barra">
       <div ref="bar" class="editor-bar">
         <div v-if="editable" class="tm-btn-group" role="group" aria-label="Ações do rascunho">
           <button class="tm-btn" :disabled="!pendingCount" aria-label="Salvar rascunho" @click="savePending().then((ok) => ok && notify.success('Rascunho salvo.'))"><i class="pi pi-save" aria-hidden="true" /><span class="bar-long">Salvar rascunho</span><span class="bar-short">Salvar</span><span v-if="pendingCount" class="tm-tab-count">{{ pendingCount }}</span></button>
@@ -1070,10 +1088,10 @@ onBeforeUnmount(() => {
     <i class="pi pi-lock" /><span>Versões publicadas são imutáveis (BPMN, etapas e formulários congelados, hash <code>{{ version.hash?.slice(0, 12) }}</code>). Para alterar, crie uma <b>nova versão</b>.</span>
   </div>
 
-  <div v-if="version" class="tm-tabbar">
-    <button class="tm-tab" :class="{ active: tab === 'stages' }" @click="switchTab('stages')">Etapas <span class="tm-tab-count">{{ version.stages.length }}</span></button>
-    <button class="tm-tab" :class="{ active: tab === 'forms' }" @click="switchTab('forms')">Formulários <span class="tm-tab-count">{{ humanStages.length }}</span></button>
-    <button class="tm-tab" :class="{ active: tab === 'diagram' }" @click="switchTab('diagram')">Diagrama BPMN<span v-if="diagramStack.canUndo" class="dirty-dot" role="img" aria-label="Alterações do diagrama ainda não aplicadas" title="Alterações do diagrama ainda não aplicadas" /></button>
+  <div v-if="version" class="tm-tabbar" data-tour="editor-abas">
+    <button data-tour="aba-etapas" class="tm-tab" :class="{ active: tab === 'stages' }" @click="switchTab('stages')">Etapas <span class="tm-tab-count">{{ version.stages.length }}</span></button>
+    <button data-tour="aba-formularios" class="tm-tab" :class="{ active: tab === 'forms' }" @click="switchTab('forms')">Formulários <span class="tm-tab-count">{{ humanStages.length }}</span></button>
+    <button data-tour="aba-diagrama" class="tm-tab" :class="{ active: tab === 'diagram' }" @click="switchTab('diagram')">Diagrama BPMN<span v-if="diagramStack.canUndo" class="dirty-dot" role="img" aria-label="Alterações do diagrama ainda não aplicadas" title="Alterações do diagrama ainda não aplicadas" /></button>
     <button class="tm-tab" :class="{ active: tab === 'settings' }" @click="switchTab('settings')">Configurações</button>
     <button class="tm-tab" :class="{ active: tab === 'history' }" @click="switchTab('history')"><i class="pi pi-history" aria-hidden="true" style="margin-right:5px;font-size:11px" />Histórico</button>
     <button v-if="canTest" class="tm-tab" :class="{ active: tab === 'tests' }" @click="switchTab('tests')"><i class="pi pi-bolt" aria-hidden="true" style="margin-right:5px;font-size:11px" />Testes<span v-if="testsCount !== null" class="tm-tab-count">{{ testsCount }}</span></button>

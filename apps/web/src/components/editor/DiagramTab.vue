@@ -7,6 +7,8 @@ import 'bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css'
 import '../diagram/diagram.scss'
 import '../diagram/diagram-view.scss'
 import { api } from '@/api/http'
+import { editorGesture } from '@/tour/bus'
+import { hasTourInsertion } from '@/tour/editor'
 import type { ValidationProblem, Version } from '@/api/types'
 import { useNotify } from '@/composables/notify'
 import { useSession } from '@/stores/session'
@@ -249,10 +251,14 @@ async function exportXml() {
 
 async function importXml(xml: string) {
   try {
+    const before = props.version
     const res = await api<{ summary: { created: string[]; removed: string[]; updated: number }; version: Version }>(`${base()}/bpmn/import`, { method: 'POST', body: { xml } })
     // aplicado: nada mais pendente, então a versão nova recarrega o desenho (o watch da lockVersion pula quem tem pendência)
     modified.value = false
     emit('imported', res.version)
+    if (hasTourInsertion(before, res.version)) {
+      editorGesture(props.flowKey, 'diagram-applied')
+    }
     const s = res.summary
     notify.success(`Diagrama aplicado: ${s.updated} etapa(s) atualizada(s), ${s.created.length} criada(s), ${s.removed.length} removida(s). Formulários foram preservados pelo ID BPMN.`)
   } catch (e) {
@@ -332,7 +338,7 @@ defineExpose({
 </script>
 
 <template>
-  <section :ref="(el) => (view.rootEl.value = el as HTMLElement)" class="tm-panel dg-root" @keydown.esc="onEsc">
+  <section :ref="(el) => (view.rootEl.value = el as HTMLElement)" class="tm-panel dg-root" data-tour="diagrama-area" @keydown.esc="onEsc">
     <div class="tm-panel-head">
       <div>
         <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }} · </span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>

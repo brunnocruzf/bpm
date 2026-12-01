@@ -167,9 +167,9 @@ function onDrawerKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="ed" :class="[mode, { collapsed }]">
+  <div class="ed" data-tour="formularios-visao" :class="[mode, { collapsed }]">
     <!-- 1: lista -->
-    <section class="tm-panel ed-list" :aria-label="mode === 'stages' ? 'Etapas do processo' : 'Formulários do fluxo'">
+    <section class="tm-panel ed-list" data-tour="etapas-lista" :aria-label="mode === 'stages' ? 'Etapas do processo' : 'Formulários do fluxo'">
       <div class="tm-panel-head">
         <div v-if="!collapsed" class="head-text">
           <div class="tm-panel-title"><span class="tm-col-step" aria-hidden="true">1</span>{{ mode === 'stages' ? 'Etapas do processo' : 'Formulários do fluxo' }}</div>
@@ -185,11 +185,11 @@ function onDrawerKey(e: KeyboardEvent) {
               <button v-for="a in STAGE_ADD" :key="a.type" class="add-btn" role="menuitem" @click="emit('add', a.type); railAddOpen = false"><i class="pi" :class="a.icon" aria-hidden="true" /> <span>{{ a.label }}</span></button>
             </div>
           </div>
-          <button v-for="s in railItems" :key="s.key" class="rail-item" :class="{ selected: s.key === selectedKey }" :title="s.name" :aria-label="s.name" :aria-current="s.key === selectedKey ? 'true' : undefined" @click="emit('select', s.key)">{{ railNumbers[s.key] }}</button>
+          <button v-for="s in railItems" :key="s.key" class="rail-item" :data-tour="s.key === 'avaliar' ? 'etapa-avaliar' : s.key === version.openingStageKey ? 'formulario-cadastro' : undefined" :class="{ selected: s.key === selectedKey }" :title="s.name" :aria-label="s.name" :aria-current="s.key === selectedKey ? 'true' : undefined" @click="emit('select', s.key)">{{ railNumbers[s.key] }}</button>
         </div>
         <StageList v-else-if="mode === 'stages'" class="list-bare" :stages="version.stages" :selected-key="selectedKey" :problems="problems" :editable="editable" @select="(k) => emit('select', k)" @add="(t) => emit('add', t)" @reorder="(k) => emit('reorder', k)" />
         <div v-else class="forms-list">
-          <button v-for="s in humanStages" :key="s.key" class="form-item" :class="{ selected: s.key === selectedKey }" :aria-current="s.key === selectedKey ? 'true' : undefined" @click="emit('select', s.key)">
+          <button v-for="s in humanStages" :key="s.key" class="form-item" :data-tour="s.key === version.openingStageKey ? 'formulario-cadastro' : undefined" :class="{ selected: s.key === selectedKey }" :aria-current="s.key === selectedKey ? 'true' : undefined" @click="emit('select', s.key)">
             <strong><i class="pi pi-file" aria-hidden="true" /> {{ s.form?.title }}</strong>
             <span>Etapa: {{ s.name }} · {{ s.form?.fieldCount ?? 0 }} campo(s){{ pending[s.form?.formKey ?? ''] ? ' · não salvo' : '' }}</span>
           </button>
@@ -256,7 +256,7 @@ function onDrawerKey(e: KeyboardEvent) {
     </section>
 
     <!-- 3: construtor -->
-    <section v-else-if="stage" class="tm-panel ed-builder" aria-label="Formulário">
+    <section v-else-if="stage" class="tm-panel ed-builder" data-tour="formulario-construtor" aria-label="Formulário">
       <template v-if="form">
         <div class="tm-panel-head">
           <div class="head-text">
@@ -278,6 +278,8 @@ function onDrawerKey(e: KeyboardEvent) {
               <FormRenderer :schema="pending[formKey] ?? schemas[formKey]" :flow-key="version.catalog.key" :version="version.version" preview />
             </div>
             <FormBuilderPanel
+              :flow-key="version.catalog.key"
+              :tour-opening="stage.key === version.openingStageKey"
               v-else
               :schema="pending[formKey] ?? schemas[formKey]"
               :form-key="builderKey"
@@ -301,7 +303,7 @@ function onDrawerKey(e: KeyboardEvent) {
 
     <!-- drawer do campo: montado sempre, só escondido -->
     <div v-show="fieldOpen" class="scrim" aria-hidden="true" />
-    <aside ref="drawerEl" class="drawer" :class="{ open: fieldOpen }" role="dialog" aria-modal="true" aria-labelledby="drawer-title" :aria-hidden="!fieldOpen" :inert="!fieldOpen" @keydown="onDrawerKey">
+    <aside ref="drawerEl" class="drawer" data-tour="campo-propriedades" :class="{ open: fieldOpen }" role="dialog" aria-modal="true" aria-labelledby="drawer-title" :aria-hidden="!fieldOpen" :inert="!fieldOpen" @keydown="onDrawerKey">
       <header class="drawer-head">
         <h2 id="drawer-title">Editar campo<template v-if="fieldTitle">: {{ fieldTitle }}</template><template v-if="fieldType"> · {{ fieldType }}</template></h2>
         <span class="drawer-actions">

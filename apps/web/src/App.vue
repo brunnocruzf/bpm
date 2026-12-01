@@ -3,6 +3,7 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useRouter } from 'vue-router'
 import { useNotifications } from '@/stores/notifications'
+import TourHost from '@/components/tour/TourHost.vue'
 
 const router = useRouter()
 const notifications = useNotifications()
@@ -20,4 +21,5 @@ function onToastClick({ originalEvent, message }: { originalEvent: Event; messag
   <Toast position="bottom-right" :on-click="onToastClick" />
   <ConfirmDialog />
   <RouterView />
+  <TourHost />
 </template>

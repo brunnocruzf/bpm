@@ -217,7 +217,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
         <StageHistory :entries="task.history" />
         <!-- separa as etapas anteriores do formulário desta tarefa -->
         <h2 v-if="task.history?.length" class="current-stage-title" style="margin:22px 0 10px;padding-top:16px;border-top:1px solid var(--line);color:#2c3e50;font-size:13px;font-weight:750">Etapa atual</h2>
-        <section class="tm-panel">
+        <section class="tm-panel" data-tour="tarefa-painel">
           <div class="tm-panel-head">
             <div><div class="tm-panel-title">{{ task.form?.title ?? 'Formulário' }}</div><div class="tm-panel-caption">{{ task.submission ? `Enviado por ${task.submission.authorName} em ${fmtDateTime(task.submission.createdAt)}` : 'Campos com * são obrigatórios' }}</div></div>
             <span v-if="task.draft && task.canWork" class="tm-pill amber">Rascunho carregado</span>
@@ -233,7 +233,7 @@ onBeforeUnmount(() => window.clearInterval(poll))
             <span class="tm-muted" style="font-size:11px">{{ draftSavedAt ? `Rascunho salvo ${fmtDateTime(draftSavedAt)}` : 'A validação definitiva é feita no servidor.' }}</span>
             <div class="tm-actions">
               <button class="tm-btn" @click="saveDraft"><i class="pi pi-save" /> Salvar rascunho</button>
-              <button class="tm-btn primary" :disabled="sending" @click="complete"><i class="pi pi-check" /> {{ task.approval ? 'Enviar resposta' : 'Concluir etapa' }}</button>
+              <button class="tm-btn primary" data-tour="tarefa-concluir" :disabled="sending" @click="complete"><i class="pi pi-check" /> {{ task.approval ? 'Enviar resposta' : 'Concluir etapa' }}</button>
             </div>
           </div>
         </section>

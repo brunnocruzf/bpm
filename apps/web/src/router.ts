@@ -4,6 +4,7 @@ import { auth } from './auth'
 import { useSession } from './stores/session'
 import { docsKnowledgeRoute } from './docsKnowledge/catalog'
 import { canOpen } from './permissions'
+import { useTour } from './tour/useTour'
 
 const routes: RouteRecordRaw[] = [
   // Base de conhecimento (/docs): pública, antes do layout autenticado. Substitui o portal estático de integrações
@@ -94,6 +95,10 @@ router.beforeEach(async (to) => {
     }
   }
   // conveniência de navegação: a autorização real é feita pela API (403/404); a mesma regra monta o menu
-  if (!canOpen(session.can, to)) return { name: 'not-found' }
+  if (!canOpen(session.can, to)) {
+    // Tour guiado: o dono abre a solicitação do próprio exemplo sem o perfil Iniciador (só no exemplo; a API continua decidindo)
+    if (to.name === 'flow-start' && useTour().example?.flowKey === to.params.flowKey) return true
+    return { name: 'not-found' }
+  }
   return true
 })

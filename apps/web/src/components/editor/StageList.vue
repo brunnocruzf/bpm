@@ -86,11 +86,11 @@ function toggleActions(where: 'top' | 'bottom') {
         <button v-for="a in ADD" :key="a.type" class="add-btn" @click="emit('add', a.type)"><i class="pi" :class="a.icon" aria-hidden="true" /> <span>{{ a.label }}</span></button>
       </div>
     </div>
-    <div class="stage-list">
+    <div class="stage-list" data-tour="etapas-lista">
       <button
         v-for="s in stages"
         :key="s.key"
-        class="step-card"
+        class="step-card" :data-tour="s.key === 'avaliar' ? 'etapa-avaliar' : undefined"
         :class="{ selected: s.key === selectedKey, over: overKey === s.key }"
         :draggable="editable && s.type !== 'start'"
         @click="emit('select', s.key)"

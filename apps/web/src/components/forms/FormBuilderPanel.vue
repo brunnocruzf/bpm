@@ -6,10 +6,13 @@ import { useSession } from '@/stores/session'
 import { clearRemoveConfirm, observeBuilder, removeMessage, setRemoveConfirm } from './builderWindow'
 import { Formio, builderOptions, setStrictEvaluation, setupFormio } from './formio'
 import { sanitizeForBuilder } from './formJson'
+import { editorGesture } from '@/tour/bus'
 
 const props = defineProps<{
   schema: FormSchema
   formKey: string
+  flowKey?: string
+  tourOpening?: boolean
   readOnly?: boolean
   /** onde abrir as propriedades do campo (aba "Campo" do editor); sem ele, abrem na janela do Form.io */
   editHost?: HTMLElement | null
@@ -58,6 +61,15 @@ async function create() {
   setStrictEvaluation(false)
   // o construtor avalia JavaScript do schema: ele entra sem o que executaria código (ver formJson.ts)
   const schema = clone({ ...props.schema, components: sanitizeForBuilder(props.schema.components ?? []).components })
+  const existingKeys = new Set<string>()
+  const collectKeys = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    const obj = value as Record<string, unknown>
+    if (typeof obj.key === 'string') existingKeys.add(obj.key)
+    Object.values(obj).forEach(collectKeys)
+  }
+  collectKeys(schema.components)
+  let editingNewText = false
   builder = await (Formio as any).builder(el.value, schema, builderOptions({ packages: session.meta?.formPackages }))
   stopObserving?.()
   stopObserving = observeBuilder(el.value)
@@ -66,6 +78,15 @@ async function create() {
   builder.on('saveComponent', notify)
   builder.on('removeComponent', notify)
   builder.on('updateComponent', notify)
+  builder.on('editComponent', (component: { type?: string; key?: string }) => {
+    editingNewText = !!props.tourOpening && component?.type === 'textfield' && !!component.key && !existingKeys.has(component.key)
+    if (props.flowKey && editingNewText) editorGesture(props.flowKey, 'field-opened')
+  })
+  builder.on('saveComponent', (component: { type?: string; label?: string; key?: string }, _original: unknown, _parent: unknown, _path: unknown, _index: unknown, isNew: boolean) => {
+    if (props.flowKey && editingNewText && isNew && component?.type === 'textfield' && component.label === 'Telefone de contato') editorGesture(props.flowKey, 'field-saved')
+    if (component.key) existingKeys.add(component.key)
+    editingNewText = false
+  })
   inlineEditing(builder.instance ?? builder)
 }
 
