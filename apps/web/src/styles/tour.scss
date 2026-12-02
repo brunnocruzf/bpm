@@ -5,10 +5,10 @@
 .tr-bubble { z-index: 1410 !important; }
 .tr-dialog { z-index: 1420 !important; }
 .tr-block { position: fixed; z-index: 1000; background: transparent; }
-.tr-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 25, 36, 0.58); }
+.tr-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 25, 36, 0.3); }
 .tr-spot {
   position: fixed; z-index: 1001; border-radius: 10px; pointer-events: none;
-  box-shadow: 0 0 0 9999px rgba(15, 25, 36, 0.58), 0 0 0 3px #fff, 0 0 0 6px var(--brand);
+  box-shadow: 0 0 0 9999px rgba(15, 25, 36, 0.3), 0 0 0 3px #fff, 0 0 0 6px var(--brand);
 }
 @keyframes tr-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .tr-spot::after { content: ''; position: absolute; inset: -9px; border-radius: 14px; border: 2px solid var(--brand); animation: tr-pulse 1.6s ease-in-out infinite; }
