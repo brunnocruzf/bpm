@@ -15,6 +15,7 @@ use App\Models\UserNotification;
 use App\Tour\TourExampleService;
 use App\Tour\TourService;
 use Database\Seeders\Blueprints\DemoFlows;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -308,5 +309,28 @@ class TourTest extends TestCase
         app(PublishService::class)->publish($real->latestVersion(), $this->dev('publisher'));
         $this->drainOutbox();
         $this->as('admin')->withHeader('Idempotency-Key', 'k-'.Str::random(12))->postJson('/api/v1/process-instances', ['flowKey' => 'homologacao_fornecedor', 'data' => []])->assertForbidden();
+    }
+
+    public function test_two_people_open_the_example_with_the_same_number_and_real_numbers_stay_unique(): void
+    {
+        $first = $this->open($this->example('cq'), 'cq');
+        $second = $this->open($this->example('gef'), 'gef');
+        $this->assertSame(['HF-T0001', 'HF-T0001'], [ProcessInstance::findOrFail($first)->number, ProcessInstance::findOrFail($second)->number]);
+        $this->assertNotSame($first, $second);
+
+        // "Refazer": remover e abrir de novo não colide com ninguém e volta ao número 1
+        $this->as('cq')->deleteJson('/api/v1/me/tour/example')->assertNoContent();
+        $again = $this->open($this->example('cq'), 'cq');
+        $this->assertSame('HF-T0001', ProcessInstance::findOrFail($again)->number);
+        $this->assertSame(2, ProcessInstance::where('number', 'HF-T0001')->count());
+
+        // a numeração oficial continua única no banco
+        $real = FlowBlueprint::create(DemoFlows::homologacaoFornecedor(), $this->dev('designer'), false);
+        app(PublishService::class)->publish($real->latestVersion(), $this->dev('publisher'));
+        $this->drainOutbox();
+        $realId = $this->open('homologacao_fornecedor', 'cq');
+        $copy = ProcessInstance::findOrFail($realId)->replicate();
+        $this->expectException(QueryException::class);
+        $copy->save();
     }
 }
