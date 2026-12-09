@@ -1038,7 +1038,6 @@ onBeforeUnmount(() => {
     <p class="tm-subtitle editor-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
     <!-- sempre no alto, à direita: qual versão está aberta e o passo final (publicar, nova versão ou voltar ao rascunho) -->
     <div class="editor-head-actions">
-      <AgentButton v-if="!canTest" ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
       <select class="tm-select" :value="version.version" aria-label="Versão" @change="load(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="v in versions" :key="v.version" :value="v.version">v{{ v.version }} · {{ v.status === 'draft' ? 'rascunho' : v.status === 'published' ? 'publicada' : 'substituída' }}</option>
       </select>
@@ -1057,8 +1056,6 @@ onBeforeUnmount(() => {
           <button v-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
         </div>
         <button v-else-if="canTest" class="tm-btn" :disabled="testBlocked || draftTest.phase.value !== 'idle'" :aria-busy="draftTest.phase.value !== 'idle'" :aria-label="testLabel" :aria-describedby="testBlocked ? 'test-hint' : undefined" @click="runTest"><i class="pi pi-bolt" aria-hidden="true" /><span class="bar-long">{{ testLabel }}</span><span class="bar-short">{{ testShort }}</span></button>
-        <AgentButton v-if="canTest" ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
-
 
         <template v-if="readOnlyDraft">
           <button v-if="lock.mode.value !== 'free'" class="tm-btn" :class="{ primary: lock.notifyWhenFree.value }" :aria-pressed="lock.notifyWhenFree.value" aria-label="Avisar quando liberar" @click="lock.notifyWhenFree.value = !lock.notifyWhenFree.value"><i class="pi pi-bell" aria-hidden="true" /><span class="bar-long">Avisar quando liberar</span><span class="bar-short">Avisar</span></button>
@@ -1308,6 +1305,9 @@ onBeforeUnmount(() => {
       <span class="tm-muted" style="font-size:11px">{{ status }}</span>
       <span class="tm-muted" style="font-size:11px">Versão {{ version.version }} · revisão {{ version.lockVersion }}</span>
     </div>
+
+    <!-- Agente: FAB no canto inferior direito, em qualquer modo do editor -->
+    <AgentButton ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
   </template>
   <div v-else class="tm-panel tm-empty">Carregando fluxo...</div>
 
