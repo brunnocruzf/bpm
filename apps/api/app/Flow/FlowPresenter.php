@@ -23,6 +23,7 @@ final class FlowPresenter
             'tourExample' => $c->isTourExample(),
             'category' => app(CatalogAreas::class)->effective($c->category),
             'description' => $c->description,
+            'icon' => $c->icon,
             'status' => $c->status,
             'archived' => $c->status === 'archived' ? ['at' => $c->archived_at?->toIso8601String(), 'by' => ['id' => $c->archived_by, 'name' => $c->archived_by_name]] : null,
             'instancePrefix' => $c->instance_prefix,

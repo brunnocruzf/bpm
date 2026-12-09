@@ -7,6 +7,7 @@ use App\Flow\CatalogAreas;
 use App\Flow\DraftEditLocks;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowFactory;
+use App\Flow\FlowIcons;
 use App\Flow\FlowPresenter;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
@@ -20,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class FlowController extends ApiController
 {
@@ -82,8 +84,9 @@ class FlowController extends ApiController
             'key' => ['nullable', 'string', 'max:64'],
             'category' => ['required', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:240'],
+            'icon' => ['nullable', 'string', Rule::in(FlowIcons::ALL)],
             'instancePrefix' => ['nullable', 'string', 'regex:/^[A-Za-z]{2,6}$/'],
-        ]);
+        ], $this->iconMessages());
         $catalog = $factory->create($data, $this->user());
         $version = $catalog->latestVersion();
 
@@ -183,6 +186,12 @@ class FlowController extends ApiController
         return $catalog;
     }
 
+    /** @return array<string,string> */
+    private function iconMessages(): array
+    {
+        return ['icon.in' => FlowIcons::MESSAGE, 'icon.string' => FlowIcons::MESSAGE];
+    }
+
     public function update(Request $request, string $key): JsonResponse
     {
         $this->requireRole('designer', 'admin');
@@ -197,7 +206,8 @@ class FlowController extends ApiController
             'requesterCanCancel' => ['sometimes', 'boolean'],
             'blockPublishOnFailingScenarios' => ['sometimes', 'boolean'],
             'calendarId' => ['sometimes', 'nullable', 'uuid', 'exists:business_calendar,id'],
-        ]);
+            'icon' => ['sometimes', 'nullable', 'string', Rule::in(FlowIcons::ALL)],
+        ], $this->iconMessages());
 
         return DB::transaction(function () use ($catalog, $data) {
             $areas = app(CatalogAreas::class);
@@ -206,7 +216,7 @@ class FlowController extends ApiController
             if (array_key_exists('category', $data)) {
                 $areas->validate($data['category'], $areas->effective($catalog->category));
             }
-            $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
+            $before = $catalog->only(['name', 'category', 'description', 'icon', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
             $catalog->fill(array_filter([
                 'name' => $data['name'] ?? null,
                 'category' => $data['category'] ?? null,
@@ -226,6 +236,9 @@ class FlowController extends ApiController
             }
             if (array_key_exists('calendarId', $data)) {
                 $catalog->calendar_id = $data['calendarId'];
+            }
+            if (array_key_exists('icon', $data)) {
+                $catalog->icon = $data['icon']; // propriedade do fluxo: não cria versão nem muda hash; null limpa
             }
             $catalog->save();
             AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);

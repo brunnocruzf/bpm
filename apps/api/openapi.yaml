@@ -293,6 +293,10 @@ components:
         lastRunAt: { type: string, nullable: true }
         blockPublishOnFailingScenarios: { type: boolean }
 
+    FlowIconId:
+      type: string
+      description: "Identificador Lucide (kebab-case) de uma lista fixa de 74, gravado em process_catalog.icon. Só o id é guardado; o front desenha o SVG. Ampliar é aditivo; nunca remover nem renomear um id gravado."
+      enum: [workflow, file-text, clipboard-list, clipboard-check, folder-open, inbox, send, mail, calendar-days, bell, star, flag, bookmark, tag, wallet, banknote, credit-card, receipt, landmark, piggy-bank, calculator, hand-coins, chart-no-axes-combined, badge-dollar-sign, shopping-cart, package, truck, warehouse, boxes, store, container, forklift, package-check, route, users, user-plus, user-check, id-card, briefcase, graduation-cap, heart-pulse, plane, building-2, umbrella, shield-check, badge-check, siren, hard-hat, flask-conical, search-check, scale, gavel, file-pen, lock-keyhole, laptop, server, wrench, settings, key-round, monitor, headset, bug, cpu, database, handshake, megaphone, target, leaf, factory, fuel, zap, gauge, hammer, lightbulb]
     UserNotification:
       type: object
       required: [id, type, title, reference, url, createdAt]
@@ -1407,7 +1411,7 @@ paths:
   /catalog/processes:
     get:
       summary: "Catálogo permitido ao usuário. Cada item traz `draftEditor` ({id, name, since, mine} ou null): quem está com a edição do rascunho (só para quem lê definições), e `startDraft` ({savedAt} ou null): o rascunho de abertura do próprio usuário naquele fluxo, para \"Continuar de onde parei\" (M08)"
-      description: "Itens incluem pinned (boolean pessoal) e archived (null ou {at: ISO 8601, by: {id, name}}). Arquivados ficam ocultos por padrão para todos; includeArchived=1 só tem efeito para admin. Em arquivados, canStart=false e startDraft=null. Ordem por categoria e nome preservada."
+      description: "Itens incluem icon (id Lucide de FlowIconId ou null; sem ícone o front usa workflow), pinned (boolean pessoal) e archived (null ou {at: ISO 8601, by: {id, name}}). Arquivados ficam ocultos por padrão para todos; includeArchived=1 só tem efeito para admin. Em arquivados, canStart=false e startDraft=null. Ordem por categoria e nome preservada."
       parameters: [{ name: includeArchived, in: query, schema: { type: integer, enum: [1] } }, { name: category, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }]
       responses: { '200': { description: OK } }
   /flows:
@@ -1425,6 +1429,7 @@ paths:
                 key: { type: [string, 'null'] }
                 category: { type: string }
                 description: { type: [string, 'null'] }
+                icon: { description: "Ícone do fluxo (opcional; ausente ou null cria sem ícone). Fora da lista: 422 errors.icon 'Ícone inválido.'", oneOf: [{ $ref: '#/components/schemas/FlowIconId' }, { type: 'null' }] }
                 instancePrefix: { type: [string, 'null'] }
       responses: { '201': { description: Criado }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /flows/{key}/archive:
@@ -1458,7 +1463,7 @@ paths:
   /flows/{key}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
     get: { summary: "Fluxo e versões. `flow.tourExample` (boolean; true no exemplo do tour, visível só ao dono; 404 para os demais; publicar o exemplo responde 409 tour_example_no_publish). `flow.archived` (null ou { at, by: { id, name } }) e `flow.openInstances` (solicitações reais em andamento; usado no aviso de arquivar). `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)", responses: { '200': { description: OK } } }
-    patch: { summary: "Atualiza dados, grupos iniciadores, `requesterCanCancel` e `calendarId` (a troca de calendário vale para tarefas novas; prazos existentes não são recalculados)", requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, category: { type: string }, description: { type: [string, 'null'] }, instancePrefix: { type: string }, initiatorGroups: { type: array, items: { type: string } }, requesterCanCancel: { type: boolean }, calendarId: { type: [string, 'null'], format: uuid } } } } } }, responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
+    patch: { summary: "Atualiza dados, `icon`, grupos iniciadores, `requesterCanCancel` e `calendarId` (a troca de calendário vale para tarefas novas; prazos existentes não são recalculados). `icon`: ausente não muda, null limpa, fora da lista 422 errors.icon. Trocar o ícone não cria versão, não muda hash e não toca o engine; a auditoria flow.updated registra a troca", requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, category: { type: string }, description: { type: [string, 'null'] }, icon: { oneOf: [{ $ref: '#/components/schemas/FlowIconId' }, { type: 'null' }] }, instancePrefix: { type: string }, initiatorGroups: { type: array, items: { type: string } }, requesterCanCancel: { type: boolean }, calendarId: { type: [string, 'null'], format: uuid } } } } } }, responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
     delete:
       summary: "Exclui fluxo NUNCA publicado (só rascunho, sem solicitações); confirmação ?confirm=<identificador>. Publicado → 409 flow_published"
       parameters: [{ name: confirm, in: query, required: true, schema: { type: string } }]

@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $category
  * @property string|null $description
+ * @property string|null $icon identificador Lucide da lista fixa de App\Flow\FlowIcons
  * @property Carbon|null $archived_at
  * @property string|null $archived_by
  * @property string|null $archived_by_name
@@ -37,7 +38,7 @@ class ProcessCatalog extends Model
 
     protected $table = 'process_catalog';
 
-    protected $fillable = ['key', 'name', 'category', 'description', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id', 'tour_owner_id'];
+    protected $fillable = ['key', 'name', 'category', 'description', 'icon', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id', 'tour_owner_id'];
 
     protected function casts(): array
     {

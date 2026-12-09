@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class FlowFactory
 {
-    /** @param array{name:string,key?:?string,category:string,description?:?string,instancePrefix?:?string} $input */
+    /** @param array{name:string,key?:?string,category:string,description?:?string,icon?:?string,instancePrefix?:?string} $input */
     public function create(array $input, User $user): ProcessCatalog
     {
         $key = $input['key'] ?? null;
@@ -52,6 +52,7 @@ class FlowFactory
                 'name' => $input['name'],
                 'category' => $input['category'],
                 'description' => $input['description'] ?? null,
+                'icon' => $input['icon'] ?? null,
                 'status' => 'active',
                 'instance_prefix' => strtoupper($input['instancePrefix'] ?? '') ?: Keys::instancePrefix($input['name']),
                 'created_by' => $user->id,
