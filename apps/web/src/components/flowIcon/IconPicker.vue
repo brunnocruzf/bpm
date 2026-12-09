@@ -24,6 +24,8 @@ const panelId = `${uid}-panel`
 const labelId = `${uid}-label`
 const open = ref(false)
 const query = ref('')
+/** filtro "Grupo de ícones": vazio = Todos os grupos; não muda o ícone escolhido */
+const groupFilter = ref('')
 const focusId = ref<string | null>(null)
 const root = ref<HTMLElement | null>(null)
 const toggle = ref<HTMLButtonElement | null>(null)
@@ -46,18 +48,24 @@ const buttonLabel = computed(() => {
 })
 
 const searching = computed(() => query.value.trim().length > 0)
-const results = computed(() => searchFlowIcons(query.value))
+const results = computed(() => searchFlowIcons(query.value, groupFilter.value || null))
 /** o grupo do ícone atual vai no topo (sem ícone, "Geral" já é o primeiro) */
 const groups = computed(() => {
+  if (groupFilter.value) return FLOW_ICON_GROUPS.filter((g) => g.id === groupFilter.value)
   const first = flowIconGroupId(current.value)
   if (!first) return FLOW_ICON_GROUPS
   return [...FLOW_ICON_GROUPS.filter((g) => g.id === first), ...FLOW_ICON_GROUPS.filter((g) => g.id !== first)]
 })
-const resultsText = computed(() => {
-  const n = results.value.length
+const groupLabel = computed(() => FLOW_ICON_GROUPS.find((g) => g.id === groupFilter.value)?.label ?? '')
+const plural = (n: number) => `${n} ${n === 1 ? 'ícone' : 'ícones'}`
+/** anúncio para o leitor de tela: busca com resultado (a linha visível), ou o total do grupo filtrado. Sem resultado, quem fala é o bloco "Nenhum ícone…". */
+const statusText = computed(() => {
   const q = query.value.trim()
-  return n ? `${n} ${n === 1 ? 'ícone' : 'ícones'} para “${q}”` : `Nenhum ícone para “${q}”.`
+  if (searching.value) return results.value.length ? `${plural(results.value.length)} para “${q}”${groupLabel.value ? ` no grupo ${groupLabel.value}` : ''}` : ''
+  return groupLabel.value ? `${plural(groups.value[0]?.icons.length ?? 0)} no grupo ${groupLabel.value}` : ''
 })
+/** busca sem resultado: com grupo ativo diz que o grupo está filtrando (senão parece que o ícone não existe) */
+const emptyTitle = computed(() => (groupLabel.value ? `Nenhum ícone para “${query.value.trim()}” no grupo ${groupLabel.value}.` : 'Nenhum ícone encontrado.'))
 
 async function openPanel() {
   open.value = true
@@ -68,6 +76,7 @@ async function openPanel() {
 function closePanel(returnFocus = true) {
   open.value = false
   query.value = ''
+  groupFilter.value = ''
   if (returnFocus) nextTick(() => toggle.value?.focus())
 }
 function onToggle() {
@@ -128,14 +137,23 @@ function onGridKeydown(e: KeyboardEvent, list: FlowIconEntry[], index: number) {
     </div>
     <div v-if="open" :id="panelId" class="ip" role="group" aria-label="Escolher ícone" @keydown="onPanelKeydown">
       <div class="ip-search">
-        <i class="pi pi-search" aria-hidden="true" />
-        <input ref="search" v-model="query" type="search" placeholder="Buscar ícone (ex.: caminhão, contrato)" aria-label="Buscar ícone" autocomplete="off" />
+        <div class="sw">
+          <i class="pi pi-search" aria-hidden="true" />
+          <input ref="search" v-model="query" type="search" placeholder="Buscar ícone (ex.: caminhão, contrato)" aria-label="Buscar ícone" autocomplete="off" />
+        </div>
+        <select v-model="groupFilter" class="ip-group" aria-label="Grupo de ícones">
+          <option value="">Todos os grupos</option>
+          <option v-for="g in FLOW_ICON_GROUPS" :key="g.id" :value="g.id">{{ g.label }}</option>
+        </select>
       </div>
-      <div v-if="searching" class="ip-live" role="status">{{ resultsText }}</div>
-      <div v-if="searching && !results.length" class="ip-empty">
+      <div v-if="statusText" :class="searching ? 'ip-live' : 'tm-sr-only'" role="status">{{ statusText }}</div>
+      <div v-if="searching && !results.length" class="ip-empty" role="status">
         <i class="pi pi-search" style="font-size:18px" aria-hidden="true" />
-        <span><b>Nenhum ícone encontrado.</b><br />Tente outra palavra, como o nome do setor ou do objeto do processo.</span>
-        <button type="button" class="tm-btn small" @click="query = ''; search?.focus()">Limpar busca</button>
+        <span><b>{{ emptyTitle }}</b><br />Tente outra palavra, como o nome do setor ou do objeto do processo.</span>
+        <span class="ip-empty-acts">
+          <button v-if="groupFilter" type="button" class="tm-btn small" @click="groupFilter = ''; search?.focus()">Ver todos os grupos</button>
+          <button type="button" class="tm-btn small" @click="query = ''; search?.focus()">Limpar busca</button>
+        </span>
       </div>
       <div v-else class="ip-scroll">
         <section v-if="searching">

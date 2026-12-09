@@ -14,9 +14,13 @@
 
 // painel que abre abaixo do campo, sem flutuar (não é cortado pelo diálogo)
 .ip { margin-top: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-soft); overflow: hidden; }
-.ip-search { position: relative; padding: 10px 10px 8px; }
-.ip-search i { position: absolute; left: 20px; top: 50%; margin-top: -5px; color: var(--muted-2); font-size: 12px; pointer-events: none; }
+.ip-search { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; }
+.ip-search .sw { position: relative; flex: 1; min-width: 0; }
+.ip-search i { position: absolute; left: 10px; top: 50%; margin-top: -6px; color: var(--muted-2); font-size: 12px; pointer-events: none; }
+.tm-field .ip-search .ip-group { width: 168px; flex: none; }
 .tm-field .ip-search input:not([type='checkbox']):not([type='radio']) { padding-left: 30px; }
+// telas estreitas: o filtro de grupo passa para a linha de baixo
+@media (max-width: 480px) { .ip-search { flex-wrap: wrap; } .tm-field .ip-search .ip-group { width: 100%; flex: 1 1 100%; } }
 .ip-scroll { max-height: 236px; overflow: auto; padding: 2px 10px 10px; }
 .ip-scroll section + section { margin-top: 10px; }
 .ip-scroll h4 { margin: 0 0 6px; color: #5b6b7b; font-size: 11px; font-weight: 750; letter-spacing: .02em; }
@@ -32,4 +36,5 @@
 .ip-foot b { color: #253648; }
 .ip-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 12px 30px; color: var(--muted); font-size: 12px; text-align: center; }
 .ip-empty b { color: #253648; }
+.ip-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ip-live { color: var(--muted); font-size: 11px; padding: 0 12px 6px; }
