@@ -2,6 +2,7 @@
 
 namespace App\Settings\Types;
 
+use App\Models\ProcessCatalog;
 use App\Models\User;
 use App\Settings\SettingType;
 use App\Support\ApiProblem;
@@ -52,8 +53,11 @@ class CategoriesSettings extends SettingType
         $clean = [];
         foreach ($items as $item) {
             $name = mb_substr(trim(strip_tags((string) $item)), 0, 40);
-            if ($name === '' || $name === self::FALLBACK) {
+            if ($name === '' || mb_strtolower($name) === mb_strtolower(self::FALLBACK)) {
                 continue;
+            }
+            if (mb_strtolower($name) === 'todas') {
+                throw ApiProblem::validation(['items' => ['Todas é um nome reservado.']]);
             }
             $clean[mb_strtolower($name)] ??= $name; // mantém a grafia da primeira ocorrência
         }
@@ -63,6 +67,11 @@ class CategoriesSettings extends SettingType
         }
         if ($errors) {
             throw ApiProblem::validation($errors);
+        }
+
+        $removed = array_diff($this->present($current)['items'], [...$clean, self::FALLBACK]);
+        if (ProcessCatalog::regular()->whereIn('category', $removed)->exists()) {
+            throw ApiProblem::conflict('Esta área tem fluxos. Use Excluir área e escolha um destino.', 'area_has_flows');
         }
 
         return ['items' => [...$clean, self::FALLBACK]];

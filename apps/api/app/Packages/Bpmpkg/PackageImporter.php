@@ -2,6 +2,7 @@
 
 namespace App\Packages\Bpmpkg;
 
+use App\Flow\CatalogAreas;
 use App\Flow\ConditionCompiler;
 use App\Flow\DraftEditLocks;
 use App\Flow\FlowGraph;
@@ -129,6 +130,8 @@ class PackageImporter
         }
 
         $result = DB::transaction(function () use ($pkg, $info, $target, $mode, $existing, $createGroups, $groupMap, $opMap, $forms, $by) {
+            $areas = app(CatalogAreas::class);
+            $areas->lock();
             foreach ($createGroups as $key => $name) {
                 BpmGroup::firstOrCreate(['key' => $key], ['name' => $name, 'description' => 'Criado pela importação do pacote; sem membros.']);
                 AuditLogger::record('group.created', 'bpm_group', $key, ['key' => $key, 'source' => 'package_import'], null, $by, context: ['object_name' => $name]);
@@ -137,7 +140,7 @@ class PackageImporter
                 $catalog = ProcessCatalog::create([
                     'key' => (string) ($target['key'] ?? $info['key']),
                     'name' => mb_substr((string) ($target['name'] ?? $info['name']), 0, 90),
-                    'category' => mb_substr((string) ($target['category'] ?? ($info['category'] ?? 'Geral')) ?: 'Geral', 0, 60),
+                    'category' => $areas->effective((string) ($target['category'] ?? ($info['category'] ?? ''))),
                     'description' => isset($info['description']) ? mb_substr((string) $info['description'], 0, 240) : null,
                     'status' => 'active',
                     'instance_prefix' => $this->prefix((string) ($target['prefix'] ?? ($info['prefix'] ?? '')), (string) $info['name']),

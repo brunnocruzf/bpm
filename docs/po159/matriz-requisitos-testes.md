@@ -188,4 +188,13 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | Telas: confirmação da restauração, chave, avisos, consulta periódica, manutenção | `RestoreDialog.spec.ts` · `RecoveryKeyDialog.spec.ts` · `BackupSettings.spec.ts` · `MaintenanceView.spec.ts` | ✅ |
 | Backup e restauração com conta real do Azure | Não executado (sem autorização) | ⏳ |
 
+## N31 — áreas do catálogo (2026-12-09)
+
+| Requisito | Testes | Estado |
+|---|---|---|
+| Excluir com destino, renomear, autorização, auditoria e rollback; preservar versões e solicitações | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Snapshot desatualizado recusa alteração; lista antiga não pode deixar fluxos órfãos; editor não revive área | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Normalizar legados em Outros sem mover exemplo do tour; contagens por estado | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Pacote com área desconhecida usa Outros | `ProcessPackageTest` | Implementado; execução registrada na entrega |
+
 Comandos: `php artisan test` (API) · `FLOWABLE_IT_URL=... php artisan test --testsuite=Integration` · `npm test` (web) · `node deploy/docker/tests/backup-e2e.mjs` · `node deploy/docker/tests/dr-linux-test.mjs <pasta> 28` · `deploy/docker/tests/docker-gate-test.sh`.

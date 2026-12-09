@@ -987,6 +987,76 @@ components:
         problems: { type: array, items: { type: string } }
         warnings: { type: array, items: { type: string } }
 paths:
+  /admin/catalog/areas:
+    get:
+      summary: Resumo das áreas (settings.manage)
+      description: |
+        Retorna data na ordem configurada, sem Outros; other representa Outros e legados fora da lista.
+        Cada item tem name, counts e snapshot opaco. other tem counts e snapshot.
+        counts contém total, published, building, archived, withDraft (inteiros).
+        published inclui publicados com rascunho; building significa nunca publicado e não arquivado;
+        published, building e archived são exclusivos; withDraft sobrepõe esses estados.
+        Exemplos do tour são excluídos. Snapshot cobre lista de áreas e identidade/estado dos fluxos.
+      responses:
+        '200': { description: '{data:[{name,counts,snapshot}],other:{counts,snapshot}}' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/catalog/areas/{area}/flows:
+    parameters:
+      - { name: area, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Fluxos da área, incluindo arquivados (settings.manage)
+      description: |
+        Aceita Outros. data contém {key,name,published:{version}|null,draft:{version}|null,building,archived}.
+        snapshot é o mesmo token opaco do resumo para este estado; counts acompanha a lista.
+      responses:
+        '200': { description: '{data:[...],counts:{...},snapshot:string}' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/catalog/areas/{area}:
+    parameters:
+      - { name: area, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Move fluxos e exclui área atomicamente (settings.manage)
+      description: |
+        Snapshot obrigatório obtido ao abrir a confirmação. Mudança na lista/fluxos retorna 409
+        area_changed com counts, flows e snapshot novos, sem mutação. Reconfirmar com o novo token.
+        422 area_last, area_reserved, destination_required ou destination_invalid. Outros e Todas são reservados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot, destination]
+              properties:
+                snapshot: { type: string }
+                destination: { type: [string, 'null'], description: Outra área ou Outros; null só sem fluxos. }
+      responses:
+        '200': { description: '{moved:integer,destination:string|null}' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    patch:
+      summary: Renomeia área e rótulo dos fluxos atomicamente (settings.manage)
+      description: |
+        409 area_changed como DELETE. name com até 40 caracteres, sem duplicata ignorando caixa,
+        sem Todas/Outros; 422 errors.name. POST /flows e PATCH /flows/{key} recusam área inexistente
+        com 422 errors.category; currentCategory (área atual do fluxo) só vem no PATCH e fica ausente no POST. PUT /admin/settings/categories
+        recusa remover área com fluxos com 409 area_has_flows. Pacote com área inexistente cai em Outros.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot, name]
+              properties:
+                snapshot: { type: string }
+                name: { type: string, maxLength: 40 }
+      responses:
+        '200': { description: '{moved:integer,name:string}' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /health:
     get: { security: [], summary: "Liveness e versão da release (version: X.Y.Z do SemVer, ou dev fora de um build de release; ADR-0023)", responses: { '200': { description: OK } } }
   /ready:

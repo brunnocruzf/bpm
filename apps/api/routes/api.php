@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Admin\AiAgentSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AuditController;
 use App\Http\Controllers\Api\V1\Admin\BackupController;
+use App\Http\Controllers\Api\V1\Admin\CatalogAreaController;
 use App\Http\Controllers\Api\V1\Admin\DecisionTableController;
 use App\Http\Controllers\Api\V1\Admin\DirectoryController;
 use App\Http\Controllers\Api\V1\Admin\GroupMembershipController;
@@ -332,6 +333,11 @@ Route::prefix('v1')->group(function () {
         Route::delete('admin/groups/{key}/members/{userId}', [GroupMembershipController::class, 'destroy'])->whereUuid('userId');
         Route::put('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'exclude'])->whereUuid('userId');
         Route::delete('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'restore'])->whereUuid('userId');
+
+        Route::get('admin/catalog/areas', [CatalogAreaController::class, 'index']);
+        Route::get('admin/catalog/areas/{area}/flows', [CatalogAreaController::class, 'flows']);
+        Route::delete('admin/catalog/areas/{area}', [CatalogAreaController::class, 'destroy']);
+        Route::patch('admin/catalog/areas/{area}', [CatalogAreaController::class, 'update']);
 
         // Configurações (settings.manage). Segredos são somente escrita.
         Route::prefix('admin/settings')->group(function () {

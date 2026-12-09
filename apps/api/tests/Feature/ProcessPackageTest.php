@@ -47,6 +47,16 @@ class ProcessPackageTest extends TestCase
         return $this->as($as)->get('/api/v1/definitions/compra/versions/'.$version.'/package');
     }
 
+    public function test_import_unknown_area_uses_others_and_explicit_existing_area_is_preserved(): void
+    {
+        $bytes = $this->export()->getContent();
+        $this->apply($bytes, ['mode' => 'new_flow', 'key' => 'area_legada', 'category' => 'Geral'])
+            ->assertCreated()->assertJsonPath('flow.category', 'Outros');
+        $this->assertSame('Outros', ProcessCatalog::where('key', 'area_legada')->firstOrFail()->category);
+        $this->apply($bytes, ['mode' => 'new_flow', 'key' => 'area_escolhida', 'category' => 'Financeiro'])
+            ->assertCreated()->assertJsonPath('flow.category', 'Financeiro');
+    }
+
     /** @return array<string,string> nome → conteúdo */
     private function entries(string $bytes): array
     {

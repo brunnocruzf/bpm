@@ -70,6 +70,6 @@ class ApiProblem extends RuntimeException
             'correlationId' => $correlationId,
             'errors' => $this->errors ?: null,
             ...$this->extra,
-        ], fn ($v) => $v !== null);
+        ], fn ($v, $key) => $v !== null || $key === 'currentCategory', ARRAY_FILTER_USE_BOTH);
     }
 }

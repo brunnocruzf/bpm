@@ -21,7 +21,7 @@ final class FlowPresenter
             'key' => $c->key,
             'name' => $c->name,
             'tourExample' => $c->isTourExample(),
-            'category' => $c->category,
+            'category' => app(CatalogAreas::class)->effective($c->category),
             'description' => $c->description,
             'status' => $c->status,
             'archived' => $c->status === 'archived' ? ['at' => $c->archived_at?->toIso8601String(), 'by' => ['id' => $c->archived_by, 'name' => $c->archived_by_name]] : null,
@@ -62,7 +62,7 @@ final class FlowPresenter
             'catalog' => [
                 'key' => $v->catalog->key,
                 'name' => $v->catalog->name,
-                'category' => $v->catalog->category,
+                'category' => app(CatalogAreas::class)->effective($v->catalog->category),
                 'description' => $v->catalog->description,
                 'instancePrefix' => $v->catalog->instance_prefix,
             ],

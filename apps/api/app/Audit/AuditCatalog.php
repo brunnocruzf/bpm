@@ -25,6 +25,8 @@ final class AuditCatalog
 
     /** @var array<string, array{0:string,1:string}> */
     public const EVENTS = [
+        'catalog.area_deleted' => ['settings', 'Área do catálogo excluída'],
+        'catalog.area_renamed' => ['settings', 'Área do catálogo renomeada'],
         // Definição
         'flow.created' => ['definition', 'Fluxo criado'],
         'flow.archived' => ['definition', 'Fluxo arquivado'],

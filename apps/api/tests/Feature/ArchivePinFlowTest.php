@@ -19,7 +19,7 @@ class ArchivePinFlowTest extends TestCase
     {
         parent::setUp();
         $this->seedIdentity();
-        $this->flow = app(FlowFactory::class)->create(['name' => 'Fluxo teste', 'key' => 'archive_test', 'category' => 'Teste'], $this->dev('designer'));
+        $this->flow = app(FlowFactory::class)->create(['name' => 'Fluxo teste', 'key' => 'archive_test', 'category' => 'Qualidade'], $this->dev('designer'));
         $version = $this->flow->latestVersion();
         $version->update(['status' => ProcessDefinitionVersion::STATUS_PUBLISHED, 'engine_definition_id' => 'test-engine']);
         $this->flow->update(['current_published_version_id' => $version->id]);

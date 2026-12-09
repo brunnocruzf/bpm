@@ -44,6 +44,9 @@ class FlowFactory
         }
 
         return DB::transaction(function () use ($input, $user, $key) {
+            $areas = app(CatalogAreas::class);
+            $areas->lock();
+            $areas->validate($input['category']);
             $catalog = ProcessCatalog::create([
                 'key' => $key,
                 'name' => $input['name'],

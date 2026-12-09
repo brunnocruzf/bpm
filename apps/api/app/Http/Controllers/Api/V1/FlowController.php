@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Audit\AuditDiff;
+use App\Flow\CatalogAreas;
 use App\Flow\DraftEditLocks;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowFactory;
@@ -12,6 +13,7 @@ use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\StartDraft;
 use App\Runtime\Access;
+use App\Settings\Types\CategoriesSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +37,11 @@ class FlowController extends ApiController
             $query->whereNotNull('current_published_version_id')->where('status', 'active');
         }
         if ($category = $request->query('category')) {
-            $query->where('category', $category);
+            if ($category === CategoriesSettings::FALLBACK) {
+                $query->whereNotIn('category', array_diff(app(CatalogAreas::class)->names(), [$category]));
+            } else {
+                $query->where('category', $category);
+            }
         }
         if ($q = trim((string) $request->query('q', ''))) {
             $query->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('description', 'like', "%$q%"));
@@ -192,30 +198,39 @@ class FlowController extends ApiController
             'blockPublishOnFailingScenarios' => ['sometimes', 'boolean'],
             'calendarId' => ['sometimes', 'nullable', 'uuid', 'exists:business_calendar,id'],
         ]);
-        $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
-        $catalog->fill(array_filter([
-            'name' => $data['name'] ?? null,
-            'category' => $data['category'] ?? null,
-            'instance_prefix' => isset($data['instancePrefix']) ? strtoupper($data['instancePrefix']) : null,
-        ], fn ($v) => $v !== null));
-        if (array_key_exists('description', $data)) {
-            $catalog->description = $data['description'];
-        }
-        if (array_key_exists('initiatorGroups', $data)) {
-            $catalog->initiator_groups = $data['initiatorGroups'] ?: null;
-        }
-        if (array_key_exists('requesterCanCancel', $data)) {
-            $catalog->requester_can_cancel = (bool) $data['requesterCanCancel']; // vale na hora, inclusive para solicitações em andamento (N01)
-        }
-        if (array_key_exists('blockPublishOnFailingScenarios', $data)) {
-            $catalog->block_publish_on_failing_scenarios = (bool) $data['blockPublishOnFailingScenarios']; // M04
-        }
-        if (array_key_exists('calendarId', $data)) {
-            $catalog->calendar_id = $data['calendarId'];
-        }
-        $catalog->save();
-        AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
 
-        return response()->json(['flow' => FlowPresenter::catalog($catalog)]);
+        return DB::transaction(function () use ($catalog, $data) {
+            $areas = app(CatalogAreas::class);
+            $areas->lock();
+            $catalog = ProcessCatalog::whereKey($catalog->id)->lockForUpdate()->firstOrFail();
+            if (array_key_exists('category', $data)) {
+                $areas->validate($data['category'], $areas->effective($catalog->category));
+            }
+            $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
+            $catalog->fill(array_filter([
+                'name' => $data['name'] ?? null,
+                'category' => $data['category'] ?? null,
+                'instance_prefix' => isset($data['instancePrefix']) ? strtoupper($data['instancePrefix']) : null,
+            ], fn ($v) => $v !== null));
+            if (array_key_exists('description', $data)) {
+                $catalog->description = $data['description'];
+            }
+            if (array_key_exists('initiatorGroups', $data)) {
+                $catalog->initiator_groups = $data['initiatorGroups'] ?: null;
+            }
+            if (array_key_exists('requesterCanCancel', $data)) {
+                $catalog->requester_can_cancel = (bool) $data['requesterCanCancel']; // vale na hora, inclusive para solicitações em andamento (N01)
+            }
+            if (array_key_exists('blockPublishOnFailingScenarios', $data)) {
+                $catalog->block_publish_on_failing_scenarios = (bool) $data['blockPublishOnFailingScenarios']; // M04
+            }
+            if (array_key_exists('calendarId', $data)) {
+                $catalog->calendar_id = $data['calendarId'];
+            }
+            $catalog->save();
+            AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
+
+            return response()->json(['flow' => FlowPresenter::catalog($catalog)]);
+        });
     }
 }
