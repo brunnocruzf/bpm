@@ -5,6 +5,7 @@ import Dialog from 'primevue/dialog'
 import { api, ApiError } from '@/api/http'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
+import IconPicker from '@/components/flowIcon/IconPicker.vue'
 
 const visible = defineModel<boolean>('visible', { required: true })
 const router = useRouter()
@@ -12,6 +13,8 @@ const session = useSession()
 const notify = useNotify()
 
 const name = ref('')
+/** nenhum até a pessoa escolher: sem escolha, o corpo do POST não leva a chave */
+const icon = ref<string | null>(null)
 const category = ref('')
 /** a área que estava escolhida e foi excluída com a janela aberta */
 const goneCategory = ref('')
@@ -29,7 +32,7 @@ const suggestedKey = computed(() =>
 watch(suggestedKey, (v) => { if (!keyTouched.value) key.value = v })
 watch(visible, (v) => {
   if (!v) return
-  name.value = ''; description.value = ''; key.value = ''; keyTouched.value = false; errors.value = {}; goneCategory.value = ''
+  name.value = ''; icon.value = null; description.value = ''; key.value = ''; keyTouched.value = false; errors.value = {}; goneCategory.value = ''
   if (!categories.value.includes(category.value)) category.value = defaultCategory()
 }, { immediate: true })
 // excluir a área escolhida enquanto a janela está aberta: volta ao padrão e avisa, sem criar o fluxo numa área que não existe
@@ -43,7 +46,7 @@ async function create() {
   try {
     const res = await api<{ flow: { key: string } }>('/flows', {
       method: 'POST',
-      body: { name: name.value.trim(), category: category.value, description: description.value.trim() || null, key: keyTouched.value ? key.value : null },
+      body: { name: name.value.trim(), category: category.value, description: description.value.trim() || null, key: keyTouched.value ? key.value : null, ...(icon.value ? { icon: icon.value } : {}) },
     })
     visible.value = false
     notify.success('Fluxo criado. Etapa 1 e Formulário da Etapa 1 já estão associados.')
@@ -66,6 +69,8 @@ async function create() {
         <input id="nf-name" v-model="name" required maxlength="90" placeholder="Ex.: Solicitação de compra" autofocus />
         <div v-if="errors.name" class="tm-hint" style="color:var(--red)">{{ errors.name[0] }}</div>
       </div>
+      <IconPicker v-model="icon" variant="create" />
+      <div v-if="errors.icon" data-testid="icon-error" class="tm-hint" style="color:var(--red);margin:-8px 0 12px" role="alert">{{ errors.icon[0] }}</div>
       <div class="tm-field">
         <label for="nf-cat">Área / categoria</label>
         <select id="nf-cat" v-model="category">

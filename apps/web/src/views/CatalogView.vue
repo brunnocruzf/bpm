@@ -24,6 +24,7 @@ import CatalogTabs from '@/components/catalog/CatalogTabs.vue'
 import CatalogViewToggle from '@/components/catalog/CatalogViewToggle.vue'
 import DraftChip from '@/components/catalog/DraftChip.vue'
 import FlowCard from '@/components/catalog/FlowCard.vue'
+import FlowIcon from '@/components/flowIcon/FlowIcon.vue'
 import { buildingText, countByTab, inTab, instancesText, isPublished, parseTab, type CatalogTab } from '@/components/catalog/catalogTabs'
 import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import { readCatalogView, writeCatalogView, type CatalogViewMode } from '@/composables/catalogView'
@@ -336,7 +337,7 @@ const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersi
                     <button v-if="!f.archived && !f.tourExample" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><PinIcon /></button>
                     <span v-else class="flow-pin-spacer" aria-hidden="true" />
                   </template>
-                  <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
+                  <div class="tm-flow-icon"><FlowIcon :icon="f.icon" /></div>
                   <div class="flow-text">
                     <div class="tm-flow-title ell" :title="f.name">{{ f.name }} <ExampleSeal v-if="f.tourExample" /></div>
                     <div v-if="tab === 'publicados'" class="tm-flow-sub ell">{{ wide ? '' : `${f.category} · ` }}{{ f.description || instancesText(f) }}</div>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { CatalogItem } from '@/api/types'
 import ExampleSeal from '@/components/tour/ExampleSeal.vue'
 import PinIcon from '@/components/PinIcon.vue'
+import FlowIcon from '@/components/flowIcon/FlowIcon.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import { useSession } from '@/stores/session'
 import { fmtDayNum, fmtTime } from '@/composables/format'
@@ -26,7 +27,7 @@ const canEdit = computed(() => session.can('design') || session.can('publish'))
       :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning" @click="emit('pin', $event)"
     ><PinIcon /></button>
     <div class="fc-top">
-      <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
+      <div class="tm-flow-icon"><FlowIcon :icon="f.icon" /></div>
       <div class="flow-text">
         <div class="tm-flow-title" :title="f.name">{{ f.name }} <ExampleSeal v-if="f.tourExample" /></div>
         <div class="tm-flow-sub clamp">{{ f.description || instancesText(f) }}</div>

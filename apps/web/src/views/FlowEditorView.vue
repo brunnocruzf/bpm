@@ -33,6 +33,8 @@ import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
 import FlowArchivePanel from '@/components/editor/FlowArchivePanel.vue'
 import FormJsonDialog from '@/components/forms/FormJsonDialog.vue'
 import AgentButton from '@/components/agent/AgentButton.vue'
+import IconPicker from '@/components/flowIcon/IconPicker.vue'
+import { flowIconLabel, isKnownFlowIcon } from '@/components/flowIcon/flowIcons'
 import AgentDrawer from '@/components/agent/AgentDrawer.vue'
 import ProposalDiagram from '@/components/agent/ProposalDiagram.vue'
 import ProposalFormPreview from '@/components/agent/ProposalFormPreview.vue'
@@ -53,6 +55,13 @@ const notify = useNotify()
 const areaAdmin = useAreaAdmin()
 /** N31: a área do fluxo mudou porque uma área foi excluída, renomeada, ou o servidor recusou salvar com uma área que não existe mais */
 const areaNote = ref<{ kind: 'moved' | 'renamed' | 'rejected'; from: string; to: string } | null>(null)
+const iconError = ref('')
+/** depois de trocar o ícone e antes de salvar: lembra qual era (o que está salvo é o ícone do fluxo carregado) */
+const iconNote = computed(() => {
+  const saved = flow.value?.icon ?? null
+  if (!flow.value || settings.icon === saved) return ''
+  return `Era ${isKnownFlowIcon(saved) ? '“' + flowIconLabel(saved) + '”' : 'o ícone padrão'}. Falta salvar as configurações.`
+})
 /** fluxo com área fora da lista (ex.: "Geral" de pacote) aparece como Outros */
 const knownArea = (c: string) => (!session.meta?.categories.length || session.meta.categories.includes(c) ? c : 'Outros')
 const confirm = useConfirm()
@@ -71,7 +80,7 @@ const status = ref('Rascunho não publicado')
 const preview = ref(false)
 const showLibrary = ref(false)
 const library = ref<{ id: string; title: string; formKey: string; flowName: string; version: number; fieldCount: number }[]>([])
-const settings = reactive({ name: '', category: '', description: '', instancePrefix: '', initiatorGroups: [] as string[], targetDurationDays: null as number | null, calendarId: null as string | null })
+const settings = reactive({ name: '', icon: null as string | null, category: '', description: '', instancePrefix: '', initiatorGroups: [] as string[], targetDurationDays: null as number | null, calendarId: null as string | null })
 const calendars = ref<{ id: string; name: string; isDefault: boolean }[]>([])
 let deployPoll: number | undefined
 /** formKey do formulário aberto no diálogo "JSON do formulário" */
@@ -675,7 +684,7 @@ async function load(versionNumber?: number) {
     const v = versionNumber ?? res.flow.draftVersion ?? res.versions[res.versions.length - 1]?.version ?? 1
     applyVersion(await api<Version>(`/definitions/${flowKey.value}/versions/${v}`))
     problems.value = version.value?.validation?.problems ?? []
-    Object.assign(settings, { name: res.flow.name, category: knownArea(res.flow.category), description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [], targetDurationDays: version.value?.settings?.targetDurationDays ?? res.flow.targetDurationDays ?? null, calendarId: (res.flow as CatalogItem & { calendarId?: string | null }).calendarId ?? null })
+    Object.assign(settings, { name: res.flow.name, icon: res.flow.icon ?? null, category: knownArea(res.flow.category), description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [], targetDurationDays: version.value?.settings?.targetDurationDays ?? res.flow.targetDurationDays ?? null, calendarId: (res.flow as CatalogItem & { calendarId?: string | null }).calendarId ?? null })
     try { calendars.value = (await api<{ data: { id: string; name: string; isDefault: boolean }[] }>('/business-calendars')).data } catch { calendars.value = [] }
   } catch (e) {
     fail(e)
@@ -921,10 +930,11 @@ async function copyFrom(sourceId: string) {
 }
 
 async function saveSettings() {
+  iconError.value = ''
   try {
     const res = await api<{ flow: CatalogItem }>(`/flows/${flowKey.value}`, {
       method: 'PATCH',
-      body: { name: settings.name, category: settings.category, description: settings.description || null, instancePrefix: settings.instancePrefix, initiatorGroups: settings.initiatorGroups.length ? settings.initiatorGroups : null, calendarId: settings.calendarId },
+      body: { name: settings.name, icon: settings.icon, category: settings.category, description: settings.description || null, instancePrefix: settings.instancePrefix, initiatorGroups: settings.initiatorGroups.length ? settings.initiatorGroups : null, calendarId: settings.calendarId },
     })
     const settingsResult = await api<{ settings?: { targetDurationDays: number | null }; lockVersion?: number }>(`/definitions/${flowKey.value}/versions/${version.value?.version}/settings`, {
       method: 'PATCH',
@@ -935,7 +945,9 @@ async function saveSettings() {
     if (version.value && settingsResult.lockVersion !== undefined) version.value.lockVersion = settingsResult.lockVersion
     notify.success('Configurações do fluxo salvas.')
     areaNote.value = null
+    iconError.value = ''
   } catch (e) {
+    if (e instanceof ApiError && e.status === 422 && e.errors.icon) { iconError.value = e.errors.icon[0]; return }
     // o servidor recusa salvar com uma área que não existe mais e devolve a área atual do fluxo: o campo a recarrega, sem perder o resto
     if (e instanceof ApiError && e.status === 422 && (e.errors.category || e.problem.currentCategory)) {
       const from = settings.category
@@ -1217,6 +1229,8 @@ onBeforeUnmount(() => {
           <div v-if="areaNote?.kind === 'rejected'" class="tm-note err ar-editor-note" role="alert" data-testid="area-note"><i class="pi pi-times-circle" aria-hidden="true" /><span><b>Não foi possível salvar.</b> A área {{ areaNote.from }} não existe mais (foi excluída). A área atual do fluxo é <b>{{ areaNote.to }}</b>: revise e salve de novo.</span></div>
           <div v-else-if="areaNote" class="tm-note ar-editor-note" role="status" data-testid="area-note"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ areaNote.kind === 'moved' ? `A área deste fluxo mudou de ${areaNote.from} para ${areaNote.to} porque a área ${areaNote.from} foi excluída. Nada mais foi alterado: versões, solicitações e histórico seguem iguais.` : `A área deste fluxo foi renomeada de ${areaNote.from} para ${areaNote.to}. Nada mais foi alterado.` }}</span></div>
           <div class="tm-field"><label>Nome</label><input v-model="settings.name" :disabled="!session.can('design')" maxlength="90" /></div>
+          <IconPicker v-model="settings.icon" variant="settings" :disabled="!session.can('design')" disabled-note="Só quem desenha fluxos altera o ícone." :note="iconNote" />
+          <div v-if="iconError" data-testid="icon-error" class="tm-hint" style="color:var(--red);margin:-8px 0 12px" role="alert">{{ iconError }}</div>
           <div class="tm-field"><label for="flow-area">Área / categoria</label><select id="flow-area" v-model="settings.category" :disabled="!session.can('design')"><option v-for="c in session.meta?.categories" :key="c">{{ c }}</option></select><div class="tm-hint">Organiza o catálogo; não controla quem vê ou executa o fluxo.<template v-if="settings.category === 'Outros'">{{ ' ' }}<b>Outros</b> reúne fluxos sem área.</template></div></div>
           <div class="tm-field"><label>Descrição</label><textarea v-model="settings.description" :disabled="!session.can('design')" maxlength="240" /></div>
           <div class="tm-field"><label>Prefixo do número da solicitação</label><input v-model="settings.instancePrefix" :disabled="!session.can('design')" maxlength="6" /><div class="tm-hint">Ex.: {{ settings.instancePrefix || 'IRR' }}-000001/26 (sequência anual transacional).</div></div>

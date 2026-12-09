@@ -346,6 +346,8 @@ export interface CatalogItem {
   key: string
   name: string
   category: string
+  /** ícone do fluxo (id Lucide em kebab-case); null/ausente = padrão (workflow) */
+  icon?: string | null
   description: string | null
   status: string
   archived: { at: string; by: { id: string; name: string } } | null

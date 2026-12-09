@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { CatalogItem } from '@/api/types'
 import UserAvatar from '@/components/UserAvatar.vue'
+import FlowIcon from '@/components/flowIcon/FlowIcon.vue'
 import { useSession } from '@/stores/session'
 import { fmtDayNum, fmtTime } from '@/composables/format'
 
@@ -19,11 +20,16 @@ const canDelete = computed(() => session.can('design') && !f.value.publishedVers
 
 <template>
   <article class="di" :data-flow-key="f.key">
-    <div class="di-top">
-      <div class="tm-flow-title ell" :title="f.name">{{ f.name }}</div>
-      <span class="tm-pill amber">● v{{ version }} rascunho</span>
+    <div class="di-head">
+      <div class="tm-flow-icon di-ico"><FlowIcon :icon="f.icon" /></div>
+      <div class="di-info">
+        <div class="di-top">
+          <div class="tm-flow-title ell" :title="f.name">{{ f.name }}</div>
+          <span class="tm-pill amber">● v{{ version }} rascunho</span>
+        </div>
+        <div class="tm-flow-sub">{{ f.category }} · {{ origin }} · {{ fmtDayNum(f.updatedAt) }}</div>
+      </div>
     </div>
-    <div class="tm-flow-sub">{{ f.category }} · {{ origin }} · {{ fmtDayNum(f.updatedAt) }}</div>
     <div class="di-foot">
       <div v-if="f.draftEditor?.name" class="who">
         <UserAvatar :name="f.draftEditor.name" :size="26" :src="photo" />
@@ -40,6 +46,10 @@ const canDelete = computed(() => session.can('design') && !f.value.publishedVers
 
 <style scoped>
 .di { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px dashed #e3c48e; border-radius: 10px; background: #fffdf8; }
+.di-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+/* caixa de 32 px à esquerda, no topo: ocupa a altura do título + linha de apoio e não altera o tamanho do cartão */
+.di .di-ico { width: 32px; height: 32px; border-radius: 8px; }
+.di-info { display: grid; gap: 8px; flex: 1; min-width: 0; }
 .di-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .di-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

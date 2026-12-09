@@ -9,7 +9,8 @@ const notify = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
 const sessionMeta = vi.hoisted(() => ({ categories: [] as string[], groups: [] as string[] }))
 const refreshMeta = vi.hoisted(() => vi.fn())
-vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: () => true, meta: sessionMeta, groupName: (k: string) => k, refreshMeta }) }))
+const perm = vi.hoisted(() => ({ design: true }))
+vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: (c: string) => (c === 'design' ? perm.design : true), meta: sessionMeta, groupName: (k: string) => k, refreshMeta }) }))
 const tourState = vi.hoisted(() => ({ running: false, partId: null as number | null, example: null as null | { flowKey: string | null }, index: 0, startPart: vi.fn() }))
 vi.mock('@/tour/useTour', () => ({ useTour: () => tourState }))
 const local = vi.hoisted(() => ({ saved: [] as unknown[], stored: null as unknown, deleted: [] as string[] }))
@@ -49,7 +50,7 @@ const stubs = { RouterLink: RouterLinkStub, StatusPill: true, StageList: true, S
 // a tela escuta o teclado da janela: cada teste desmonta a sua para os atalhos não vazarem
 const mounted: { unmount: () => void }[] = []
 afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
-beforeEach(() => { setActivePinia(createPinia()); sessionMeta.categories = []; refreshMeta.mockClear() })
+beforeEach(() => { setActivePinia(createPinia()); sessionMeta.categories = []; perm.design = true; refreshMeta.mockClear() })
 
 /** `lockResult`: o que o servidor responde ao tentar tomar a edição ao abrir o rascunho; `formPut`: resposta ao salvar formulário. */
 async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 }), over: { flow?: Record<string, unknown>; status?: string } = {}) {
@@ -481,6 +482,106 @@ describe('editor de fluxos: área do fluxo (N31)', () => {
     expect(note.attributes('role')).toBe('alert')
     expect(note.text()).toBe('Não foi possível salvar. A área Qualidade não existe mais (foi excluída). A área atual do fluxo é Compras: revise e salve de novo.')
     expect(refreshMeta).toHaveBeenCalled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('ícone do fluxo nas Configurações', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const openSettings = async (w: Awaited<ReturnType<typeof render>>) => {
+    await w.findAll('button.tm-tab').find((b) => b.text() === 'Configurações')!.trigger('click')
+    await flushPromises()
+  }
+  const mine = () => ({ edit: edit({ holder: { id: 'u1', name: 'Eu' }, mine: true }) })
+  const iconRow = (w: Awaited<ReturnType<typeof render>>) => w.find('.if-row')
+  const patches = () => vi.mocked(api).mock.calls.filter(([p, o]) => p === '/flows/irr' && (o as { method?: string } | undefined)?.method === 'PATCH')
+  const save = async (w: Awaited<ReturnType<typeof render>>) => { await w.findAll('button').find((b) => b.text() === 'Salvar configurações')!.trigger('click'); await flushPromises() }
+  const choose = async (w: Awaited<ReturnType<typeof render>>, label: string) => {
+    if (!w.find('.ip').exists()) await iconRow(w).find('button').trigger('click')
+    await w.find(`[role="radio"][aria-label="${label}"]`).trigger('click')
+  }
+  /** o servidor devolve o fluxo com o ícone que recebeu */
+  const echoPatch = () => {
+    const base = vi.mocked(api).getMockImplementation()!
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === '/flows/irr' && opts?.method === 'PATCH') return { flow: { ...flow, icon: (opts.body as { icon?: string | null }).icon ?? null } }
+      if (path.includes('/settings') && opts?.method === 'PATCH') return { settings: { targetDurationDays: null }, lockVersion: 2 }
+      return base(path, opts as never)
+    })
+  }
+
+  it('carrega o ícone do fluxo: nome em português, logo depois do Nome e antes da Área', async () => {
+    const w = await render(mine, undefined, { flow: { icon: 'wallet' } })
+    await openSettings(w)
+    expect(iconRow(w).find('.if-name b').text()).toBe('Carteira')
+    expect(iconRow(w).find('button').text()).toBe('Alterar ícone')
+    const labels = w.findAll('.settings-grid .tm-field > label').map((l) => l.text())
+    expect(labels.indexOf('Ícone')).toBe(labels.indexOf('Nome') + 1)
+    expect(labels.indexOf('Ícone')).toBeLessThan(labels.findIndex((t) => t.startsWith('Área')))
+  })
+  it('sem ícone: Padrão e Escolher ícone; id desconhecido da API também vale como padrão', async () => {
+    const w = await render(mine)
+    await openSettings(w)
+    expect(iconRow(w).find('.if-name b').text()).toBe('Padrão')
+    expect(iconRow(w).find('button').text()).toBe('Escolher ícone')
+    const w2 = await render(mine, undefined, { flow: { icon: 'icone-novo' } })
+    await openSettings(w2)
+    expect(iconRow(w2).find('.if-name b').text()).toBe('Padrão')
+  })
+  it('trocar mostra "Era …" antes de salvar; o PATCH leva o icon; depois de salvar a nota some', async () => {
+    const w = await render(mine, undefined, { flow: { icon: 'banknote' } })
+    await openSettings(w)
+    echoPatch()
+    await choose(w, 'Carteira')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Era “Cédula”. Falta salvar as configurações.')
+    await save(w)
+    expect((patches()[0][1] as { body: Record<string, unknown> }).body.icon).toBe('wallet')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Aparece no catálogo ao lado do nome do fluxo.')
+    expect(notify.success).toHaveBeenCalledWith('Configurações do fluxo salvas.')
+  })
+  it('voltar ao valor original some com a nota', async () => {
+    const w = await render(mine, undefined, { flow: { icon: 'banknote' } })
+    await openSettings(w)
+    await choose(w, 'Carteira')
+    expect(iconRow(w).find('.if-name span').text()).toContain('Era “Cédula”')
+    await choose(w, 'Cédula')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Aparece no catálogo ao lado do nome do fluxo.')
+  })
+  it('limpar com "Usar ícone padrão" envia null e a nota diz qual era', async () => {
+    const w = await render(mine, undefined, { flow: { icon: 'wallet' } })
+    await openSettings(w)
+    echoPatch()
+    await iconRow(w).find('button').trigger('click')
+    await w.findAll('.ip-foot button')[0].trigger('click')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Era “Carteira”. Falta salvar as configurações.')
+    await save(w)
+    expect((patches()[0][1] as { body: Record<string, unknown> }).body.icon).toBeNull()
+  })
+  it('sem ícone anterior a nota diz "Era o ícone padrão."', async () => {
+    const w = await render(mine)
+    await openSettings(w)
+    await choose(w, 'Caminhão')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Era o ícone padrão. Falta salvar as configurações.')
+  })
+  it('sem permissão de desenhar: botão desabilitado, apoio próprio e o ícone atual visível', async () => {
+    perm.design = false
+    const w = await render(mine, undefined, { flow: { icon: 'wallet' } })
+    await openSettings(w)
+    expect(iconRow(w).find('button').attributes('disabled')).toBeDefined()
+    expect(iconRow(w).find('.if-name b').text()).toBe('Carteira')
+    expect(iconRow(w).find('.if-name span').text()).toBe('Só quem desenha fluxos altera o ícone.')
+  })
+  it('422 no icon: mostra a mensagem abaixo do campo, sem o aviso genérico', async () => {
+    const w = await render(mine, undefined, { flow: { icon: 'wallet' } })
+    await openSettings(w)
+    const base = vi.mocked(api).getMockImplementation()!
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (path === '/flows/irr' && opts?.method === 'PATCH') throw new ApiError({ title: 'Erro', status: 422, errors: { icon: ['Escolha um ícone da lista.'] } })
+      return base(path, opts as never)
+    })
+    await choose(w, 'Caminhão')
+    await save(w)
+    expect(w.find('[data-testid="icon-error"]').text()).toBe('Escolha um ícone da lista.')
     expect(notify.error).not.toHaveBeenCalled()
   })
 })

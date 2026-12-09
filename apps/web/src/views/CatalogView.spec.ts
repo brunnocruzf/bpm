@@ -530,3 +530,44 @@ describe('catálogo: áreas excluídas e renomeadas (N31)', () => {
     expect(w.find('.area-other').text()).toContain('Outros reúne fluxos sem área.')
   })
 })
+
+describe('catálogo: ícone do fluxo', () => {
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+  const withIcon = () => item({ key: 'com', name: 'Com ícone', icon: 'truck', hasDraft: false, draftVersion: null })
+  const semIcon = () => item({ key: 'sem', name: 'Sem ícone', icon: null, hasDraft: false, draftVersion: null })
+  const novo = () => item({ key: 'novo', name: 'Id novo da API', icon: 'icone-que-o-spa-nao-conhece', hasDraft: false, draftVersion: null })
+  const svgOf = (el: { find(sel: string): { exists(): boolean; classes(): string[] } }) => el.find('.tm-flow-icon svg')
+
+  it('lista: cada linha mostra o ícone do fluxo; sem ícone ou id desconhecido mostra o padrão (Fluxo de trabalho)', async () => {
+    const w = await render([withIcon(), semIcon(), novo()])
+    const rows = w.findAll('tbody tr[data-flow-key]')
+    const classes = rows.map((r) => svgOf(r).classes().find((c) => c.startsWith('lucide-')))
+    expect(classes[0]).toBe('lucide-truck')
+    expect(classes[1]).toBe('lucide-workflow')
+    expect(classes[2]).toBe('lucide-workflow')
+    expect(w.find('.tm-flow-icon i.pi-sitemap').exists()).toBe(false)
+    expect(rows[0].find('.tm-flow-icon svg').attributes('aria-hidden')).toBe('true')
+  })
+  it('cartões: o cartão desenha o ícone do fluxo e o padrão quando é null', async () => {
+    document.cookie = 'catalogo_visualizacao=cartoes; Path=/'
+    const w = await render([withIcon(), semIcon()])
+    const cards = w.findAll('article.fc')
+    expect(cards).toHaveLength(2)
+    expect(svgOf(cards[0]).classes()).toContain('lucide-truck')
+    expect(svgOf(cards[1]).classes()).toContain('lucide-workflow')
+    document.cookie = 'catalogo_visualizacao=; Path=/; Max-Age=0'
+  })
+  it('cartões, aba Em construção: o cartão compacto também mostra o ícone, ou o padrão', async () => {
+    document.cookie = 'catalogo_visualizacao=cartoes; Path=/'
+    route.query = { tab: 'construcao' }
+    const novoComIcone = item({ key: 'n1', name: 'Novo com ícone', icon: 'wallet', publishedVersion: null, latestVersion: { version: 1, status: 'draft' }, hasDraft: true, draftVersion: 1 })
+    const novoSem = item({ key: 'n2', name: 'Novo sem ícone', icon: null, publishedVersion: null, latestVersion: { version: 1, status: 'draft' }, hasDraft: true, draftVersion: 1 })
+    const w = await render([novoComIcone, novoSem])
+    const cards = w.findAll('article.di')
+    expect(cards).toHaveLength(2)
+    expect(cards[0].find('.tm-flow-icon svg').classes()).toContain('lucide-wallet')
+    expect(cards[1].find('.tm-flow-icon svg').classes()).toContain('lucide-workflow')
+    document.cookie = 'catalogo_visualizacao=; Path=/; Max-Age=0'
+  })
+})
