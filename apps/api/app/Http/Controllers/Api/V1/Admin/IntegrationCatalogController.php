@@ -157,7 +157,7 @@ class IntegrationCatalogController extends ApiController
         };
         if ($s = trim((string) $request->query('q', ''))) {
             $like = '%'.mb_strtolower($s).'%';
-            $q->where(fn ($w) => $w->whereRaw('lower(key) like ?', [$like])->orWhereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(path) like ?', [$like]));
+            $q->where(fn ($w) => $w->whereRaw('lower(key) like ?', [$like])->orWhereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(path) like ?', [$like])->orWhereRaw('lower(operation_id) like ?', [$like]));
         }
         $bound = IntegrationBinding::whereNotNull('endpoint_id')->pluck('operation', 'endpoint_id')->all();
 
@@ -935,7 +935,7 @@ class IntegrationCatalogController extends ApiController
     private function presentEndpoint(IntegrationEndpoint $e, bool $detail, array $bound = []): array
     {
         $base = [
-            'id' => $e->id, 'key' => $e->key, 'name' => $e->name, 'tag' => $e->tag, 'method' => $e->method, 'path' => $e->path, 'enabled' => $e->enabled,
+            'id' => $e->id, 'key' => $e->key, 'name' => $e->name, 'operationId' => $e->operation_id, 'tag' => $e->tag, 'method' => $e->method, 'path' => $e->path, 'enabled' => $e->enabled,
             'kind' => $e->isWrite() ? 'write' : 'read', 'source' => $e->source, 'contractStatus' => $e->contract_status, 'version' => $e->version,
             'connection' => ['id' => $e->connection->id, 'key' => $e->connection->key, 'name' => $e->connection->name, 'system' => $e->connection->system, 'enabled' => $e->connection->enabled, 'allowWrites' => $e->connection->allow_writes, 'environment' => $e->connection->environment],
             'lookupExposed' => ! empty($e->lookup['expose']), 'boundTo' => $bound[$e->id] ?? null,
@@ -948,7 +948,7 @@ class IntegrationCatalogController extends ApiController
         }
         $forms = FormSchemaVersion::where('schema', 'like', '%"'.FieldCatalog::API_PREFIX.$e->key.'"%')->count();
 
-        return [...$base, 'description' => $e->description, 'operationId' => $e->operation_id, 'params' => $e->params ?? [], 'bodyFields' => $e->body_fields ?? [],
+        return [...$base, 'description' => $e->description, 'params' => $e->params ?? [], 'bodyFields' => $e->body_fields ?? [],
             'responseFields' => $e->response_fields ?? [], 'responseSample' => $e->response_sample, 'responseIsList' => $e->response_is_list, 'resultPath' => $e->result_path,
             'lookup' => $e->lookup ?? ['expose' => false], 'timeoutSeconds' => $e->timeout_seconds,
             'retry' => RetryPolicy::of($e)->toArray(), 'retryDefaults' => RetryPolicy::DEFAULTS, 'retryStatusOptions' => RetryPolicy::STATUSES, 'warnings' => $e->warnings ?? [], 'usedInForms' => $forms,

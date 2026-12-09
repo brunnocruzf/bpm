@@ -135,7 +135,11 @@ O tipo também não pode ser trocado depois de salvar.
 
 ![Novo mapeamento, etapa Endpoint, com o serviço Lista um Cliente escolhido](imagens/22-novo-mapeamento-endpoint.png)
 
-1. Digite parte do nome ou do caminho em **Filtrar** para encontrar o serviço.
+1. Digite em **Filtrar** o nome, o identificador, o caminho, a conexão, o grupo ou o nome do serviço no Swagger
+   (*operationId*). Pode digitar só parte e várias palavras, em qualquer ordem; maiúsculas, acentos e
+   separadores (`_`, `-`, `/`) não contam. Logo abaixo, a tela mostra quantos serviços casaram (por exemplo,
+   "1 de 12") e, se nenhum casar, explica o motivo, inclusive quando o que você procura é de gravação e a
+   consulta só aceita leitura.
 2. Escolha o **Endpoint**. Consultas no formulário só aceitam serviços de **leitura**; a etapa automática
    aceita leitura ou gravação.
 3. Confira o quadro abaixo: endereço do serviço, conexão e quantas informações ele recebe e devolve.

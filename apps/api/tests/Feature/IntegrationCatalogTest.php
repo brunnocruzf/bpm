@@ -538,4 +538,21 @@ class IntegrationCatalogTest extends TestCase
         $this->assertTrue(AuditEvent::where('action', 'integration.binding_deleted')->exists());
         $this->assertArrayNotHasKey('map:criarOrdem', StageCatalog::serviceOperations());
     }
+
+    public function test_endpoint_list_returns_and_searches_the_swagger_operation_id(): void
+    {
+        $this->fakeApi();
+        $conn = $this->connection();
+        $this->importAll($conn['id'], ['GET /v1/Fornecedores/{CPF_CNPJ}']);
+        $e = IntegrationEndpoint::where('key', 'ListaFornCNPJ')->firstOrFail();
+        $e->update(['operation_id' => 'GetNomeClientePorProjeto']);
+
+        $list = $this->as('admin')->getJson('/api/v1/admin/integrations/endpoints')->assertOk()->json('data');
+        $this->assertSame('GetNomeClientePorProjeto', collect($list)->firstWhere('id', $e->id)['operationId']);
+        foreach (['GetNomeClientePorProjeto', 'getnomecliente'] as $q) {
+            $this->assertSame([$e->id], collect($this->as('admin')->getJson('/api/v1/admin/integrations/endpoints?q='.$q)->json('data'))->pluck('id')->all(), $q);
+        }
+        $this->as('admin')->getJson('/api/v1/admin/integrations/endpoints?q=NaoExiste')->assertOk()->assertJsonCount(0, 'data');
+        $this->as('admin')->getJson("/api/v1/admin/integrations/endpoints/{$e->id}")->assertOk()->assertJsonPath('operationId', 'GetNomeClientePorProjeto');
+    }
 }

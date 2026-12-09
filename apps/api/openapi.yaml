@@ -2399,7 +2399,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Importa as operações selecionadas da prévia (novos endpoints desabilitados)", responses: { '200': { description: "created, updated, unchanged, removed" }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints:
-    get: { summary: "Endpoints (fontes de dados) com filtros connection, tag, status, kind, q. Cada item traz idempotencyHeader (nome do cabeçalho ou null) e retryMode (M18): always = leitura que repete pela política; with_key = escrita com cabeçalho de idempotência, que repete; never = não repete (escrita sem cabeçalho ou 0 tentativas extras)", responses: { '200': { description: OK } } }
+    get: { summary: "Endpoints (fontes de dados) com filtros connection, tag, status, kind, q (procura em key, name, path e operationId). Cada item traz `operationId` (nome da operação no Swagger, ou null) e idempotencyHeader (nome do cabeçalho ou null) e retryMode (M18): always = leitura que repete pela política; with_key = escrita com cabeçalho de idempotência, que repete; never = não repete (escrita sem cabeçalho ou 0 tentativas extras)", responses: { '200': { description: OK } } }
     post: { summary: "Cria endpoint manual", responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations/endpoints/infer:
     post: { summary: "Infere campos de saída de um exemplo de resposta (nada é chamado nem gravado)", responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
