@@ -23,6 +23,8 @@ export interface Field { path: string; label: string; type: string; sensitive: b
 
 export interface EndpointRow {
   id: string; key: string; name: string; tag: string | null; method: string; path: string; enabled: boolean; kind: 'read' | 'write'
+  /** nome do serviço no Swagger; a lista só o traz quando a API o envia (o detalhe sempre traz) */
+  operationId?: string | null
   source: 'swagger' | 'manual'; contractStatus: 'ok' | 'changed' | 'removed'; version: number
   connection: { id: string; key: string; name: string; system: string; enabled: boolean; allowWrites: boolean; environment: string }
   /** M18: política de idempotência e repetição (cabeçalho de idempotência e repetição por código) */

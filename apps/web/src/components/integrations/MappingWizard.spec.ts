@@ -62,4 +62,54 @@ describe('MappingWizard', () => {
     })
     expect(w.emitted('saved')).toBeTruthy()
   })
+
+  describe('filtro de endpoint (etapa 2)', () => {
+    afterEach(() => vi.useRealTimers())
+    const wizard = async (eps: EndpointRow[]) => {
+      const w = mount(MappingWizard, { props: { op: null, endpoints: eps }, global: { plugins: [PrimeVue, ToastService, createPinia()], stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } } } })
+      await w.findAll('button.step').find((b) => b.text().includes('Endpoint'))!.trigger('click')
+      return w
+    }
+    const projeto = { ...row('e3', 'GET', '/v1/Projeto/Cliente/{TPR}', 'Cliente por TPR'), operationId: 'GetNomeClientePorProjeto' } as EndpointRow
+    const all = [...endpoints, projeto]
+    const type = async (w: Awaited<ReturnType<typeof wizard>>, text: string) => { await w.find('#m-ep-q').setValue(text); await vi.advanceTimersByTimeAsync(450) }
+
+    it('mostra "N de M" e acha pelo operationId digitado; a frase só muda quando a digitação para', async () => {
+      vi.useFakeTimers()
+      const w = await wizard(all)
+      expect(w.find('#m-ep-note').text()).toBe('2 endpoint(s) de leitura disponíveis.')
+      expect(w.find('#m-ep-note').attributes('aria-live')).toBe('polite')
+      await w.find('#m-ep-q').setValue('GetNome')
+      expect(w.find('#m-ep-note').text()).toBe('2 endpoint(s) de leitura disponíveis.')
+      await type(w, 'GetNomeClientePorProjeto')
+      expect(w.find('#m-ep-note').text()).toBe('1 de 2 endpoint(s) de leitura.')
+      expect(w.find('#m-ep-note .tm-note').exists()).toBe(false)
+      expect(w.findAll('#m-ep option').map((o) => o.text()).filter((t) => t.includes('Projeto'))).toHaveLength(1)
+    })
+
+    it('sem resultado mostra o aviso âmbar com o texto e os endpoints de gravação que corresponderiam', async () => {
+      vi.useFakeTimers()
+      const w = await wizard(all)
+      await type(w, 'Criar OT')
+      expect(w.findAll('#m-ep option')).toHaveLength(1)
+      const note = w.find('#m-ep-note .tm-note.warn')
+      expect(note.exists()).toBe(true)
+      expect(note.text()).toContain('Nenhum endpoint de leitura encontrado para “Criar OT”.')
+      expect(note.text()).toContain('1 endpoint(s) de gravação que correspondem')
+      await type(w, 'xyz')
+      expect(w.find('#m-ep-note').text()).not.toContain('gravação')
+      expect(w.find('#m-ep-note .err').exists()).toBe(false)
+    })
+
+    it('a nota ocupa a linha de baixo do grid, fora da coluna do filtro', async () => {
+      const w = await wizard(all)
+      expect(w.find('.g-ep > #m-ep-note').exists()).toBe(true)
+      expect(w.find('#m-ep-q').element.closest('#m-ep-note')).toBeNull()
+    })
+
+    it('sem nenhum endpoint de leitura cadastrado, diz isso em vez de ficar mudo', async () => {
+      const w = await wizard([endpoints[1]])
+      expect(w.find('#m-ep-note').text()).toContain('Nenhum endpoint de leitura (GET) cadastrado')
+    })
+  })
 })
