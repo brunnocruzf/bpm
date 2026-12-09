@@ -1,11 +1,15 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '@/api/http'
+import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import FlowEditorView from './FlowEditorView.vue'
 
 const notify = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }))
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
-vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: () => true, meta: { categories: [], groups: [] }, groupName: (k: string) => k }) }))
+const sessionMeta = vi.hoisted(() => ({ categories: [] as string[], groups: [] as string[] }))
+const refreshMeta = vi.hoisted(() => vi.fn())
+vi.mock('@/stores/session', () => ({ useSession: () => ({ me: { id: 'u1' }, can: () => true, meta: sessionMeta, groupName: (k: string) => k, refreshMeta }) }))
 const tourState = vi.hoisted(() => ({ running: false, partId: null as number | null, example: null as null | { flowKey: string | null }, index: 0, startPart: vi.fn() }))
 vi.mock('@/tour/useTour', () => ({ useTour: () => tourState }))
 const local = vi.hoisted(() => ({ saved: [] as unknown[], stored: null as unknown, deleted: [] as string[] }))
@@ -45,6 +49,7 @@ const stubs = { RouterLink: RouterLinkStub, StatusPill: true, StageList: true, S
 // a tela escuta o teclado da janela: cada teste desmonta a sua para os atalhos não vazarem
 const mounted: { unmount: () => void }[] = []
 afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
+beforeEach(() => { setActivePinia(createPinia()); sessionMeta.categories = []; refreshMeta.mockClear() })
 
 /** `lockResult`: o que o servidor responde ao tentar tomar a edição ao abrir o rascunho; `formPut`: resposta ao salvar formulário. */
 async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 }), over: { flow?: Record<string, unknown>; status?: string } = {}) {
@@ -414,5 +419,68 @@ describe('editor de fluxos: segregação entre autor e publicador (M24)', () => 
     const w = await publishWith(() => { throw publisherIsAuthor })
     await w.find('[aria-label="Fechar aviso"]').trigger('click')
     expect(w.text()).not.toContain('Publicação por outra pessoa.')
+  })
+})
+
+describe('editor de fluxos: área do fluxo (N31)', () => {
+  const openSettings = async (w: Awaited<ReturnType<typeof render>>) => {
+    await w.findAll('button.tm-tab').find((b) => b.text() === 'Configurações')!.trigger('click')
+    await flushPromises()
+  }
+  const areaField = (w: Awaited<ReturnType<typeof render>>) => w.find<HTMLSelectElement>('#flow-area')
+
+  it('fluxo com área fora da lista aparece como Outros, com a explicação', async () => {
+    sessionMeta.categories = ['Compras', 'Operações', 'Outros']
+    const w = await render(() => ({ edit: edit({ holder: { id: 'u1', name: 'Eu' }, mine: true }) }), undefined, { flow: { category: 'Geral' } })
+    await openSettings(w)
+    expect(areaField(w).element.value).toBe('Outros')
+    expect(w.text()).toContain('Outros reúne fluxos sem área.')
+    expect(w.text()).toContain('Organiza o catálogo; não controla quem vê ou executa o fluxo.')
+  })
+
+  it('área excluída com o editor aberto: o campo mostra a área nova e a nota explica, sem salvar nada', async () => {
+    sessionMeta.categories = ['Qualidade', 'Compras', 'Outros']
+    const w = await render(() => ({ edit: edit({ holder: { id: 'u1', name: 'Eu' }, mine: true }) }))
+    await openSettings(w)
+    expect(areaField(w).element.value).toBe('Qualidade')
+    vi.mocked(api).mockClear()
+    sessionMeta.categories = ['Compras', 'Outros']
+    await useAreaAdmin().applied({ kind: 'deleted', from: 'Qualidade', to: 'Compras', moved: 4 })
+    await flushPromises()
+    expect(areaField(w).element.value).toBe('Compras')
+    const note = w.find('[data-testid="area-note"]')
+    expect(note.attributes('role')).toBe('status')
+    expect(note.text()).toBe('A área deste fluxo mudou de Qualidade para Compras porque a área Qualidade foi excluída. Nada mais foi alterado: versões, solicitações e histórico seguem iguais.')
+    expect(vi.mocked(api).mock.calls.filter(([, o]) => o && (o as { method?: string }).method === 'PATCH')).toHaveLength(0)
+  })
+
+  it('mudança em outra área não toca o campo', async () => {
+    sessionMeta.categories = ['Qualidade', 'Compras', 'Outros']
+    const w = await render(() => ({ edit: edit({ holder: { id: 'u1', name: 'Eu' }, mine: true }) }))
+    await openSettings(w)
+    await useAreaAdmin().applied({ kind: 'deleted', from: 'Operações', to: 'Outros', moved: 1 })
+    await flushPromises()
+    expect(areaField(w).element.value).toBe('Qualidade')
+    expect(w.find('[data-testid="area-note"]').exists()).toBe(false)
+  })
+
+  it('salvar com área que não existe mais (422): mostra o aviso, recarrega a área atual no campo e relê o menu', async () => {
+    sessionMeta.categories = ['Qualidade', 'Compras', 'Outros']
+    const w = await render(() => ({ edit: edit({ holder: { id: 'u1', name: 'Eu' }, mine: true }) }))
+    await openSettings(w)
+    const base = vi.mocked(api).getMockImplementation()!
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (path === '/flows/irr' && opts?.method === 'PATCH') throw new ApiError({ title: 'Erro', status: 422, errors: { category: ['A área Qualidade não existe.'] }, currentCategory: 'Compras' })
+      return base(path, opts as never)
+    })
+    sessionMeta.categories = ['Compras', 'Outros']
+    await w.findAll('button').find((b) => b.text() === 'Salvar configurações')!.trigger('click')
+    await flushPromises()
+    expect(areaField(w).element.value).toBe('Compras')
+    const note = w.find('[data-testid="area-note"]')
+    expect(note.attributes('role')).toBe('alert')
+    expect(note.text()).toBe('Não foi possível salvar. A área Qualidade não existe mais (foi excluída). A área atual do fluxo é Compras: revise e salve de novo.')
+    expect(refreshMeta).toHaveBeenCalled()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 })

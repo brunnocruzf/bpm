@@ -10,6 +10,9 @@ import NotificationBell from '@/components/NotificationBell.vue'
 import { useNotifications } from '@/stores/notifications'
 import { useNotify } from '@/composables/notify'
 import NewCategoryDialog from '@/components/NewCategoryDialog.vue'
+import AreaDialogsHost from '@/components/area/AreaDialogsHost.vue'
+import AreaMoreButton from '@/components/area/AreaMoreButton.vue'
+import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import GlobalSearch from '@/components/GlobalSearch.vue'
 import { canOpen } from '@/permissions'
 import { useTour } from '@/tour/useTour'
@@ -28,6 +31,7 @@ const canSee = (name: string) => canOpen(session.can, router.resolve({ name }))
 const sidebarOpen = ref(false)
 const userMenu = ref()
 const newCategoryOpen = ref(false)
+const areaAdmin = useAreaAdmin()
 const envLabel = computed(() => import.meta.env.VITE_ENV_LABEL || brand.branding.appName)
 const year = new Date().getFullYear()
 const footerLogo = computed(() => brand.branding.assets.main || brand.branding.assets.compact)
@@ -114,10 +118,16 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       <nav>
         <div class="tm-side-label">
           Áreas
-          <button v-if="session.can('settingsManage')" type="button" class="tm-side-label-action" title="Nova área" aria-label="Adicionar área" @click="newCategoryOpen = true"><i class="pi pi-plus-circle" aria-hidden="true" /></button>
+          <span v-if="session.can('settingsManage')" class="ar-label-actions">
+            <button type="button" class="tm-side-label-action" title="Gerenciar áreas" aria-label="Gerenciar áreas" aria-haspopup="dialog" data-area-manage @click="areaAdmin.openManage($event.currentTarget as HTMLElement)"><i class="pi pi-cog" aria-hidden="true" /></button>
+            <button type="button" class="tm-side-label-action" title="Nova área" aria-label="Adicionar área" @click="newCategoryOpen = true"><i class="pi pi-plus-circle" aria-hidden="true" /></button>
+          </span>
         </div>
-        <RouterLink class="tm-side-item tm-side-sub" :class="{ active: activeCategory === 'Todas' }" :to="{ name: 'catalog' }"><i class="pi pi-folder" />Todas</RouterLink>
-        <RouterLink v-for="c in categories" :key="c" class="tm-side-item tm-side-sub" :data-tour="c === 'Compras' ? 'menu-area-compras' : undefined" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" />{{ c }}</RouterLink>
+        <RouterLink class="tm-side-item tm-side-sub" data-area-link="Todas" :class="{ active: activeCategory === 'Todas' }" :to="{ name: 'catalog' }"><i class="pi pi-folder" />Todas</RouterLink>
+        <div v-for="c in categories" :key="c" class="ar-row-wrap" :class="{ 'ar-has-more': areaAdmin.canManage }">
+          <RouterLink class="tm-side-item tm-side-sub" :data-area-link="c" :data-tour="c === 'Compras' ? 'menu-area-compras' : undefined" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" /><span class="ar-name">{{ c }}</span></RouterLink>
+          <AreaMoreButton v-if="areaAdmin.canManage" :area="c" />
+        </div>
       </nav>
       <nav v-if="canSee('reports') || canSee('audit')" data-tour="menu-analise">
         <div class="tm-side-label">Análise</div>
@@ -160,4 +170,5 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
     </main>
   </div>
   <NewCategoryDialog v-model:visible="newCategoryOpen" />
+  <AreaDialogsHost v-if="areaAdmin.canManage" />
 </template>

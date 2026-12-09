@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/http'
 import ExampleSeal from '@/components/tour/ExampleSeal.vue'
+import PinIcon from '@/components/PinIcon.vue'
 import { useTour } from '@/tour/useTour'
 import type { CatalogItem } from '@/api/types'
 import { useSession } from '@/stores/session'
@@ -18,6 +19,14 @@ import NewFlowDialog from '@/components/NewFlowDialog.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import DeleteFlowDialog from '@/components/DeleteFlowDialog.vue'
 import PackageImportDialog from '@/components/PackageImportDialog.vue'
+import BuildingFlowCard from '@/components/catalog/BuildingFlowCard.vue'
+import CatalogTabs from '@/components/catalog/CatalogTabs.vue'
+import CatalogViewToggle from '@/components/catalog/CatalogViewToggle.vue'
+import DraftChip from '@/components/catalog/DraftChip.vue'
+import FlowCard from '@/components/catalog/FlowCard.vue'
+import { buildingText, countByTab, inTab, instancesText, isPublished, parseTab, type CatalogTab } from '@/components/catalog/catalogTabs'
+import { useAreaAdmin } from '@/components/area/useAreaAdmin'
+import { readCatalogView, writeCatalogView, type CatalogViewMode } from '@/composables/catalogView'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,33 +50,59 @@ const newFlowItems = [{ label: 'Importar pacote…', icon: 'pi pi-upload', comma
 // fluxo nunca publicado e sem solicitações pode ser excluído (o servidor confirma as regras)
 const deleting = ref<CatalogItem | null>(null)
 
+// quem não edita fluxos (o mesmo teste do lápis) vê só os publicados: sem abas, sem contador, sem rascunhos
+const canEdit = computed(() => session.can('design') || session.can('publish'))
+// aba ativa na rota (?tab=construcao); ausente = Publicados. Trocar usa replace, como category e archived
+const tab = computed<CatalogTab>(() => (canEdit.value ? parseTab(route.query.tab) : 'publicados'))
+function setTab(next: CatalogTab) {
+  if (next === tab.value) return
+  void router.replace({ query: { ...route.query, tab: next === 'construcao' ? 'construcao' : undefined } })
+}
+// visualização em lista ou cartões: o cookie é lido na criação da tela, antes do primeiro desenho (sem piscar a lista)
+const view = ref<CatalogViewMode>(readCatalogView())
+function setView(mode: CatalogViewMode) {
+  view.value = mode
+  writeCatalogView(mode)
+}
+
+// área, busca e "mostrar arquivados" valem para as duas abas; os contadores das abas seguem esses filtros
 const filtered = computed(() => items.value.filter((f) =>
+  (canEdit.value || isPublished(f)) &&
   (!f.archived || showArchived.value) &&
   (category.value === 'Todas' || f.category === category.value) &&
   (!search.value || `${f.name} ${f.description ?? ''}`.toLowerCase().includes(search.value.toLowerCase())),
 ))
-const pinned = computed(() => filtered.value.filter((f) => f.pinned && !f.archived))
-const rest = computed(() => filtered.value.filter((f) => !f.pinned && !f.archived))
-const archivedRows = computed(() => filtered.value.filter((f) => f.archived))
-const ordered = computed(() => [...pinned.value, ...rest.value, ...archivedRows.value])
-// linha de grupo antes do primeiro item de cada bloco; sem fixados nem arquivados a lista fica sem grupos
+const counts = computed(() => countByTab(filtered.value))
+const shown = computed(() => filtered.value.filter((f) => inTab(f, tab.value)))
+// "Fixados por você" só existe em Publicados
+const pinned = computed(() => (tab.value === 'publicados' ? shown.value.filter((f) => f.pinned && !f.archived) : []))
+const rest = computed(() => shown.value.filter((f) => !f.archived && !(tab.value === 'publicados' && f.pinned)))
+const archivedRows = computed(() => shown.value.filter((f) => f.archived))
+// blocos da lista: sem fixados nem arquivados não há títulos de grupo
+const sections = computed(() => {
+  const out: { key: string; icon: string; label: string; items: CatalogItem[] }[] = []
+  if (pinned.value.length) out.push({ key: 'pinned', icon: 'pin', label: 'Fixados por você', items: pinned.value })
+  if (rest.value.length) out.push({ key: 'rest', icon: 'pi pi-list', label: 'Todos os fluxos', items: rest.value })
+  if (archivedRows.value.length) out.push({ key: 'archived', icon: 'pi pi-inbox', label: 'Arquivados', items: archivedRows.value })
+  return out
+})
+const grouped = computed(() => pinned.value.length > 0 || archivedRows.value.length > 0)
+// lista plana (a ordem dos blocos) e o título que abre cada bloco: um único v-for mantém os elementos ao fixar, e o foco com eles
+const ordered = computed(() => sections.value.flatMap((s) => s.items))
 const groupStart = computed(() => {
   const starts = new Map<string, { icon: string; label: string }>()
-  if (!pinned.value.length && !archivedRows.value.length) return starts
-  if (pinned.value.length) starts.set(pinned.value[0].key, { icon: 'pi pi-thumbtack', label: 'Fixados por você' })
-  if (rest.value.length) starts.set(rest.value[0].key, { icon: 'pi pi-list', label: 'Todos os fluxos' })
-  if (archivedRows.value.length) starts.set(archivedRows.value[0].key, { icon: 'pi pi-inbox', label: 'Arquivados' })
+  if (grouped.value) for (const s of sections.value) starts.set(s.items[0].key, { icon: s.icon, label: s.label })
   return starts
 })
 const pinning = ref(new Set<string>())
 const unarchiving = ref(new Set<string>())
-const table = ref<HTMLTableElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
 
 async function focusPin(key: string, previous: Element | null) {
   await nextTick()
   // A pessoa pode ter usado Tab enquanto a chamada estava pendente: não roube o foco nesse caso.
   if (document.activeElement !== previous && document.activeElement !== document.body) return
-  const button = Array.from(table.value?.querySelectorAll<HTMLButtonElement>('.flow-pin') ?? []).find((el) => el.dataset.flowKey === key)
+  const button = Array.from(panel.value?.querySelectorAll<HTMLButtonElement>('.flow-pin') ?? []).find((el) => el.dataset.flowKey === key)
   button?.focus()
 }
 async function togglePin(f: CatalogItem, event: Event) {
@@ -103,6 +138,7 @@ async function unarchive(f: CatalogItem, event?: Event) {
 
 let loadId = 0
 const tour = useTour()
+const areaAdmin = useAreaAdmin()
 const items = computed<CatalogItem[]>(() => {
   const ex = tour.exampleVisible ? exampleItem.value : null
   return ex ? [ex, ...catalog.value.filter((f) => f.key !== ex.key)] : catalog.value
@@ -166,8 +202,12 @@ function discardStartDraft(f: CatalogItem) {
 watch(() => route.query.category, (c) => { category.value = (c as string) || 'Todas' })
 watch(category, (c) => { if ((route.query.category || 'Todas') !== c) router.replace({ query: { ...route.query, category: c === 'Todas' ? undefined : c } }) })
 watch(showArchived, load)
+// excluir ou renomear uma área move os fluxos: a lista é lida de novo, sem recarregar a tela
+watch(() => areaAdmin.change.seq, () => { void load() })
 // Tour guiado: o exemplo da pessoa entra (ou sai) da lista quando é criado ou removido
 watch(() => [tour.example?.status, tour.example?.flowKey], () => { void load() })
+// o exemplo é um publicado: quando o tour o mostra, a aba Publicados precisa estar ativa para o passo encontrar o alvo
+watch(() => tour.exampleVisible, (visible) => { if (visible && tab.value !== 'publicados') setTab('publicados') }, { immediate: true })
 onMounted(load)
 
 // abaixo de 1280 px a coluna Área e a coluna Em edição por somem (viram linhas dentro da célula) e as ações se agrupam
@@ -176,6 +216,7 @@ const wide = ref(wideQuery?.matches ?? true)
 const onWide = (e: MediaQueryListEvent) => (wide.value = e.matches)
 wideQuery?.addEventListener('change', onWide)
 onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
+const colCount = computed(() => (tab.value === 'publicados' ? (wide.value ? 5 : 4) : (wide.value ? 6 : 4)))
 
 // foto de quem edita: a minha já está na sessão; a dos outros vem da API, em cache por versão
 // a foto de outra pessoa só sai pelo rascunho em que ela aparece (o servidor recusa fora disso)
@@ -214,17 +255,7 @@ function openMore(event: Event, f: CatalogItem) {
   moreMenu.value?.toggle(event)
 }
 
-/** sem descrição, a linha de baixo do nome mostra as solicitações do fluxo */
-function instancesText(f: CatalogItem) {
-  if (!f.instances) return 'Nenhuma instância'
-  const n = `${f.instances} ${f.instances === 1 ? 'instância' : 'instâncias'}`
-  return f.openInstances ? `${n} (${f.openInstances} ${f.openInstances === 1 ? 'aberta' : 'abertas'})` : n
-}
-
-function versionStatus(f: CatalogItem) {
-  if (f.publishedVersion) return { status: 'published', version: f.publishedVersion.version, deployed: f.publishedVersion.deployed }
-  return { status: 'draft', version: f.latestVersion?.version ?? 1, deployed: false }
-}
+const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersion && !f.instances
 </script>
 
 <template>
@@ -261,86 +292,142 @@ function versionStatus(f: CatalogItem) {
     </div>
   </section>
 
-  <div class="tm-toolbar">
-    <div class="tm-toolbar-left">
-      <select v-model="category" class="tm-select" aria-label="Filtrar por área">
-        <option>Todas</option>
-        <option v-for="c in session.meta?.categories" :key="c">{{ c }}</option>
-      </select>
-      <span class="tm-muted" style="font-size:12px">{{ filtered.length }} fluxo(s)</span>
-      <label v-if="session.can('admin')" class="show-archived" for="catalog-archived"><input id="catalog-archived" v-model="showArchived" type="checkbox" /> Mostrar arquivados</label>
+  <p v-if="category === 'Outros'" class="tm-note area-other" role="note"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>Outros</b> reúne fluxos sem área. Ele não aparece no menu, mas os fluxos continuam em Todas e dá para escolher uma área no editor.</span></p>
+  <CatalogTabs v-if="canEdit" :model-value="tab" :counts="counts" @update:model-value="setTab" />
+
+  <div id="catalog-panel" ref="panel" :role="canEdit ? 'tabpanel' : undefined" :aria-labelledby="canEdit ? `catalog-tab-${tab}` : undefined">
+    <div class="tm-toolbar" :class="{ solo: view === 'cartoes' }">
+      <div class="tm-toolbar-left">
+        <select v-model="category" class="tm-select" aria-label="Filtrar por área">
+          <option>Todas</option>
+          <option v-for="c in session.meta?.categories" :key="c">{{ c }}</option>
+        </select>
+        <span class="tm-muted" style="font-size:12px">{{ shown.length }} fluxo(s)</span>
+        <label v-if="session.can('admin')" class="show-archived" for="catalog-archived"><input id="catalog-archived" v-model="showArchived" type="checkbox" /> Mostrar arquivados</label>
+      </div>
+      <div class="tm-toolbar-left">
+        <input v-model="search" class="tm-input" placeholder="Buscar processo..." aria-label="Buscar processo" />
+        <CatalogViewToggle :model-value="view" @update:model-value="setView" />
+      </div>
     </div>
-    <input v-model="search" class="tm-input" placeholder="Buscar processo..." aria-label="Buscar processo" />
-  </div>
-  <div class="tm-table-wrap">
-    <table ref="table" class="tm-table catalog-table" :class="{ wide }">
-      <colgroup v-if="wide"><col><col style="width:90px"><col style="width:140px"><col style="width:160px"><col style="width:100px"><col :style="{ width: showArchived ? '370px' : '330px' }"></colgroup>
-      <colgroup v-else><col><col style="width:200px"><col style="width:100px"><col :style="{ width: showArchived ? '240px' : '152px' }"></colgroup>
-      <thead>
-        <tr v-if="wide"><th>Fluxo</th><th>Área</th><th>Versão / estado</th><th>Em edição por</th><th>Atualizado</th><th>Ações</th></tr>
-        <tr v-else><th>Fluxo</th><th>Versão / estado</th><th>Atualizado</th><th>Ações</th></tr>
-      </thead>
-      <tbody>
-        <tr v-if="loading"><td :colspan="wide ? 6 : 4" class="tm-empty">Carregando...</td></tr>
-        <tr v-else-if="!filtered.length"><td :colspan="wide ? 6 : 4"><div class="tm-empty"><strong>Nenhum fluxo encontrado</strong>Crie um novo fluxo ou ajuste os filtros.</div></td></tr>
+
+    <!-- visualização em lista -->
+    <div v-if="view === 'lista'" class="tm-table-wrap">
+      <table class="tm-table catalog-table" :class="{ wide }">
+        <colgroup v-if="tab === 'publicados' && wide"><col><col style="width:110px"><col style="width:230px"><col style="width:120px"><col :style="{ width: showArchived ? '390px' : '356px' }"></colgroup>
+        <colgroup v-else-if="tab === 'publicados'"><col><col style="width:210px"><col style="width:100px"><col :style="{ width: showArchived ? '260px' : '196px' }"></colgroup>
+        <colgroup v-else-if="wide"><col><col style="width:100px"><col style="width:150px"><col style="width:160px"><col style="width:110px"><col style="width:260px"></colgroup>
+        <colgroup v-else><col><col style="width:210px"><col style="width:100px"><col style="width:260px"></colgroup>
+        <thead>
+          <tr v-if="tab === 'publicados' && wide"><th>Fluxo</th><th>Área</th><th>Versão em uso</th><th>Atualizado</th><th>Ações</th></tr>
+          <tr v-else-if="tab === 'publicados'"><th>Fluxo</th><th>Versão em uso</th><th>Atualizado</th><th>Ações</th></tr>
+          <tr v-else-if="wide"><th>Fluxo</th><th>Área</th><th>Situação</th><th>Em edição por</th><th>Atualizado</th><th>Ações</th></tr>
+          <tr v-else><th>Fluxo</th><th>Situação</th><th>Atualizado</th><th>Ações</th></tr>
+        </thead>
+        <tbody>
+          <tr v-if="loading"><td :colspan="colCount" class="tm-empty">Carregando...</td></tr>
+          <tr v-else-if="!shown.length"><td :colspan="colCount"><div class="tm-empty"><strong>{{ tab === 'construcao' ? 'Nenhum fluxo em construção' : 'Nenhum fluxo encontrado' }}</strong>{{ tab === 'construcao' ? 'Os fluxos novos e as novas versões em edição aparecem aqui.' : 'Crie um novo fluxo ou ajuste os filtros.' }}</div></td></tr>
+          <template v-for="f in ordered" :key="f.key">
+            <tr v-if="groupStart.get(f.key)" class="flow-group"><th scope="colgroup" :colspan="colCount"><PinIcon v-if="groupStart.get(f.key)!.icon === 'pin'" /><i v-else :class="groupStart.get(f.key)!.icon" aria-hidden="true" /> {{ groupStart.get(f.key)!.label }}</th></tr>
+            <tr :class="{ 'flow-archived': f.archived }" :data-flow-key="f.key">
+              <td>
+                <div class="tm-flow-cell">
+                  <template v-if="tab === 'publicados'">
+                    <button v-if="!f.archived && !f.tourExample" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><PinIcon /></button>
+                    <span v-else class="flow-pin-spacer" aria-hidden="true" />
+                  </template>
+                  <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
+                  <div class="flow-text">
+                    <div class="tm-flow-title ell" :title="f.name">{{ f.name }} <ExampleSeal v-if="f.tourExample" /></div>
+                    <div v-if="tab === 'publicados'" class="tm-flow-sub ell">{{ wide ? '' : `${f.category} · ` }}{{ f.description || instancesText(f) }}</div>
+                    <div v-else class="tm-flow-sub ell">{{ wide ? '' : `${f.category} · ` }}{{ buildingText(f) }}</div>
+                  </div>
+                </div>
+              </td>
+              <td v-if="wide" class="ell">{{ f.category }}</td>
+
+              <!-- Publicados: versão em uso; chip tracejado quando há nova versão em edição -->
+              <td v-if="tab === 'publicados'">
+                <div class="stack">
+                  <div class="line">
+                    <span class="tm-muted" style="font-size:11px">v{{ f.publishedVersion?.version ?? f.latestVersion?.version ?? 1 }}</span>
+                    <span v-if="f.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
+                    <StatusPill v-else kind="version" :status="f.publishedVersion ? 'published' : 'draft'" />
+                    <span v-if="!f.archived && f.publishedVersion && !f.publishedVersion.deployed" class="tm-pill amber" v-tooltip="'Aguardando confirmação do engine'">Implantando</span>
+                  </div>
+                  <DraftChip v-if="canEdit && f.hasDraft && f.publishedVersion && !f.archived" :version="f.draftVersion" @open="setTab('construcao')" />
+                </div>
+              </td>
+
+              <!-- Em construção: situação do rascunho -->
+              <td v-else>
+                <div class="stack">
+                  <div class="line">
+                    <span v-if="f.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
+                    <span v-else class="tm-pill amber">● v{{ f.draftVersion ?? f.latestVersion?.version ?? 1 }} rascunho</span>
+                  </div>
+                  <span class="tm-muted" style="font-size:11px">{{ f.publishedVersion ? `Em uso: v${f.publishedVersion.version} publicada` : 'Nunca publicado' }}</span>
+                  <div v-if="!wide && f.draftEditor" class="line">
+                    <span class="tm-pill editor-pill" :class="f.draftEditor.mine ? 'brand' : 'amber'" :title="`Em edição por ${f.draftEditor.mine ? 'você' : f.draftEditor.name}`"><i class="pi pi-lock" aria-hidden="true" /><span class="ell">Em edição por {{ f.draftEditor.mine ? 'você' : f.draftEditor.name }}</span></span>
+                    <button v-if="f.draftEditor.mine" class="tm-link-btn release" :disabled="releasing === f.key" :aria-label="`Liberar a edição de ${f.name}`" @click="releaseEdit(f)">Liberar</button>
+                  </div>
+                </div>
+              </td>
+              <td v-if="tab === 'construcao' && wide">
+                <div v-if="f.draftEditor?.name" class="who">
+                  <UserAvatar :name="f.draftEditor.name" :size="26" :src="editorPhoto(f)" />
+                  <div class="who-text"><b>{{ f.draftEditor.mine ? 'Você' : f.draftEditor.name }}</b><small>desde {{ fmtTime(f.draftEditor.since) }}<template v-if="f.draftEditor.mine"> · <button class="tm-link-btn release" :disabled="releasing === f.key" :aria-label="`Liberar a edição de ${f.name}`" @click="releaseEdit(f)">Liberar</button></template></small></div>
+                </div>
+                <span v-else class="tm-muted" title="Ninguém está editando">—</span>
+              </td>
+              <td>
+                <div class="nowrap">{{ fmtDayNum(f.updatedAt) }}</div>
+                <div class="tm-muted" style="font-size:11px">{{ fmtTime(f.updatedAt) }}</div>
+              </td>
+              <td>
+                <div class="acts">
+                  <button v-if="f.archived && session.can('admin')" class="tm-btn small" type="button" :disabled="unarchiving.has(f.key)" @click="unarchive(f, $event)"><i :class="unarchiving.has(f.key) ? 'pi pi-spinner pi-spin' : 'pi pi-undo'" aria-hidden="true" /> Desarquivar</button>
+                  <template v-if="tab === 'publicados'">
+                    <RouterLink v-if="!f.archived && f.canStart" class="tm-btn small primary" :data-tour="f.tourExample ? 'catalogo-exemplo-iniciar' : undefined" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
+                    <template v-if="wide">
+                      <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
+                      <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
+                    </template>
+                    <button v-else-if="f.publishedVersion" class="tm-btn small icon" aria-label="Mais ações" aria-haspopup="true" v-tooltip.top="'Mais ações'" @click="openMore($event, f)"><i class="pi pi-ellipsis-h" aria-hidden="true" /></button>
+                    <RouterLink v-if="canEdit" class="tm-btn small icon" :data-tour="f.tourExample ? 'catalogo-exemplo-abrir' : undefined" :to="{ name: 'flow-editor', params: { flowKey: f.key } }" v-tooltip.top="'Editar fluxo'" aria-label="Editar fluxo"><i class="pi pi-pencil" /></RouterLink>
+                  </template>
+                  <template v-else>
+                    <RouterLink v-if="!f.archived && canEdit" class="tm-btn small" :to="{ name: 'flow-editor', params: { flowKey: f.key } }"><i class="pi pi-pencil" /> Continuar editando</RouterLink>
+                    <button v-if="canDelete(f)" class="tm-btn small icon danger" v-tooltip.top="'Excluir fluxo em rascunho'" :aria-label="`Excluir fluxo ${f.name}`" @click="deleting = f"><i class="pi pi-trash" /></button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- visualização em cartões -->
+    <template v-else>
+      <p v-if="loading" class="tm-empty cards-empty">Carregando...</p>
+      <div v-else-if="!shown.length" class="tm-empty cards-empty"><strong>{{ tab === 'construcao' ? 'Nenhum fluxo em construção' : 'Nenhum fluxo encontrado' }}</strong>{{ tab === 'construcao' ? 'Os fluxos novos e as novas versões em edição aparecem aqui.' : 'Crie um novo fluxo ou ajuste os filtros.' }}</div>
+      <div v-else-if="tab === 'publicados'" class="cards3">
         <template v-for="f in ordered" :key="f.key">
-        <tr v-if="groupStart.get(f.key)" class="flow-group"><th scope="colgroup" :colspan="wide ? 6 : 4"><i :class="groupStart.get(f.key)!.icon" aria-hidden="true" /> {{ groupStart.get(f.key)!.label }}</th></tr>
-        <tr :class="{ 'flow-archived': f.archived }" :data-flow-key="f.key">
-          <td>
-            <div class="tm-flow-cell">
-              <button v-if="!f.archived && !f.tourExample" class="flow-pin" :class="{ pinned: f.pinned }" type="button" :data-flow-key="f.key" :aria-pressed="!!f.pinned" :aria-label="f.pinned ? `Desafixar ${f.name} do topo` : `Fixar ${f.name} no topo`" :aria-disabled="pinning.has(f.key)" v-tooltip="f.pinned ? 'Desafixar do topo' : 'Fixar no topo'" @click="togglePin(f, $event)"><i class="pi pi-thumbtack" aria-hidden="true" /></button>
-              <span v-else class="flow-pin-spacer" aria-hidden="true" />
-              <div class="tm-flow-icon"><i class="pi pi-sitemap" /></div>
-              <div class="flow-text">
-                <div class="tm-flow-title ell" :title="f.name">{{ f.name }} <ExampleSeal v-if="f.tourExample" /></div>
-                <div class="tm-flow-sub ell">{{ wide ? '' : `${f.category} · ` }}{{ f.description || instancesText(f) }}</div>
-              </div>
-            </div>
-          </td>
-          <td v-if="wide" class="ell">{{ f.category }}</td>
-          <td>
-            <div class="stack">
-              <div class="line">
-                <span class="tm-muted" style="font-size:11px">v{{ versionStatus(f).version }}</span>
-                <span v-if="f.archived" class="tm-pill neutral"><i class="pi pi-inbox" aria-hidden="true" /> Arquivado</span>
-                <StatusPill v-else kind="version" :status="versionStatus(f).status" />
-                <span v-if="!f.archived && versionStatus(f).status === 'published' && !versionStatus(f).deployed" class="tm-pill amber" v-tooltip="'Aguardando confirmação do engine'">Implantando</span>
-                <span v-if="f.hasDraft && f.publishedVersion" class="tm-pill neutral" v-tooltip="'Há um rascunho em edição'">v{{ f.draftVersion }} rascunho</span>
-              </div>
-              <div v-if="!wide && f.draftEditor" class="line">
-                <span class="tm-pill editor-pill" :class="f.draftEditor.mine ? 'brand' : 'amber'" :title="`Em edição por ${f.draftEditor.mine ? 'você' : f.draftEditor.name}`"><i class="pi pi-lock" aria-hidden="true" /><span class="ell">Em edição por {{ f.draftEditor.mine ? 'você' : f.draftEditor.name }}</span></span>
-                <button v-if="f.draftEditor.mine" class="tm-link-btn release" :disabled="releasing === f.key" :aria-label="`Liberar a edição de ${f.name}`" @click="releaseEdit(f)">Liberar</button>
-              </div>
-            </div>
-          </td>
-          <td v-if="wide">
-            <div v-if="f.draftEditor?.name" class="who">
-              <UserAvatar :name="f.draftEditor.name" :size="26" :src="editorPhoto(f)" />
-              <div class="who-text"><b>{{ f.draftEditor.mine ? 'Você' : f.draftEditor.name }}</b><small>desde {{ fmtTime(f.draftEditor.since) }}<template v-if="f.draftEditor.mine"> · <button class="tm-link-btn release" :disabled="releasing === f.key" :aria-label="`Liberar a edição de ${f.name}`" @click="releaseEdit(f)">Liberar</button></template></small></div>
-            </div>
-            <span v-else class="tm-muted" title="Ninguém está editando">—</span>
-          </td>
-          <td>
-            <div class="nowrap">{{ fmtDayNum(f.updatedAt) }}</div>
-            <div class="tm-muted" style="font-size:11px">{{ fmtTime(f.updatedAt) }}</div>
-          </td>
-          <td>
-            <div class="acts">
-              <button v-if="f.archived && session.can('admin')" class="tm-btn small" type="button" :disabled="unarchiving.has(f.key)" @click="unarchive(f, $event)"><i :class="unarchiving.has(f.key) ? 'pi pi-spinner pi-spin' : 'pi pi-undo'" aria-hidden="true" /> Desarquivar</button>
-              <RouterLink v-else-if="!f.archived && f.canStart" class="tm-btn small primary" :data-tour="f.tourExample ? 'catalogo-exemplo-iniciar' : undefined" :to="{ name: 'flow-start', params: { flowKey: f.key } }"><i class="pi pi-play" /> {{ f.startDraft ? 'Continuar' : 'Iniciar' }}</RouterLink>
-              <template v-if="wide">
-                <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'monitor', query: { flow: f.key } }">Acompanhar</RouterLink>
-                <RouterLink v-if="f.publishedVersion" class="tm-btn small" :to="{ name: 'flow-results', params: { flowKey: f.key } }">Respostas</RouterLink>
-              </template>
-              <button v-else-if="f.publishedVersion" class="tm-btn small icon" aria-label="Mais ações" aria-haspopup="true" v-tooltip.top="'Mais ações'" @click="openMore($event, f)"><i class="pi pi-ellipsis-h" aria-hidden="true" /></button>
-              <RouterLink v-if="session.can('design') || session.can('publish')" class="tm-btn small icon" :data-tour="f.tourExample ? 'catalogo-exemplo-abrir' : undefined" :to="{ name: 'flow-editor', params: { flowKey: f.key } }" v-tooltip.top="'Editar fluxo'" aria-label="Editar fluxo"><i class="pi pi-pencil" /></RouterLink>
-              <button v-if="session.can('design') && !f.publishedVersion && !f.instances" class="tm-btn small icon danger" v-tooltip.top="'Excluir fluxo em rascunho'" :aria-label="`Excluir fluxo ${f.name}`" @click="deleting = f"><i class="pi pi-trash" /></button>
-            </div>
-          </td>
-        </tr>
+          <h2 v-if="groupStart.get(f.key)" class="cards-group"><PinIcon v-if="groupStart.get(f.key)!.icon === 'pin'" /><i v-else :class="groupStart.get(f.key)!.icon" aria-hidden="true" /> {{ groupStart.get(f.key)!.label }}</h2>
+          <FlowCard :flow="f" :pinning="pinning.has(f.key)" :unarchiving="unarchiving.has(f.key)" @pin="togglePin(f, $event)" @unarchive="unarchive(f, $event)" @open-building="setTab('construcao')" />
         </template>
-      </tbody>
-    </table>
+      </div>
+      <div v-else class="x-card draft hatch">
+        <div class="dlist3">
+          <template v-for="f in ordered" :key="f.key">
+            <h2 v-if="groupStart.get(f.key)" class="cards-group"><i :class="groupStart.get(f.key)!.icon" aria-hidden="true" /> {{ groupStart.get(f.key)!.label }}</h2>
+            <BuildingFlowCard v-if="!f.archived" :flow="f" :photo="editorPhoto(f)" :releasing="releasing === f.key" @release="releaseEdit(f)" @remove="deleting = f" />
+            <FlowCard v-else :flow="f" :unarchiving="unarchiving.has(f.key)" @unarchive="unarchive(f, $event)" />
+          </template>
+        </div>
+      </div>
+    </template>
   </div>
   <Menu ref="moreMenu" :model="moreItems" popup />
   <div class="tm-note">
@@ -370,17 +457,29 @@ function versionStatus(f: CatalogItem) {
 .draft-icon { color: var(--accent, #0e7490); }
 .draft-text { flex: 1; min-width: 0; }
 @media (max-width: 700px) { .draft-card { flex-wrap: wrap; } }
+/* em cartões a barra de filtros vira um cartão próprio, com o raio completo */
+.tm-toolbar { margin-top: 0; }
+.tm-toolbar.solo { border-radius: 11px; }
+.tm-toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .catalog-table { table-layout: fixed; width: 100%; min-width: 0; }
 /* nenhuma célula invade a vizinha: o que não cabe quebra (versão) ou corta com reticências (nomes) */
 .catalog-table td { overflow: hidden; }
 .catalog-table:not(.wide) { min-width: 760px; }
-.flow-pin { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: #6b7a8a; cursor: pointer; }
-.flow-pin i { font-size: 13px; }
-.flow-pin.pinned, .flow-pin:hover, .flow-pin:focus-visible { background: var(--brand-soft); color: var(--brand-text); }
+/* discreto: o tachinha em cinza claro (3:1), sem fundo; só ganha cor ao passar o mouse na linha, ao focar ou quando o fluxo está fixado */
+.flow-pin { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted-2, #8b98a7); cursor: pointer; }
+.flow-pin .pin-ico { width: 15px; height: 15px; vertical-align: 0; }
+.catalog-table tr:hover .flow-pin:not(.pinned) { color: #6b7a8a; }
+/* o tachinha de quem não está fixado só aparece ao passar o mouse na linha ou ao focar; em tela de toque fica sempre visível */
+.flow-pin:not(.pinned) { opacity: 0; }
+.catalog-table tr:hover .flow-pin:not(.pinned), .flow-pin:not(.pinned):hover, .flow-pin:not(.pinned):focus-visible { opacity: 1; }
+@media (hover: none) { .flow-pin:not(.pinned) { opacity: 1; } }
+.flow-pin.pinned { color: color-mix(in srgb, var(--brand-text) 78%, #fff); }
+.flow-pin:hover, .flow-pin:focus-visible { background: var(--brand-soft); color: var(--brand-text); }
 .flow-pin:focus-visible, .show-archived input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .flow-pin[aria-disabled="true"] { cursor: progress; }
 .catalog-table .flow-group th { background: #f4f7f9; color: #43566a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.catalog-table .flow-group i { margin-right: 5px; font-size: 12px; color: #43566a; }
+.catalog-table .flow-group i, .catalog-table .flow-group .pin-ico { margin-right: 5px; font-size: 12px; color: #43566a; }
+.catalog-table .flow-group .pin-ico { width: 14px; height: 14px; }
 .flow-pin-spacer { width: 28px; flex: 0 0 28px; }
 .catalog-table .flow-archived td { background: #fafbfc; }
 .flow-archived .tm-flow-icon, .flow-archived .tm-flow-title { opacity: .72; }
@@ -405,4 +504,15 @@ function versionStatus(f: CatalogItem) {
 .who b, .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who b { display: block; color: #2c3e50; font-size: 12px; line-height: 1.2; }
 .who small { display: block; color: #7b8896; font-size: 11px; line-height: 1.3; }
+
+/* visualização em cartões: grade de 3 colunas (~1176 px), 1 coluna abaixo de 700 px, 16px abaixo da barra de filtros */
+.cards3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 16px; }
+.cards-group { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0 0 10px; color: #43566a; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.cards-group i, .cards-group .pin-ico { font-size: 12px; width: 14px; height: 14px; }
+.cards-empty { margin-top: 16px; padding: 28px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+/* Em construção: contêiner tracejado com fundo listrado, como no protótipo */
+.x-card.draft { margin-top: 16px; padding: 14px; border: 1.5px dashed #e3c48e; border-radius: 11px; }
+.hatch { background: repeating-linear-gradient(135deg, rgb(168 101 19 / .06) 0 8px, transparent 8px 16px), var(--amber-soft); }
+.dlist3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .cards3, .dlist3 { grid-template-columns: 1fr; } }
 </style>

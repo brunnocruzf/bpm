@@ -223,6 +223,11 @@ export interface Problem {
   blockedBy?: HistoryRef | null
   /** 409 integrations_confirmation_required (N01): integrações de escrita já concluídas */
   completedIntegrations?: CancelInfo['completedIntegrations']
+  /** 409 area_changed e 422 de área (N31): a contagem e os fluxos atuais da área, ou a área atual do fluxo */
+  counts?: unknown
+  flows?: unknown
+  currentCategory?: string | null
+  snapshot?: string
 }
 
 /** Quem está com a edição exclusiva do rascunho (`holder` nulo = livre). */

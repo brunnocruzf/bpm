@@ -286,7 +286,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .p-dialog .p-dialog-header { gap: 12px; }
 // min-width 0: título longo quebra em vez de encostar no botão de fechar
 .p-dialog .p-dialog-title { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; min-width: 0; }
-.p-toast { font-size: 13px; }
+.p-toast { font-size: 13px; max-width: calc(100vw - 40px); }
 
 // confirmações do sistema: largura de leitura, mesmo com mensagem longa (Descartar alterações, Remover este campo)
 .p-confirmdialog { width: min(440px, calc(100vw - 32px)); }

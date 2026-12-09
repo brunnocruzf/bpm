@@ -39,6 +39,7 @@ import ProposalFormPreview from '@/components/agent/ProposalFormPreview.vue'
 import ExampleSeal from '@/components/tour/ExampleSeal.vue'
 import { editorGesture } from '@/tour/bus'
 import { useTour } from '@/tour/useTour'
+import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import { agentButtonState } from '@/composables/aiAgent'
 import { useAgentChat } from '@/composables/useAgentChat'
 
@@ -49,6 +50,11 @@ const flowKey = computed(() => props.flowKey)
 const router = useRouter()
 const session = useSession()
 const notify = useNotify()
+const areaAdmin = useAreaAdmin()
+/** N31: a área do fluxo mudou porque uma área foi excluída, renomeada, ou o servidor recusou salvar com uma área que não existe mais */
+const areaNote = ref<{ kind: 'moved' | 'renamed' | 'rejected'; from: string; to: string } | null>(null)
+/** fluxo com área fora da lista (ex.: "Geral" de pacote) aparece como Outros */
+const knownArea = (c: string) => (!session.meta?.categories.length || session.meta.categories.includes(c) ? c : 'Outros')
 const confirm = useConfirm()
 
 const flow = ref<CatalogItem | null>(null)
@@ -124,6 +130,20 @@ watch(lock.mode, (m) => {
 /** Erro de qualquer chamada: o 423 reconcilia a tela com a edição do servidor, e a mensagem dele aparece. */
 // M24: publicação recusada porque a pessoa alterou o rascunho; o aviso fica na tela (o detail diz quem pode publicar)
 const publishBlocked = ref<string | null>(null)
+
+watch(() => areaAdmin.change.seq, () => {
+  const c = areaAdmin.change
+  if (!c.kind || !c.from || c.from !== settings.category) return
+  if (c.kind === 'deleted') {
+    settings.category = c.to || 'Outros'
+    if (flow.value) flow.value = { ...flow.value, category: settings.category }
+    areaNote.value = { kind: 'moved', from: c.from, to: settings.category }
+  } else if (c.kind === 'renamed') {
+    settings.category = c.to
+    if (flow.value) flow.value = { ...flow.value, category: c.to }
+    areaNote.value = { kind: 'renamed', from: c.from, to: c.to }
+  }
+})
 
 function fail(e: unknown, title?: string) {
   lock.handleError(e)
@@ -655,7 +675,7 @@ async function load(versionNumber?: number) {
     const v = versionNumber ?? res.flow.draftVersion ?? res.versions[res.versions.length - 1]?.version ?? 1
     applyVersion(await api<Version>(`/definitions/${flowKey.value}/versions/${v}`))
     problems.value = version.value?.validation?.problems ?? []
-    Object.assign(settings, { name: res.flow.name, category: res.flow.category, description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [], targetDurationDays: version.value?.settings?.targetDurationDays ?? res.flow.targetDurationDays ?? null, calendarId: (res.flow as CatalogItem & { calendarId?: string | null }).calendarId ?? null })
+    Object.assign(settings, { name: res.flow.name, category: knownArea(res.flow.category), description: res.flow.description ?? '', instancePrefix: res.flow.instancePrefix, initiatorGroups: res.flow.initiatorGroups ?? [], targetDurationDays: version.value?.settings?.targetDurationDays ?? res.flow.targetDurationDays ?? null, calendarId: (res.flow as CatalogItem & { calendarId?: string | null }).calendarId ?? null })
     try { calendars.value = (await api<{ data: { id: string; name: string; isDefault: boolean }[] }>('/business-calendars')).data } catch { calendars.value = [] }
   } catch (e) {
     fail(e)
@@ -914,7 +934,18 @@ async function saveSettings() {
     settings.targetDurationDays = settingsResult.settings?.targetDurationDays ?? settings.targetDurationDays
     if (version.value && settingsResult.lockVersion !== undefined) version.value.lockVersion = settingsResult.lockVersion
     notify.success('Configurações do fluxo salvas.')
+    areaNote.value = null
   } catch (e) {
+    // o servidor recusa salvar com uma área que não existe mais e devolve a área atual do fluxo: o campo a recarrega, sem perder o resto
+    if (e instanceof ApiError && e.status === 422 && (e.errors.category || e.problem.currentCategory)) {
+      const from = settings.category
+      const to = e.problem.currentCategory || 'Outros'
+      settings.category = to
+      if (flow.value) flow.value = { ...flow.value, category: to }
+      areaNote.value = { kind: 'rejected', from, to }
+      void session.refreshMeta()
+      return
+    }
     fail(e)
   }
 }
@@ -1183,8 +1214,10 @@ onBeforeUnmount(() => {
       <section class="tm-panel">
         <div class="tm-panel-head"><div class="tm-panel-title">Dados do fluxo</div></div>
         <div class="tm-panel-body">
+          <div v-if="areaNote?.kind === 'rejected'" class="tm-note err ar-editor-note" role="alert" data-testid="area-note"><i class="pi pi-times-circle" aria-hidden="true" /><span><b>Não foi possível salvar.</b> A área {{ areaNote.from }} não existe mais (foi excluída). A área atual do fluxo é <b>{{ areaNote.to }}</b>: revise e salve de novo.</span></div>
+          <div v-else-if="areaNote" class="tm-note ar-editor-note" role="status" data-testid="area-note"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ areaNote.kind === 'moved' ? `A área deste fluxo mudou de ${areaNote.from} para ${areaNote.to} porque a área ${areaNote.from} foi excluída. Nada mais foi alterado: versões, solicitações e histórico seguem iguais.` : `A área deste fluxo foi renomeada de ${areaNote.from} para ${areaNote.to}. Nada mais foi alterado.` }}</span></div>
           <div class="tm-field"><label>Nome</label><input v-model="settings.name" :disabled="!session.can('design')" maxlength="90" /></div>
-          <div class="tm-field"><label>Área / categoria</label><select v-model="settings.category" :disabled="!session.can('design')"><option v-for="c in session.meta?.categories" :key="c">{{ c }}</option></select></div>
+          <div class="tm-field"><label for="flow-area">Área / categoria</label><select id="flow-area" v-model="settings.category" :disabled="!session.can('design')"><option v-for="c in session.meta?.categories" :key="c">{{ c }}</option></select><div class="tm-hint">Organiza o catálogo; não controla quem vê ou executa o fluxo.<template v-if="settings.category === 'Outros'">{{ ' ' }}<b>Outros</b> reúne fluxos sem área.</template></div></div>
           <div class="tm-field"><label>Descrição</label><textarea v-model="settings.description" :disabled="!session.can('design')" maxlength="240" /></div>
           <div class="tm-field"><label>Prefixo do número da solicitação</label><input v-model="settings.instancePrefix" :disabled="!session.can('design')" maxlength="6" /><div class="tm-hint">Ex.: {{ settings.instancePrefix || 'IRR' }}-000001/26 (sequência anual transacional).</div></div>
           <div class="tm-field"><label for="flow-target-duration">Meta de duração da solicitação</label><div class="deadline-row"><input id="flow-target-duration" v-model.number="settings.targetDurationDays" type="number" min="1" max="3650" :disabled="!session.can('design')" /><span class="tm-input-suffix">dias</span></div><div class="tm-hint">Exibe a duração total esperada da solicitação e alimenta os indicadores de desempenho.</div></div>
