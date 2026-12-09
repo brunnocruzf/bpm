@@ -25,15 +25,40 @@ class FlowIconTest extends TestCase
             ->assertCreated()->json('flow.key');
     }
 
-    public function test_the_list_is_fixed_at_74_unique_kebab_case_ids(): void
+    /** Os 74 ids da primeira entrega: já podem estar gravados, nunca podem sair nem mudar de nome. */
+    private const FIRST_74 = [
+        'workflow', 'file-text', 'clipboard-list', 'clipboard-check', 'folder-open', 'inbox', 'send', 'mail',
+        'calendar-days', 'bell', 'star', 'flag', 'bookmark', 'tag', 'wallet', 'banknote', 'credit-card',
+        'receipt', 'landmark', 'piggy-bank', 'calculator', 'hand-coins', 'chart-no-axes-combined',
+        'badge-dollar-sign', 'shopping-cart', 'package', 'truck', 'warehouse', 'boxes', 'store', 'container',
+        'forklift', 'package-check', 'route', 'users', 'user-plus', 'user-check', 'id-card', 'briefcase',
+        'graduation-cap', 'heart-pulse', 'plane', 'building-2', 'umbrella', 'shield-check', 'badge-check',
+        'siren', 'hard-hat', 'flask-conical', 'search-check', 'scale', 'gavel', 'file-pen', 'lock-keyhole',
+        'laptop', 'server', 'wrench', 'settings', 'key-round', 'monitor', 'headset', 'bug', 'cpu', 'database',
+        'handshake', 'megaphone', 'target', 'leaf', 'factory', 'fuel', 'zap', 'gauge', 'hammer', 'lightbulb',
+    ];
+
+    public function test_the_list_is_fixed_at_329_unique_kebab_case_ids(): void
     {
-        $this->assertCount(74, FlowIcons::ALL);
+        $this->assertCount(74, self::FIRST_74);
+        $this->assertCount(329, FlowIcons::ALL);
         $this->assertSame(FlowIcons::ALL, array_values(array_unique(FlowIcons::ALL)));
         foreach (FlowIcons::ALL as $id) {
             $this->assertMatchesRegularExpression('/^[a-z0-9]+(-[a-z0-9]+)*$/', $id);
             $this->assertLessThanOrEqual(40, strlen($id));
         }
         $this->assertContains('workflow', FlowIcons::ALL);
+    }
+
+    public function test_the_first_74_ids_are_still_accepted(): void
+    {
+        foreach (self::FIRST_74 as $id) {
+            $this->assertTrue(FlowIcons::isValid($id), $id);
+        }
+        $key = $this->create();
+        foreach ([self::FIRST_74[0], self::FIRST_74[40], self::FIRST_74[73], 'trophy', 'thumbs-up', 'git-pull-request'] as $id) {
+            $this->as('designer')->patchJson("/api/v1/flows/$key", ['icon' => $id])->assertOk()->assertJsonPath('flow.icon', $id);
+        }
     }
 
     public function test_the_openapi_enum_mirrors_the_list(): void
