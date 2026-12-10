@@ -456,6 +456,10 @@ export interface Version {
   hash: string | null
   publishedAt: string | null
   engineDeployed: boolean
+  /** Estado do último comando DEPLOY do outbox para esta versão (ADR-0005); ausente ou null quando não há comando. */
+  deployState?: 'PENDING' | 'SENDING' | 'FAILED' | 'CONFIRMED' | 'RECONCILIATION_REQUIRED' | null
+  /** Motivo da falha do último DEPLOY, redigido pelo servidor (sem stack nem payload). */
+  deployError?: string | null
   validation: { problems: ValidationProblem[]; at: string } | null
   catalog: { key: string; name: string; category: string; description: string | null; instancePrefix: string }
   stages: Stage[]

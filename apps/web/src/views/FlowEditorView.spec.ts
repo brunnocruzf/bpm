@@ -53,14 +53,14 @@ afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 beforeEach(() => { setActivePinia(createPinia()); sessionMeta.categories = []; perm.design = true; refreshMeta.mockClear() })
 
 /** `lockResult`: o que o servidor responde ao tentar tomar a edição ao abrir o rascunho; `formPut`: resposta ao salvar formulário. */
-async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 }), over: { flow?: Record<string, unknown>; status?: string } = {}) {
+async function render(lockResult: () => unknown, formPut: () => unknown = () => ({ schema: { components: [{ key: 'nf', label: 'NF' }] }, lockVersion: 2 }), over: { flow?: Record<string, unknown>; status?: string; version?: Record<string, unknown>; versions?: Record<string, unknown>[] } = {}) {
   vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
     if (path.includes('/forms/') && opts?.method === 'PUT') return formPut()
     if (path.endsWith('/edit-lock') && opts?.method === 'POST') return lockResult()
     if (path.endsWith('/edit-lock')) return { edit: edit() }
-    if (path === '/flows/irr') return { flow: { ...flow, ...over.flow }, versions: [{ version: 4, status: over.status ?? 'draft' }] }
+    if (path === '/flows/irr') return { flow: { ...flow, ...over.flow }, versions: over.versions ?? [{ version: 4, status: over.status ?? 'draft' }] }
     if (path.includes('/forms/')) return { schema: { components: [] } }
-    if (path.includes('/versions/4')) return { ...version(edit()), status: over.status ?? 'draft' }
+    if (path.includes('/versions/4')) return { ...version(edit()), status: over.status ?? 'draft', ...over.version }
     return null
   })
   const w = mount(FlowEditorView, { props: { flowKey: 'irr' }, global: { stubs, directives: { tooltip: {} } } })
@@ -583,5 +583,65 @@ describe('ícone do fluxo nas Configurações', () => {
     await save(w)
     expect(w.find('[data-testid="icon-error"]').text()).toBe('Escolha um ícone da lista.')
     expect(notify.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('editor de fluxos: falha na implantação no engine (deploy do outbox)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const openSettings = async (w: Awaited<ReturnType<typeof render>>) => {
+    await w.findAll('button.tm-tab').find((b) => b.text() === 'Configurações')!.trigger('click')
+    await flushPromises()
+  }
+  const versionsTable = (w: Awaited<ReturnType<typeof render>>) => w.findAll('section.tm-panel').find((p) => p.text().includes('Histórico de versões'))!.find('tbody')!
+  const published = (deployState?: string, deployError?: string) => ({ version: 4, status: 'published', engineDeployed: false, ...(deployState ? { deployState, ...(deployError ? { deployError } : {}) } : {}) })
+  const over = { status: 'published', flow: { publishedVersion: 4, hasDraft: false, draftVersion: null } }
+
+  it('deployState FAILED: o spinner "implantando no engine" some, o aviso traz o motivo e a tabela diz "Falha"', async () => {
+    const motivo = 'A condição da saída "Aprovado" não existe no diagrama.'
+    const w = await render(() => ({ edit: edit() }), undefined, { ...over, version: published('FAILED', motivo), versions: [published('FAILED', motivo)] })
+    expect(w.text()).not.toContain('implantando no engine')
+    const note = w.find('[data-testid="deploy-failed-note"]')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain('Falha ao implantar no engine.')
+    expect(note.text()).toContain(motivo)
+    expect(note.text()).toContain('Corrija o fluxo e publique uma nova versão.')
+    await openSettings(w)
+    expect(versionsTable(w).text()).toContain('Falha')
+    expect(versionsTable(w).text()).not.toContain('Pendente')
+  })
+
+  it('implantação em andamento (SENDING ou sem deployState): segue o comportamento de hoje', async () => {
+    for (const deployState of ['SENDING', undefined] as const) {
+      const w = await render(() => ({ edit: edit() }), undefined, { ...over, version: published(deployState), versions: [published(deployState)] })
+      expect(w.text()).toContain('implantando no engine')
+      expect(w.find('[data-testid="deploy-failed-note"]').exists()).toBe(false)
+      await openSettings(w)
+      expect(versionsTable(w).text()).toContain('Pendente')
+    }
+  })
+
+  it('publicou e o engine recusou: o polling para de consultar e avisa o erro em vez do sucesso', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await render(() => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) }))
+      const base = vi.mocked(api).getMockImplementation()!
+      vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+        if (String(path).endsWith('/validate')) return { valid: true, problems: [] }
+        if (String(path).endsWith('/publish')) return { ...version({}), status: 'published' }
+        if (String(path).includes('/versions/4')) return { ...version({}), status: 'published', engineDeployed: false, deployState: 'FAILED', deployError: 'o engine recusou o BPMN' }
+        return base(path, opts)
+      })
+      await w.find('.editor-head-actions').findAll('button').find((b) => b.text().includes('Publicar'))!.trigger('click')
+      await flushPromises()
+      w.findComponent({ name: 'PublishDialog' }).vm.$emit('confirm')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(notify.error).toHaveBeenCalledWith(expect.any(Error), 'Falha ao implantar no engine')
+      const vezes = notify.error.mock.calls.length
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(notify.error.mock.calls.length).toBe(vezes)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

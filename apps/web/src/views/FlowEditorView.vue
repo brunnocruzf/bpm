@@ -45,7 +45,7 @@ import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import { agentButtonState } from '@/composables/aiAgent'
 import { useAgentChat } from '@/composables/useAgentChat'
 
-interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; createdAt: string | null; updatedAt: string | null }
+interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; deployState?: Version['deployState']; deployError?: string | null; createdAt: string | null; updatedAt: string | null }
 
 const props = defineProps<{ flowKey: string }>()
 const flowKey = computed(() => props.flowKey)
@@ -705,7 +705,7 @@ function applyVersion(v: Version) {
   if (!v.stages.some((s) => s.key === selectedKey.value)) {
     selectedKey.value = v.stages.find((s) => s.type === 'user_task')?.key ?? v.stages[0]?.key ?? null
   }
-  status.value = v.status === 'draft' ? 'Rascunho não publicado · alterações salvas no servidor' : v.engineDeployed ? 'Versão publicada e implantada no engine' : 'Publicada · implantação no engine em andamento'
+  status.value = v.status === 'draft' ? 'Rascunho não publicado · alterações salvas no servidor' : v.engineDeployed ? 'Versão publicada e implantada no engine' : v.deployState === 'FAILED' ? 'Publicada · falha ao implantar no engine' : 'Publicada · implantação no engine em andamento'
 }
 
 async function reloadVersion() {
@@ -891,9 +891,11 @@ function startDeployPoll() {
   deployPoll = window.setInterval(async () => {
     tries++
     await reloadVersion().catch(() => undefined)
-    if (version.value?.engineDeployed || tries > 40) {
+    if (version.value?.engineDeployed || version.value?.deployState === 'FAILED' || tries > 40) {
       window.clearInterval(deployPoll)
       if (version.value?.engineDeployed) notify.success('Versão implantada no Flowable. O fluxo já pode receber solicitações.')
+      // deploy do outbox: o engine recusou a versão; parar de consultar e avisar o motivo (ADR-0005)
+      else if (version.value?.deployState === 'FAILED') notify.error(new Error(version.value.deployError ?? 'O engine não aceitou a versão.'), 'Falha ao implantar no engine')
     }
   }, 2500)
 }
@@ -1032,7 +1034,7 @@ onBeforeUnmount(() => {
           <button class="tm-btn small editor-release" :disabled="busy || lock.busy.value" v-tooltip.bottom="'Outra pessoa passa a poder editar'" @click="lock.releaseKeepViewing()"><i class="pi pi-lock-open" aria-hidden="true" /> Liberar edição</button>
           <span class="editor-lock-note">Você está com a edição desde {{ fmtTime(lock.edit.value?.since) }} · libera após 15 min sem atividade · <button class="tm-link-btn" @click="switchTab('history')">histórico</button></span>
         </template>
-        <span v-if="version.status === 'published' && !version.engineDeployed" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
+        <span v-if="version.status === 'published' && !version.engineDeployed && version.deployState !== 'FAILED'" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
       </div>
     </div>
     <p class="tm-subtitle editor-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
@@ -1093,6 +1095,11 @@ onBeforeUnmount(() => {
     <i class="pi pi-users" aria-hidden="true" />
     <span><b>Publicação por outra pessoa.</b> {{ publishBlocked }}</span>
     <span class="tm-actions"><button class="tm-btn small" aria-label="Fechar aviso" @click="publishBlocked = null"><i class="pi pi-times" aria-hidden="true" /></button></span>
+  </div>
+  <!-- deploy do outbox: o engine recusou a versão publicada; o motivo vem do último comando DEPLOY (deployError) -->
+  <div v-if="version?.status === 'published' && version.deployState === 'FAILED'" class="tm-note err" role="alert" data-testid="deploy-failed-note" style="margin:-6px 0 14px">
+    <i class="pi pi-times-circle" aria-hidden="true" />
+    <span><b>Falha ao implantar no engine.</b> {{ version.deployError ?? 'O engine não aceitou a versão.' }} Corrija o fluxo e publique uma nova versão.</span>
   </div>
 
   <EditLockBanner
@@ -1266,7 +1273,7 @@ onBeforeUnmount(() => {
               <td class="tm-strong">v{{ v.version }}</td>
               <td><StatusPill kind="version" :status="v.status" /></td>
               <td>{{ fmtDateTime(v.publishedAt) }}</td>
-              <td>{{ v.status === 'draft' ? '—' : v.engineDeployed ? 'Implantada' : 'Pendente' }}</td>
+              <td>{{ v.status === 'draft' ? '—' : v.engineDeployed ? 'Implantada' : v.deployState === 'FAILED' ? 'Falha' : 'Pendente' }}</td>
               <td><code>{{ v.hash?.slice(0, 10) ?? '—' }}</code></td>
             </tr>
           </tbody>
