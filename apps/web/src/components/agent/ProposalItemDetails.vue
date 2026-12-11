@@ -33,6 +33,20 @@ const hasIcon = computed(() => !!flowInfo.value && ('icon' in (flowInfo.value.af
 const mode: Record<string, string> = { group: 'Grupo', requester: 'Quem abriu', requester_manager: 'Gestor de quem abriu', field: 'Por campo', decision_table: 'Por regra de decisão' }
 const normalize = (text: string) => text.trim().replace(/[.\s]+$/, '').toLocaleLowerCase('pt-BR')
 const unsaid = (text: string | null | undefined) => !!text && (!props.card || !normalize(props.item.description).includes(normalize(text)))
+/**
+ * Na lista "O que depende disto" o `where` já é o rótulo em negrito, e o texto do servidor (frase do FlowValidator)
+ * costuma começar com o mesmo nome entre aspas. Mostra o nome uma vez só: "Etapa: a condição…" em vez de "Etapa: "Etapa": a condição…".
+ * Só na exibição — `pending` e a comparação de pendências continuam com o texto cru do servidor.
+ */
+const referenceText = (reference: { where?: string; text: string }): string => {
+  const where = reference.where
+  if (!where || where === 'Fluxo') return reference.text
+  for (const [open, close] of [['“', '”'], ['"', '"']] as const) {
+    const prefix = `${open}${where}${close}: `
+    if (reference.text.startsWith(prefix)) return reference.text.slice(prefix.length)
+  }
+  return reference.text
+}
 </script>
 
 <template>
@@ -78,7 +92,7 @@ const unsaid = (text: string | null | undefined) => !!text && (!props.card || !n
     <div v-if="p.reconnect?.length" class="reconnect"><b>Rotas novas:</b><span v-for="(r, i) in p.reconnect" :key="i"><code>{{ r.fromName }}</code> → <code>{{ r.toName }}</code></span></div>
     <section v-if="item.change === 'removed' && p.references?.length" aria-label="O que depende disto" class="impact">
       <h4>O que depende disto</h4>
-      <ul><li v-for="(reference, i) in p.references" :key="i" :class="{ error: reference.severity === 'error' }"><span class="severity"><i :class="reference.severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'" aria-hidden="true" /> {{ reference.severity === 'error' ? 'Erro' : 'Aviso' }}</span> <b>{{ reference.where }}:</b> {{ reference.text }}</li></ul>
+      <ul><li v-for="(reference, i) in p.references" :key="i" :class="{ error: reference.severity === 'error' }"><span class="severity"><i :class="reference.severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'" aria-hidden="true" /> {{ reference.severity === 'error' ? 'Erro' : 'Aviso' }}</span> <b>{{ reference.where }}:</b> {{ referenceText(reference) }}</li></ul>
     </section>
   </div>
 </template>
