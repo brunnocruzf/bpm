@@ -76,9 +76,10 @@ class DefinitionController extends ApiController
         }
         $catalog = $this->findCatalog($key);
 
-        return response()->json(['data' => $catalog->versions()->get()->map(fn ($v) => [
+        return response()->json(['data' => $catalog->versions()->with('latestDeploy')->get()->map(fn ($v) => [
             'version' => $v->version, 'status' => $v->status, 'hash' => $v->hash,
             'publishedAt' => $v->published_at?->toIso8601String(), 'engineDeployed' => $v->engine_definition_id !== null,
+            ...FlowPresenter::deployment($v),
         ])]);
     }
 

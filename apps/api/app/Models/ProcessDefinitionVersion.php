@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property array<string,mixed>|null $validation_result
  * @property string|null $engine_deployment_id
  * @property string|null $engine_definition_id
+ * @property-read EngineCommand|null $latestDeploy
  * @property int $lock_version
  * @property string|null $updated_by
  * @property Carbon|null $published_at
@@ -79,6 +81,16 @@ class ProcessDefinitionVersion extends Model
     public function forms(): HasMany
     {
         return $this->hasMany(FormSchemaVersion::class, 'definition_version_id');
+    }
+
+    /** @return HasOne<EngineCommand, $this> */
+    public function latestDeploy(): HasOne
+    {
+        return $this->hasOne(EngineCommand::class, 'definition_version_id')
+            ->select(['id', 'definition_version_id', 'state', 'last_error'])
+            ->where('command', EngineCommand::DEPLOY)
+            ->latest('created_at')
+            ->orderByDesc('id');
     }
 
     public function isDraft(): bool

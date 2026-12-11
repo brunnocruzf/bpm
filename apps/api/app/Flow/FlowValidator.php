@@ -717,6 +717,12 @@ class FlowValidator
         foreach ($components as $c) {
             if (is_array($c)) {
                 $out[] = $c;
+            if (! empty($outs[0]->condition) && ! $outs[0]->is_default) {
+                $this->error('gateway_single_condition', "Decisão \"{$s->name}\": remova a condição do caminho único ou adicione outra saída.", $s);
+
+                return;
+            }
+
                 array_push($out, ...self::allComponents(FormioSchema::children($c)));
             }
         }

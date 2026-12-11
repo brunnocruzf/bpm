@@ -715,6 +715,23 @@ components:
         attachments: { type: array, items: { type: object } }
         canHide: { type: boolean }
     InstanceCommentPerson:
+    DeployState:
+      type: [string, 'null']
+      enum: [PENDING, SENDING, FAILED, CONFIRMED, RECONCILIATION_REQUIRED, null]
+      description: Estado do último comando DEPLOY da versão.
+    DeployError:
+      type: [string, 'null']
+      description: Motivo seguro para exibição quando a implantação falha.
+    VersionSummary:
+      type: object
+      properties:
+        version: { type: integer }
+        status: { type: string }
+        hash: { type: [string, 'null'] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        engineDeployed: { type: boolean }
+        deployState: { $ref: '#/components/schemas/DeployState' }
+        deployError: { $ref: '#/components/schemas/DeployError' }
       type: object
       required: [id, name, area]
       properties:
@@ -727,6 +744,8 @@ components:
       properties:
         name: { type: string, minLength: 3, maxLength: 120 }
         reportType: { type: string, description: "Chave de GET /reports/catalog (operational)" }
+        deployState: { $ref: '#/components/schemas/DeployState' }
+        deployError: { $ref: '#/components/schemas/DeployError' }
         format: { type: string, enum: [xlsx, csv, pdf] }
         flowKey: { type: [string, 'null'], description: null = todos os fluxos }
         period: { type: string, enum: [previous_week, previous_month, last_7_days, last_30_days], description: "Calculado a cada envio, a partir da data do envio, e aplicado como abertura de/até" }

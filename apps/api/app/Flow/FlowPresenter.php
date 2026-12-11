@@ -3,6 +3,7 @@
 namespace App\Flow;
 
 use App\Forms\FormioSchema;
+use App\Models\EngineCommand;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion;
@@ -59,6 +60,7 @@ final class FlowPresenter
             'settings' => $v->settings ?? (object) [],
             'publishedAt' => $v->published_at?->toIso8601String(),
             'engineDeployed' => $v->engine_definition_id !== null,
+            ...self::deployment($v),
             'validation' => $v->validation_result,
             'catalog' => [
                 'key' => $v->catalog->key,
@@ -74,6 +76,32 @@ final class FlowPresenter
             'userFields' => array_map(fn ($k, $f) => ['key' => $k, 'label' => $f['label'], 'stages' => $f['stages']], array_keys($userFields), $userFields),
             'openingStageKey' => $g->openingStage()?->stage_key,
         ];
+    }
+
+    /** @return array{deployState:?string,deployError:?string} */
+    public static function deployment(ProcessDefinitionVersion $version): array
+    {
+        $version->loadMissing('latestDeploy');
+        $command = $version->latestDeploy;
+
+        return [
+            'deployState' => $command?->state,
+            'deployError' => $command?->state === EngineCommand::FAILED ? self::deploymentError($command->last_error) : null,
+        ];
+    }
+
+    private static function deploymentError(?string $error): string
+    {
+        // O corpo de resposta do engine pode conter dados do fluxo, credenciais ou stack traces.
+        if (str_contains($error ?? '', 'flowable-exclusive-gateway-condition-not-allowed-on-single-seq-flow')) {
+            return 'Uma decisão com um único caminho de saída contém uma condição.';
+        }
+
+        if (preg_match('/^Flowable [a-zA-Z][a-zA-Z_ -]* HTTP ([45][0-9]{2}):/', $error ?? '', $matches)) {
+            return "O engine respondeu com HTTP {$matches[1]}.";
+        }
+
+        return 'Não foi possível implantar a versão no engine.';
     }
 
     /** @return array<string,mixed> */

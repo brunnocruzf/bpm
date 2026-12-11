@@ -108,13 +108,14 @@ class FlowController extends ApiController
                 ...FlowPresenter::catalog($catalog, ProcessInstance::real()->where('catalog_id', $catalog->id)->count(), ProcessInstance::real()->where('catalog_id', $catalog->id)->whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->count()),
                 'draftEditor' => $this->canReadDefinitions() ? ($locks->draftEditors([$catalog->id], $this->user())[$catalog->id] ?? null) : null,
             ],
-            'versions' => $catalog->versions()->get()->map(fn (ProcessDefinitionVersion $v) => [
+            'versions' => $catalog->versions()->with('latestDeploy')->get()->map(fn (ProcessDefinitionVersion $v) => [
                 'version' => $v->version,
                 'status' => $v->status,
                 'hash' => $v->hash,
                 'publishedAt' => $v->published_at?->toIso8601String(),
                 'engineDeployed' => $v->engine_definition_id !== null,
                 'createdAt' => $v->created_at?->toIso8601String(),
+                ...FlowPresenter::deployment($v),
                 'updatedAt' => $v->updated_at?->toIso8601String(),
             ]),
         ]);
