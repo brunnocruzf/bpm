@@ -414,7 +414,7 @@ class AiFieldsTest extends TestCase
         foreach (['currency', 'phoneNumber', 'cpf', 'consent', 'selectboxes', 'visible', 'calculation', 'optionsTruncated', 'snake_case', 'NUNCA escreva JavaScript'] as $needle) {
             $this->assertStringContainsString($needle, $prompt, $needle);
         }
-        $this->assertSame('2026-12-n', AiPrompt::VERSION);
+        $this->assertSame('2026-12-o', AiPrompt::VERSION);
     }
 
     // ------------------------------------------------------------ aplicação

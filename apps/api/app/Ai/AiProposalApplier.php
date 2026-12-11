@@ -11,6 +11,7 @@ use App\Flow\FormSchemaService;
 use App\Flow\StageService;
 use App\Forms\FormioBuilder;
 use App\Forms\FormioSchema;
+use App\Models\BpmGroup;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion as Stage;
 use App\Models\User;
@@ -233,6 +234,10 @@ final class AiProposalApplier
             $this->merge($stage, ['callFlow' => $op['callFlow']], $user);
         }
         if (! empty($op['multiApproval'])) {
+            $approvers = (array) ($op['multiApproval']['approvers'] ?? []);
+            if (($approvers['source'] ?? null) === 'group' && is_string($approvers['group'] ?? null)) {
+                $this->assertGroupsNotArchived([$approvers['group']]);
+            }
             $this->merge($stage, ['multiApproval' => $op['multiApproval']], $user);
         }
     }
@@ -275,6 +280,9 @@ final class AiProposalApplier
     private function multiApproval(Stage $stage, array $op, User $user): void
     {
         $patch = array_intersect_key($op, array_flip(['approvers', 'mode', 'rule', 'rejectEndsNow', 'showWho', 'decisionField']));
+        if (($patch['approvers']['source'] ?? null) === 'group' && is_string($patch['approvers']['group'] ?? null)) {
+            $this->assertGroupsNotArchived([$patch['approvers']['group']]);
+        }
         $this->merge($stage, ['multiApproval' => array_replace(MultiApproval::of($stage) ?? MultiApproval::defaults(), $patch)], $user);
     }
 
@@ -307,6 +315,23 @@ final class AiProposalApplier
     }
 
     /**
+     * Atribuição nova a grupo arquivado depois da proposta montada (08): a leitura histórica continua
+     * valendo, mas aplicar não pode atribuir a quem foi arquivado no meio do caminho.
+     *
+     * @param  list<string>  $groupKeys
+     */
+    private function assertGroupsNotArchived(array $groupKeys): void
+    {
+        $archived = BpmGroup::archivedAmong($groupKeys);
+        if ($archived === []) {
+            return;
+        }
+        $group = BpmGroup::where('key', $archived[0])->firstOrFail(['name', 'archived_name']);
+        $name = $group->archived_name ?? $group->name;
+        throw ApiProblem::validation(['proposal' => ['O grupo "'.$name.'" foi arquivado depois que a proposta foi montada e não pode receber atribuição nova.']]);
+    }
+
+    /**
      * Grava a regra completa de "Quem executa" via `StageService::update` (que passa por `AssignmentRule::normalize`). Quando o
      * modo continua o mesmo, preserva `excludeFields` e `requiredUnless`; mudar de modo troca a regra inteira; modo `group`
      * remove `config.assignment` e grava `lane`.
@@ -315,6 +340,12 @@ final class AiProposalApplier
      */
     private function assign(Stage $stage, array $assignment, User $user): Stage
     {
+        $groupKeys = array_filter([
+            $assignment['group'] ?? null,
+            $assignment['fallbackGroup'] ?? null,
+            ...array_map(fn ($g) => is_string($g) ? $g : null, array_values((array) ($assignment['resultGroupMap'] ?? []))),
+        ], fn ($g) => is_string($g) && $g !== '');
+        $this->assertGroupsNotArchived(array_values(array_unique($groupKeys)));
         $config = (array) $stage->config;
         $mode = (string) ($assignment['mode'] ?? 'group');
         if ($mode === AssignmentRule::GROUP) {

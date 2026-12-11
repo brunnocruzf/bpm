@@ -172,7 +172,7 @@ final class AiTools
     /** @return array{groups:list<array{key:string,name:string}>} */
     private function groups(string $query): array
     {
-        $rows = BpmGroup::orderBy('key')->get(['key', 'name'])->filter(fn ($g) => $query === '' || $this->matches($query, $g->key, $g->name));
+        $rows = BpmGroup::query()->selectable()->orderBy('key')->get(['key', 'name'])->filter(fn ($g) => $query === '' || $this->matches($query, $g->key, $g->name));
 
         return ['groups' => $rows->take(50)->map(fn ($g) => ['key' => $g->key, 'name' => $g->name])->values()->all()];
     }

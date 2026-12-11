@@ -135,7 +135,10 @@ final class AiContextBuilder
             'routes' => $routes,
             // campos que alimentam a regra de decisão de um gateway (a lista de opções deles não pode perder valor)
             'decisionFields' => array_keys($decisionFields),
-            'groups' => BpmGroup::orderBy('key')->get(['key', 'name'])->map(fn ($g) => ['key' => $g->key, 'name' => $g->name])->all(),
+            // 08: só grupos escolhíveis vão ao provedor; os arquivados vêm separados (chave + nome do arquivamento) para leitura histórica e recusa específica
+            'groups' => BpmGroup::query()->selectable()->orderBy('key')->get(['key', 'name'])->map(fn ($g) => ['key' => $g->key, 'name' => $g->name])->all(),
+            'archivedGroups' => BpmGroup::query()->whereNotNull('archived_at')->orderByRaw('COALESCE(archived_name, name)')->get(['key', 'name', 'archived_name'])
+                ->map(fn (BpmGroup $g) => ['key' => $g->key, 'name' => $g->archived_name ?? $g->name])->values()->all(),
             'userRefs' => $userRefs,
             'decisionTables' => self::decisionTables(),
             // resultado do validador de rascunho (B09): só severidade, código, mensagem e chave da etapa, no máximo 30 (erros primeiro)

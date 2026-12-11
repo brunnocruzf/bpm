@@ -49,6 +49,9 @@ final class AiProposalValidator
     /** @var array<string,string> */
     private array $groups = [];
 
+    /** @var array<string,string> grupos arquivados do contexto (08): chave → nome do arquivamento; recusados em novas escolhas */
+    private array $archivedGroups = [];
+
     /** @var array<string,string> ref → id do item que a cria */
     private array $refItem = [];
 
@@ -151,7 +154,7 @@ final class AiProposalValidator
             throw new AiProposalRejected('invalid', 'A proposta tem mudanças demais para revisar de uma vez.');
         }
         // a instância pode ser reaproveitada (avaliação, worker de longa vida): cada validação começa do zero
-        $this->stages = $this->stageOrder = $this->groups = $this->refItem = $this->fieldLabels = $this->routes = $this->effectiveEdges = $this->addedEdges = $this->operations = $this->fieldTypes = $this->sensitiveFields = $this->userRefs = $this->decisionTables = $this->decisionFields = $this->removingStages = $this->removingFields = $this->formPackages = $this->lookupSources = [];
+        $this->stages = $this->stageOrder = $this->groups = $this->archivedGroups = $this->refItem = $this->fieldLabels = $this->routes = $this->effectiveEdges = $this->addedEdges = $this->operations = $this->fieldTypes = $this->sensitiveFields = $this->userRefs = $this->decisionTables = $this->decisionFields = $this->removingStages = $this->removingFields = $this->formPackages = $this->lookupSources = [];
         $this->callableFlows = $this->proposedFields = $this->proposedStageFields = $this->proposedPackageFields = $this->proposedTables = $this->createdTableRefs = $this->gatewayDecisions = $this->returnChanges = $this->approvalStages = [];
         $this->calendar = false;
         $this->openingKey = null;
@@ -321,6 +324,11 @@ final class AiProposalValidator
     {
         foreach ($context['groups'] ?? [] as $g) {
             $this->groups[$g['key']] = $g['name'];
+        }
+        foreach ((array) ($context['archivedGroups'] ?? []) as $g) {
+            if (is_array($g) && is_string($g['key'] ?? null) && $g['key'] !== '') {
+                $this->archivedGroups[$g['key']] = (string) ($g['name'] ?? $g['key']);
+            }
         }
         foreach ($context['stages'] ?? [] as $s) {
             $rawAssignment = $s['assignment'] ?? ['mode' => 'group'];
@@ -599,6 +607,22 @@ final class AiProposalValidator
         return array_values(array_unique(array_filter(array_map(fn ($k) => $this->refItem[$k] ?? null, $keys))));
     }
 
+    /** Grupo arquivado não pode ser escolhido em proposta nova (08); a leitura histórica continua valendo. */
+    private function assertGroupNotArchived(mixed $key): void
+    {
+        if (is_string($key) && isset($this->archivedGroups[$key])) {
+            throw new AiProposalRejected('invalid', 'O grupo "'.$this->archivedGroups[$key].'" está arquivado e não pode ser escolhido em propostas novas. Escolha um grupo ativo.');
+        }
+    }
+
+    /** Aprovadores por grupo arquivado não podem ser escolhidos para uma aprovação nova (08). */
+    private function assertApproversGroupNotArchived(mixed $approvers): void
+    {
+        if (is_array($approvers) && ($approvers['source'] ?? null) === 'group') {
+            $this->assertGroupNotArchived($approvers['group'] ?? null);
+        }
+    }
+
     /**
      * Valida os 5 modos de "Quem executa" e devolve a regra normalizada, o bloco de preview e eventuais resultados sem grupo.
      *
@@ -633,6 +657,7 @@ final class AiProposalValidator
         $fallbackGroup = null;
         if (array_key_exists('fallbackGroup', $input) && $input['fallbackGroup'] !== null) {
             $fg = $input['fallbackGroup'];
+            $this->assertGroupNotArchived($fg);
             if (! is_string($fg) || ! isset($this->groups[$fg])) {
                 throw new AiProposalRejected('invalid', 'O grupo de contingência "'.(is_scalar($fg) ? $fg : '').'" não existe. O agente não cria grupos; peça a quem administra.');
             }
@@ -642,6 +667,7 @@ final class AiProposalValidator
         }
         if ($mode === 'group') {
             $group = $input['group'] ?? null;
+            $this->assertGroupNotArchived($group);
             if (! is_string($group) || ! isset($this->groups[$group])) {
                 throw new AiProposalRejected('invalid', 'O grupo "'.(is_scalar($group) ? $group : '').'" não existe. O agente não cria grupos; peça a quem administra.');
             }
@@ -727,6 +753,7 @@ final class AiProposalValidator
                 if (! in_array($resKey, $table['results'], true)) {
                     throw new AiProposalRejected('invalid', 'O resultado "'.$resKey.'" não existe na regra "'.$table['name'].'".');
                 }
+                $this->assertGroupNotArchived($grp);
                 if (! is_string($grp) || ! isset($this->groups[$grp])) {
                     throw new AiProposalRejected('invalid', 'O grupo "'.(is_scalar($grp) ? $grp : '').'" do resultado "'.$resKey.'" não existe. O agente não cria grupos; peça a quem administra.');
                 }
@@ -912,6 +939,7 @@ final class AiProposalValidator
             if (! is_array($raw)) {
                 throw new AiProposalRejected('invalid', 'Configuração inválida da aprovação por várias pessoas.');
             }
+            $this->assertApproversGroupNotArchived($raw['approvers'] ?? null);
             $multi = AiStageSpec::multiApproval($raw, null, $this->groups, $this->personFields(), $this->stageFieldLabels($ref));
             $this->stages[$ref]['config']['multiApproval'] = $multi['config'];
             $config['multiApproval'] = AiStageSpec::presentMultiApproval($multi['config'], $this->groups, $this->fieldLabels + $this->proposedFields);
@@ -1873,6 +1901,7 @@ final class AiProposalValidator
             }
             $names = [];
             foreach ($groups as $g) {
+                $this->assertGroupNotArchived($g);
                 if (! is_string($g) || ! isset($this->groups[$g])) {
                     throw new AiProposalRejected('invalid', 'O grupo "'.(is_scalar($g) ? (string) $g : '').'" não existe. O agente não cria grupos.');
                 }
@@ -2824,6 +2853,7 @@ final class AiProposalValidator
         if ($raw === [] && $current !== null) {
             throw new AiProposalRejected('invalid', 'Informe o que muda na aprovação por várias pessoas da etapa "'.$stage['name'].'".');
         }
+        $this->assertApproversGroupNotArchived($raw['approvers'] ?? null);
         $multi = AiStageSpec::multiApproval($raw, $current, $this->groups, $this->personFields(), $this->stageFieldLabels((string) $stageKey));
         $before = $current === null ? null : array_replace(AiStageSpec::defaults(), $current);
         if ($before !== null && $before == $multi['config']) {
