@@ -198,6 +198,24 @@ describe('editor de fluxos: desfazer ainda não salvo', () => {
     expect(bar(w)[0].attributes('aria-label')).toBe('Nada para desfazer nesta aba')
   })
 
+  it('com a faixa de abas apertada (≤900 px) o par vira só ícones: o Refazer não sai cortado (11-mobile)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-width: 900px'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    try {
+      const w = await render(mine)
+      const buttons = bar(w)
+      expect(buttons.map((b) => b.text()).join('|')).not.toContain('Desfazer')
+      expect(buttons.map((b) => b.text()).join('|')).not.toContain('Refazer')
+      expect(buttons[0].attributes('aria-label')).toBe('Nada para desfazer nesta aba')
+      expect(buttons[1].attributes('aria-label')).toBe('Nada para refazer nesta aba')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('mudança no construtor habilita o Desfazer com a dica; desfazer volta ao salvo e refazer reaplica', async () => {
     const w = await render(mine)
     const panel = () => w.findComponent({ name: 'FormBuilderPanel' })

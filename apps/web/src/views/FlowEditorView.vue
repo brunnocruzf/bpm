@@ -88,7 +88,8 @@ const jsonFormKey = ref<string | null>(null)
 /** recria o construtor quando o schema muda por fora dele (JSON salvo, modelo copiado) */
 const builderRev = ref(0)
 // abaixo de 760 px o botão "JSON do formulário" fica só com o ícone e ganha a dica
-const narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null
+// ≤900: a faixa de abas fica apertada e o rótulo do Refazer saía cortado (11-mobile) — o par vira só ícones, com as dicas
+const narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)') : null
 const narrow = ref(narrowQuery?.matches ?? false)
 const onNarrow = (e: MediaQueryListEvent) => (narrow.value = e.matches)
 narrowQuery?.addEventListener('change', onNarrow)

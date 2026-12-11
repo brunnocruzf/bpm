@@ -39,6 +39,22 @@ describe('revisão B05 a B07', () => {
     const empty = mount(Details, { props: { item: item({ change: 'removed', preview: { references: [] } }) } })
     expect(empty.find('[aria-label="O que depende disto"]').exists()).toBe(false)
   })
+  it('a referência não repete o nome do local que o servidor já traz no começo do texto', () => {
+    // frase literal do FlowValidator (AiRemovalImpact manda o nome da etapa no início do texto)
+    const w = mount(Details, { props: { item: item({ change: 'removed', preview: { references: [
+      { kind: 'field_condition', severity: 'warning', where: 'Solicitar homologação', text: '“Solicitar homologação”: a condição do campo “Documentos” usa “Razão social”, que só existe na etapa “Avaliar documentação”.' },
+      { kind: 'due_target', severity: 'warning', where: 'Revisar pedido', text: '"Revisar pedido": a ação ao vencer o prazo aponta para esta etapa.' },
+      { kind: 'due_target', severity: 'error', where: 'Fluxo', text: '“Fluxo”: fica sem caminho até o fim.' },
+      { kind: 'route_condition', severity: 'warning', where: 'Conferir pedido', text: 'O texto não começa com o nome do local.' },
+    ] } }) } })
+    const impact = w.get('[aria-label="O que depende disto"]').text()
+    expect(impact).toContain('Solicitar homologação: a condição do campo “Documentos”')
+    expect(impact).not.toContain('“Solicitar homologação”: a condição')
+    expect(impact).toContain('Revisar pedido: a ação ao vencer o prazo aponta para esta etapa.')
+    expect(impact).not.toContain('"Revisar pedido": a ação')
+    expect(impact).toContain('Fluxo: “Fluxo”: fica sem caminho até o fim.') // where "Fluxo" não é omitido
+    expect(impact).toContain('Conferir pedido: O texto não começa com o nome do local.') // sem prefixo no texto: nada muda
+  })
   it('remoção mantém coluna riscada mesmo antes de carregar o formulário', () => {
     const fields = buildFormPreview([], [item({ change: 'removed', preview: { stageKey: 's', field: { key: 'total', label: 'Total', type: 'currency', required: false, parent: 'itens', parentLabel: 'Itens' } } })], 's', [])
     expect(fields[0]).toMatchObject({ change: 'removed', dimmed: true, parentLabel: 'Itens' })
