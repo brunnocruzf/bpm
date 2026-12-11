@@ -716,6 +716,23 @@ components:
               condition: { $ref: '#/components/schemas/Condition' }
               conditionText: { type: string }
               isDefault: { type: boolean }
+    DeployState:
+      type: [string, 'null']
+      enum: [PENDING, SENDING, FAILED, CONFIRMED, RECONCILIATION_REQUIRED, null]
+      description: Estado do último comando DEPLOY da versão.
+    DeployError:
+      type: [string, 'null']
+      description: Motivo seguro para exibição quando a implantação falha.
+    VersionSummary:
+      type: object
+      properties:
+        version: { type: integer }
+        status: { type: string }
+        hash: { type: [string, 'null'] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        engineDeployed: { type: boolean }
+        deployState: { $ref: '#/components/schemas/DeployState' }
+        deployError: { $ref: '#/components/schemas/DeployError' }
     Version:
       type: object
       properties:
@@ -728,6 +745,8 @@ components:
           properties:
             targetDurationDays: { type: [integer, 'null'], minimum: 1, maximum: 3650, description: Meta total da solicitação em dias }
         engineDeployed: { type: boolean }
+        deployState: { $ref: '#/components/schemas/DeployState' }
+        deployError: { $ref: '#/components/schemas/DeployError' }
         stages: { type: array, items: { $ref: '#/components/schemas/Stage' } }
         virtualFields:
           type: array
@@ -800,23 +819,6 @@ components:
         attachments: { type: array, items: { type: object } }
         canHide: { type: boolean }
     InstanceCommentPerson:
-    DeployState:
-      type: [string, 'null']
-      enum: [PENDING, SENDING, FAILED, CONFIRMED, RECONCILIATION_REQUIRED, null]
-      description: Estado do último comando DEPLOY da versão.
-    DeployError:
-      type: [string, 'null']
-      description: Motivo seguro para exibição quando a implantação falha.
-    VersionSummary:
-      type: object
-      properties:
-        version: { type: integer }
-        status: { type: string }
-        hash: { type: [string, 'null'] }
-        publishedAt: { type: [string, 'null'], format: date-time }
-        engineDeployed: { type: boolean }
-        deployState: { $ref: '#/components/schemas/DeployState' }
-        deployError: { $ref: '#/components/schemas/DeployError' }
       type: object
       required: [id, name, area]
       properties:
@@ -829,8 +831,6 @@ components:
       properties:
         name: { type: string, minLength: 3, maxLength: 120 }
         reportType: { type: string, description: "Chave de GET /reports/catalog (operational)" }
-        deployState: { $ref: '#/components/schemas/DeployState' }
-        deployError: { $ref: '#/components/schemas/DeployError' }
         format: { type: string, enum: [xlsx, csv, pdf] }
         flowKey: { type: [string, 'null'], description: null = todos os fluxos }
         period: { type: string, enum: [previous_week, previous_month, last_7_days, last_30_days], description: "Calculado a cada envio, a partir da data do envio, e aplicado como abertura de/até" }
@@ -1603,7 +1603,18 @@ paths:
         '404': { description: Fluxo inexistente, arquivado ou não visível no catálogo }
   /flows/{key}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
-    get: { summary: "Fluxo e versões. `flow.tourExample` (boolean; true no exemplo do tour, visível só ao dono; 404 para os demais; publicar o exemplo responde 409 tour_example_no_publish). `flow.archived` (null ou { at, by: { id, name } }) e `flow.openInstances` (solicitações reais em andamento; usado no aviso de arquivar). `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)", responses: { '200': { description: OK } } }
+    get:
+      summary: "Fluxo e versões. `flow.tourExample` (boolean; true no exemplo do tour, visível só ao dono; 404 para os demais; publicar o exemplo responde 409 tour_example_no_publish). `flow.archived` (null ou { at, by: { id, name } }) e `flow.openInstances` (solicitações reais em andamento; usado no aviso de arquivar). `requesterCanCancel` (boolean): o solicitante pode cancelar a própria solicitação antes de etapa concluída (N01)"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  flow: { type: object }
+                  versions: { type: array, items: { $ref: '#/components/schemas/VersionSummary' } }
     patch: { summary: "Atualiza dados, `icon`, grupos iniciadores, `requesterCanCancel` e `calendarId` (a troca de calendário vale para tarefas novas; prazos existentes não são recalculados). `icon`: ausente não muda, null limpa, fora da lista 422 errors.icon. Trocar o ícone não cria versão, não muda hash e não toca o engine; a auditoria flow.updated registra a troca", requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, category: { type: string }, description: { type: [string, 'null'] }, icon: { oneOf: [{ $ref: '#/components/schemas/FlowIconId' }, { type: 'null' }] }, instancePrefix: { type: string }, initiatorGroups: { type: array, items: { type: string } }, requesterCanCancel: { type: boolean }, calendarId: { type: [string, 'null'], format: uuid } } } } } }, responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Problem' } } }
     delete:
       summary: "Exclui fluxo NUNCA publicado (só rascunho, sem solicitações); confirmação ?confirm=<identificador>. Publicado → 409 flow_published"
@@ -1640,7 +1651,17 @@ paths:
     get: { summary: "Resultados/respostas filtradas por autorização", responses: { '200': { description: OK } } }
   /definitions/{key}/versions:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
-    get: { summary: "Versões", responses: { '200': { description: OK } } }
+    get:
+      summary: Versões
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/VersionSummary' } }
     post:
       summary: "Novo rascunho clonado da última versão (publicadas são imutáveis). Com `sessionId`, um rascunho novo já sai com a edição da aba; se o rascunho já existia, a edição só é tomada se estiver livre. A resposta traz `edit`."
       requestBody:

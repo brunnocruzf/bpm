@@ -10,6 +10,8 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | §4.2 Condições em lista branca (sem JUEL/SpEL livre) e escape de literais | `ConditionCompilerTest` (9 casos) + validado no Flowable real | ✅ |
 | §4.3 item 6 Validação: form válido, responsável, rotas, campos referenciados, caminho até o fim | `FlowAuthoringTest::test_validation_reports_actionable_problems_and_blocks_publication`, `::test_gateway_conditions_must_reference_existing_fields` | ✅ |
 | §4.4 Publicação congela versão; artefatos imutáveis; nova versão por clone | `FlowAuthoringTest::test_form_is_sanitized_and_published_versions_are_immutable` | ✅ |
+| §4.4 Gateway exclusivo com condição na única saída bloqueia a publicação; saída única sem condição continua publicável | `FlowAuthoringTest::test_publish_blocks_a_single_gateway_exit_with_condition` | ✅ |
+| §4.4 Editor distingue falha de implantação e mostra motivo seguro | `FlowAuthoringTest::test_version_endpoints_report_only_the_latest_deploy_and_a_safe_error`, `apps/web/src/views/FlowEditorView.spec.ts` | ✅ |
 | §4.2 Import/export BPMN com recusa de elementos não suportados; preserva forms | `FlowAuthoringTest::test_bpmn_export_and_import_round_trip_preserves_forms_and_rejects_unsupported_elements` | ✅ |
 | §3.3 Outbox/idempotência/reconciliação sem duplicar instância | `RuntimeTest::test_lost_start_response_is_reconciled_without_duplicating_the_instance` | ✅ |
 | §3.3 Resposta perdida na conclusão reconciliada pelo histórico | `RuntimeTest::test_lost_complete_response_is_reconciled_from_history` | ✅ |
