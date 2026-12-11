@@ -26,6 +26,8 @@ async function bootstrap() {
   app.use(router)
   app.use(PrimeVue, {
     theme: { preset: TmsaPreset, options: { darkModeSelector: false, cssLayer: false } },
+    // menus e overlays suspensos ficam acima do cabeçalho (1050) e do diagrama em janela inteira (1060), abaixo dos diálogos (1100)
+    zIndex: { modal: 1100, overlay: 1070, menu: 1070, tooltip: 1100 },
     locale: {
       accept: 'Sim', reject: 'Não', cancel: 'Cancelar', choose: 'Escolher', upload: 'Enviar', clear: 'Limpar',
       emptyMessage: 'Nenhum resultado', emptyFilterMessage: 'Nenhum resultado', searchMessage: '{0} resultados',

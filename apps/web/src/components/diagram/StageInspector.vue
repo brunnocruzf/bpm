@@ -5,8 +5,8 @@ import DiagramGlyph from './DiagramGlyph.vue'
 import type { StageDetails } from './interactions'
 import { lastInputWasKeyboard } from './useDiagramView'
 
-const props = defineProps<{ details: StageDetails }>()
-const emit = defineEmits<{ close: []; openStage: []; openForm: [] }>()
+const props = defineProps<{ details: StageDetails; /** F05 (board 04a): estado da ação "Perguntar ao agente sobre isto"; ausente não mostra o botão */ ask?: { visible: boolean; disabled: boolean; tip: string } | null }>()
+const emit = defineEmits<{ close: []; openStage: []; openForm: []; askAgent: [] }>()
 
 const TYPE_ICONS: Record<string, string> = {
   user_task: 'pi-user', service_task: 'pi-cog', exclusive_gateway: 'pi-code', parallel_gateway: 'pi-plus-circle', timer: 'pi-clock', start: 'pi-play-circle', end: 'pi-stop-circle',
@@ -33,6 +33,12 @@ watch(() => props.details.key, focusTitle)
       <h3 id="dg-ins-title" ref="title" class="ins-title" :class="{ kbd: keyboard }" tabindex="-1">{{ details.title }}</h3>
       <div v-if="details.number" class="ins-sub">Etapa {{ details.number }} da lista<span class="sub-lane"> · raia <strong>{{ details.laneName }}</strong></span></div>
       <div v-else class="ins-sub sub-lane">Raia <strong>{{ details.laneName }}</strong></div>
+      <!-- F05 (board 04a, revisão do Designer): no topo do painel, acima dos detalhes -->
+      <button
+        v-if="ask?.visible" class="tm-btn ins-ask" :class="{ 'is-disabled': ask.disabled }" type="button" :aria-disabled="ask.disabled ? 'true' : undefined"
+        :aria-describedby="ask.tip ? 'dg-ins-ask-tip' : undefined" @click="!ask.disabled && emit('askAgent')"
+      ><i class="pi pi-sparkles" aria-hidden="true" /> Perguntar ao agente sobre isto</button>
+      <span v-if="ask?.tip" id="dg-ins-ask-tip" class="tm-sr-only">{{ ask.tip }}</span>
     </div>
     <div class="ins-body">
       <section v-if="details.who.length" class="ins-sec">
@@ -72,3 +78,8 @@ watch(() => props.details.key, focusTitle)
     </div>
   </aside>
 </template>
+
+<style scoped>
+.ins-head .tm-btn.ins-ask { margin-top: 10px; width: 100%; justify-content: center; }
+.ins-head .tm-btn.ins-ask.is-disabled, .ins-head .tm-btn.ins-ask[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+</style>

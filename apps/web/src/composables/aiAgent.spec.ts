@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiAgentConfig, AiAvailability } from '@/api/types'
-import { agentButtonState, settingsState } from './aiAgent'
+import { agentButtonState, personalDataLabels, problemAskState, problemPrompt, settingsState } from './aiAgent'
 
 const av = (over: Partial<AiAvailability>): AiAvailability => ({ available: false, reason: null, usedToday: 3, dailyLimit: 30, remainingToday: 27, ...over })
 const ctx = { holderName: 'Brunno da Cruz', canAdmin: false }
@@ -48,4 +48,35 @@ describe('estado da configuração do agente', () => {
     expect(settingsState(cfg({ enabled: true, demo: true }))).toBe('unavailable')
   })
   it('testando tem prioridade sobre o resto', () => expect(settingsState(cfg({ lastConnectionTest: ok }), true)).toBe('testing'))
+})
+
+describe('"Perguntar ao agente" nos problemas da validação (F04, board 17b)', () => {
+  const ask = (a: AiAvailability | null) => problemAskState(agentButtonState(a, ctx), a)
+  it('agente disponível: aparece habilitado, sem dica', () => {
+    expect(ask(av({ available: true, reason: 'available' }))).toEqual({ visible: true, disabled: false, tip: '' })
+  })
+  it('desligado pela organização: desabilitado com o motivo do board', () => {
+    expect(ask(av({ reason: 'organization_disabled' }))).toEqual({ visible: true, disabled: true, tip: 'O agente de IA está desligado pela organização. Quem administra pode ligá-lo em Configurações.' })
+  })
+  it('limite do dia: desabilitado com a dica, mesmo com o botão do editor clicável', () => {
+    expect(ask(av({ reason: 'daily_limit_reached' }))).toEqual({ visible: true, disabled: true, tip: 'Você usou os 30 pedidos de hoje. Volte amanhã.' })
+  })
+  it('outros motivos usam a dica do botão do editor', () => {
+    expect(ask(av({ reason: 'edit_locked' }))).toMatchObject({ disabled: true, tip: 'Brunno da Cruz está com a edição. Assuma a edição para usar o agente.' })
+  })
+  it('sem permissão, demonstração ou sem disponibilidade: não aparece', () => {
+    expect(ask(av({ reason: 'forbidden' })).visible).toBe(false)
+    expect(ask(av({ reason: 'demo_unavailable' })).visible).toBe(false)
+    expect(ask(null).visible).toBe(false)
+  })
+  it('pedido padrão leva só a mensagem do problema', () => {
+    expect(problemPrompt('A etapa “Conferência” não tem caminho para o Fim.')).toBe('Por que a validação acusa isto? “A etapa “Conferência” não tem caminho para o Fim.” Explique o que está errado e diga o que eu preciso corrigir.')
+  })
+})
+
+describe('dados pessoais no pedido (B09): só tipos e contagens', () => {
+  it('rótulos em português, na ordem do servidor, ignorando contagem zero', () => {
+    expect(personalDataLabels([{ type: 'cpf', count: 1 }, { type: 'email', count: 2 }, { type: 'phone', count: 0 }, { type: 'cnpj', count: 3 }])).toEqual(['CPF (1)', 'e-mail (2)', 'CNPJ (3)'])
+    expect(personalDataLabels(undefined)).toEqual([])
+  })
 })

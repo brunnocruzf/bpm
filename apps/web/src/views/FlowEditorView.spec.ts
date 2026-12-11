@@ -24,8 +24,8 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const confirmDialog = vi.hoisted(() => ({ require: vi.fn() }))
 vi.mock('primevue/useconfirm', () => ({ useConfirm: () => confirmDialog }))
 const diagramLife = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }))
-const diagramApi = vi.hoisted(() => ({ restore: vi.fn(), getXml: vi.fn(async () => '<xml/>') }))
-vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() } } } }))
+const diagramApi = vi.hoisted(() => ({ restore: vi.fn(), getXml: vi.fn(async () => '<xml/>'), resized: vi.fn() }))
+vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() }, resized() { diagramApi.resized() } } } }))
 vi.mock('@/components/forms/FormBuilderPanel.vue', () => ({ default: { name: 'FormBuilderPanel', props: ['schema', 'formKey', 'readOnly'], emits: ['change'], template: '<div class="builder" />' } }))
 vi.mock('@/components/forms/FormRenderer.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/forms/FormJsonDialog.vue', () => ({ default: { template: '<div />' } }))
@@ -586,6 +586,60 @@ describe('ícone do fluxo nas Configurações', () => {
   })
 })
 
+describe('editor de fluxos: "Perguntar ao agente" na validação (F04, boards 17 e 17b)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const problem = { severity: 'error', code: 'no_path_to_end', message: 'A etapa “Etapa 1” não tem caminho para o Fim.', stageKey: 's1' }
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  async function withAgent(availability: Record<string, unknown>) {
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/ai-agent/availability')) return availability
+      if (path.endsWith('/edit-lock') && opts?.method === 'POST') return mine()
+      if (path.endsWith('/edit-lock')) return mine()
+      if (path === '/flows/irr') return { flow, versions: [{ version: 4, status: 'draft' }] }
+      if (path.includes('/forms/')) return { schema: { components: [] } }
+      if (path.includes('/versions/4')) return { ...version(mine().edit), validation: { problems: [problem], at: '2026-12-10T10:00:00Z' } }
+      return null
+    })
+    const w = mount(FlowEditorView, { props: { flowKey: 'irr' }, global: { stubs: { ...stubs, AgentDrawer: true, AgentButton: true }, directives: { tooltip: {} } } })
+    mounted.push(w)
+    await flushPromises()
+    return w
+  }
+  const askButton = (w: Awaited<ReturnType<typeof withAgent>>) => w.find('.problems').findAll('button').find((b) => b.text().includes('Perguntar ao agente'))
+  const posted = () => vi.mocked(api).mock.calls.some(([p, o]) => String(p).endsWith('/ai-agent/conversations') && (o as { method?: string } | undefined)?.method === 'POST')
+
+  it('agente disponível: abre a gaveta com o pedido escrito, a etapa e o tipo do problema, sem enviar nada', async () => {
+    const w = await withAgent({ available: true, reason: 'available', usedToday: 2, dailyLimit: 30, remainingToday: 28 })
+    const button = askButton(w)!
+    expect(button.attributes('aria-disabled')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+    const drawer = w.findComponent({ name: 'AgentDrawer' })
+    expect(drawer.exists()).toBe(true)
+    expect((drawer.props('chat') as { prefill: { value: unknown } }).prefill.value).toEqual({
+      text: 'Por que a validação acusa isto? “A etapa “Etapa 1” não tem caminho para o Fim.” Explique o que está errado e diga o que eu preciso corrigir.',
+      stageName: 'Etapa 1', severity: 'error',
+    })
+    expect(posted()).toBe(false)
+  })
+
+  it('limite do dia: desabilitado com o motivo para leitor de tela, e o clique não abre a gaveta', async () => {
+    const w = await withAgent({ available: false, reason: 'daily_limit_reached', usedToday: 30, dailyLimit: 30, remainingToday: 0 })
+    const button = askButton(w)!
+    expect(button.attributes('aria-disabled')).toBe('true')
+    expect(w.find(`#${button.attributes('aria-describedby')}`).text()).toBe('Você usou os 30 pedidos de hoje. Volte amanhã.')
+    await button.trigger('click')
+    await flushPromises()
+    expect(w.findComponent({ name: 'AgentDrawer' }).exists()).toBe(false)
+  })
+
+  it('na demonstração (ou sem permissão) o painel continua, sem o botão', async () => {
+    const w = await withAgent({ available: false, reason: 'demo_unavailable', usedToday: 0, dailyLimit: 30, remainingToday: 30 })
+    expect(w.find('.problems').text()).toContain('A etapa “Etapa 1” não tem caminho para o Fim.')
+    expect(askButton(w)).toBeUndefined()
+  })
+})
+
 describe('editor de fluxos: falha na implantação no engine (deploy do outbox)', () => {
   beforeEach(() => vi.clearAllMocks())
   const openSettings = async (w: Awaited<ReturnType<typeof render>>) => {
@@ -644,4 +698,108 @@ describe('editor de fluxos: falha na implantação no engine (deploy do outbox)'
       vi.useRealTimers()
     }
   })
+})
+
+describe('editor de fluxos: foco do agente na etapa (F05, boards 04a e 06)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  async function withAgent(availability: Record<string, unknown>) {
+    vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/ai-agent/availability')) return availability
+      if (path.endsWith('/ai-agent/conversations')) return { data: [] }
+      if (path.endsWith('/edit-lock') && opts?.method === 'POST') return mine()
+      if (path.endsWith('/edit-lock')) return mine()
+      if (path === '/flows/irr') return { flow, versions: [{ version: 4, status: 'draft' }] }
+      if (path.includes('/forms/')) return { schema: { components: [] } }
+      if (path.includes('/versions/4')) return { ...version(mine().edit), validation: { problems: [] } }
+      return null
+    })
+    const w = mount(FlowEditorView, { props: { flowKey: 'irr' }, global: { stubs: { ...stubs, AgentDrawer: true, AgentButton: true, ProposalDiagram: true }, directives: { tooltip: {} } } })
+    mounted.push(w)
+    await flushPromises()
+    return w
+  }
+  const diagram =(w: Awaited<ReturnType<typeof withAgent>>) => w.findComponent({ name: 'DiagramTab' })
+  const chatOf = (w: Awaited<ReturnType<typeof withAgent>>) => w.findComponent({ name: 'AgentDrawer' }).props('chat') as { focus: { value: unknown }; mode: { value: string }; picking: { value: boolean }; prefill: { value: unknown } }
+  /** a aba do diagrama é montada na primeira visita (v-if): abrir a aba antes de olhar o componente */
+  async function openDiagram(w: Awaited<ReturnType<typeof withAgent>>) {
+    await w.findAll('button.tm-tab').find((b) => b.text().includes('Diagrama BPMN'))!.trigger('click')
+    await flushPromises()
+  }
+
+  it('board 04a: o diagrama recebe a disponibilidade e "Perguntar ao agente sobre isto" abre a gaveta com foco e modo Perguntar', async () => {
+    const w = await withAgent({ available: true, reason: 'available', usedToday: 2, dailyLimit: 30, remainingToday: 28 })
+    await openDiagram(w)
+    const diag = diagram(w)
+    expect(diag.exists()).toBe(true)
+    expect(diag.vm.$attrs['agent-ask']).toMatchObject({ visible: true, disabled: false, tip: '' })
+    diag.vm.$attrs['onAskAgent']('s1')
+    await flushPromises()
+    const drawer = w.findComponent({ name: 'AgentDrawer' })
+    expect(drawer.exists()).toBe(true)
+    const chat = chatOf(w)
+    expect(chat.prefill.value).toBeNull()
+    expect(chat.focus.value).toEqual({ stageKey: 's1', stageLabel: 'Etapa 1' })
+    expect(chat.mode.value).toBe('explain')
+    expect(postedAsk()).toBe(false)
+  })
+
+  it('board 06: "Apontar uma etapa" muda para o diagrama e o clique escolhe o foco, sem enviar nada', async () => {
+    const w = await withAgent({ available: true, reason: 'available', usedToday: 2, dailyLimit: 30, remainingToday: 28 })
+    await w.findComponent({ name: 'AgentButton' }).vm.$emit('toggle')
+    await flushPromises()
+    const chat = chatOf(w)
+    chat.picking.value = true
+    await flushPromises()
+    const diag = diagram(w)
+    expect(!!diag.vm.$attrs['picking']).toBe(true)
+    expect(w.find('.dg').isVisible()).toBe(true)
+    diag.vm.$attrs['onPickStage']('s1')
+    await flushPromises()
+    expect(chat.picking.value).toBe(false)
+    expect(chat.focus.value).toEqual({ stageKey: 's1', stageLabel: 'Etapa 1' })
+    expect(postedAsk()).toBe(false)
+  })
+
+  it('F02/B07: o diagrama aberto pela pré-visualização (escondido) é avisado ao sair dela, para não ficar em branco', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => { cb(0); return 0 })
+    try {
+      vi.mocked(api).mockClear()
+      const w = await withAgent({ available: true, reason: 'available', usedToday: 2, dailyLimit: 30, remainingToday: 28 })
+      await w.findComponent({ name: 'AgentButton' }).vm.$emit('toggle')
+      await flushPromises()
+      const chat = w.findComponent({ name: 'AgentDrawer' }).props('chat') as { thread: { value: unknown[] }; preview: { value: unknown }; exitPreview: () => void }
+      // remoção de etapa: "Ver no diagrama" leva à aba do diagrama já com a pré-visualização por cima
+      chat.thread.value = [{ id: 'c1', status: 'proposed', proposal: { items: [{ id: 'i1', type: 'stage', change: 'removed', label: 'Remover Etapa 1', preview: { stageKey: 's1' } }] } }]
+      chat.preview.value = { conversationId: 'c1', itemId: 'i1', target: 'diagram' }
+      await flushPromises()
+      expect(diagramLife.mounted).toBeGreaterThan(0)
+      expect(w.findComponent({ name: 'ProposalDiagram' }).exists()).toBe(true)
+      expect((w.find('.dg').element as HTMLElement).style.display).toBe('none')
+      diagramApi.resized.mockClear()
+      chat.exitPreview()
+      await flushPromises()
+      expect(w.findComponent({ name: 'ProposalDiagram' }).exists()).toBe(false)
+      expect((w.find('.dg').element as HTMLElement).style.display).toBe('')
+      expect(diagramApi.resized).toHaveBeenCalledTimes(1)
+    } finally {
+      raf.mockRestore()
+    }
+  })
+
+  it('no limite do dia o botão da etapa herda a indisponibilidade com o motivo', async () => {
+    const w = await withAgent({ available: false, reason: 'daily_limit_reached', usedToday: 30, dailyLimit: 30, remainingToday: 0 })
+    await openDiagram(w)
+    expect(diagram(w).vm.$attrs['agent-ask']).toMatchObject({ visible: true, disabled: true, tip: 'Você usou os 30 pedidos de hoje. Volte amanhã.' })
+  })
+
+  it('na demonstração (ou sem permissão) o diagrama não recebe a ação', async () => {
+    const w = await withAgent({ available: false, reason: 'demo_unavailable', usedToday: 0, dailyLimit: 30, remainingToday: 30 })
+    await openDiagram(w)
+    expect(diagram(w).vm.$attrs['agent-ask']).toMatchObject({ visible: false, disabled: false, tip: '' })
+  })
+
+  function postedAsk() {
+    return vi.mocked(api).mock.calls.some(([p, o]) => String(p).endsWith('/ai-agent/conversations') && (o as { method?: string } | undefined)?.method === 'POST')
+  }
 })

@@ -34,8 +34,12 @@ const props = defineProps<{
   selectedKey: string | null
   /** Pedido para centralizar e selecionar uma etapa (clique num problema da validação com esta aba aberta). */
   focusRequest?: { key: string; n: number } | null
+  /** F05 (board 04a): estado da ação "Perguntar ao agente sobre isto" na etapa selecionada; null não mostra o botão */
+  agentAsk?: { visible: boolean; disabled: boolean; tip: string } | null
+  /** F05 (board 06): "Apontar uma etapa" — o clique escolhe a etapa como foco do próximo pedido */
+  picking?: boolean
 }>()
-const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }] }>()
+const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }]; askAgent: [stageKey: string]; pickStage: [stageKey: string] }>()
 const notify = useNotify()
 const session = useSession()
 const confirm = useConfirm()
@@ -134,9 +138,11 @@ async function load(restoredXml?: string) {
 
 function wireEvents() {
   const bus = modeler.get('eventBus')
-  // clique: seleciona e abre os detalhes, sem sair da aba; clicar fora fecha
+  // clique: seleciona e abre os detalhes, sem sair da aba; clicando fora fecha.
+  // F05 (board 06): com "Apontar uma etapa" ativo, o clique escolhe a etapa como foco e não abre os detalhes
   bus.on('element.click', (e: any) => {
     const stage = stageByElement(e.element.id)
+    if (stage && props.picking && !editing.value) { view.select(e.element.id); closeDetails(); emit('pickStage', stage.key); return }
     if (stage) { view.select(e.element.id); openDetails(stage.key) } else if (isStructure(e.element)) { view.select(null); closeDetails() }
   })
   // duplo clique abre a etapa; no modo Editar fica o duplo clique do editor (nome do elemento)
@@ -344,6 +350,7 @@ defineExpose({
         <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }} · </span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>
         <div class="tm-panel-caption">
           <template v-if="editing">Arraste etapas, ligue caminhos e aplique ao rascunho. Só entram os elementos que o BPM executa.</template>
+          <template v-else-if="picking">Selecione uma etapa para perguntar sobre ela.</template>
           <template v-else>Desenhado automaticamente a partir das etapas, com uma raia por grupo. Passe o mouse numa etapa para destacar os caminhos; clique para ver os detalhes.</template>
         </div>
       </div>
@@ -378,7 +385,7 @@ defineExpose({
         </div>
       </template>
       <template #inspector>
-        <StageInspector v-if="details" :details="details" @close="closeDetails" @open-stage="emit('select', details.key)" @open-form="emit('openForm', details.key)" />
+        <StageInspector v-if="details" :details="details" :ask="agentAsk" @close="closeDetails" @open-stage="emit('select', details.key)" @open-form="emit('openForm', details.key)" @ask-agent="emit('askAgent', details.key)" />
       </template>
     </DiagramStage>
     <div v-if="layoutWarning" class="tm-note warn diagram-warning">

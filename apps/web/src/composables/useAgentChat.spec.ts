@@ -6,7 +6,7 @@ import type { AiConversation } from '@/api/types'
 import { POLL_MS, useAgentChat } from './useAgentChat'
 
 const api = vi.hoisted(() => ({
-  availability: vi.fn(), conversations: vi.fn(), conversation: vi.fn(), ask: vi.fn(), cancel: vi.fn(), apply: vi.fn(), discard: vi.fn(), undo: vi.fn(), accept: vi.fn(),
+  availability: vi.fn(), conversations: vi.fn(), conversation: vi.fn(), ask: vi.fn(), cancel: vi.fn(), apply: vi.fn(), discard: vi.fn(), undo: vi.fn(), accept: vi.fn(), preferences: vi.fn(), savePreferences: vi.fn(),
 }))
 vi.mock('./aiAgent', async (original) => ({ ...await original<typeof import('./aiAgent')>(), agentApi: api }))
 
@@ -39,6 +39,20 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('conversa com o agente', () => {
+  it('seleciona dependências e desmarca dependentes em cascata', async () => {
+    const w = setup()
+    const c = proposal()
+    c.proposal!.items[1].dependsOn = ['i1']
+    c.proposal!.items.push({ ...c.proposal!.items[1], id: 'i3', dependsOn: ['i2'] })
+    api.conversations.mockResolvedValue({ data: [c] })
+    await chat.loadThread()
+    chat.toggle('c1', 'i3', true)
+    expect(new Set(chat.selection.c1)).toEqual(new Set(['i1', 'i2', 'i3']))
+    chat.toggle('c1', 'i1', false)
+    expect(chat.selection.c1).toEqual([])
+    expect(chat.selectionNotice.c1).toContain('Também desmarcou:')
+    w.unmount()
+  })
   it('pedido novo fica "Preparando" e é consultado por polling até sair desse estado', async () => {
     const w = setup()
     api.ask.mockResolvedValue(conv())
@@ -169,6 +183,36 @@ describe('conversa com o agente', () => {
     w.unmount()
   })
 
+  it('dados pessoais (B09): 409 vira aviso, sem erro solto; "Enviar mesmo assim" repete com a confirmação e o ajuste', async () => {
+    const w = setup()
+    const types = [{ type: 'cpf' as const, count: 1 }]
+    api.ask.mockRejectedValueOnce(new ApiError({ title: 'Dados pessoais', status: 409, code: 'ai_prompt_personal_data', detail: 'Este pedido parece ter dados pessoais.', types }))
+    chat.adjusting.value = 'c7'
+    expect(await chat.ask('CPF 529.982.247-25')).toBe(false)
+    expect(chat.error.value).toBe('')
+    expect(chat.personalData.value).toEqual({ blocked: false, types, prompt: 'CPF 529.982.247-25', extra: { adjustmentToConversationId: 'c7' } })
+    api.ask.mockResolvedValueOnce(conv({ id: 'c8' }))
+    expect(await chat.confirmPersonalData()).toBe(true)
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'CPF 529.982.247-25', adjustmentToConversationId: 'c7', confirmPersonalData: true })
+    expect(chat.personalData.value).toBeNull()
+    expect(chat.adjusting.value).toBeNull()
+    w.unmount()
+  })
+
+  it('dados pessoais bloqueados (422): aviso sem opção de enviar; outro erro 409 continua erro', async () => {
+    const w = setup()
+    api.ask.mockRejectedValueOnce(new ApiError({ title: 'Dados pessoais', status: 422, code: 'ai_prompt_personal_data_blocked', types: [{ type: 'email', count: 2 }] }))
+    expect(await chat.ask('ana@exemplo.com')).toBe(false)
+    expect(chat.personalData.value).toMatchObject({ blocked: true })
+    expect(await chat.confirmPersonalData()).toBe(false)
+    expect(api.ask).toHaveBeenCalledTimes(1)
+    api.ask.mockRejectedValueOnce(new ApiError({ title: 'Conflito', status: 409, code: 'edit_locked', detail: 'Outra pessoa está com a edição.' }))
+    expect(await chat.ask('x')).toBe(false)
+    expect(chat.personalData.value).toBeNull()
+    expect(chat.error.value).toBe('Outra pessoa está com a edição.')
+    w.unmount()
+  })
+
   it('primeiro uso: a ciência é registrada uma vez e a tela libera', async () => {
     const w = setup()
     api.availability.mockResolvedValue({ available: true, reason: 'available', usedToday: 0, dailyLimit: 30, remainingToday: 30, consentRequired: true })
@@ -190,5 +234,89 @@ describe('conversa com o agente', () => {
     expect(chat.thread.value).toHaveLength(1)
     w.unmount()
     await flushPromises()
+  })
+})
+
+describe('conversa em fio, modos e foco (F05, B12)', () => {
+  const convOf = (id: string, threadId: string, turn: number, over: Partial<AiConversation> = {}): AiConversation =>
+    conv({ id, threadId, turn, prompt: `Pedido ${turn}`, createdAt: `2026-11-17T14:3${turn}:00Z`, updatedAt: `2026-11-17T14:3${turn}:00Z`, ...over })
+
+  it('o pedido continua o fio atual no corpo, e os turnos aparecem na ordem', async () => {
+    const w = setup()
+    api.conversations.mockResolvedValue({ data: [convOf('c1', 't1', 1, { status: 'text_only', responseText: 'Resposta.' })] })
+    await chat.loadThread()
+    expect(chat.currentThread.value).toBe('t1')
+    api.ask.mockResolvedValue(convOf('c2', 't1', 2, { status: 'preparing' }))
+    await chat.ask('Agora o prazo de 2 dias')
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'Agora o prazo de 2 dias', threadId: 't1' })
+    expect(chat.visible.value.map((c) => c.id)).toEqual(['c1', 'c2'])
+    expect(chat.lastTurn.value?.id).toBe('c2')
+    w.unmount()
+  })
+
+  it('"Nova conversa" começa outro fio: o pedido seguinte não leva threadId', async () => {
+    const w = setup()
+    api.conversations.mockResolvedValue({ data: [convOf('c1', 't1', 1)] })
+    await chat.loadThread()
+    chat.newConversation()
+    api.ask.mockResolvedValue(convOf('c9', 't9', 1))
+    await chat.ask('Outro assunto')
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'Outro assunto' })
+    expect(chat.currentThread.value).toBe('t9')
+    w.unmount()
+  })
+
+  it('"Retomar" volta ao fio escolhido e os fios ficam agrupados com título e contagem', async () => {
+    const w = setup()
+    api.conversations.mockResolvedValue({ data: [
+      convOf('c1', 't1', 1, { status: 'text_only', responseText: 'Resposta.' }),
+      convOf('c2', 't1', 2, { status: 'preparing' }),
+      convOf('c9', 't9', 1, { status: 'text_only', responseText: 'Feito.', createdAt: '2026-11-16T09:15:00Z', updatedAt: '2026-11-16T09:15:00Z' }),
+    ] })
+    await chat.loadThread()
+    const threads = chat.threads.value
+    expect(threads.map((t) => t.id)).toEqual(['t1', 't9'])
+    expect(threads[0]).toMatchObject({ id: 't1', title: 'Pedido 1', count: 2, firstAt: '2026-11-17T14:31:00Z', lastAt: '2026-11-17T14:32:00Z' })
+    expect(threads[1].count).toBe(1)
+    chat.resumeThread('t9')
+    expect(chat.visible.value.map((c) => c.id)).toEqual(['c9'])
+    w.unmount()
+  })
+
+  it('versão publicada em modo explicar: explainOnly e o pedido vai com mode explain', async () => {
+    const w = setup()
+    api.availability.mockResolvedValue({ available: false, reason: 'published_read_only', usedToday: 3, dailyLimit: 30, remainingToday: 27, explainAvailable: true })
+    await chat.loadAvailability()
+    expect(chat.explainOnly.value).toBe(true)
+    expect(chat.effectiveMode.value).toBe('explain')
+    api.ask.mockResolvedValue(convOf('c2', 't2', 1))
+    await chat.ask('Quem aprova uma compra acima de R$ 5.000?')
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'Quem aprova uma compra acima de R$ 5.000?', mode: 'explain' })
+    w.unmount()
+  })
+
+  it('foco: a etapa apontada vai no corpo do pedido e pode ser tirada', async () => {
+    const w = setup()
+    chat.focus.value = { stageKey: 's1', stageLabel: 'Análise' }
+    api.ask.mockResolvedValue(convOf('c2', 't2', 1))
+    await chat.ask('Esta etapa precisa de formulário?')
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'Esta etapa precisa de formulário?', focus: { stageKey: 's1' } })
+    chat.focus.value = null
+    await chat.ask('Sem foco')
+    expect(api.ask).toHaveBeenLastCalledWith(BASE, { prompt: 'Sem foco', threadId: 't2' })
+    w.unmount()
+  })
+
+  it('preferência da pessoa (F07/B17): carrega e troca "Nunca aplicar sozinho", recarregando o modo efetivo', async () => {
+    const w = setup()
+    api.preferences.mockResolvedValue({ autoApply: 'organization' })
+    await chat.loadPrefs()
+    expect(chat.prefsAutoApply.value).toBe('organization')
+    api.savePreferences.mockResolvedValue({ autoApply: 'never' })
+    await chat.saveAutoApply('never')
+    expect(api.savePreferences).toHaveBeenCalledWith({ autoApply: 'never' })
+    expect(chat.prefsAutoApply.value).toBe('never')
+    expect(api.availability).toHaveBeenCalled()
+    w.unmount()
   })
 })

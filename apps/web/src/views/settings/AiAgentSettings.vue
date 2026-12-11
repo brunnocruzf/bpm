@@ -1,10 +1,16 @@
 <script setup lang="ts">
-/** Agente de BPMN (IA), F1 (ADR-0030): ligar, provedor, chave de escrita, teste de conexão, limites e uso do dia. */
-import { computed, onMounted, ref } from 'vue'
+/**
+ * Agente de BPMN (IA), F1 (ADR-0030): ligar, provedor, chave de escrita, teste de conexão, limites e uso do dia.
+ * F07 (B13, B17): modo de aplicação da organização, preços de cache e a medição ampliada.
+ */
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { ApiError, errorMessage } from '@/api/http'
-import type { AiAgentConfig, AiAgentUsage, AiProvider } from '@/api/types'
+import type { AiAgentConfig, AiAgentUsage, AiApplyMode, AiProvider } from '@/api/types'
 import { agentApi, MODEL_SUGGESTIONS, PROVIDER_LABEL, PROVIDER_SHORT, STATE_PILL, TEST_FAILURE, seconds, settingsState } from '@/composables/aiAgent'
 import { fmtTime } from '@/composables/format'
+import { CURRENCY_LABEL, fmtPrice, parsePrice } from '@/composables/aiMetrics'
+import AgentMetricsPanel from '@/components/agent/AgentMetricsPanel.vue'
+import AgentFallbackPanel from '@/components/agent/AgentFallbackPanel.vue'
 import { useNotify } from '@/composables/notify'
 
 const emit = defineEmits<{ changed: [] }>()
@@ -31,6 +37,18 @@ const apiKey = ref('')
 const perDay = ref(30)
 const maxChars = ref(2000)
 const keepDays = ref(30)
+/** preço por milhão de tokens, digitado em pt-BR ("15,00"); vazio = não informado */
+const priceIn = ref('')
+const priceOut = ref('')
+/** B13: preços de cache, opcionais; sem eles o custo estimado não conta os tokens de cache */
+const priceCacheRead = ref('')
+const priceCacheWrite = ref('')
+const currency = ref<'BRL' | 'USD'>('BRL')
+/** muda a cada salvamento: a medição recalcula o custo com o preço novo */
+const metricsKey = ref(0)
+/** B17: modo de aplicação da organização; "Confirmar sempre" é o padrão */
+const applyMode = ref<AiApplyMode>('confirm')
+const savingMode = ref(false)
 
 const state = computed(() => settingsState(config.value, testing.value))
 const pill = computed(() => STATE_PILL[state.value])
@@ -45,10 +63,21 @@ const dirty = computed(() => {
   if (!c) return false
   return provider.value !== c.provider || model.value.trim() !== c.model || (provider.value === 'openai_compatible' && baseUrl.value.trim() !== (c.baseUrl ?? '')) || !!apiKey.value
 })
+const parsedIn = computed(() => parsePrice(priceIn.value))
+const parsedOut = computed(() => parsePrice(priceOut.value))
+const parsedCacheRead = computed(() => parsePrice(priceCacheRead.value))
+const parsedCacheWrite = computed(() => parsePrice(priceCacheWrite.value))
+const priceInvalid = computed(() => [parsedIn.value, parsedOut.value, parsedCacheRead.value, parsedCacheWrite.value].some((p) => Number.isNaN(p)))
 const limitsDirty = computed(() => {
   const c = config.value
-  return !!c && (perDay.value !== c.requestsPerUserPerDay || maxChars.value !== c.maxPromptCharacters || keepDays.value !== c.retentionDays)
+  if (!c) return false
+  const priceChanged = !priceInvalid.value && (
+    parsedIn.value !== (c.inputPricePerMillion ?? null) || parsedOut.value !== (c.outputPricePerMillion ?? null)
+    || parsedCacheRead.value !== (c.cacheReadPricePerMillion ?? null) || parsedCacheWrite.value !== (c.cacheWritePricePerMillion ?? null)
+    || currency.value !== (c.currency ?? 'BRL'))
+  return perDay.value !== c.requestsPerUserPerDay || maxChars.value !== c.maxPromptCharacters || keepDays.value !== c.retentionDays || priceChanged
 })
+const modeDirty = computed(() => !!config.value && applyMode.value !== (config.value.applyMode ?? 'confirm'))
 const suggestions = computed(() => MODEL_SUGGESTIONS[provider.value])
 const canTest = computed(() => !!config.value && !locked.value && !dirty.value && !testing.value && (hasSecret.value || provider.value === 'mock') && (provider.value !== 'openai_compatible' || !!config.value.baseUrl))
 const testTip = computed(() => (dirty.value ? 'Salve a configuração para testar' : !hasSecret.value && provider.value !== 'mock' ? 'Cadastre a chave para testar' : undefined))
@@ -67,6 +96,12 @@ function fill(c: AiAgentConfig) {
   perDay.value = c.requestsPerUserPerDay
   maxChars.value = c.maxPromptCharacters
   keepDays.value = c.retentionDays
+  priceIn.value = fmtPrice(c.inputPricePerMillion)
+  priceOut.value = fmtPrice(c.outputPricePerMillion)
+  priceCacheRead.value = fmtPrice(c.cacheReadPricePerMillion)
+  priceCacheWrite.value = fmtPrice(c.cacheWritePricePerMillion)
+  currency.value = c.currency ?? 'BRL'
+  applyMode.value = c.applyMode ?? 'confirm'
   apiKey.value = ''
   replaceKey.value = false
 }
@@ -89,7 +124,12 @@ onMounted(load)
 /** Valores salvos (não os do formulário) mais o que muda nesta ação. */
 const saved = (extra: Record<string, unknown> = {}) => {
   const c = config.value!
-  return { enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, requestsPerUserPerDay: c.requestsPerUserPerDay, maxPromptCharacters: c.maxPromptCharacters, retentionDays: c.retentionDays, ...extra }
+  return {
+    enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, requestsPerUserPerDay: c.requestsPerUserPerDay, maxPromptCharacters: c.maxPromptCharacters, retentionDays: c.retentionDays,
+    inputPricePerMillion: c.inputPricePerMillion ?? null, outputPricePerMillion: c.outputPricePerMillion ?? null,
+    cacheReadPricePerMillion: c.cacheReadPricePerMillion ?? null, cacheWritePricePerMillion: c.cacheWritePricePerMillion ?? null, currency: c.currency ?? 'BRL',
+    applyMode: c.applyMode ?? 'confirm', ...extra,
+  }
 }
 async function put(body: Record<string, unknown>, message: string): Promise<boolean> {
   errors.value = {}
@@ -115,14 +155,55 @@ async function saveConfig() {
       enabled: config.value.enabled, provider: provider.value, model: model.value.trim(),
       baseUrl: provider.value === 'openai_compatible' ? baseUrl.value.trim() || null : null,
       requestsPerUserPerDay: config.value.requestsPerUserPerDay, maxPromptCharacters: config.value.maxPromptCharacters, retentionDays: config.value.retentionDays,
+      inputPricePerMillion: config.value.inputPricePerMillion ?? null, outputPricePerMillion: config.value.outputPricePerMillion ?? null,
+      cacheReadPricePerMillion: config.value.cacheReadPricePerMillion ?? null, cacheWritePricePerMillion: config.value.cacheWritePricePerMillion ?? null, currency: config.value.currency ?? 'BRL',
+      applyMode: config.value.applyMode ?? 'confirm',
       ...(key ? { apiKey: key } : {}),
     }, 'Configuração do agente salva.')
   } finally { saving.value = false }
 }
 async function saveLimits() {
-  if (!config.value || savingLimits.value) return
+  if (!config.value || savingLimits.value || priceInvalid.value) return
   savingLimits.value = true
-  try { await put(saved({ requestsPerUserPerDay: perDay.value, maxPromptCharacters: maxChars.value, retentionDays: keepDays.value }), 'Limites do agente salvos.') } finally { savingLimits.value = false }
+  try {
+    const ok = await put(saved({
+      requestsPerUserPerDay: perDay.value, maxPromptCharacters: maxChars.value, retentionDays: keepDays.value, inputPricePerMillion: parsedIn.value, outputPricePerMillion: parsedOut.value,
+      cacheReadPricePerMillion: parsedCacheRead.value, cacheWritePricePerMillion: parsedCacheWrite.value, currency: currency.value,
+    }), 'Limites e preços do agente salvos.')
+    if (ok) metricsKey.value++
+  } finally { savingLimits.value = false }
+}
+/**
+ * B17: grava só o modo (o resto do PUT são os valores salvos). Não passa por fill(): o que estiver sendo digitado
+ * nas outras seções continua no formulário. O modo fica fora da impressão digital do teste, então a conexão continua testada.
+ */
+async function saveMode() {
+  if (!config.value || savingMode.value || !modeDirty.value) return
+  savingMode.value = true
+  errors.value = {}
+  try {
+    const next = await agentApi.saveConfig(saved({ applyMode: applyMode.value }) as never)
+    config.value = next
+    applyMode.value = next.applyMode ?? 'confirm'
+    notify.success('Modo de aplicação salvo.')
+    emit('changed')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 422) errors.value = e.errors
+    notify.error(e)
+  } finally { savingMode.value = false }
+}
+/** a reserva (B03) grava só o que muda nela; o resto do PUT são os valores salvos do principal */
+const saveFallback = (fallback: Record<string, unknown>, message: string) => put(saved({ fallback }), message)
+async function reloadConfig() {
+  fill(await agentApi.config())
+  emit('changed')
+}
+/** "Informar preço" na medição leva ao campo de preço de entrada; "Informar preço de cache", ao de leitura de cache */
+async function goPrice(id = 'ag-pin') {
+  await nextTick()
+  const el = document.getElementById(id) as HTMLInputElement | null
+  el?.scrollIntoView?.({ block: 'center' })
+  el?.focus()
 }
 async function toggle(event: Event) {
   const input = event.target as HTMLInputElement
@@ -186,6 +267,56 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
       <div><b>O agente é sempre indisponível na instância de demonstração.</b><br />Nela o visitante entra como administrador, e uma chave de API real ficaria exposta a qualquer visitante. Mesmo que haja configuração salva, o botão Agente não aparece no editor desta instância.</div>
     </div>
 
+    <section class="tm-panel" aria-labelledby="ag-mode-title" :class="{ 'ag-dim': locked }" :aria-hidden="locked ? 'true' : undefined" :inert="locked || undefined">
+      <div class="tm-panel-head"><div><div id="ag-mode-title" class="tm-panel-title">Aplicação das propostas</div><div class="tm-panel-caption">Escolha se o agente espera a revisão de uma pessoa ou aplica sozinho o que for só texto.</div></div></div>
+      <div class="tm-panel-body ag-mode">
+        <fieldset class="ag-mode-set" :aria-invalid="!!err('applyMode') || undefined" :aria-describedby="err('applyMode') ? 'ag-mode-err' : undefined">
+          <legend class="tm-sr-only">Modo de aplicação das propostas</legend>
+          <div class="ag-opt" :class="{ on: applyMode === 'confirm' }">
+            <label class="ag-opt-main">
+              <input v-model="applyMode" type="radio" name="ag-apply-mode" value="confirm" aria-describedby="ag-mode-confirm-help" />
+              <span><b>Confirmar sempre</b><span id="ag-mode-confirm-help" class="ag-opt-help">Toda proposta espera a revisão de uma pessoa antes de entrar no rascunho. É o padrão e o modo mais seguro.</span></span>
+            </label>
+          </div>
+          <div class="ag-opt" :class="{ on: applyMode === 'auto_low_risk' }">
+            <label class="ag-opt-main">
+              <input v-model="applyMode" type="radio" name="ag-apply-mode" value="auto_low_risk" aria-describedby="ag-mode-auto-help" />
+              <span><b>Aplicar sozinho o que for só texto</b><span id="ag-mode-auto-help" class="ag-opt-help">Quando a proposta muda apenas texto, o agente aplica sem pedir confirmação. Qualquer outra mudança continua esperando a revisão.</span></span>
+            </label>
+            <div class="ag-cols ag-risk">
+              <div class="ag-risk-card">
+                <h3>Conta como só texto</h3>
+                <ul>
+                  <li>Rótulo de um campo</li>
+                  <li>Texto de ajuda e texto de exemplo (placeholder)</li>
+                  <li>Nome e descrição de uma etapa</li>
+                  <li>Nota do agente</li>
+                </ul>
+              </div>
+              <div class="ag-risk-card">
+                <h3>Nunca é aplicado sozinho</h3>
+                <ul>
+                  <li>Campo obrigatório, opções, fórmulas e validações</li>
+                  <li>Criar, remover ou mover etapas e rotas</li>
+                  <li>Quem executa, prazos, e-mail, visibilidade e regras de decisão</li>
+                  <li>Qualquer proposta com pendência ou conflito</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+        <div v-if="err('applyMode')" id="ag-mode-err" class="tm-hint err" role="alert">{{ err('applyMode') }}</div>
+        <div class="tm-note info">
+          <i class="pi pi-info-circle" aria-hidden="true" />
+          <div><b>O Desfazer continua funcionando.</b> Toda aplicação automática entra no histórico do rascunho como “Agente aplicou automaticamente” e pode ser desfeita. Cada pessoa pode recusar a aplicação automática na gaveta do agente.</div>
+        </div>
+        <div class="ag-actions">
+          <button class="tm-btn primary" type="button" :disabled="savingMode || !modeDirty" @click="saveMode"><i :class="savingMode ? 'pi pi-spin pi-spinner' : 'pi pi-save'" aria-hidden="true" /> Salvar modo</button>
+          <span class="ag-muted">Salvar não exige novo teste de conexão.</span>
+        </div>
+      </div>
+    </section>
+
     <section v-if="usage && config.enabled" class="tm-panel" aria-label="Uso de hoje">
       <div class="tm-panel-head"><div><div class="tm-panel-title">Uso de hoje</div><div class="tm-panel-caption">{{ dayText(usage.date) }} · zera à meia-noite</div></div></div>
       <div class="tm-panel-body">
@@ -196,6 +327,12 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
         </div>
       </div>
     </section>
+
+    <AgentMetricsPanel
+      :demo="demo" :refresh-key="metricsKey" :apply-mode="config.applyMode ?? 'confirm'"
+      :cache-read-price="config.cacheReadPricePerMillion ?? null" :cache-write-price="config.cacheWritePricePerMillion ?? null"
+      @price="goPrice()" @cache-price="goPrice('ag-pcr')"
+    />
 
     <div :class="{ 'ag-dim': locked }" :aria-hidden="locked ? 'true' : undefined" :inert="locked || undefined">
       <section class="tm-panel">
@@ -267,8 +404,10 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
         </div>
       </section>
 
+      <AgentFallbackPanel :config="config" :errors="errors" :save="saveFallback" :reload="reloadConfig" :locked="locked" :allow-mock="showMock" style="margin-top:14px" />
+
       <section class="tm-panel" style="margin-top:14px">
-        <div class="tm-panel-head"><div><div class="tm-panel-title">Limites e guarda das conversas</div><div class="tm-panel-caption">Controlam o uso e por quanto tempo as conversas ficam guardadas.</div></div></div>
+        <div class="tm-panel-head"><div><div class="tm-panel-title">Limites, guarda das conversas e preços</div><div class="tm-panel-caption">Controlam o uso, por quanto tempo as conversas ficam guardadas e como o custo é estimado.</div></div></div>
         <div class="tm-panel-body">
           <div class="ag-cols">
             <div class="tm-field">
@@ -289,11 +428,46 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
               <label for="ag-keep">Guardar as conversas por (dias)</label>
               <input id="ag-keep" v-model.number="keepDays" type="number" min="1" max="365" :aria-invalid="!!err('retentionDays')" />
               <div v-if="err('retentionDays')" class="tm-hint err" role="alert">{{ err('retentionDays') }}</div>
-              <div v-else class="tm-hint">Depois desse prazo a conversa é apagada. O histórico do rascunho e a auditoria continuam.</div>
+              <div v-else class="tm-hint">Depois desse prazo a conversa é apagada. A medição, o histórico do rascunho e a auditoria continuam.</div>
             </div>
           </div>
+          <div class="ag-sep" />
+          <div class="ag-cap">Preço para estimar o custo</div>
+          <div class="ag-cols ag-price">
+            <div class="tm-field">
+              <label for="ag-pin">Entrada, por milhão de tokens</label>
+              <input id="ag-pin" v-model="priceIn" type="text" inputmode="decimal" autocomplete="off" :aria-invalid="Number.isNaN(parsedIn) || !!err('inputPricePerMillion')" aria-describedby="ag-price-hint" />
+              <div v-if="Number.isNaN(parsedIn)" class="tm-hint err" role="alert">Informe um número entre 0 e 1.000.000.</div>
+              <div v-else-if="err('inputPricePerMillion')" class="tm-hint err" role="alert">{{ err('inputPricePerMillion') }}</div>
+            </div>
+            <div class="tm-field">
+              <label for="ag-pout">Saída, por milhão de tokens</label>
+              <input id="ag-pout" v-model="priceOut" type="text" inputmode="decimal" autocomplete="off" :aria-invalid="Number.isNaN(parsedOut) || !!err('outputPricePerMillion')" aria-describedby="ag-price-hint" />
+              <div v-if="Number.isNaN(parsedOut)" class="tm-hint err" role="alert">Informe um número entre 0 e 1.000.000.</div>
+              <div v-else-if="err('outputPricePerMillion')" class="tm-hint err" role="alert">{{ err('outputPricePerMillion') }}</div>
+            </div>
+            <div class="tm-field">
+              <label for="ag-cur">Moeda</label>
+              <select id="ag-cur" v-model="currency"><option v-for="(label, code) in CURRENCY_LABEL" :key="code" :value="code">{{ label }}</option></select>
+            </div>
+          </div>
+          <div class="ag-cols ag-price" style="margin-top:12px">
+            <div class="tm-field">
+              <label for="ag-pcr">Leitura de cache, por milhão de tokens</label>
+              <input id="ag-pcr" v-model="priceCacheRead" type="text" inputmode="decimal" autocomplete="off" :aria-invalid="Number.isNaN(parsedCacheRead) || !!err('cacheReadPricePerMillion')" aria-describedby="ag-price-hint" />
+              <div v-if="Number.isNaN(parsedCacheRead)" class="tm-hint err" role="alert">Informe um número entre 0 e 1.000.000.</div>
+              <div v-else-if="err('cacheReadPricePerMillion')" class="tm-hint err" role="alert">{{ err('cacheReadPricePerMillion') }}</div>
+            </div>
+            <div class="tm-field">
+              <label for="ag-pcw">Escrita de cache, por milhão de tokens</label>
+              <input id="ag-pcw" v-model="priceCacheWrite" type="text" inputmode="decimal" autocomplete="off" :aria-invalid="Number.isNaN(parsedCacheWrite) || !!err('cacheWritePricePerMillion')" aria-describedby="ag-price-hint" />
+              <div v-if="Number.isNaN(parsedCacheWrite)" class="tm-hint err" role="alert">Informe um número entre 0 e 1.000.000.</div>
+              <div v-else-if="err('cacheWritePricePerMillion')" class="tm-hint err" role="alert">{{ err('cacheWritePricePerMillion') }}</div>
+            </div>
+          </div>
+          <div id="ag-price-hint" class="tm-hint" style="margin-top:6px">Sem preço informado, a medição mostra “—” no custo. Os preços de cache são opcionais: sem eles, o custo estimado não conta os tokens de cache, e a medição avisa. O sistema não traz preço embutido, e mudar o preço não exige novo teste de conexão. O custo é uma estimativa a partir dos tokens que o provedor informa.</div>
           <div class="ag-actions">
-            <button class="tm-btn primary" type="button" :disabled="savingLimits || !limitsDirty" @click="saveLimits"><i class="pi pi-save" aria-hidden="true" /> Salvar limites</button>
+            <button class="tm-btn primary" type="button" :disabled="savingLimits || !limitsDirty || priceInvalid" @click="saveLimits"><i class="pi pi-save" aria-hidden="true" /> Salvar limites e preços</button>
           </div>
         </div>
       </section>
@@ -318,6 +492,10 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
 .ag-row p { margin: 3px 0 0; font-size: 12px; color: #53677a; line-height: 1.5; }
 .ag-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ag-cols .tm-field { margin: 0; }
+.ag-price { grid-template-columns: 1fr 1fr 160px; }
+@media (max-width: 640px) { .ag-price { grid-template-columns: 1fr; } }
+.ag-sep { height: 16px; border-bottom: 1px solid #edf1f4; margin-bottom: 14px; }
+.ag-cap { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #43566a; font-weight: 700; margin-bottom: 8px; }
 @media (max-width: 640px) { .ag-cols { grid-template-columns: 1fr; } }
 .ag-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
 .ag-secret { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f4f7f9; font-size: 12px; color: #344455; }
@@ -338,6 +516,21 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
 .ag-lock { display: flex; gap: 12px; padding: 14px 16px; border: 1px solid #f0d49a; background: #fff6e6; border-radius: 10px; color: #5b4310; font-size: 13px; line-height: 1.55; }
 .ag-lock i { margin-top: 3px; }
 .ag-dim { opacity: 0.55; pointer-events: none; }
+.ag-mode { display: grid; gap: 12px; }
+.ag-mode .tm-note, .ag-mode .ag-actions { margin: 0; }
+.ag-mode-set { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 12px; }
+.ag-opt { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: grid; gap: 10px; min-width: 0; }
+.ag-opt.on { border-color: var(--brand); background: var(--brand-softer); }
+.ag-opt-main { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.ag-opt-main input { margin: 3px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--brand-2, var(--brand)); }
+.ag-opt-main b { display: block; font-size: 13.5px; color: #1d2b3a; }
+.ag-opt-help { display: block; margin-top: 3px; font-size: 12px; color: #43566a; line-height: 1.5; }
+.ag-risk { gap: 10px; margin-left: 28px; }
+.ag-risk-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.ag-risk-card h3 { margin: 0; font-size: 12px; color: #43566a; letter-spacing: 0.03em; text-transform: uppercase; }
+.ag-risk-card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; line-height: 1.45; color: #344455; }
+@media (max-width: 640px) { .ag-risk { margin-left: 0; } }
+.ag-muted { color: #5f6f80; font-size: 12px; line-height: 1.5; }
 .tm-note { margin-top: 12px; }
 .tm-note.ok { background: #eaf7ef; color: #1d5a34; }
 .tm-note.info { background: #eef5fb; color: #27465f; }

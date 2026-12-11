@@ -53,6 +53,13 @@ describe('botão Agente (componente)', () => {
 })
 
 describe('pré-visualização no diagrama', () => {
+  it.each(['service_task', 'timer'])('B04: desenha o símbolo de %s e os detalhes do item em foco', (kind) => {
+    const p = { id: 'b04', type: 'stage', change: 'new', selected: true, label: 'Etapa de teste', description: '', preview: { stageKey: 'new:1', name: 'Etapa de teste', kind, afterStageKey: 's1', config: kind === 'timer' ? { timer: { mode: 'duration', duration: 'PT4H', text: 'Aguarda 4 horas' } } : { operation: { key: 'consulta', label: 'Consulta de fornecedor' } } } }
+    const c = { ...conversation, proposal: { baseRevision: 0, summary: '', items: [p] } } as AiConversation
+    const w = mount(ProposalDiagram, { props: { version, conversation: c, selected: ['b04'], focusId: 'b04' } })
+    expect(w.find(`[aria-label="${kind === 'timer' ? 'Etapa de espera' : 'Etapa de integração'}"]`).exists()).toBe(true)
+    expect(w.find('.pv-stage-detail').text()).toContain(kind === 'timer' ? 'Aguarda 4 horas' : 'Consulta de fornecedor')
+  })
   it('mostra a faixa "Nada foi aplicado", a legenda e cada marca com cor e texto', () => {
     const w = mount(ProposalDiagram, { props: { version, conversation, selected: ['i1', 'i2', 'i3'], focusId: 'i1' } })
     expect(w.text()).toContain('Pré-visualização da proposta. Nada foi aplicado ao rascunho.')
@@ -111,7 +118,7 @@ describe('pré-visualização no formulário', () => {
   it('o campo novo aparece marcado ao lado dos existentes e as etapas novas entram na lista', () => {
     const w = mount(ProposalFormPreview, { props: { version, conversation, selected: ['i1', 'i2'], focusId: 'i2', schemas } })
     expect(w.text()).toContain('Pré-visualização da proposta. Nada foi aplicado ao rascunho.')
-    expect(w.text()).toContain('O campo novo ainda não existe no formulário.')
+    expect(w.text()).toContain('Item 2 em foco.')
     expect(w.text()).toContain('Código do item')
     expect(w.text()).toContain('Valor estimado (R$)')
     expect(w.text()).toContain('NOVO')

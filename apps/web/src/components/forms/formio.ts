@@ -440,6 +440,7 @@ export function editFormOverrides(type: string) {
   ]
 }
 
+// ESPELHO de FormPackages::blocks() na API (o agente de IA insere o mesmo bloco, B16): mudou um, mude o outro.
 const actionPlanGrid = {
   type: 'datagrid', key: 'acoes', label: 'Plano de ação', input: true, addAnother: 'Adicionar ação', validate: { required: true },
   components: [
