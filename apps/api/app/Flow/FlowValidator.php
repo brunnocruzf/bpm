@@ -717,12 +717,6 @@ class FlowValidator
         foreach ($components as $c) {
             if (is_array($c)) {
                 $out[] = $c;
-            if (! empty($outs[0]->condition) && ! $outs[0]->is_default) {
-                $this->error('gateway_single_condition', "Decisão \"{$s->name}\": remova a condição do caminho único ou adicione outra saída.", $s);
-
-                return;
-            }
-
                 array_push($out, ...self::allComponents(FormioSchema::children($c)));
             }
         }
@@ -758,6 +752,12 @@ class FlowValidator
             }
         }
         if (count($outs) <= 1) {
+            if (! empty($outs[0]->condition) && ! $outs[0]->is_default) {
+                $this->error('gateway_single_condition', "Decisão \"{$s->name}\": remova a condição do caminho único ou adicione outra saída.", $s);
+
+                return;
+            }
+
             // Gateway de convergência (merge): uma saída sem condição.
             if (count($g->in[$s->id]) < 2) {
                 $this->warning('gateway_single', "Decisão \"{$s->name}\" tem só um caminho de entrada e de saída.", $s);
