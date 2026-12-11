@@ -190,6 +190,26 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | Telas: confirmação da restauração, chave, avisos, consulta periódica, manutenção | `RestoreDialog.spec.ts` · `RecoveryKeyDialog.spec.ts` · `BackupSettings.spec.ts` · `MaintenanceView.spec.ts` | ✅ |
 | Backup e restauração com conta real do Azure | Não executado (sem autorização) | ⏳ |
 
+## Agente de BPMN (N16) — fechamento das fases 0 a 2
+
+Registro de 2026-12-11. O commit `5cd4754` versiona a API B01–B17. Os testes e casos abaixo são referências rastreáveis no candidato. A verificação da execução e do resultado por versão cabe ao ticket `06-qa`. O escopo é regido pela [ADR-0030](../adr/0030-agente-bpmn-ia.md) e pela decisão de fase 3 registrada no [contexto de Produto](../../BPM_PROJECT_CONTEXT.md#15-histórico-deste-documento).
+
+| Requisitos da API | Evidência versionada em `apps/api/tests` |
+|---|---|
+| B01–B03: medição, avaliação offline e provedor reserva | `Feature/AiAgentMetricsTest.php`, `Feature/AiEvalTest.php`, `Feature/AiFallbackTest.php` |
+| B04–B09: etapas, atribuição por campo/regra, campos, remoção, fluxo novo, validação e dados pessoais | `Feature/AiStageOpsTest.php`, `Feature/AiAssigneeTest.php`, `Feature/AiFieldsTest.php`, `Feature/AiRemovalTest.php`, `Feature/AiNewFlowTest.php`, `Feature/AiPersonalDataTest.php`, `Feature/AiAgentTest.php` |
+| B10–B13: ferramentas e contexto, autocorreção, memória/foco/modo explicar e custo do contexto | `Feature/AiToolsTest.php`, `Feature/AiSelfCorrectionTest.php`, `Feature/AiAgentTest.php`, `Feature/AiContextCostTest.php`. B12: casos 101–105 em `Fixtures/ai-eval/`. |
+| B14–B17: configurações de etapa, decisões e visibilidade, layout/pacote/consulta e modo de aplicação | `Feature/AiStageSettingsTest.php`, `Feature/AiDecisionVisibilityTest.php`, `Feature/AiFormLayoutTest.php`, `Feature/AiAgentTest.php`. B14: casos 111–124 em `Fixtures/ai-eval/`. |
+
+Aceite do SPA conforme o registro de Design de 2026-12-11 em `roadmap-ia/tickets-fechamento/05-evidencia` e `09-f06`. As capturas combinam interface local e respostas simuladas declaradas. A conferência integrada depende da identificação do commit do SPA e da versão efetivamente testada (tickets `04-front`, `06-qa` e `10-aceite`).
+
+| Frente | Situação documentada |
+|---|---|
+| F01 e F03–F05 | Aceite visual registrado para o escopo revisado. F01 usa o provedor Simulado. Em F03, falha pós-criação simulada e confirmação ao vivo do B08 pendente. F04 e F05 têm estados simulados identificados no ticket. A recaptura do menu do avatar de F05 foi aprovada. |
+| F02 | Aceite parcial. Faltam evidências de B05 por regra de decisão e B07 remoção de campo. A conferência ao vivo dos textos do servidor segue pendente. |
+| F06 | Protótipo aprovado. Faltam capturas do SPA com B14–B16 e seleção em 390, 820 e 1440 px. Capturas simuladas podem avançar com respostas fiéis ao provedor Simulado e ao OpenAPI. Evidência ao vivo dos quatro cenários B14 (subprocesso, e-mail de etapa, devolução e aprovação múltipla) depende de autorização específica de consumo. |
+| F07 | Boards 16–19b aprovados. Preferência pessoal e medição/preços com evidência real. Aplicação/desfazer e variantes de métricas incluem simulações declaradas. |
+
 ## N31 — áreas do catálogo (2026-12-09)
 
 | Requisito | Testes | Estado |
