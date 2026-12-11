@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import AutoComplete from 'primevue/autocomplete'
+import Checkbox from 'primevue/checkbox'
 import Button from 'primevue/button'
 import { api, errorMessage } from '@/api/http'
 import { useSession } from '@/stores/session'
@@ -46,7 +47,18 @@ const groupExcluded = ref<any[]>([])
 const groupMembersTotal = ref(0)
 const removingMemberId = ref<string | null>(null)
 const MEMBER_SOURCE: Record<string, string> = {
-  manual: 'Manual — BPM', entra_sync: 'Entra ID — sincronização', entra_token: 'Entra ID — token de login', existing_mapping: 'Mapeamento / cadastro existente',
+  manual: 'Manual — BPM', entra_sync: 'Entra ID — sincronização', entra_token: 'Entra ID — token de login', existing_mapping: 'Mapeamento / cadastro existente', entra_import: 'Importado do Entra ID',
+}
+
+interface EntraMember { id: string; name: string; email: string | null; matched: boolean }
+const entraMembers = ref<EntraMember[]>([])
+const entraSelectedIds = ref<string[]>([])
+const entraMembersLoading = ref(false)
+const importingEntra = ref(false)
+const entraMembersError = ref('')
+const entraImportedCount = ref<number | null>(null)
+function normalizeEntraMember(raw: any): EntraMember {
+  return { id: String(raw.entraUserId ?? raw.id), name: raw.displayName ?? raw.name ?? '—', email: raw.mail ?? raw.userPrincipalName ?? raw.email ?? null, matched: Boolean(raw.matched) }
 }
 const candidateUsers = ref<UserRow[]>([])
 const memberLookup = ref<UserRow | null>(null)
@@ -108,6 +120,7 @@ async function openMembers(group: Group) {
   newGroupOpen.value = false
   membersGroup.value = group; groupMembers.value = []; groupExcluded.value = []; groupMembersTotal.value = 0; candidateUsers.value = []; memberLookup.value = null; selectedUserIds.value = []; selectedGroupUsers.value = []
   memberCandidatesError.value = ''
+  entraMembers.value = []; entraSelectedIds.value = []; entraMembersError.value = ''; entraImportedCount.value = null
   try {
     const res = await api<{ data: any[]; excluded?: any[]; meta?: { total: number } }>(`/admin/groups/${group.key}/members`, { query: { perPage: 100 } })
     groupMembers.value = res.data
@@ -144,6 +157,39 @@ async function addMembers() {
     await api(`/admin/groups/${membersGroup.value.key}/members`, { method: 'POST', body: { userIds: selectedUserIds.value } })
     notify.success('Membros adicionados ao grupo.'); selectedUserIds.value = []; await openMembers(membersGroup.value); await loadGroups()
   } catch (e) { notify.error(e) }
+}
+async function loadEntraMembers() {
+  const group = membersGroup.value
+  if (!group) return
+  entraMembersLoading.value = true
+  entraMembersError.value = ''
+  try {
+    entraMembers.value = (await api<{ data: any[] }>(`/admin/groups/${group.key}/entra-members`)).data.map(normalizeEntraMember)
+    entraSelectedIds.value = []
+    entraImportedCount.value = null
+  } catch (e) { entraMembersError.value = errorMessage(e) } finally { entraMembersLoading.value = false }
+}
+function toggleEntraMember(member: EntraMember) {
+  if (!member.matched) return
+  entraSelectedIds.value = entraSelectedIds.value.includes(member.id) ? entraSelectedIds.value.filter((id) => id !== member.id) : [...entraSelectedIds.value, member.id]
+}
+const entraImportableIds = computed(() => entraMembers.value.filter((m) => m.matched).map((m) => m.id))
+const entraAllSelected = computed(() => entraImportableIds.value.length > 0 && entraImportableIds.value.every((id) => entraSelectedIds.value.includes(id)))
+function toggleAllEntraMembers() {
+  entraSelectedIds.value = entraAllSelected.value ? [] : [...entraImportableIds.value]
+}
+async function importEntraMembers() {
+  const group = membersGroup.value
+  if (!group || !entraSelectedIds.value.length) return
+  importingEntra.value = true
+  try {
+    await api(`/admin/groups/${group.key}/members/import-entra`, { method: 'POST', body: { entraUserIds: entraSelectedIds.value } })
+    const imported = entraSelectedIds.value.length
+    notify.success(`${imported} usuário(s) importado(s) do Entra ID.`)
+    entraSelectedIds.value = []; entraMembers.value = []
+    await openMembers(group); await loadGroups()
+    entraImportedCount.value = imported
+  } catch (e) { notify.error(e) } finally { importingEntra.value = false }
 }
 async function removeMember(member: any) {
   const group = membersGroup.value
@@ -306,6 +352,24 @@ async function createGroup() {
       <div v-if="groupExcluded.length" class="tm-panel" style="margin-top:16px;padding:14px"><h3 class="tm-membership-title">Removidos neste sistema ({{ groupExcluded.length }})</h3><p class="tm-flow-sub">O acesso ainda pode existir no Entra ID ou no mapeamento, mas não vale no BPM enquanto o bloqueio existir. Restaurar não escreve no Entra ID.</p>
         <div class="tm-table-wrap"><table class="tm-table" style="min-width:0"><thead><tr><th>Usuário</th><th>Removido por / data</th><th>Ação</th></tr></thead><tbody><tr v-for="x in groupExcluded" :key="x.id"><td>{{ x.name }}<div class="tm-flow-sub">{{ x.email }}</div></td><td>{{ x.createdBy || '—' }} {{ fmtDateTime(x.createdAt) }}</td><td><button v-if="session.can('settingsManage')" class="tm-btn small" :disabled="removingMemberId === x.id" :aria-label="`Restaurar ${x.name} no grupo`" @click="restoreMember(x)">Restaurar</button></td></tr></tbody></table></div></div>
       <div v-if="session.can('settingsManage')" class="tm-panel tm-membership-form" style="margin-top:16px;padding:14px"><h3 class="tm-membership-title">Adicionar usuários ativos</h3><div class="tm-lookup-field"><label for="group-member-lookup">Buscar e selecionar usuário</label><AutoComplete id="group-member-lookup" v-model="memberLookup" class="tm-identity-autocomplete" input-class="tm-identity-input" :suggestions="candidateUsers" option-label="name" :delay="300" :min-length="2" :loading="loadingCandidates" force-selection aria-label="Buscar usuários ativos por nome ou e-mail" placeholder="Digite ao menos 2 caracteres do nome ou e-mail" @complete="searchCandidates" @item-select="selectGroupCandidate"><template #option="{ option }"><div class="tm-user-option"><span>{{ option.name }}</span><small>{{ option.email || option.username || option.authSource }}</small></div></template></AutoComplete></div><div class="tm-selected-users"><span class="tm-selected-label">{{ selectedGroupUsers.length }} selecionado(s)</span><div v-for="user in selectedGroupUsers" :key="user.id" class="tm-selected-user"><span>{{ user.name }}<small>{{ user.email || user.username }}</small></span><Button class="tm-btn small" label="Remover" aria-label="Remover usuário selecionado" @click="removeSelectedGroupUser(user)" /></div><span v-if="!selectedGroupUsers.length" class="tm-flow-sub">Os usuários escolhidos aparecerão aqui.</span></div><Button class="tm-btn primary tm-membership-submit" label="Adicionar selecionados" :disabled="!selectedUserIds.length" @click="addMembers"/><p v-if="memberCandidatesError" class="tm-error tm-membership-error" role="alert">{{ memberCandidatesError }}</p></div>
+      <div v-if="membersGroup.entraGroupId && session.can('settingsManage')" class="tm-panel tm-membership-form tm-entra-import" style="margin-top:16px;padding:14px">
+        <h3 class="tm-membership-title">Importar do Entra ID</h3>
+        <p class="tm-flow-sub" style="grid-column:1/-1">Busca os usuários do grupo {{ membersGroup.entraGroupId }} no Entra ID. Somente quem já tem conta no BPM pode ser importado; o Entra ID não é alterado.</p>
+        <div class="tm-entra-actions"><Button class="tm-btn" label="Buscar usuários do Entra ID" :loading="entraMembersLoading" :disabled="entraMembersLoading || importingEntra" @click="loadEntraMembers" /><Button class="tm-btn primary" label="Importar selecionados" :loading="importingEntra" :disabled="!entraSelectedIds.length || entraMembersLoading || importingEntra" @click="importEntraMembers" /></div>
+        <p v-if="entraImportedCount !== null" class="tm-flow-sub" role="status" style="grid-column:1/-1">{{ entraImportedCount }} usuário(s) importado(s) do Entra ID para este grupo.</p>
+        <p v-if="entraMembersError" class="tm-error tm-membership-error" role="alert">{{ entraMembersError }}</p>
+        <div v-else-if="entraMembers.length" class="tm-selected-users" style="grid-column:1/-1">
+          <div class="tm-entra-select-head">
+            <span class="tm-selected-label">{{ entraSelectedIds.length }} selecionado(s) de {{ entraMembers.length }} no Entra ID</span>
+            <Button class="tm-btn small" :label="entraAllSelected ? 'Desmarcar todos' : 'Selecionar todos'" :disabled="!entraImportableIds.length || importingEntra" @click="toggleAllEntraMembers" />
+          </div>
+          <div v-for="member in entraMembers" :key="member.id" class="tm-entra-member" :class="{ disabled: !member.matched }">
+            <Checkbox :input-id="`entra-member-${member.id}`" :model-value="entraSelectedIds.includes(member.id)" binary :disabled="!member.matched" :aria-label="`Selecionar ${member.name}`" @update:model-value="toggleEntraMember(member)" />
+            <label :for="`entra-member-${member.id}`" class="tm-entra-member-label"><span>{{ member.name }}<small>{{ member.email || '—' }}</small></span><span v-if="!member.matched" class="tm-flow-sub">Sem usuário no BPM (não importável)</span></label>
+          </div>
+        </div>
+        <p v-else-if="!entraMembersLoading" class="tm-flow-sub" style="grid-column:1/-1">Nenhum usuário retornado do Entra ID. Clique em “Buscar usuários do Entra ID” para consultar.</p>
+      </div>
     </template>
   </Dialog>
 
@@ -357,6 +421,14 @@ async function createGroup() {
 .tm-selected-user small { color: #8794a1; font-size: 11px; }
 .tm-membership-submit { min-height: 38px; align-self: end; }
 .tm-membership-error { grid-column: 1 / -1; margin: 0; }
+.tm-entra-actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.tm-entra-select-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tm-entra-member { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line, #e7ebef); color: #344455; font-size: 12px; }
+.tm-entra-member.disabled { color: #8794a1; }
+.tm-entra-member-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.tm-entra-member.disabled .tm-entra-member-label { cursor: default; }
+.tm-entra-member-label > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.tm-entra-member-label small { color: #8794a1; font-size: 11px; }
 .tm-user-option { display: flex; flex-direction: column; gap: 2px; }
 .tm-user-option small { color: #8794a1; font-size: 11px; }
 .tm-role-user { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 3px 0; }

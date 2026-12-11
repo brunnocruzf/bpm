@@ -3,6 +3,7 @@
 namespace App\Identity;
 
 use App\Identity\Graph\GraphClient;
+use App\Identity\Graph\GraphException;
 use Closure;
 
 /**
@@ -18,6 +19,9 @@ class EntraGraphDirectorySync
     public const USER_SELECT = self::USER_PROPERTIES.',manager';
 
     public const GROUP_SELECT = 'id,displayName,description,mail,securityEnabled';
+
+    /** Prévia/importação de membros de um grupo do Entra: só o essencial para exibir e vincular. */
+    public const TRANSITIVE_MEMBER_SELECT = 'id,mail,userPrincipalName,displayName,accountEnabled';
 
     public function __construct(private readonly GraphClient $graph) {}
 
@@ -59,6 +63,29 @@ class EntraGraphDirectorySync
         return $this->graph->get('groups/'.rawurlencode($id).'?$select='.self::GROUP_SELECT);
     }
 
+    /**
+     * Membros transitivos (usuários) de um grupo do Entra, percorrendo @odata.nextLink.
+     * Usado na importação sob demanda de membros para um grupo BPM (sem deltaLink: leitura pontual).
+     *
+     * @param  Closure(list<array<string,mixed>>):void  $onPage
+     *
+     * @throws GraphException
+     */
+    public function transitiveMembers(string $groupId, Closure $onPage): void
+    {
+        $link = 'groups/'.rawurlencode($groupId).'/transitiveMembers/microsoft.graph.user?$select='.self::TRANSITIVE_MEMBER_SELECT;
+        for ($guard = 0; $guard < 100000; $guard++) {
+            $page = $this->graph->get($link);
+            $onPage(array_values((array) ($page['value'] ?? [])));
+            $next = isset($page['@odata.nextLink']) ? (string) $page['@odata.nextLink'] : null;
+            if (! $next) {
+                return;
+            }
+            $link = $next;
+        }
+        throw new GraphException('graph_error', 'Paginação do Graph não convergiu (limite de páginas atingido).');
+    }
+
     /** @return array<string,mixed> metadados da foto (inclui @odata.mediaEtag); not_found quando não há foto */
     public function userPhotoMeta(string $id): array
     {
@@ -84,7 +111,7 @@ class EntraGraphDirectorySync
             try {
                 $fn();
                 $checks[] = ['name' => $name, 'ok' => true, 'code' => null, 'message' => null];
-            } catch (Graph\GraphException $e) {
+            } catch (GraphException $e) {
                 $checks[] = ['name' => $name, 'ok' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()];
             }
         };
@@ -97,7 +124,7 @@ class EntraGraphDirectorySync
             $run('Leitura de foto de perfil (User.Read.All)', function () use ($firstUser) {
                 try {
                     $this->userPhotoMeta($firstUser);
-                } catch (Graph\GraphException $e) {
+                } catch (GraphException $e) {
                     if ($e->errorCode !== 'not_found') {
                         throw $e;
                     }

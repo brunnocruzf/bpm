@@ -334,6 +334,8 @@ Route::prefix('v1')->group(function () {
         Route::get('admin/groups/{key}/members', [GroupMembershipController::class, 'index']);
         Route::post('admin/groups/{key}/members', [GroupMembershipController::class, 'store']);
         Route::delete('admin/groups/{key}/members/{userId}', [GroupMembershipController::class, 'destroy'])->whereUuid('userId');
+        Route::get('admin/groups/{key}/entra-members', [GroupMembershipController::class, 'entraMembers']);
+        Route::post('admin/groups/{key}/members/import-entra', [GroupMembershipController::class, 'importEntra'])->middleware('throttle:10,1');
         Route::put('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'exclude'])->whereUuid('userId');
         Route::delete('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'restore'])->whereUuid('userId');
 
