@@ -170,8 +170,9 @@ const example = computed(() => {
 .cfg.as-card { gap: 4px; margin-top: 4px; }
 .cfg p { margin: 0; }
 h4 { margin: 0; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: #43566a; }
-.cfg-line { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.cfg-line i { flex: none; }
+/* linha com ícone no começo do texto: fluxo inline — o ícone acompanha a primeira linha e o texto quebra dentro do span
+   (em flex, o span com base max-content ia inteiro para a linha de baixo e o ícone ficava sozinho) */
+.cfg-line i { margin-right: 6px; }
 .cfg-line b { color: #1d2b3a; }
 .missing { color: #7a5200; font-weight: 700; }
 .cfg-muted { color: #5f6f80; }
