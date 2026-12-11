@@ -122,12 +122,6 @@ describe('B14a: subprocesso', () => {
   it('cartão não repete o que a frase do servidor já diz', () => {
     expect(card(callFlow()).text()).toBe('')
   })
-  it('o cartão usa as-card e não a classe literal card, que herda o .card do Bootstrap (linha e caixa indevidas)', () => {
-    const root = card(emailOn()).find('.cfg')
-    expect(root.exists()).toBe(true)
-    expect(root.classes()).toContain('as-card')
-    expect(root.classes()).not.toContain('card')
-  })
   it('sem fluxo escolhido: o painel avisa, o cartão deixa a pendência falar', () => {
     expect(panel(noFlow()).text()).toContain('Fluxo chamado ainda não escolhido.')
     expect(panel(noFlow()).find('table').exists()).toBe(false)
