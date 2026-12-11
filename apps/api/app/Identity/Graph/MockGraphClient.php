@@ -2,6 +2,7 @@
 
 namespace App\Identity\Graph;
 
+use App\Identity\EntraGraphDirectorySync;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -119,6 +120,19 @@ class MockGraphClient implements GraphClient
             ], $groups);
 
             return $this->delta('groups', $rows, $q);
+        }
+        if (preg_match('#/groups/([0-9a-f\-]{36})/transitiveMembers/microsoft\.graph\.user$#', $path, $m)) {
+            $g = self::groups()[$m[1]] ?? throw new GraphException('not_found', 'Objeto não encontrado no diretório.', false, 404);
+            $rows = array_map(fn (string $id) => ['id' => $id, 'mail' => self::users()[$id]['mail'] ?? null,
+                'userPrincipalName' => self::users()[$id]['userPrincipalName'] ?? null, 'displayName' => self::users()[$id]['displayName'] ?? null,
+                'accountEnabled' => self::users()[$id]['accountEnabled'] ?? null], $g['members']);
+            $page = (int) ($q['$skiptoken'] ?? 0);
+            $slice = array_slice($rows, $page * self::PAGE, self::PAGE);
+            if (($page + 1) * self::PAGE < count($rows)) {
+                return ['value' => $slice, '@odata.nextLink' => self::BASE.'/groups/'.$m[1].'/transitiveMembers/microsoft.graph.user?$select='.EntraGraphDirectorySync::TRANSITIVE_MEMBER_SELECT.'&$skiptoken='.($page + 1)];
+            }
+
+            return ['value' => $slice];
         }
         if (preg_match('#/users/([0-9a-f\-]{36})/photo$#', $path, $m)) {
             $this->assertPhoto($m[1]);
