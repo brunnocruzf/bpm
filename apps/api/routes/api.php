@@ -317,6 +317,9 @@ Route::prefix('v1')->group(function () {
         Route::get('admin/groups', [AdminController::class, 'groups']);
         Route::post('admin/groups', [AdminController::class, 'storeGroup']);
         Route::patch('admin/groups/{key}', [AdminController::class, 'updateGroup']);
+        Route::delete('admin/groups/{key}', [AdminController::class, 'deleteGroup']);
+        Route::post('admin/groups/{key}/archive', [AdminController::class, 'archiveGroup']);
+        Route::post('admin/groups/{key}/unarchive', [AdminController::class, 'unarchiveGroup']);
         Route::get('admin/users', [AdminController::class, 'users']);
         Route::get('admin/managed-users/{id}/photo', [UserPhotoController::class, 'show'])->whereUuid('id');
         Route::post('admin/managed-users/{id}/photo/refresh', [UserPhotoController::class, 'refresh'])->whereUuid('id')->middleware('throttle:20,1');

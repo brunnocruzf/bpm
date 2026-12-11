@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Authorization\Permissions;
+use App\Groups\GroupGuard;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Identity\DirectorySyncService;
 use App\Identity\EntraGraphDirectorySync;
@@ -27,6 +28,8 @@ class GroupMembershipController extends ApiController
 {
     /** Vínculo criado pela importação sob demanda do grupo Entra (GET entra-members / POST members/import-entra). */
     private const SOURCE_ENTRA_IMPORT = 'entra_import';
+
+    public function __construct(private readonly GroupGuard $guard) {}
 
     private function authorizeAdmin(): void
     {
@@ -153,7 +156,8 @@ class GroupMembershipController extends ApiController
         if (! $link) {
             $imported = $this->importedLink($group, $user);
             if ($imported) {
-                DB::transaction(fn () => $this->removeImportedLink($group, $user, $imported));
+                // guard: a remoção não pode deixar uma etapa em operação sem ninguém apto (409 group_last_responsible)
+                $this->guard->guarded([$group->key], fn () => $this->removeImportedLink($group, $user, $imported), fn (BpmGroup $g, array $item) => GroupGuard::memberMessage($user->name, $item));
 
                 return response()->noContent();
             }
@@ -164,7 +168,7 @@ class GroupMembershipController extends ApiController
         }
         // se o usuário também tem vínculo importado, o grupo continua concedido: não apagar manual_groups
         $alsoImported = (bool) $this->importedLink($group, $user);
-        DB::transaction(fn () => $this->removeManualLink($group, $user, $link, keepGrant: $alsoImported));
+        $this->guard->guarded([$group->key], fn () => $this->removeManualLink($group, $user, $link, keepGrant: $alsoImported), fn (BpmGroup $g, array $item) => GroupGuard::memberMessage($user->name, $item));
 
         return response()->noContent();
     }
@@ -191,7 +195,8 @@ class GroupMembershipController extends ApiController
         if (! $link && ! $imported && ! $derived) {
             throw ApiProblem::notFound('O usuário não é membro deste grupo.');
         }
-        DB::transaction(function () use ($group, $user, $link, $imported, $derived) {
+        // guard: o bloqueio não pode deixar uma etapa em operação sem ninguém apto (409 group_last_responsible)
+        $this->guard->guarded([$group->key], function () use ($group, $user, $link, $imported, $derived) {
             if ($link) {
                 $this->removeManualLink($group, $user, $link, keepGrant: (bool) $imported);
             }
@@ -208,7 +213,7 @@ class GroupMembershipController extends ApiController
             $user->save();
             $sources = [...$derived, ...($imported ? [self::SOURCE_ENTRA_IMPORT] : [])];
             AuditLogger::record('identity.group_member_excluded', 'bpm_group_membership', (string) $row->id, ['groupKey' => $group->key, 'sources' => $sources, 'alsoRemovedManualLink' => (bool) $link], null, $this->user(), context: ['object_name' => $group->name.' — '.$user->name]);
-        });
+        }, fn (BpmGroup $g, array $item) => GroupGuard::memberMessage($user->name, $item));
 
         return response()->noContent();
     }

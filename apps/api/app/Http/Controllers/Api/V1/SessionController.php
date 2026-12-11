@@ -71,7 +71,12 @@ class SessionController extends ApiController
         $categories = new CategoriesSettings;
 
         return response()->json([
-            'groups' => BpmGroup::orderBy('name')->get(['key', 'name', 'description']),
+            'groups' => BpmGroup::query()->selectable()->orderBy('name')->get(['key', 'name', 'description']),
+            // arquivados continuam legíveis por nome nos registros existentes (fora dos seletores);
+            // o nome é o da hora do arquivamento (snapshot estável; fallback para o atual em registros antigos)
+            'archivedGroups' => BpmGroup::query()->whereNotNull('archived_at')
+                ->orderByRaw('COALESCE(archived_name, name)')->get(['key', 'name', 'archived_name'])
+                ->map(fn (BpmGroup $g) => ['key' => $g->key, 'name' => $g->archived_name ?? $g->name])->values(),
             'categories' => $categories->present($settings->value($categories))['items'],
             ...FieldCatalog::describe(),
             ...StageCatalog::describe(),
