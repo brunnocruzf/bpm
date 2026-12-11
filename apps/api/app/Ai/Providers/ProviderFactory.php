@@ -11,11 +11,14 @@ use App\Support\ApiProblem;
  */
 final class ProviderFactory
 {
-    /** @param array<string,mixed> $config valor efetivo de ai.agent */
-    public function make(array $config): AiProvider
+    /**
+     * @param  array<string,mixed>  $config  valor efetivo de ai.agent (ou o bloco `fallback` dele)
+     * @param  bool  $fallback  o simulador age como provedor reserva (marcadores #mock:primary_down e #mock:both_down)
+     */
+    public function make(array $config, bool $fallback = false): AiProvider
     {
         if (($config['provider'] ?? 'mock') === 'mock') {
-            return new MockProvider;
+            return new MockProvider($fallback);
         }
         if (! (bool) config('bpm.ai.real_providers')) {
             throw ApiProblem::conflict('Provedores reais do agente ainda não foram liberados nesta instalação (aprovação de DPO e Segurança pendente). Use o provedor de teste.', 'ai_provider_not_approved');

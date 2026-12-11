@@ -1,0 +1,43 @@
+{
+  "id": "coluna-sem-campo",
+  "title": "Coluna da regra sem campo mapeado recusa a ligação.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "valor_pedido", "label": "Valor do pedido", "type": "currency", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "decisao", "name": "Alçada?", "description": "", "type": "exclusive_gateway", "group": null, "assignment": { "mode": "group" }, "fields": [], "config": { "decision": null }, "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "decisao", "label": null, "condition": null, "default": false },
+      { "from": "decisao", "to": "fim", "label": null, "condition": null, "default": true }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "Ligue a regra de alçada por valor e categoria à decisão.",
+  "cannedAnswer": {
+    "text": "Crio a regra e ligo a decisão a ela.",
+    "operations": [
+      { "op": "create_decision_table", "ref": "table:1", "name": "Alçada",
+        "inputs": [
+          { "key": "valor", "label": "Valor", "type": "currency" },
+          { "key": "categoria", "label": "Categoria", "type": "string" }
+        ],
+        "rows": [
+          { "conditions": { "valor": "<= 5.000,00" }, "result": "Gestor" }
+        ],
+        "defaultResult": "Comitê" },
+      { "op": "set_gateway_decision", "stage": "decisao", "ref": "table:1", "inputs": { "valor": "valor_pedido" } }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

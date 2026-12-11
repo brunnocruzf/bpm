@@ -2,7 +2,9 @@
 
 namespace App\Ai\Providers;
 
+use App\Ai\AiPrompt;
 use App\Ai\AiProviderException;
+use App\Ai\AiToolLoop;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\Rest\TargetPolicy;
 use Illuminate\Http\Client\ConnectionException;
@@ -12,7 +14,7 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Base dos drivers de rede (ADR-0030): destino pela TargetPolicy e BPM_INTEGRATION_ALLOWED_HOSTS (ai.agent não é uma
- * conexão REST), sem seguir redirecionamentos, chave só em cabeçalho (nunca na URL) e corpo só com o pedido e a definição.
+ * conexão REST), sem seguir redirecionamentos e com chave só em cabeçalho (nunca na URL).
  */
 abstract class HttpProvider implements AiProvider
 {
@@ -21,48 +23,123 @@ abstract class HttpProvider implements AiProvider
     /** @return array<string,string> */
     abstract protected function headers(): array;
 
-    /** @return array<string,mixed> */
-    abstract protected function body(string $system, string $user, int $maxTokens): array;
+    /**
+     * Corpo de uma volta com ferramentas, no formato do provedor.
+     *
+     * @param  list<array<string,mixed>>  $messages  neutras
+     * @param  list<array<string,mixed>>  $tools
+     * @return array<string,mixed>
+     */
+    abstract protected function toolBody(string $system, array $messages, array $tools, int $maxTokens): array;
+
+    /** @return array{text:string, calls:list<array{id:string,name:string,input:array<string,mixed>}>} */
+    abstract protected function parseTurn(array $json): array;
 
     abstract protected function textOf(array $json): string;
 
-    public function ping(): void
+    /** @return array{inputTokens:int,outputTokens:int,cacheRead?:int,cacheWrite?:int}|null `null` quando o provedor não informou o uso */
+    abstract protected function usageOf(array $json): ?array;
+
+    /** @return array{inputTokens:int,outputTokens:int,cacheRead?:int,cacheWrite?:int}|null cache só quando o provedor informou */
+    protected static function usage(mixed $input, mixed $output, mixed $cacheRead = null, mixed $cacheWrite = null): ?array
     {
-        $this->call('Responda apenas: ok', 'ping', 8, 15);
+        if (! is_numeric($input) || ! is_numeric($output)) {
+            return null;
+        }
+        $usage = ['inputTokens' => max(0, (int) $input), 'outputTokens' => max(0, (int) $output)];
+        if (is_numeric($cacheRead)) {
+            $usage['cacheRead'] = max(0, (int) $cacheRead);
+        }
+        if (is_numeric($cacheWrite)) {
+            $usage['cacheWrite'] = max(0, (int) $cacheWrite);
+        }
+
+        return $usage;
     }
 
-    public function complete(string $prompt, array $context, ?array $previous = null): array
+    public function ping(): void
     {
-        $user = "Pedido:\n".$prompt."\n\nDefinição atual do rascunho (JSON):\n".json_encode($context, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        if ($previous) {
-            $user .= "\n\nProposta anterior a ajustar (JSON):\n".json_encode($previous, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->call('Responda apenas: ok', [['role' => 'user', 'content' => 'ping']], 8, 15);
+    }
+
+    public function complete(string $prompt, array $context, ?array $previous = null, int $maxTokens = 4000, array $threadHistory = []): array
+    {
+        $user = AiPrompt::userMessage($prompt, $context, $previous);
+        $messages = [...$threadHistory, ['role' => 'user', 'content' => $user]];
+        $call = $this->call(AiPrompt::system(), $messages, $maxTokens, (int) config('bpm.ai.request_timeout_seconds'));
+        if (($context['mode'] ?? 'ask') === 'explain') {
+            return AiToolLoop::fromText($call['text']) + ['usage' => $call['usage'], 'model' => $this->model, 'latencyMs' => $call['latencyMs']];
         }
-        $doc = self::extractJson($this->call(self::SYSTEM, $user, 4000, (int) config('bpm.ai.request_timeout_seconds')));
+        $doc = self::extractJson($call['text']);
 
         return [
             'text' => is_string($doc['text'] ?? null) ? mb_substr($doc['text'], 0, 4000) : '',
             'operations' => is_array($doc['operations'] ?? null) ? array_values($doc['operations']) : [],
             'unsupported' => (bool) ($doc['unsupported'] ?? false),
+            'usage' => $call['usage'],
+            'model' => $this->model,
+            'latencyMs' => $call['latencyMs'],
         ];
     }
 
-    private function call(string $system, string $user, int $maxTokens, int $timeout): string
+    public function supportsTools(string $prompt = ''): bool
+    {
+        return true;
+    }
+
+    public function converse(string $system, array $messages, array $tools, int $maxTokens, array $meta = []): array
+    {
+        [$response, $latencyMs] = $this->post($this->toolBody($system, $messages, $tools, $maxTokens), (int) config('bpm.ai.request_timeout_seconds'), true);
+        $json = (array) $response->json();
+        $turn = $this->parseTurn($json);
+        if (trim($turn['text']) === '' && $turn['calls'] === []) {
+            throw new AiProviderException('tools_unsupported', 'Resposta vazia numa chamada com ferramentas.');
+        }
+
+        return $turn + ['usage' => $this->usageOf($json), 'model' => $this->model, 'latencyMs' => $latencyMs];
+    }
+
+    /**
+     * @param  array<string,mixed>  $body
+     * @return array{0:Response,1:int} resposta e latência (ms)
+     */
+    private function post(array $body, int $timeout, bool $withTools = false): array
     {
         try {
             TargetPolicy::assertAllowed($this->url);
         } catch (IntegrationUnavailable $e) {
             throw new AiProviderException($e->reason === 'target_blocked' ? 'target_blocked' : 'provider_error', $e->getMessage());
         }
+        $started = hrtime(true);
         try {
             /** @var PendingRequest $http */
             $http = Http::withHeaders($this->headers())->withoutRedirecting()->timeout($timeout)->acceptJson();
-            $response = $http->post($this->url, $this->body($system, $user, $maxTokens));
+            $response = $http->post($this->url, $body);
         } catch (ConnectionException $e) {
             throw new AiProviderException(str_contains(strtolower($e->getMessage()), 'timed out') ? 'timeout' : 'provider_error', 'Sem resposta do provedor.');
         }
+        $latencyMs = (int) round((hrtime(true) - $started) / 1_000_000);
+        // 400/422 com ferramentas: o provedor ou o modelo não aceita o parâmetro; o serviço repete sem ferramentas
+        if ($withTools && in_array($response->status(), [400, 422], true)) {
+            throw new AiProviderException('tools_unsupported', 'O provedor recusou as ferramentas.');
+        }
         $this->assertOk($response);
 
-        return $this->textOf((array) $response->json());
+        return [$response, $latencyMs];
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $messages
+     * @return array{text:string,usage:array{inputTokens:int,outputTokens:int}|null,latencyMs:int}
+     */
+    private function call(string $system, array $messages, int $maxTokens, int $timeout): array
+    {
+        $body = $this->toolBody($system, $messages, [], $maxTokens);
+        unset($body['tools'], $body['tool_choice']);
+        [$response, $latencyMs] = $this->post($body, $timeout);
+        $json = (array) $response->json();
+
+        return ['text' => $this->textOf($json), 'usage' => $this->usageOf($json), 'latencyMs' => $latencyMs];
     }
 
     private function assertOk(Response $response): void
@@ -79,28 +156,49 @@ abstract class HttpProvider implements AiProvider
         }, 'O provedor respondeu com erro '.$status.'.');
     }
 
+    /** O texto começa um objeto JSON que nunca fecha (resposta cortada no limite de tokens), com chaves e aspas contadas fora de texto. */
+    public static function isCut(string $json): bool
+    {
+        $depth = 0;
+        $inString = false;
+        $escaped = false;
+        foreach (str_split($json) as $c) {
+            if ($inString) {
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($c === '\\') {
+                    $escaped = true;
+                } elseif ($c === '"') {
+                    $inString = false;
+                }
+
+                continue;
+            }
+            if ($c === '"') {
+                $inString = true;
+            } elseif ($c === '{' || $c === '[') {
+                $depth++;
+            } elseif ($c === '}' || $c === ']') {
+                $depth--;
+            }
+        }
+
+        return $inString || $depth > 0;
+    }
+
     /** @return array<string,mixed> */
     private static function extractJson(string $text): array
     {
         $start = strpos($text, '{');
         $end = strrpos($text, '}');
         $doc = $start !== false && $end !== false ? json_decode(substr($text, $start, $end - $start + 1), true) : null;
+        if (! is_array($doc) && $start !== false && self::isCut(substr($text, $start))) {
+            throw new AiProviderException('incomplete_response', 'A resposta veio incompleta.');
+        }
         if (! is_array($doc)) {
             throw new AiProviderException('provider_error', 'Resposta do provedor fora do formato.');
         }
 
         return $doc;
     }
-
-    private const SYSTEM = <<<'TXT'
-Você ajuda a montar fluxos BPMN. Responda SOMENTE com um objeto JSON: {"text": string, "unsupported": boolean, "operations": [...]}.
-Operações permitidas (campo "op"): add_stage {ref:"new:N", name, type: user_task|exclusive_gateway|parallel_gateway|end, after: chave existente ou ref, assignment?: {mode: group|requester|requester_manager, group?: CHAVE_DO_GRUPO}},
-set_route {from, to, label?, condition?: {match: all|any, rules:[{field, operator, value}]}, default?: boolean}, remove_route {from, to},
-set_assignee {stage, mode: group|requester|requester_manager, group?}, add_form_field {stage, field:{key,label,type: textfield|textarea|number|email|checkbox|datetime,required}},
-update_form_field {stage, key, label?, description?, placeholder?, required?} (altera só texto e obrigatoriedade de um campo que JÁ existe; "key" é a chave existente do campo e NUNCA muda),
-rename_stage {stage, name?, description?} (renomeia uma etapa existente; a chave da etapa não muda), note {text}.
-Para achar um campo pelo nome que a pessoa usa, procure o rótulo ("label") em stages[].fields[] e use a "key" desse campo. Pedido para mudar a chave de um campo: não proponha; explique em "text" que só o rótulo muda e proponha update_form_field com label.
-Não há operação para remover campo nem etapa. Exemplo: {"text":"Troco o rótulo.","unsupported":false,"operations":[{"op":"update_form_field","stage":"etapa_1","key":"codigo_fornecedor","label":"ID do fornecedor"}]}
-Use apenas chaves de etapas, campos e grupos que existem na definição; nunca invente grupos. Se o pedido estiver fora disso (publicar, criar grupos, integrações), use unsupported=true e explique em "text".
-TXT;
 }

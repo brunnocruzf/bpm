@@ -210,6 +210,10 @@ sh secrets/generate.sh ims          # chave do cofre em secrets/ims/ (BPM_SECRET
 - **Backup:** cada organização tem o próprio `backup-agent` e `docker-gate`, e a lista do filtro só cita os containers dela. Defina `BPM_BACKUP_PATH` e `BPM_ENV_FILE` no `.env.<org>`. Veja "Backup e recuperação".
 - **Desligar:** `./orgs.sh down <org>` mantém os volumes. **Nunca** use `down -v` sem backup aprovado.
 
+## Memória de conversas do agente de BPMN
+
+A API usa o orçamento padrão de 4.000 tokens estimados para até seis turnos anteriores. Para configurar outro valor, defina `BPM_AI_THREAD_MAX_TOKENS` no ambiente efetivo do worker da fila `ai` e reinicie o worker. Quando esse histórico passa do orçamento, o pedido ao provedor omite os turnos mais antigos até caber no limite. A retenção configurada para conversas também vale para cada turno do fio.
+
 ## Rollback de versão da aplicação
 
 As versões são tags `vX.Y.Z` na `hmg` (ADR-0023). A versão em uso aparece em `/api/v1/health`, no menu lateral e no rótulo `org.opencontainers.image.version` das imagens, e volta junto quando a imagem anterior volta.

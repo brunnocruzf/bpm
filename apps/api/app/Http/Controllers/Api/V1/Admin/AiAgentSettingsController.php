@@ -51,11 +51,15 @@ class AiAgentSettingsController extends ApiController
         return $this->show();
     }
 
-    public function test(): JsonResponse
+    public function test(Request $request): JsonResponse
     {
         Gate::authorize(Permissions::SETTINGS_MANAGE);
+        $target = $request->input('target', 'primary');
+        if (! in_array($target, ['primary', 'fallback'], true)) {
+            throw ApiProblem::validation(['target' => ['Use primary ou fallback.']]);
+        }
 
-        return response()->json($this->agent->testConnection($this->user()));
+        return response()->json($this->agent->testConnection($this->user(), $target));
     }
 
     public function usage(): JsonResponse
@@ -63,5 +67,13 @@ class AiAgentSettingsController extends ApiController
         Gate::authorize(Permissions::SETTINGS_MANAGE);
 
         return response()->json($this->agent->usage());
+    }
+
+    /** GET /admin/settings/ai-agent/metrics?from=&to= — medição do agente (B01): números e rótulos, nunca texto de pedido. */
+    public function metrics(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::SETTINGS_MANAGE);
+
+        return response()->json($this->agent->metrics($request->query('from'), $request->query('to')));
     }
 }

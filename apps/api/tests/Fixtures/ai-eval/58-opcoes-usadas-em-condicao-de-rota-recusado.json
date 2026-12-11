@@ -1,0 +1,132 @@
+{
+  "id": "opcoes-usadas-em-condicao-de-rota-recusado",
+  "title": "Tirar opção usada em condição de rota é recusado",
+  "draft": {
+    "flow": {
+      "name": "Solicitação de despesa (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "solicitacao",
+        "name": "Solicitação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "tipo_despesa",
+            "label": "Tipo de despesa",
+            "type": "select",
+            "required": true,
+            "description": "",
+            "placeholder": "",
+            "options": [
+              {
+                "label": "Passagem",
+                "value": "passagem"
+              },
+              {
+                "label": "Hospedagem",
+                "value": "hospedagem"
+              },
+              {
+                "label": "Alimentação",
+                "value": "alimentacao"
+              },
+              {
+                "label": "Outro",
+                "value": "outro"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "solicitacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "solicitacao",
+        "to": "fim",
+        "label": "Passagem",
+        "condition": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "tipo_despesa",
+              "operator": "eq",
+              "value": "passagem"
+            }
+          ]
+        },
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Tire a opção Passagem do Tipo de despesa.",
+  "cannedAnswer": {
+    "text": "Proponho a lista sem Passagem.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "update_form_field",
+        "stage": "solicitacao",
+        "key": "tipo_despesa",
+        "options": [
+          {
+            "label": "Hospedagem"
+          },
+          {
+            "label": "Alimentação"
+          },
+          {
+            "label": "Outro"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

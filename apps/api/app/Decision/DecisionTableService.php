@@ -122,6 +122,24 @@ class DecisionTableService
     }
 
     /**
+     * Apaga a regra (B15): só quem nunca foi publicada e não é usada em nenhum fluxo — inclusive em
+     * rascunho. Sem isso, a regra criada pelo agente e nunca publicada ficaria órfã, porque o
+     * `discardDraft` exige versão publicada. A auditoria guarda só o nome, sem o conteúdo das linhas.
+     */
+    public function deleteUnused(DecisionTable $table): void
+    {
+        DB::transaction(function () use ($table) {
+            $locked = DecisionTable::whereKey($table->id)->lockForUpdate()->firstOrFail();
+            if ($locked->published_version !== null || $this->usedIn($locked->id) !== []) {
+                throw ApiProblem::conflict('Esta regra já foi publicada ou está em uso e não pode ser apagada.', 'decision_table_not_deletable');
+            }
+            $name = $this->workingName($locked);
+            $locked->delete();
+            AuditLogger::record('decision_table.deleted', 'decision_table', $locked->id, ['name' => $name], context: ['object_name' => $name]);
+        });
+    }
+
+    /**
      * Testa a regra: a versão publicada ou o rascunho.
      *
      * @param  array<string,mixed>  $inputs

@@ -30,6 +30,16 @@ class AiAgentController extends ApiController
         return response()->json($this->agent->availability($this->findVersion($this->findCatalog($key), $v), $this->user()));
     }
 
+    /** Disponibilidade antes de existir um rascunho (diálogo "Criar novo fluxo"): só os motivos que não dependem dele. */
+    public function generalAvailability(): JsonResponse
+    {
+        if (! $this->canReadDefinitions()) {
+            throw ApiProblem::forbidden();
+        }
+
+        return response()->json($this->agent->generalAvailability($this->user()));
+    }
+
     public function consent(): JsonResponse
     {
         $at = $this->agent->consentAt($this->user());
@@ -42,6 +52,22 @@ class AiAgentController extends ApiController
         $this->agent->accept($this->user());
 
         return response()->noContent();
+    }
+
+    public function preferences(): JsonResponse
+    {
+        $this->requireRole('designer', 'admin');
+
+        return response()->json(['autoApply' => $this->agent->autoApplyPreference($this->user()), 'organizationApplyMode' => $this->agent->organizationApplyMode()]);
+    }
+
+    public function savePreferences(Request $request): JsonResponse
+    {
+        $this->requireRole('designer', 'admin');
+        $data = $request->validate(['autoApply' => ['required', 'string', 'in:organization,never']]);
+        $this->agent->saveAutoApplyPreference($this->user(), $data['autoApply']);
+
+        return response()->json(['autoApply' => $data['autoApply'], 'organizationApplyMode' => $this->agent->organizationApplyMode()]);
     }
 
     public function index(string $key, string $v): JsonResponse
@@ -58,8 +84,19 @@ class AiAgentController extends ApiController
             'prompt' => ['required', 'string', 'max:20000'],
             'regenerateConversationId' => ['nullable', 'uuid'],
             'adjustmentToConversationId' => ['nullable', 'uuid'],
+            'origin' => ['sometimes', 'string', 'in:editor,new_flow'],
+            'confirmPersonalData' => ['sometimes', 'boolean'],
+            'threadId' => ['nullable', 'uuid'],
+            'mode' => ['sometimes', 'string', 'in:ask,explain'],
+            'focus' => ['nullable', 'array:stageKey,fieldKey,routeFrom,routeTo'],
+            'focus.*' => ['required', 'string', 'max:255'],
         ]);
-        $conversation = $this->agent->create($version, $this->user(), DraftEditLockController::sessionHeader($request), $data['prompt'], $data['adjustmentToConversationId'] ?? null, $data['regenerateConversationId'] ?? null);
+        $conversation = $this->agent->create(
+            $version, $this->user(), DraftEditLockController::sessionHeader($request), $data['prompt'],
+            $data['adjustmentToConversationId'] ?? null, $data['regenerateConversationId'] ?? null,
+            $data['origin'] ?? 'editor', (bool) ($data['confirmPersonalData'] ?? false),
+            $data['threadId'] ?? null, $data['mode'] ?? 'ask', $data['focus'] ?? [],
+        );
 
         return response()->json($this->agent->present($conversation), 202);
     }

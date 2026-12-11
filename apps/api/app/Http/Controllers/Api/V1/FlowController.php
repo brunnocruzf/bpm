@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Audit\AuditDiff;
 use App\Flow\CatalogAreas;
 use App\Flow\DraftEditLocks;
+use App\Flow\FlowCatalogService;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowFactory;
 use App\Flow\FlowIcons;
@@ -114,8 +115,8 @@ class FlowController extends ApiController
                 'hash' => $v->hash,
                 'publishedAt' => $v->published_at?->toIso8601String(),
                 'engineDeployed' => $v->engine_definition_id !== null,
-                'createdAt' => $v->created_at?->toIso8601String(),
                 ...FlowPresenter::deployment($v),
+                'createdAt' => $v->created_at?->toIso8601String(),
                 'updatedAt' => $v->updated_at?->toIso8601String(),
             ]),
         ]);
@@ -210,41 +211,6 @@ class FlowController extends ApiController
             'icon' => ['sometimes', 'nullable', 'string', Rule::in(FlowIcons::ALL)],
         ], $this->iconMessages());
 
-        return DB::transaction(function () use ($catalog, $data) {
-            $areas = app(CatalogAreas::class);
-            $areas->lock();
-            $catalog = ProcessCatalog::whereKey($catalog->id)->lockForUpdate()->firstOrFail();
-            if (array_key_exists('category', $data)) {
-                $areas->validate($data['category'], $areas->effective($catalog->category));
-            }
-            $before = $catalog->only(['name', 'category', 'description', 'icon', 'instance_prefix', 'initiator_groups', 'requester_can_cancel', 'calendar_id', 'block_publish_on_failing_scenarios']);
-            $catalog->fill(array_filter([
-                'name' => $data['name'] ?? null,
-                'category' => $data['category'] ?? null,
-                'instance_prefix' => isset($data['instancePrefix']) ? strtoupper($data['instancePrefix']) : null,
-            ], fn ($v) => $v !== null));
-            if (array_key_exists('description', $data)) {
-                $catalog->description = $data['description'];
-            }
-            if (array_key_exists('initiatorGroups', $data)) {
-                $catalog->initiator_groups = $data['initiatorGroups'] ?: null;
-            }
-            if (array_key_exists('requesterCanCancel', $data)) {
-                $catalog->requester_can_cancel = (bool) $data['requesterCanCancel']; // vale na hora, inclusive para solicitações em andamento (N01)
-            }
-            if (array_key_exists('blockPublishOnFailingScenarios', $data)) {
-                $catalog->block_publish_on_failing_scenarios = (bool) $data['blockPublishOnFailingScenarios']; // M04
-            }
-            if (array_key_exists('calendarId', $data)) {
-                $catalog->calendar_id = $data['calendarId'];
-            }
-            if (array_key_exists('icon', $data)) {
-                $catalog->icon = $data['icon']; // propriedade do fluxo: não cria versão nem muda hash; null limpa
-            }
-            $catalog->save();
-            AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
-
-            return response()->json(['flow' => FlowPresenter::catalog($catalog)]);
-        });
+        return response()->json(['flow' => FlowPresenter::catalog(app(FlowCatalogService::class)->update($catalog, $data))]);
     }
 }

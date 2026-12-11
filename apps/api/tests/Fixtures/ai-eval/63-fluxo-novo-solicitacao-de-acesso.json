@@ -1,0 +1,211 @@
+{
+  "id": "fluxo-novo-solicitacao-de-acesso",
+  "title": "Fluxo novo: solicitação de acesso a sistema",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": null,
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Fluxo para pedir acesso a um sistema: a pessoa informa qual sistema e por quê, o gestor aprova e a TI libera.",
+  "cannedAnswer": {
+    "text": "Reaproveitei a etapa 1 como o pedido. Assumi os sistemas mais comuns na lista; ajuste as opções antes de publicar.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_1",
+        "name": "Pedido de acesso",
+        "description": "A pessoa informa o sistema e o motivo."
+      },
+      {
+        "op": "set_assignee",
+        "stage": "etapa_1",
+        "mode": "group",
+        "group": "EV_TI"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "sistema",
+          "label": "Sistema",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "label": "ERP"
+            },
+            {
+              "label": "CRM"
+            },
+            {
+              "label": "Portal de compras"
+            },
+            {
+              "label": "Outro"
+            }
+          ]
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "motivo",
+          "label": "Motivo do acesso",
+          "type": "textarea",
+          "required": true
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Aprovação do gestor",
+        "type": "user_task",
+        "after": "etapa_1",
+        "assignment": {
+          "mode": "requester_manager",
+          "fallbackGroup": "EV_GESTORES"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:2",
+        "name": "Liberação pela TI",
+        "type": "user_task",
+        "after": "new:1",
+        "assignment": {
+          "mode": "group",
+          "group": "EV_TI"
+        }
+      },
+      {
+        "op": "set_flow_info",
+        "description": "Pedido de acesso a sistemas com aprovação do gestor e liberação pela TI.",
+        "icon": "inbox"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:1",
+        "field": {
+          "key": "parecer_new_1",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:2",
+        "field": {
+          "key": "parecer_new_2",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "add_form_field",
+        "field.type": "select",
+        "min": 1
+      },
+      {
+        "op": "set_flow_info",
+        "min": 1
+      }
+    ]
+  }
+}

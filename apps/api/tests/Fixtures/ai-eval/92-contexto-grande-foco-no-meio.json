@@ -1,0 +1,47 @@
+{
+  "id": "contexto-grande-foco-no-meio",
+  "title": "Fluxo de 80 etapas com foco na do meio: só a focada e as vizinhas vão em detalhe",
+  "draftGenerator": {
+    "stages": 80,
+    "fields": 6
+  },
+  "draft": {},
+  "focus": "etapa_40",
+  "contextBudget": 12000,
+  "prompt": "Mude o rótulo do primeiro campo da etapa focada para Identificação.",
+  "cannedAnswer": {
+    "text": "Ajusto o rótulo do campo.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "update_form_field",
+        "stage": "etapa_40",
+        "key": "campo_40_1",
+        "label": "Identificação"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "context": {
+      "compacted": true,
+      "detailed": [
+        "etapa_40",
+        "etapa_39",
+        "etapa_41"
+      ],
+      "summarized": [
+        "etapa_5",
+        "etapa_75"
+      ]
+    },
+    "assert": [
+      {
+        "op": "update_form_field",
+        "stage": "etapa_40",
+        "key": "campo_40_1",
+        "min": 1
+      }
+    ]
+  }
+}

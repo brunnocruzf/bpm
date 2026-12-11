@@ -1,0 +1,280 @@
+{
+  "id": "validacao-truncada-em-30",
+  "title": "Mais de 30 problemas: o agente avisa que a lista veio cortada",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "revisao",
+        "name": "Revisão",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "revisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "revisao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": false,
+      "problems": [
+        {
+          "severity": "error",
+          "code": "form_empty",
+          "message": "A etapa \"Revisão\" não tem campos.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 2 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 3 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 4 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 5 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 6 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 7 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 8 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 9 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 10 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 11 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 12 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 13 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 14 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 15 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 16 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 17 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 18 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 19 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 20 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 21 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 22 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 23 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 24 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 25 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 26 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 27 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 28 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 29 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        },
+        {
+          "severity": "warning",
+          "code": "fallback_missing",
+          "message": "A tarefa 30 não tem grupo de contingência.",
+          "stageKey": "revisao"
+        }
+      ],
+      "truncated": true,
+      "total": 42
+    }
+  },
+  "prompt": "Quais são os problemas da validação?",
+  "cannedAnswer": {
+    "text": "A validação acusa 42 problemas e eu recebi só os 30 primeiros, com os erros na frente. O primeiro erro é a etapa \"Revisão\" sem campos. Corrija esse e peça de novo para ver o resto.",
+    "unsupported": false,
+    "operations": []
+  },
+  "expect": {
+    "status": "text_only",
+    "assert": [
+      {
+        "textContains": "42"
+      }
+    ]
+  }
+}

@@ -55,6 +55,14 @@ class DecisionTableController extends ApiController
         return response()->json($this->tables->present($this->tables->discardDraft($this->find($id), $this->user())));
     }
 
+    public function destroy(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PROCESSES_MANAGE);
+        $this->tables->deleteUnused($this->find($id));
+
+        return response()->json(null, 204);
+    }
+
     public function test(Request $request, string $id): JsonResponse
     {
         Gate::authorize(Permissions::PROCESSES_MANAGE);

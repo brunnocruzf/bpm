@@ -1,0 +1,41 @@
+{
+  "id": "nome-de-regra-repetido",
+  "title": "Nome de regra já existente recusa a criação.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "valor_pedido", "label": "Valor do pedido", "type": "currency", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [
+      { "id": "11111111-1111-1111-1111-111111111111", "name": "Alçada de aprovação",
+        "inputs": [ { "key": "valor", "label": "Valor do pedido", "type": "currency" } ],
+        "results": ["Gestor", "Comitê"] }
+    ],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "Crie a regra Alçada de aprovação atualizada.",
+  "cannedAnswer": {
+    "text": "Crio a regra Alçada de aprovação.",
+    "operations": [
+      { "op": "create_decision_table", "ref": "table:1", "name": "Alçada de aprovação",
+        "inputs": [ { "key": "valor", "label": "Valor do pedido", "type": "currency" } ],
+        "rows": [
+          { "conditions": { "valor": "<= 5.000,00" }, "result": "Gestor" }
+        ],
+        "defaultResult": "Comitê" }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

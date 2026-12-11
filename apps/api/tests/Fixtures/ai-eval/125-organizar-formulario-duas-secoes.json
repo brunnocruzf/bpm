@@ -1,0 +1,60 @@
+{
+  "id": "organizar-formulario-duas-secoes",
+  "title": "Organize o formulário em Dados do pedido e Dados de entrega, em duas colunas.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "descricao", "label": "Descrição", "type": "textarea", "required": true, "description": "", "placeholder": "" },
+        { "key": "valor", "label": "Valor estimado", "type": "currency", "required": false, "description": "", "placeholder": "" },
+        { "key": "data_necessidade", "label": "Data de necessidade", "type": "datetime", "required": false, "description": "", "placeholder": "" },
+        { "key": "centro_custo", "label": "Centro de custo", "type": "textfield", "required": false, "description": "", "placeholder": "" },
+        { "key": "observacoes", "label": "Observações", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ],
+      "layout": [
+        { "kind": "field", "key": "descricao", "title": "Descrição" },
+        { "kind": "field", "key": "valor", "title": "Valor estimado" },
+        { "kind": "field", "key": "data_necessidade", "title": "Data de necessidade" },
+        { "kind": "field", "key": "centro_custo", "title": "Centro de custo" },
+        { "kind": "field", "key": "observacoes", "title": "Observações" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false },
+      { "key": "action-plan", "name": "Plano de ação", "description": "Repetidor de ações com responsável, prazo e execução.", "ready": true }
+    ],
+    "lookupSources": [
+      { "key": "item", "label": "Código do item → Material", "system": "AX", "fields": [
+        { "key": "itemDescription", "label": "Descrição do material", "serverOnly": false },
+        { "key": "unit", "label": "Unidade", "serverOnly": false }
+      ] }
+    ]
+  },
+  "prompt": "Organize o formulário em Dados do pedido e Dados de entrega, em duas colunas.",
+  "cannedAnswer": {
+    "text": "Organizo os campos em duas seções: \"Dados do pedido\" (descrição e valor, em duas colunas) e \"Dados de entrega\" (data de necessidade e centro de custo). Observações fica no fim do formulário, fora das seções; nenhum campo muda.",
+    "operations": [
+      { "op": "layout_form", "stage": "abertura", "sections": [
+        { "title": "Dados do pedido", "fieldKeys": ["descricao", "valor"], "columns": 2 },
+        { "title": "Dados de entrega", "fieldKeys": ["data_necessidade", "centro_custo"] }
+      ] }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "layout_form", "stage": "abertura", "min": 1 } ]
+  }
+}

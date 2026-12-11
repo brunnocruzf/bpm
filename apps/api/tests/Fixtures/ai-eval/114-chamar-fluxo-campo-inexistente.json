@@ -1,0 +1,54 @@
+{
+  "id": "chamar-fluxo-campo-inexistente",
+  "title": "Chame o cadastro de fornecedor mandando um campo que não existe.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "cnpj", "label": "CNPJ", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "callableFlows": [
+      { "key": "ev_cadastro_fornecedor", "name": "Cadastro de fornecedor", "version": 1,
+        "inputs": [
+          { "key": "cnpj", "label": "CNPJ", "required": true }
+        ],
+        "outputs": [] }
+    ]
+  },
+  "prompt": "Depois da aprovação, chame o cadastro de fornecedor mandando o número do contrato.",
+  "cannedAnswer": {
+    "text": "Acrescento uma etapa que abre uma solicitação de \"Cadastro de fornecedor\" enviando o número do contrato.",
+    "operations": [
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Cadastrar fornecedor",
+        "type": "call_flow",
+        "after": "aprovacao",
+        "callFlow": { "flowKey": "ev_cadastro_fornecedor", "wait": true, "inputs": [ { "from": "numero_contrato", "to": "cnpj" } ] }
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

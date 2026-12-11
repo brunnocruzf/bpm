@@ -6,6 +6,7 @@ use App\Flow\FlowBlueprint as B;
 use App\Flow\FlowGraph;
 use App\Flow\FlowValidator;
 use App\Flow\PublishService;
+use App\Flow\StageService;
 use App\Forms\FormioBuilder as F;
 use App\Models\AuditEvent;
 use App\Models\DecisionEvaluation;
@@ -308,5 +309,56 @@ class DecisionTableTest extends TestCase
         $this->assertSame([['flowKey' => 'compras', 'flowName' => 'Compras', 'stageKey' => 'aprovar', 'stageName' => 'Aprovar', 'stageType' => 'user_task']], $usedIn);
         $this->as('admin')->getJson('/api/v1/admin/decision-tables')->assertOk()->assertJsonPath('data.0.usedInFlowsCount', 1)->assertJsonPath('data.0.columnsSummary', 'Valor, Categoria → Nível de aprovação');
         $this->as('admin')->getJson("/api/v1/admin/decision-tables/$id/usages")->assertOk()->assertJsonPath('data.0.stageName', 'Aprovar');
+    }
+
+    public function test_delete_removes_a_never_published_unused_rule_and_audits_the_name(): void
+    {
+        $this->ensureIdentity();
+        $id = $this->createTable([], false);
+
+        $this->as('designer')->deleteJson("/api/v1/admin/decision-tables/$id")->assertForbidden();
+        $this->as('admin')->deleteJson("/api/v1/admin/decision-tables/$id")->assertNoContent();
+
+        $this->as('admin')->getJson("/api/v1/admin/decision-tables/$id")->assertNotFound();
+        $event = AuditEvent::where('action', 'decision_table.deleted')->sole();
+        $this->assertSame('Nível de aprovação', $event->data['name'] ?? null);
+        $this->assertArrayNotHasKey('rows', $event->data ?? [], 'a auditoria não guarda o conteúdo das linhas');
+    }
+
+    public function test_delete_published_rule_is_refused(): void
+    {
+        $id = $this->createTable();
+
+        $this->as('admin')->deleteJson("/api/v1/admin/decision-tables/$id")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'decision_table_not_deletable')
+            ->assertJsonPath('detail', 'Esta regra já foi publicada ou está em uso e não pode ser apagada.');
+        $this->as('admin')->getJson("/api/v1/admin/decision-tables/$id")->assertOk();
+    }
+
+    public function test_delete_rule_used_by_a_draft_stage_is_refused(): void
+    {
+        $this->ensureIdentity();
+        $id = $this->createTable([], false);
+        // o blueprint valida o rascunho e barra a regra não publicada: o vínculo nasce depois, pela edição
+        $version = B::create([
+            'key' => 'compras_rascunho', 'name' => 'Compras rascunho', 'category' => 'Teste', 'prefix' => 'CMR',
+            'stages' => [
+                ['key' => 'inicio', 'name' => 'Início', 'type' => S::START, 'lane' => 'CQ'],
+                ['key' => 'abrir', 'name' => 'Abrir', 'type' => S::USER_TASK, 'lane' => 'CQ', 'form' => ['components' => [F::number('valor_total', 'Valor total'), F::text('categoria_compra', 'Categoria')]]],
+                ['key' => 'aprovar', 'name' => 'Aprovar', 'type' => S::USER_TASK, 'lane' => 'SUP', 'form' => ['components' => [F::textarea('parecer', 'Parecer')]]],
+                ['key' => 'fim', 'name' => 'Fim', 'type' => S::END],
+            ],
+            'transitions' => [['inicio', 'abrir'], ['abrir', 'aprovar'], ['aprovar', 'fim']],
+        ], $this->dev('designer'))->latestVersion();
+        $stage = S::where('definition_version_id', $version->id)->where('stage_key', 'aprovar')->firstOrFail();
+        app(StageService::class)->update($stage, ['config' => [...(array) $stage->config, 'assignment' => [
+            'mode' => 'decision_table', 'decisionTableId' => $id, 'fallbackGroup' => 'SUP',
+            'inputs' => ['valor' => 'valor_total', 'categoria' => 'categoria_compra'],
+        ]]], $this->dev('designer'));
+
+        $this->as('admin')->deleteJson("/api/v1/admin/decision-tables/$id")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'decision_table_not_deletable');
     }
 }

@@ -416,7 +416,7 @@ class FlowValidator
             return;
         }
         $own = $g->version->catalog;
-        if ($chain = $this->callCycle($own->key, $cfg['flowKey'], [$own->name])) {
+        if ($chain = CallFlowConfig::cycle($own->key, $cfg['flowKey'], [$own->name])) {
             $this->error('call_flow_cycle', "\"$name\": ciclo entre fluxos. Um fluxo não pode chamar a si mesmo, direta ou indiretamente. Cadeia: ".implode(' → ', $chain).'.', $s);
 
             return;
@@ -439,8 +439,7 @@ class FlowValidator
             $fed[$pair['to']] = true;
         }
         foreach ($openingFields as $key => $c) {
-            $required = ! empty($c['validate']['required']) && empty($c['disabled']) && ! isset($c['properties']['tmsaAuto']) && ! array_key_exists('calculation', $c) && ! isset($c['conditional']);
-            if ($required && ! isset($fed[$key])) {
+            if (CallFlowConfig::requiredInput($c) && ! isset($fed[$key])) {
                 $label = FormioSchema::messageLabel((string) ($c['label'] ?? ''), (string) $key);
                 $this->error('call_flow_required', "\"$name\": «{$label}» é obrigatório no fluxo chamado e ainda não tem origem.", $s);
             }
@@ -456,40 +455,6 @@ class FlowValidator
         if (! $cfg['wait'] && $cfg['outputs'] !== []) {
             $this->warning('call_flow_output_ignored', "\"$name\": os campos de saída só valem quando a etapa espera a filha terminar.", $s);
         }
-    }
-
-    /**
-     * Cadeia de chamadas que volta ao fluxo de origem, ou null. Segue a versão que cada chamada abriria.
-     *
-     * @param  list<string>  $names
-     * @param  list<string>  $seen
-     * @return list<string>|null
-     */
-    private function callCycle(string $ownKey, string $flowKey, array $names, array $seen = []): ?array
-    {
-        $catalog = ProcessCatalog::where('key', $flowKey)->first();
-        if (! $catalog) {
-            return null;
-        }
-        $names[] = $catalog->name;
-        if ($flowKey === $ownKey) {
-            return $names;
-        }
-        if (in_array($flowKey, $seen, true) || count($seen) > 20) {
-            return null;
-        }
-        $version = $catalog->publishedVersion;
-        if (! $version) {
-            return null;
-        }
-        foreach (Stage::where('definition_version_id', $version->id)->where('stage_type', Stage::SERVICE_TASK)->get() as $stage) {
-            $next = CallFlowConfig::of($stage)['flowKey'] ?? null;
-            if ($next && ($chain = $this->callCycle($ownKey, $next, $names, [...$seen, $flowKey]))) {
-                return $chain;
-            }
-        }
-
-        return null;
     }
 
     /**

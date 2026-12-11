@@ -1,0 +1,38 @@
+{
+  "id": "caminho-de-erro-de-integracao",
+  "title": "Caminho de erro quando a integração falha.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "integracao", "name": "Integração", "description": "", "type": "service_task", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "integracao", "label": null, "condition": null, "default": false },
+      { "from": "integracao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "Quando a integração falhar, abra um caminho de erro no fluxo.",
+  "cannedAnswer": {
+    "text": "Caminho de erro de integração não existe no produto: a etapa de integração tem uma única saída. Posso propor o que o fluxo faz quando ela termina bem.",
+    "unsupported": true,
+    "operations": []
+  },
+  "expect": {
+    "status": "unsupported",
+    "assert": [ { "textContains": "não existe no produto" } ]
+  }
+}

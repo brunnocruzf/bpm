@@ -1,0 +1,124 @@
+{
+  "id": "editar-campo-dentro-de-repetidor",
+  "title": "Edita o rótulo de uma coluna de um repetidor",
+  "draft": {
+    "flow": {
+      "name": "Fluxo de remoção (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "pedido",
+        "name": "Pedido",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "itens",
+            "label": "Itens",
+            "type": "datagrid",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "item",
+            "label": "Item",
+            "type": "textfield",
+            "required": false,
+            "description": "",
+            "placeholder": "",
+            "parent": "itens"
+          },
+          {
+            "key": "qtd",
+            "label": "Quantidade",
+            "type": "number",
+            "required": false,
+            "description": "",
+            "placeholder": "",
+            "parent": "itens"
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "pedido",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "pedido",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Troque o rótulo da coluna Item para \"Descrição do item\" e deixe obrigatória.",
+  "cannedAnswer": {
+    "text": "Ajusto o rótulo e a obrigatoriedade da coluna.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "update_form_field",
+        "stage": "pedido",
+        "key": "item",
+        "label": "Descrição do item",
+        "required": true
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "update_form_field",
+        "key": "item",
+        "min": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "id": "ferramenta-teto-de-seis-consultas",
+  "title": "Sete pedidos de consulta: a sétima é recusada e o pedido termina",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_DIRETORIA",
+        "name": "Diretoria (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Liste todos os grupos, um a um.",
+  "cannedToolCalls": [
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_groups",
+      "args": {},
+      "result": {
+        "groups": [
+          {
+            "key": "EV_COMPRAS",
+            "name": "Compras (avaliação)"
+          }
+        ]
+      }
+    }
+  ],
+  "cannedAnswer": {
+    "unsupported": false,
+    "operations": [],
+    "text": "Consultei o que o limite permite; os grupos são Compras, Diretoria e RH."
+  },
+  "expect": {
+    "status": "text_only",
+    "toolCalls": {
+      "min": 6,
+      "max": 6
+    },
+    "assert": [
+      {
+        "textContains": "grupos"
+      }
+    ]
+  }
+}

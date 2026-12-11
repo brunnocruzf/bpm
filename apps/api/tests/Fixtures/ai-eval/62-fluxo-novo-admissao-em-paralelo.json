@@ -1,0 +1,236 @@
+{
+  "id": "fluxo-novo-admissao-em-paralelo",
+  "title": "Fluxo novo: admissão com RH, TI e gestor em paralelo",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": null,
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Crie o fluxo de admissão de colaborador: o RH cadastra e, em paralelo, TI e o gestor do colaborador fazem a parte deles, e só depois termina.",
+  "cannedAnswer": {
+    "text": "Reaproveitei a etapa 1 para o RH e abri três caminhos em paralelo. Assumi que o gestor do colaborador é quem abriu o pedido.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_1",
+        "name": "Cadastro do colaborador",
+        "description": "O RH registra os dados da admissão."
+      },
+      {
+        "op": "set_assignee",
+        "stage": "etapa_1",
+        "mode": "group",
+        "group": "EV_RH"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "nome_colaborador",
+          "label": "Nome do colaborador",
+          "type": "textfield",
+          "required": true
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "cpf_colaborador",
+          "label": "CPF",
+          "type": "cpf",
+          "required": true
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "data_inicio",
+          "label": "Data de início",
+          "type": "datetime",
+          "required": true
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Em paralelo",
+        "type": "parallel_gateway",
+        "after": "etapa_1"
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:2",
+        "name": "Equipamentos e acessos",
+        "type": "user_task",
+        "after": "new:1",
+        "assignment": {
+          "mode": "group",
+          "group": "EV_TI"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:3",
+        "name": "Boas-vindas do gestor",
+        "type": "user_task",
+        "after": "new:1",
+        "assignment": {
+          "mode": "requester_manager",
+          "fallbackGroup": "EV_GESTORES"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:4",
+        "name": "Todos concluíram",
+        "type": "parallel_gateway",
+        "after": "new:2"
+      },
+      {
+        "op": "remove_route",
+        "from": "new:1",
+        "to": "fim"
+      },
+      {
+        "op": "set_route",
+        "from": "new:1",
+        "to": "new:3"
+      },
+      {
+        "op": "set_route",
+        "from": "new:3",
+        "to": "new:4"
+      },
+      {
+        "op": "set_flow_info",
+        "description": "Admissão de colaborador com cadastro do RH e preparação de equipamentos e boas-vindas em paralelo.",
+        "icon": "clipboard-list"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:2",
+        "field": {
+          "key": "parecer_new_2",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:3",
+        "field": {
+          "key": "parecer_new_3",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "add_stage",
+        "type": "parallel_gateway",
+        "min": 2
+      },
+      {
+        "op": "set_flow_info",
+        "min": 1
+      }
+    ]
+  }
+}

@@ -64,6 +64,52 @@ final class CallFlowConfig
         return $version && $version->engine_definition_id !== null ? $version : null;
     }
 
+    /**
+     * Campo do formulário de abertura do fluxo chamado que precisa receber valor: obrigatório e preenchido pela pessoa (não desabilitado,
+     * automático, calculado nem condicional).
+     *
+     * @param  array<string,mixed>  $component
+     */
+    public static function requiredInput(array $component): bool
+    {
+        return ! empty($component['validate']['required']) && empty($component['disabled']) && ! isset($component['properties']['tmsaAuto'])
+            && ! array_key_exists('calculation', $component) && ! isset($component['conditional']);
+    }
+
+    /**
+     * Cadeia de chamadas que volta ao fluxo de origem, ou null. Segue a versão que cada chamada abriria.
+     *
+     * @param  list<string>  $names
+     * @param  list<string>  $seen
+     * @return list<string>|null
+     */
+    public static function cycle(string $ownKey, string $flowKey, array $names, array $seen = []): ?array
+    {
+        $catalog = ProcessCatalog::where('key', $flowKey)->first();
+        if (! $catalog) {
+            return null;
+        }
+        $names[] = $catalog->name;
+        if ($flowKey === $ownKey) {
+            return $names;
+        }
+        if (in_array($flowKey, $seen, true) || count($seen) > 20) {
+            return null;
+        }
+        $version = $catalog->publishedVersion;
+        if (! $version) {
+            return null;
+        }
+        foreach (ProcessStageVersion::where('definition_version_id', $version->id)->where('stage_type', ProcessStageVersion::SERVICE_TASK)->get() as $stage) {
+            $next = self::of($stage)['flowKey'] ?? null;
+            if ($next && ($chain = self::cycle($ownKey, $next, $names, [...$seen, $flowKey]))) {
+                return $chain;
+            }
+        }
+
+        return null;
+    }
+
     /** @return list<array{from:string,to:string}> */
     private static function pairs(mixed $list): array
     {

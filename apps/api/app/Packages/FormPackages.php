@@ -41,6 +41,31 @@ final class FormPackages
         ];
     }
 
+    /**
+     * Bloco pronto de cada pacote, como a paleta do editor o insere (B16: o agente insere o mesmo bloco). Hoje só o plano de ação tem
+     * bloco; o AX 2012 traz um componente que precisa de fonte e mapeamento (`add_lookup_field`). ESPELHO de `actionPlanGrid` em
+     * apps/web/src/components/forms/formio.ts: mudou um, mude o outro.
+     *
+     * @return array<string, array<string,mixed>> chave do pacote → componente do bloco
+     */
+    public static function blocks(): array
+    {
+        $text = fn (string $key, string $label, bool $required = false) => ['type' => 'textfield', 'key' => $key, 'label' => $label, 'input' => true] + ($required ? ['validate' => ['required' => true]] : []);
+
+        return [
+            self::ACTION_PLAN => [
+                'type' => 'datagrid', 'key' => self::ACTION_PLAN_GRID_KEY, 'label' => 'Plano de ação', 'input' => true, 'addAnother' => 'Adicionar ação', 'validate' => ['required' => true],
+                'components' => [
+                    $text('acao', 'Ação', true),
+                    $text('responsavel', 'Responsável', true),
+                    ['type' => 'datetime', 'key' => 'prazo', 'label' => 'Data-prazo', 'input' => true, 'enableTime' => false, 'format' => 'dd/MM/yyyy', 'validate' => ['required' => true]],
+                    $text('local', 'Local'),
+                    $text('observacoes', 'Observações'),
+                ],
+            ],
+        ];
+    }
+
     /** @return list<string> */
     public static function keys(): array
     {

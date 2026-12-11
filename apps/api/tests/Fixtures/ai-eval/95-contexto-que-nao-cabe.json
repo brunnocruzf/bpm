@@ -1,0 +1,23 @@
+{
+  "id": "contexto-que-nao-cabe",
+  "title": "Contexto que não cabe nem compactado ao máximo: context_too_large, sem chamar o provedor",
+  "draftGenerator": {
+    "stages": 80,
+    "fields": 6
+  },
+  "draft": {},
+  "focus": "etapa_40",
+  "contextBudget": 800,
+  "prompt": "Mude o rótulo do primeiro campo da etapa focada.",
+  "cannedAnswer": {
+    "text": "x",
+    "unsupported": false,
+    "operations": []
+  },
+  "expect": {
+    "status": "invalid",
+    "context": {
+      "tooLarge": true
+    }
+  }
+}

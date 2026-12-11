@@ -257,6 +257,20 @@ return [
         'request_timeout_seconds' => min(3300, max(60, (int) env('BPM_AI_REQUEST_TIMEOUT', 1800))),
         // Conexão de fila do agente (worker próprio, para um pedido lento não parar as outras filas); vazio = conexão padrão.
         'queue_connection' => env('BPM_AI_QUEUE_CONNECTION') ?: null,
+        // Teto de tokens da resposta do agente ao montar um fluxo novo (um fluxo inteiro é longo); o editor comum fica em 4.000.
+        // Pedido com dados pessoais (CPF, CNPJ, e-mail, telefone) pede confirmação; com true o pedido é recusado, sem tela de configuração (B09).
+        'block_personal_data' => (bool) env('BPM_AI_BLOCK_PERSONAL_DATA', false),
+        // Ferramentas de leitura do agente (B10): auto usa quando o provedor suporta; off desliga sem deploy de código.
+        'tool_mode' => in_array(env('BPM_AI_TOOL_MODE', 'auto'), ['auto', 'off'], true) ? env('BPM_AI_TOOL_MODE', 'auto') : 'auto',
+        // Orçamento do contexto enviado ao provedor, em tokens estimados (B13). Padrão conservador, sem medição de p95 ainda (rever
+        // com a métrica de tamanho do contexto); acima dele o rascunho vai compactado.
+        'context_budget_tokens' => max(2000, (int) env('BPM_AI_CONTEXT_BUDGET_TOKENS', 30000)),
+        // Cache de prompt (só o driver Anthropic): marca o prompt estático como ponto de cache.
+        'prompt_cache' => filter_var(env('BPM_AI_PROMPT_CACHE', true), FILTER_VALIDATE_BOOLEAN),
+        // Autocorreção (B11): uma nova tentativa quando o validador recusa a resposta ou a proposta deixaria erro novo no fluxo.
+        'self_correction' => filter_var(env('BPM_AI_SELF_CORRECTION', true), FILTER_VALIDATE_BOOLEAN),
+        'thread_max_tokens' => (int) env('BPM_AI_THREAD_MAX_TOKENS', 4000),
+        'new_flow_max_output_tokens' => max(1000, (int) env('BPM_AI_NEW_FLOW_MAX_OUTPUT_TOKENS', 8000)),
     ],
     'drafts' => [
         // Edição exclusiva do rascunho (ADR-0024): minutos sem atividade (renew) até a edição voltar a ficar livre.

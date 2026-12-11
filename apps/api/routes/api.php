@@ -120,8 +120,11 @@ Route::prefix('v1')->group(function () {
         Route::post('me/tour/reset', [TourController::class, 'reset'])->middleware('throttle:20,1');
         Route::post('me/tour/example', [TourController::class, 'createExample'])->middleware('throttle:20,1');
         Route::delete('me/tour/example', [TourController::class, 'removeExample'])->middleware('throttle:20,1');
+        Route::get('ai-agent/availability', [AiAgentController::class, 'generalAvailability']);
         Route::get('me/ai-agent/consent', [AiAgentController::class, 'consent']);
         Route::post('me/ai-agent/consent', [AiAgentController::class, 'accept']);
+        Route::get('me/ai-agent/preferences', [AiAgentController::class, 'preferences']);
+        Route::put('me/ai-agent/preferences', [AiAgentController::class, 'savePreferences']);
         Route::get('me/photo', [UserPhotoController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('meta', [SessionController::class, 'meta']);
@@ -352,6 +355,7 @@ Route::prefix('v1')->group(function () {
             Route::put('ai-agent', [AiAgentSettingsController::class, 'update'])->middleware('throttle:30,1');
             Route::post('ai-agent/test', [AiAgentSettingsController::class, 'test'])->middleware('throttle:10,1');
             Route::get('ai-agent/usage', [AiAgentSettingsController::class, 'usage']);
+            Route::get('ai-agent/metrics', [AiAgentSettingsController::class, 'metrics']);
             Route::post('entra/auth/validate', [SettingsController::class, 'validateEntraAuth'])->middleware('throttle:10,1');
             Route::post('entra/auth/token-test', [SettingsController::class, 'tokenTest'])->middleware('throttle:10,1');
             Route::post('entra/auth/activate', [SettingsController::class, 'activateEntraAuth']);
@@ -442,6 +446,7 @@ Route::prefix('v1')->group(function () {
             Route::get('{id}', 'show')->whereUuid('id');
             Route::put('{id}/draft', 'saveDraft')->whereUuid('id')->middleware('throttle:120,1');
             Route::delete('{id}/draft', 'discardDraft')->whereUuid('id');
+            Route::delete('{id}', 'destroy')->whereUuid('id');
             Route::post('{id}/test', 'test')->whereUuid('id')->middleware('throttle:120,1');
             Route::get('{id}/publish-diff', 'publishDiff')->whereUuid('id');
             Route::post('{id}/publish', 'publish')->whereUuid('id')->middleware('throttle:20,1');

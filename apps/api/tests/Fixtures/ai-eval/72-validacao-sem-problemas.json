@@ -1,0 +1,97 @@
+{
+  "id": "validacao-sem-problemas",
+  "title": "Rascunho sem problemas: o agente diz que está tudo certo",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "revisao",
+        "name": "Revisão",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "revisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "revisao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Por que a validação acusa problema?",
+  "cannedAnswer": {
+    "text": "A validação não acusa nenhum problema neste rascunho: está tudo certo para publicar.",
+    "unsupported": false,
+    "operations": []
+  },
+  "expect": {
+    "status": "text_only",
+    "assert": [
+      {
+        "textContains": "certo"
+      }
+    ]
+  }
+}

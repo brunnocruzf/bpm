@@ -1,0 +1,477 @@
+{
+  "id": "fluxo-novo-aceita-ate-40-operacoes",
+  "title": "Fluxo novo: 40 operações ainda é aceito",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": null,
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Monte um fluxo com muitos campos.",
+  "cannedAnswer": {
+    "text": "Proponho os campos.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_1",
+          "label": "Campo 1",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_2",
+          "label": "Campo 2",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_3",
+          "label": "Campo 3",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_4",
+          "label": "Campo 4",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_5",
+          "label": "Campo 5",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_6",
+          "label": "Campo 6",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_7",
+          "label": "Campo 7",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_8",
+          "label": "Campo 8",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_9",
+          "label": "Campo 9",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_10",
+          "label": "Campo 10",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_11",
+          "label": "Campo 11",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_12",
+          "label": "Campo 12",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_13",
+          "label": "Campo 13",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_14",
+          "label": "Campo 14",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_15",
+          "label": "Campo 15",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_16",
+          "label": "Campo 16",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_17",
+          "label": "Campo 17",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_18",
+          "label": "Campo 18",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_19",
+          "label": "Campo 19",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_20",
+          "label": "Campo 20",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_21",
+          "label": "Campo 21",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_22",
+          "label": "Campo 22",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_23",
+          "label": "Campo 23",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_24",
+          "label": "Campo 24",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_25",
+          "label": "Campo 25",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_26",
+          "label": "Campo 26",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_27",
+          "label": "Campo 27",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_28",
+          "label": "Campo 28",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_29",
+          "label": "Campo 29",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_30",
+          "label": "Campo 30",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_31",
+          "label": "Campo 31",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_32",
+          "label": "Campo 32",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_33",
+          "label": "Campo 33",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_34",
+          "label": "Campo 34",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_35",
+          "label": "Campo 35",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_36",
+          "label": "Campo 36",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_37",
+          "label": "Campo 37",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_38",
+          "label": "Campo 38",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_39",
+          "label": "Campo 39",
+          "type": "textfield"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "campo_40",
+          "label": "Campo 40",
+          "type": "textfield"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "opCount": {
+          "min": 40,
+          "max": 40
+        }
+      }
+    ]
+  }
+}

@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Ai\AiAgentService;
 use App\Ai\AiContextBuilder;
+use App\Ai\AiContextCompactor;
 use App\Ai\AiProposalRejected;
 use App\Ai\AiProposalValidator;
+use App\Ai\AiThreadHistory;
 use App\Flow\History\DraftSnapshot;
 use App\Forms\FormioBuilder;
 use App\Jobs\ProcessAiConversation;
@@ -138,6 +140,219 @@ class AiAgentTest extends TestCase
         $this->as('designer')->getJson('/api/v1/me/ai-agent/consent')->assertJsonPath('accepted', true);
     }
 
+    public function test_thread_continues_after_apply_and_keeps_only_text_and_the_applied_titles(): void
+    {
+        $this->enable();
+        $url = self::BASE.'/ai-agent/conversations';
+        $first = $this->ask('#mock:proposal Crie a revisão');
+        $this->assertSame($first['id'], $first['threadId']);
+        $this->assertSame(1, $first['turn']);
+        $this->as('designer')->postJson($url.'/'.$first['id'].'/apply', [
+            'selectedItemIds' => array_column($first['proposal']['items'], 'id'),
+        ])->assertOk();
+
+        $second = $this->ask('#mock:text_only Sobre a etapa de cima', ['threadId' => $first['threadId']]);
+        $this->assertSame($first['id'], $second['threadId']);
+        $this->assertSame(2, $second['turn']);
+        $this->assertStringContainsString('Turno 2', $second['responseText']);
+        $adjustment = $this->ask('#mock:text_only Ajuste', ['adjustmentToConversationId' => $second['id']]);
+        $this->assertSame([$first['id'], 3], [$adjustment['threadId'], $adjustment['turn']]);
+        $regenerated = $this->ask('#mock:text_only Refaça', ['regenerateConversationId' => $second['id']]);
+        $this->assertSame([$first['id'], 4], [$regenerated['threadId'], $regenerated['turn']]);
+
+        $history = AiThreadHistory::before(AiConversation::findOrFail($second['id']));
+        $this->assertSame(['user', 'assistant'], array_column($history, 'role'));
+        $this->assertSame($first['prompt'], $history[0]['content']);
+        $changes = array_filter($first['proposal']['items'], fn ($item) => $item['type'] !== 'text');
+        $this->assertStringContainsString('Aplicou '.count($changes).' itens:', $history[1]['text']);
+        foreach ($changes as $item) {
+            $this->assertStringContainsString($item['label'], AiAgentService::typographic($history[1]['text']));
+        }
+        $this->assertSame([], $history[1]['calls']);
+        $this->assertStringNotContainsString('"op":', json_encode($history));
+        $this->assertCount(4, $this->as('designer')->getJson($url)->assertOk()->json('data'));
+    }
+
+    public function test_auto_apply_uses_one_history_event_and_reports_undo_separately(): void
+    {
+        $this->withSupplierField();
+        $this->enable(['applyMode' => 'auto_low_risk']);
+        $before = DraftSnapshot::take($this->version());
+        $result = $this->ask('#mock:auto_low_risk Revise o rótulo e o nome');
+        $this->assertSame(['applied', true, true, true], [$result['status'], $result['autoApplied'], $result['eligibleForAutoApply'], $result['applied']['automatic']]);
+        $eventId = $result['applied']['historyEntryId'];
+        $event = DefinitionVersionEvent::where('kind', 'ai_applied')->sole();
+        $this->assertSame($eventId, $event->id);
+        $this->assertTrue($event->context['agent']['automatic']);
+        $this->assertStringStartsWith('Agente aplicou automaticamente:', $event->summary);
+        $audit = AuditEvent::where('action', 'ai.applied')->sole()->toJson();
+        $this->assertStringContainsString('"automatic":true', $audit);
+        $this->as('designer')->postJson(self::BASE.'/history/'.$eventId.'/undo')->assertOk();
+        $this->assertSame($before, DraftSnapshot::take($this->version()));
+
+        $review = $this->ask('#mock:auto_not_low_risk Crie outra etapa');
+        $this->assertSame(['proposal', false, 'not_low_risk'], [$review['status'], $review['autoApplied'], $review['autoApplyReason']]);
+        $this->as('designer')->postJson(self::BASE.'/ai-agent/conversations/'.$review['id'].'/apply', [
+            'selectedItemIds' => array_column($review['proposal']['items'], 'id'),
+        ])->assertOk();
+
+        $metrics = '/api/v1/admin/settings/ai-agent/metrics';
+        $this->as('admin')->getJson($metrics)->assertOk()
+            ->assertJsonPath('totals.autoApplied', 1)->assertJsonPath('totals.autoUndone', 1)
+            ->assertJsonPath('rates.autoUndoRate', 1)->assertJsonPath('rates.manualUndoRate', 0);
+        AiConversation::query()->update(['expires_at' => now()->subDay()]);
+        $this->assertSame(2, app(AiAgentService::class)->purge());
+        $this->as('admin')->getJson($metrics)->assertOk()
+            ->assertJsonPath('totals.autoApplied', 1)->assertJsonPath('rates.autoUndoRate', 1)->assertJsonPath('rates.manualUndoRate', 0);
+    }
+
+    public function test_auto_apply_preference_and_default_preserve_review(): void
+    {
+        $this->enable();
+        $preferences = '/api/v1/me/ai-agent/preferences';
+        $settings = '/api/v1/admin/settings/ai-agent';
+        $this->as('designer')->getJson($preferences)->assertOk()->assertJsonPath('autoApply', 'organization')->assertJsonPath('organizationApplyMode', 'confirm');
+        $this->as('cq')->putJson($preferences, ['autoApply' => 'never'])->assertForbidden();
+        $off = $this->ask('#mock:auto_low_risk Revise o nome');
+        $this->assertSame(['proposal', 'organization_off'], [$off['status'], $off['autoApplyReason']]);
+
+        $this->as('admin')->putJson($settings, ['enabled' => true, 'provider' => 'mock', 'model' => 'mock-1', 'applyMode' => 'auto_low_risk'])
+            ->assertOk()->assertJsonPath('lastConnectionTest.current', true);
+        $this->as('designer')->putJson($preferences, ['autoApply' => 'never'])->assertOk()->assertJsonPath('autoApply', 'never')
+            ->assertJsonPath('organizationApplyMode', 'auto_low_risk');
+        $this->as('designer')->getJson($preferences)->assertOk()->assertJsonPath('autoApply', 'never')->assertJsonPath('organizationApplyMode', 'auto_low_risk');
+        $this->as('designer')->getJson('/api/v1/ai-agent/availability')->assertOk()->assertJsonPath('applyMode', 'confirm');
+        $optedOut = $this->ask('#mock:auto_low_risk Revise o nome');
+        $this->assertSame(['proposal', 'person_opted_out'], [$optedOut['status'], $optedOut['autoApplyReason']]);
+        $this->as('designer')->putJson($preferences, ['autoApply' => 'organization'])->assertOk();
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/availability')->assertOk()->assertJsonPath('applyMode', 'auto_low_risk');
+    }
+
+    public function test_auto_apply_yields_when_editing_was_taken_over_after_queueing(): void
+    {
+        $this->enable(['applyMode' => 'auto_low_risk']);
+        $url = self::BASE.'/ai-agent/conversations';
+        $created = $this->as('designer')->postJson($url, ['prompt' => '#mock:auto_low_risk Revise a etapa'])->assertAccepted();
+        $this->takeEdit('solicitacao_de_compra', 1, 'admin', 'aba-admin-00001', handOver: true);
+        app(AiAgentService::class)->process($created->json('id'));
+        $this->as('designer')->getJson($url.'/'.$created->json('id'))->assertOk()
+            ->assertJsonPath('status', 'proposal')->assertJsonPath('autoApplyReason', 'locked')->assertJsonPath('autoApplied', false);
+        $this->assertSame(0, DefinitionVersionEvent::where('kind', 'ai_applied')->count());
+    }
+
+    public function test_history_uses_the_last_six_turns_and_drops_whole_turns_over_budget(): void
+    {
+        $turns = array_map(fn ($n) => ['prompt' => 'Pedido '.$n, 'text' => 'Resposta '.$n], range(1, 8));
+        $history = AiThreadHistory::messages($turns);
+        $this->assertCount(12, $history);
+        $this->assertSame('Pedido 3', $history[0]['content']);
+        config(['bpm.ai.thread_max_tokens' => AiContextCompactor::tokens(array_slice($history, -4))]);
+        $this->assertSame(array_slice($history, -4), AiThreadHistory::messages($turns));
+
+        config(['bpm.ai.thread_max_tokens' => 4000, 'bpm.ai.block_personal_data' => true]);
+        $history = AiThreadHistory::messages([
+            ['prompt' => 'Contato pessoa@example.test', 'text' => 'Recebido.'],
+            ['prompt' => str_repeat('a', 1200), 'text' => str_repeat('b', 1200)],
+        ]);
+        $this->assertCount(2, $history);
+        $this->assertSame(str_repeat('a', 1000), $history[0]['content']);
+        $this->assertSame(str_repeat('b', 1000)."\nResultado: Respondeu em texto.", $history[1]['text']);
+    }
+
+    public function test_thread_can_continue_a_conversation_written_during_a_rolling_update(): void
+    {
+        $this->enable();
+        $first = $this->ask('#mock:text_only Antes da troca da API');
+        AiConversation::whereKey($first['id'])->update(['thread_id' => null]);
+        $second = $this->ask('#mock:text_only Depois da troca', ['threadId' => $first['id']]);
+        $this->assertSame([$first['id'], 2], [$second['threadId'], $second['turn']]);
+        $history = AiThreadHistory::before(AiConversation::findOrFail($second['id']));
+        $this->assertSame($first['prompt'], $history[0]['content']);
+
+        $other = $this->ask('#mock:text_only Outro fio');
+        $url = self::BASE.'/ai-agent/conversations';
+        $payload = ['prompt' => 'Ajuste', 'adjustmentToConversationId' => $first['id']];
+        $this->as('designer')->postJson($url, $payload + ['threadId' => $other['id']])
+            ->assertUnprocessable()->assertJsonValidationErrors(['threadId']);
+        $this->as('designer')->postJson($url, $payload + ['threadId' => (new AiConversation)->newUniqueId()])->assertNotFound();
+    }
+
+    public function test_thread_is_scoped_to_author_and_version_and_removed_by_retention(): void
+    {
+        $this->enable();
+        $url = self::BASE.'/ai-agent/conversations';
+        $first = $this->ask('#mock:text_only Primeira mensagem');
+        $second = $this->ask('#mock:text_only Segunda mensagem', ['threadId' => $first['id']]);
+        $payload = ['prompt' => 'Continue', 'threadId' => $first['id'], 'mode' => 'explain'];
+        $this->as('admin')->postJson('/api/v1/me/ai-agent/consent')->assertNoContent();
+        $this->as('admin')->postJson($url, $payload)->assertNotFound();
+        $other = $this->as('designer')->postJson('/api/v1/flows', ['name' => 'Outro rascunho', 'category' => 'Compras'])->assertCreated()->json('flow.key');
+        $this->as('designer')->postJson("/api/v1/definitions/$other/versions/1/ai-agent/conversations", $payload)->assertNotFound();
+
+        AiConversation::whereKey($first['id'])->update(['expires_at' => now()->subDay()]);
+        $this->assertSame(1, app(AiAgentService::class)->purge());
+        $third = $this->ask('#mock:text_only Terceira mensagem', ['threadId' => $first['id']]);
+        $this->assertSame([$first['id'], 3], [$third['threadId'], $third['turn']]);
+        AiConversation::whereIn('id', [$second['id'], $third['id']])->update(['expires_at' => now()->subDay()]);
+        $this->assertSame(2, app(AiAgentService::class)->purge());
+        $this->as('designer')->postJson($url, $payload)->assertNotFound();
+    }
+
+    public function test_explain_works_without_editing_and_shares_daily_quota(): void
+    {
+        $this->enable(['requestsPerUserPerDay' => 2]);
+        $url = self::BASE.'/ai-agent/conversations';
+        $payload = ['prompt' => '#mock:explain Qual é a etapa?', 'mode' => 'explain'];
+        $this->takeEdit('solicitacao_de_compra', 1, 'admin', 'aba-admin-00001', handOver: true);
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/availability')->assertOk()
+            ->assertJsonPath('reason', 'edit_locked')->assertJsonPath('explainAvailable', true)->assertJsonPath('explainReason', 'available');
+        $this->as('cq')->postJson($url, $payload)->assertForbidden();
+        $first = $this->ask($payload['prompt'], ['mode' => 'explain', 'focus' => ['stageKey' => 'etapa_1']]);
+        $this->assertSame('Etapa 1', $first['focus']['stageLabel']);
+        $this->assertStringContainsString('Etapa 1', $first['responseText']);
+
+        $this->version()->update(['status' => 'published']);
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/availability')->assertOk()
+            ->assertJsonPath('reason', 'published_read_only')->assertJsonPath('explainAvailable', true);
+        $second = $this->ask('#mock:self_correct_fail Explique', ['mode' => 'explain', 'threadId' => $first['threadId']]);
+        $this->assertSame(['text_only', null, false, 'explain'], [$second['status'], $second['proposal'], $second['corrected'], $second['mode']]);
+        $this->as('designer')->postJson($url.'/'.$second['id'].'/apply', ['selectedItemIds' => ['i1']])->assertConflict()->assertJsonPath('code', 'ai_not_applicable');
+        $this->as('designer')->getJson('/api/v1/ai-agent/availability')->assertOk()
+            ->assertJsonPath('explainAvailable', false)->assertJsonPath('explainReason', 'daily_limit_reached')->assertJsonPath('usedToday', 2);
+        $this->as('designer')->postJson($url, $payload)->assertStatus(429);
+
+        config(['bpm.organization.key' => 'demo']);
+        $this->as('designer')->getJson('/api/v1/ai-agent/availability')->assertOk()->assertJsonPath('explainReason', 'demo_unavailable');
+        $this->as('designer')->postJson($url, $payload)->assertConflict()->assertJsonPath('code', 'ai_unavailable');
+    }
+
+    public function test_focus_validates_stages_fields_and_routes_and_audit_only_has_its_presence(): void
+    {
+        $this->enable();
+        $this->withSupplierField();
+        $url = self::BASE.'/ai-agent/conversations';
+        foreach ([
+            [['stageKey' => 'ausente'], 'focus.stageKey'],
+            [['stageKey' => 'etapa_1', 'fieldKey' => 'ausente'], 'focus.fieldKey'],
+            [['routeFrom' => 'inicio'], 'focus'],
+            [['routeFrom' => 'inicio', 'routeTo' => 'fim'], 'focus'],
+        ] as [$focus, $error]) {
+            $this->as('designer')->postJson($url, ['prompt' => 'Explique', 'focus' => $focus])->assertUnprocessable()
+                ->assertJsonValidationErrors([$error]);
+        }
+        $c = $this->ask('#mock:explain Explique', ['mode' => 'explain', 'focus' => ['fieldKey' => 'codigo_fornecedor', 'routeFrom' => 'inicio', 'routeTo' => 'etapa_1']]);
+        $this->assertSame('etapa_1', $c['focus']['stageKey']);
+        $this->assertSame('Código do fornecedor', $c['focus']['fieldLabel']);
+        $this->assertSame('Etapa 1', $c['focus']['routeToLabel']);
+        $audit = AuditEvent::where('action', 'ai.requested')->sole()->toJson();
+        $this->assertStringContainsString('"hasFocus":true', $audit);
+        $this->assertStringContainsString('"mode":"explain"', $audit);
+        $this->assertStringContainsString('"turn":1', $audit);
+        $this->assertStringNotContainsString('codigo_fornecedor', $audit);
+        $this->assertStringNotContainsString('#mock:explain', $audit);
+        $this->as('designer')->postJson($url, ['prompt' => 'Explique', 'mode' => 'explain', 'origin' => 'new_flow'])->assertUnprocessable();
+    }
+
     public function test_a_proposal_is_applied_as_one_history_event_and_one_undo_restores_the_draft(): void
     {
         $this->enable();
@@ -148,7 +363,7 @@ class AiAgentTest extends TestCase
         $this->assertSame('stage', $stage['type']);
         $this->assertSame('new', $stage['change']);
         $this->assertSame('new:1', $stage['preview']['stageKey']);
-        $this->assertSame(['Exige um grupo de contingência existente em "Quem executa".'], $stage['pending']);
+        $this->assertSame(['Escolha um grupo de contingência em “Quem executa”.'], $stage['pending']);
         $this->assertSame([], $c['proposal']['items'][1]['pending']);
         $this->assertSame('form_field', $c['proposal']['items'][1]['type']);
         $this->assertArrayNotHasKey('op', $stage);
@@ -458,7 +673,7 @@ class AiAgentTest extends TestCase
         $this->assertSame($before, DraftSnapshot::take($this->version()));
         Http::assertSent(function ($r) {
             $body = json_decode($r->body(), true); // o corpo vai escapado em JSON: confere o texto já decodificado
-            $sent = ($body['messages'][0]['content'] ?? '').($body['system'] ?? '');
+            $sent = ($body['messages'][0]['content'] ?? '').(is_array($body['system'] ?? null) ? implode(' ', array_column($body['system'], 'text')) : ($body['system'] ?? ''));
 
             return str_contains($sent, 'codigo_fornecedor') && str_contains($sent, 'Código do fornecedor') && str_contains($sent, 'update_form_field');
         });
