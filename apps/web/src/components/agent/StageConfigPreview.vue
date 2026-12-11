@@ -66,7 +66,8 @@ const example = computed(() => {
 </script>
 
 <template>
-  <div v-if="visible" class="cfg" :class="{ card }">
+  <!-- "as-card" e não "card": a classe literal herda o .card do Bootstrap (formio.scss) e põe linha/caixa indevida nos cartões -->
+  <div v-if="visible" class="cfg" :class="{ 'as-card': card }">
     <!-- subprocesso (board 08) -->
     <template v-if="call">
       <p v-if="!card || (call.flowName && !said(call.flowName))" class="cfg-line" :class="{ missing: !call.flowName }">
@@ -166,7 +167,7 @@ const example = computed(() => {
 
 <style scoped>
 .cfg { display: grid; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: #43566a; overflow-wrap: anywhere; }
-.cfg.card { gap: 4px; margin-top: 4px; }
+.cfg.as-card { gap: 4px; margin-top: 4px; }
 .cfg p { margin: 0; }
 h4 { margin: 0; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: #43566a; }
 .cfg-line { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
