@@ -627,8 +627,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 120 }
-        timezone: { type: string, description: Identificador IANA, por exemplo America/Sao_Paulo }
-        weekdays: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 1, maximum: 7, description: Dia ISO, segunda=1 e domingo=7 } }
+        timezone: { type: string, description: "Identificador IANA, por exemplo America/Sao_Paulo" }
+        weekdays: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 1, maximum: 7, description: "Dia ISO, segunda=1 e domingo=7" } }
         windows: { type: array, minItems: 1, maxItems: 6, items: { type: object, required: [start, end], properties: { start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }, end: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } } } }
         holidays: { type: array, items: { type: object, required: [date, kind, name], properties: { id: { type: string, format: uuid }, date: { type: string, format: date }, kind: { type: string, enum: [fixed, annual] }, name: { type: string } } } }
         isDefault: { type: boolean }
@@ -1595,12 +1595,12 @@ paths:
       summary: "Fixa fluxo para o usuário autenticado. Idempotente, sem auditoria."
       responses:
         '204': { description: Fixado }
-        '404': { description: Fluxo inexistente, arquivado ou não visível no catálogo }
+        '404': { description: "Fluxo inexistente, arquivado ou não visível no catálogo" }
     delete:
       summary: "Desafixa fluxo do usuário autenticado. Idempotente, sem auditoria."
       responses:
         '204': { description: Desafixado }
-        '404': { description: Fluxo inexistente, arquivado ou não visível no catálogo }
+        '404': { description: "Fluxo inexistente, arquivado ou não visível no catálogo" }
   /flows/{key}:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }]
     get:
@@ -1913,7 +1913,7 @@ paths:
                   weekly: { type: array, items: { type: object, properties: { week: { type: string, format: date, description: Segunda-feira da semana }, opened: { type: integer }, completed: { type: integer } } } }
                   load: { type: array, items: { type: object, properties: { stage: { type: string }, assignee: { type: [string, 'null'] }, open: { type: integer }, overdue: { type: integer } } } }
                   stalled: { type: array, items: { type: object, properties: { instanceId: { type: string, format: uuid }, number: { type: string }, stage: { type: string }, assignee: { type: [string, 'null'] }, idleDays: { type: integer }, overdue: { type: boolean } } } }
-                  versions: { type: array, items: { type: integer }, description: Versões do fluxo com solicitações visíveis, para o filtro }
+                  versions: { type: array, items: { type: integer }, description: "Versões do fluxo com solicitações visíveis, para o filtro" }
         '422': { $ref: '#/components/responses/Problem' }
   /process-instances/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
