@@ -1303,7 +1303,7 @@ export interface AiConversation {
   questions?: string[] | null
   /** B11: o agente corrigiu a própria resposta uma vez; correction traz o motivo e a frase do servidor */
   corrected?: boolean
-  correction?: { reason: 'rejected' | 'new_errors'; summary: string } | null
+  correction?: { reason: 'rejected' | 'new_errors' | 'asked'; summary: string } | null
   createdAt: string
   updatedAt: string
 }

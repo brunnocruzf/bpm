@@ -239,7 +239,7 @@ Para saber se uma troca de modelo, de prompt ou uma operação nova piorou o age
 
 ## Estados simulados (provedor mock)
 
-Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. `edit` propõe ajustar o rótulo do primeiro campo existente e o nome da primeira tarefa. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.
+Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. `edit` propõe ajustar o rótulo do primeiro campo existente e o nome da primeira tarefa. `design_choice` propõe uma condição saindo de uma tarefa (o BPM só aceita condição numa decisão) e, na tentativa seguinte, devolve a pergunta de como desenhar o fluxo em vez de outra proposta. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.
 
 ## Aplicação automática de mudanças de texto
 

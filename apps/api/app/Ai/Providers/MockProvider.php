@@ -14,8 +14,8 @@ final class MockProvider implements AiProvider
 {
     public const STATES = ['preparing', 'text_only', 'proposal', 'stale', 'unsupported', 'invalid', 'provider_unavailable', 'limit_reached'];
 
-    /** Além dos estados: `#mock:edit`, `#mock:assignee_field`, `#mock:assignee_decision`, `#mock:field_select`, `#mock:field_cpf`, `#mock:field_calculated`, `#mock:field_visible`, `#mock:new_flow`, `#mock:explain`, `#mock:remove_stage`, `#mock:remove_field`, `#mock:remove_stage_warn`, `#mock:remove_field_logic`, `#mock:remove_stage_blocked`, `#mock:tools`, `#mock:self_correct`, `#mock:self_correct_fail`, os de B14 (`#mock:call_flow`, `#mock:notify`, `#mock:return`, `#mock:multi_approval`), os de B16 (`#mock:layout`, `#mock:package`, `#mock:lookup`), os de B15 (`#mock:decision_table`, `#mock:visibility`) e os marcadores de B03/B04. */
-    public const MARKERS = [...self::STATES, 'edit', 'primary_down', 'both_down', 'integration', 'timer', 'sla', 'assignee_field', 'assignee_decision', 'field_select', 'field_cpf', 'field_calculated', 'field_visible', 'new_flow', 'explain', 'remove_stage', 'remove_field', 'remove_stage_warn', 'remove_field_logic', 'remove_stage_blocked', 'tools', 'self_correct', 'self_correct_fail', 'auto_low_risk', 'auto_not_low_risk', 'call_flow', 'notify', 'return', 'multi_approval', 'layout', 'package', 'lookup', 'decision_table', 'visibility'];
+    /** Além dos estados: `#mock:edit`, `#mock:assignee_field`, `#mock:assignee_decision`, `#mock:field_select`, `#mock:field_cpf`, `#mock:field_calculated`, `#mock:field_visible`, `#mock:new_flow`, `#mock:explain`, `#mock:remove_stage`, `#mock:remove_field`, `#mock:remove_stage_warn`, `#mock:remove_field_logic`, `#mock:remove_stage_blocked`, `#mock:tools`, `#mock:self_correct`, `#mock:self_correct_fail`, `#mock:design_choice`, os de B14 (`#mock:call_flow`, `#mock:notify`, `#mock:return`, `#mock:multi_approval`), os de B16 (`#mock:layout`, `#mock:package`, `#mock:lookup`), os de B15 (`#mock:decision_table`, `#mock:visibility`) e os marcadores de B03/B04. */
+    public const MARKERS = [...self::STATES, 'edit', 'primary_down', 'both_down', 'integration', 'timer', 'sla', 'assignee_field', 'assignee_decision', 'field_select', 'field_cpf', 'field_calculated', 'field_visible', 'new_flow', 'explain', 'remove_stage', 'remove_field', 'remove_stage_warn', 'remove_field_logic', 'remove_stage_blocked', 'tools', 'self_correct', 'self_correct_fail', 'design_choice', 'auto_low_risk', 'auto_not_low_risk', 'call_flow', 'notify', 'return', 'multi_approval', 'layout', 'package', 'lookup', 'decision_table', 'visibility'];
 
     public static function marker(string $prompt): ?string
     {
@@ -114,6 +114,24 @@ final class MockProvider implements AiProvider
 
                 return ['text' => 'Proponho um campo na etapa indicada.', 'operations' => [
                     ['op' => 'add_form_field', 'stage' => 'etapa_que_nao_existe', 'field' => ['key' => 'parecer', 'label' => 'Parecer', 'type' => 'textarea', 'required' => true]],
+                ]];
+            case 'design_choice':
+                // a primeira resposta condiciona a saída de uma tarefa (o BPM só aceita condição saindo de uma decisão);
+                // na tentativa, o simulador faz o que a regra manda: pergunta como desenhar o fluxo, sem propor nada
+                if (str_contains($prompt, 'foi recusada')) {
+                    return ['text' => 'No BPM, só uma decisão condiciona as saídas, e o que você pediu faria duas etapas diferentes decidirem o caminho. Por isso não dá para montar assim.', 'operations' => []];
+                }
+                $task = $end = null;
+                foreach ($context['stages'] ?? [] as $s) {
+                    $task ??= ($s['type'] ?? null) === 'user_task' ? $s['key'] : null;
+                    $end ??= ($s['type'] ?? null) === 'end' ? $s['key'] : null;
+                }
+                if ($task === null || $end === null) {
+                    break;
+                }
+
+                return ['text' => 'Condiciono a saída da tarefa conforme a decisão.', 'operations' => [
+                    ['op' => 'set_route', 'from' => $task, 'to' => $end, 'condition' => ['match' => 'all', 'rules' => [['field' => 'decisao', 'operator' => 'eq', 'value' => 'Aprovado']]]],
                 ]];
             case 'remove_stage':
             case 'remove_field':

@@ -35,6 +35,28 @@ final class AiProposalValidator
         'decision_table' => 'Por regra de decisão',
     ];
 
+    /**
+     * Recusas que não são erro de referência e sim uma escolha de desenho do fluxo: só a pessoa decide como resolver.
+     * `AiAgentService::settle` usa isto para o agente PERGUNTAR em vez de insistir numa proposta corrigida.
+     *
+     * @var list<string>
+     */
+    public const DESIGN_CHOICE_HINTS = [
+        'Condições em rotas só saem de uma decisão',
+        '"Caso contrário" (default) só existe em uma decisão',
+    ];
+
+    public static function isDesignChoice(string $message): bool
+    {
+        foreach (self::DESIGN_CHOICE_HINTS as $hint) {
+            if (str_contains($message, $hint)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public const MAX_OPERATIONS = 25;
 
     /** Fluxo novo a partir de uma descrição (B08): a proposta inteira pode ter mais mudanças. */

@@ -91,6 +91,27 @@ const focusLabel = computed(() => (focus.value ? (focus.value.fieldKey ? `campo 
 const clearFocus = () => { props.chat.focus.value = null; focusField() }
 /** F05 (boards 02a e 02b): perguntas do agente no turno */
 const questionsOf = (c: AiConversation) => (c.questions?.length ? c.questions : [])
+/** B11: a recusa que é escolha de desenho do fluxo vira pergunta, não correção */
+const correctionLead = (corr: NonNullable<AiConversation['correction']>) =>
+  corr.reason === 'asked' ? 'O agente perguntou em vez de propor.' : 'O agente corrigiu a própria resposta.'
+const isAskTurn = (c: AiConversation) => c.correction?.reason === 'asked'
+/** "Outro": a caixa livre abre dentro da resposta do turno, não no campo do rodapé */
+const otherFor = ref<string | null>(null)
+const otherText = ref('')
+function openOther(c: AiConversation) { otherFor.value = c.id; otherText.value = '' }
+async function sendOther() {
+  const text = otherText.value.trim()
+  if (!text) return
+  otherFor.value = null
+  otherText.value = ''
+  await props.chat.ask(text)
+}
+/** Os caminhos saem da regra do BPM (uma decisão só condiciona as saídas), não da resposta do provedor: são sempre válidos. */
+const DESIGN_CHOICE_OPTIONS = [
+  { label: 'Uma decisão só: ela escolhe os caminhos e as outras etapas ficam em sequência depois dela.', prompt: 'Use uma decisão só, com as condições nas saídas dela, e deixe as demais etapas em sequência depois.' },
+  { label: 'Uma ramificação: todos os caminhos acontecem ao mesmo tempo, sem condição.', prompt: 'Use uma ramificação em paralelo, sem condição nas saídas: todos os caminhos acontecem.' },
+  { label: 'Tudo em sequência, sem decisão nenhuma.', prompt: 'Deixe as etapas em sequência, uma depois da outra, sem decisão.' },
+]
 const lastTurn = computed(() => props.chat.lastTurn.value)
 /** board 02a: só perguntas sem proposta — a gaveta espera a resposta (aria-live) */
 const waitingAnswers = computed(() => !!lastTurn.value?.questions?.length && lastTurn.value.status === 'text_only')
@@ -346,12 +367,26 @@ defineExpose({ focusField })
           <div v-else-if="c.status === 'text_only'" class="ag-msg bot">
             <span class="who">Agente</span>
             <AgentText :text="c.responseText" />
-            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>O agente corrigiu a própria resposta.</b> {{ c.correction.summary }}</span></div>
+            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>{{ correctionLead(c.correction) }}</b> {{ c.correction.summary }}</span></div>
             <div v-if="questionsOf(c).length" class="ag-q" aria-live="polite">
               <span class="cap">Perguntas do agente</span>
               <button v-for="q in questionsOf(c)" :key="q" class="ag-chip" type="button" :disabled="limit" @click="answerQuestion(q)">{{ q }}</button>
               <button class="ag-chip dashed" type="button" :disabled="limit" @click="assumeBest"><i class="pi pi-sparkles" aria-hidden="true" /> Assuma o que achar melhor</button>
               <div class="ag-qhint">Toque numa pergunta para responder na caixa abaixo. Você pode ignorar e pedir outra coisa.</div>
+            </div>
+            <!-- Escolha de desenho do fluxo: os caminhos são fixos (vêm da regra do BPM) e "Outro" abre a caixa livre -->
+            <div v-else-if="isAskTurn(c)" class="ag-q" aria-live="polite">
+              <span class="cap">Como você quer tratar isso no fluxo?</span>
+              <button v-for="o in DESIGN_CHOICE_OPTIONS" :key="o.label" class="ag-chip" type="button" :disabled="limit" @click="chat.ask(o.prompt)">{{ o.label }}</button>
+              <button v-if="otherFor !== c.id" class="ag-chip dashed" type="button" :disabled="limit" @click="openOther(c)">Outro — escrever do meu jeito</button>
+              <div v-else class="ag-other">
+                <label :for="`ag-other-${c.id}`">Escreva como você quer tratar isso no fluxo</label>
+                <textarea :id="`ag-other-${c.id}`" v-model="otherText" rows="3" maxlength="2000" :disabled="limit" placeholder="Ex.: o gestor aprova e, se reprovar, volta para quem abriu." @keydown.enter.exact.prevent="sendOther" /><div class="ag-other-act">
+                  <button class="tm-btn small" type="button" @click="otherFor = null">Cancelar</button>
+                  <button class="tm-btn small primary" type="button" :disabled="limit || !otherText.trim()" @click="sendOther">Enviar</button>
+                </div>
+              </div>
+              <div class="ag-qhint">Escolher um caminho envia o pedido na hora. “Outro” abre a caixa aqui mesmo.</div>
             </div>
             <template v-else>
               <div class="ag-banner info"><i class="pi pi-info-circle" aria-hidden="true" /><div>Resposta só em texto. Nada para aplicar.</div></div>
@@ -374,7 +409,7 @@ defineExpose({ focusField })
             <p v-else-if="c.origin === 'new_flow'">Montei um fluxo com <b>{{ itemsOf(c) }} {{ itemsOf(c) === 1 ? 'mudança' : 'mudanças' }}</b>. Nada foi aplicado ainda.</p>
             <p v-else>Montei uma proposta com <b>{{ itemsOf(c) }} {{ itemsOf(c) === 1 ? 'mudança' : 'mudanças' }}</b>. Nada foi aplicado ainda. Marque o que quer aplicar e veja cada item no diagrama e no formulário.</p>
             <!-- F05 (board 05): autocorreção discreta, sem ação -->
-            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>O agente corrigiu a própria resposta.</b> {{ c.correction.summary }}</span></div>
+            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>{{ correctionLead(c.correction) }}</b> {{ c.correction.summary }}</span></div>
             <div v-if="c.origin === 'new_flow' && c.responseText" class="ag-assump" role="note">
               <b>Leia antes de aplicar: o agente assumiu coisas.</b>
               <AgentText :text="c.responseText" />
@@ -411,7 +446,7 @@ defineExpose({ focusField })
           <div v-else-if="c.status === 'unsupported'" class="ag-msg bot">
             <span class="who">Agente</span>
             <AgentText :text="c.responseText" />
-            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>O agente corrigiu a própria resposta.</b> {{ c.correction.summary }}</span></div>
+            <div v-if="c.corrected && c.correction" class="ag-corr" role="status"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>{{ correctionLead(c.correction) }}</b> {{ c.correction.summary }}</span></div>
             <p v-if="c.usedFallback" class="ag-via" data-testid="used-fallback"><i class="pi pi-info-circle" aria-hidden="true" /><span>Respondido pelo provedor reserva, porque o principal falhou nesta tentativa.</span></p>
           </div>
 
@@ -700,6 +735,11 @@ defineExpose({ focusField })
 .ag-q .ag-chip { border-color: #c7dbee; }
 .ag-chip.dashed { border-style: dashed; }
 .ag-qhint { font-size: 11px; color: #5f6f80; line-height: 1.45; }
+.ag-other { display: flex; flex-direction: column; gap: 6px; }
+.ag-other label { font-size: 11.5px; color: #44586c; }
+.ag-other textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--brand-line); border-radius: 10px; font: inherit; font-size: 12.5px; line-height: 1.4; color: #243445; resize: vertical; }
+.ag-other textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ag-other-act { display: flex; justify-content: flex-end; gap: 8px; }
 /* F05 (board 05): autocorreção discreta, sem ação */
 .ag-corr { display: flex; gap: 6px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: #f4f7f9; border: 1px solid #dde5ec; color: #34455; font-size: 12px; line-height: 1.5; }
 .ag-corr i { margin-top: 1px; color: #5f6f80; flex: none; }
