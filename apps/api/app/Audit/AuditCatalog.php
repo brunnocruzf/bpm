@@ -89,6 +89,7 @@ final class AuditCatalog
         'version.published' => ['definition', 'Versão publicada'],
         // Engine
         'engine.deployed' => ['engine', 'Deploy confirmado pelo engine'],
+        'engine.tenant_redeployed' => ['engine', 'Definição reimplantada no engine com o tenant'],
         'engine.instance_started' => ['engine', 'Instância iniciada no engine'],
         'engine.task_completed' => ['engine', 'Conclusão confirmada pelo engine'],
         'engine.command_failed' => ['engine', 'Comando do engine falhou'],

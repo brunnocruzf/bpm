@@ -2,6 +2,7 @@
 
 namespace App\Engine;
 
+use App\Models\Tenant;
 use App\Support\Correlation;
 use App\Support\Masker;
 use App\Tenancy\TenancyConfig;
@@ -17,6 +18,18 @@ use Illuminate\Support\Facades\Http;
  */
 class FlowableRestClient
 {
+    /** Tenant fixado explicitamente (redeploy do legado, operações administrativas); null = segue o contexto. */
+    private ?string $forcedTenant = null;
+
+    /** Cópia do cliente que fala SEMPRE com este tenant, independente da chave e do contexto. */
+    public function asTenant(string $tenantId): self
+    {
+        $clone = clone $this;
+        $clone->forcedTenant = $tenantId;
+
+        return $clone;
+    }
+
     /** @return array{deploymentId:string,definitionId:string} */
     public function deploy(string $deploymentName, string $fileName, string $xml): array
     {
@@ -324,7 +337,7 @@ class FlowableRestClient
      */
     private function tenantId(): ?string
     {
-        return TenancyConfig::fromConfig()->enabled ? app(TenantContext::class)->id() : null;
+        return $this->forcedTenant ?? (TenancyConfig::fromConfig()->enabled ? app(TenantContext::class)->id() : null);
     }
 
     /**
@@ -348,7 +361,20 @@ class FlowableRestClient
     {
         $tenant = $this->tenantId();
 
-        return $tenant === null || ($payload !== null && ($payload['tenantId'] ?? null) === $tenant) ? $payload : null;
+        if ($tenant === null || $payload === null) {
+            return $payload;
+        }
+        $owner = $payload['tenantId'] ?? null;
+
+        // Dados que já existiam no engine antes da multiempresa não têm tenantId e a REST não permite reescrevê-lo: pertencem ao tenant legado (D6).
+        return $owner === $tenant || ($owner === null && $tenant === $this->legacyTenantId()) ? $payload : null;
+    }
+
+    private function legacyTenantId(): ?string
+    {
+        $slug = TenancyConfig::fromConfig()->legacyKey;
+
+        return $slug === '' ? null : Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->value('id');
     }
 
     private function definitionForDeployment(string $deploymentId): string
