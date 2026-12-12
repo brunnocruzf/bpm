@@ -21,6 +21,14 @@ x-api-env: &api-env
   # Organização desta instância (uma stack por organização; ver ADR-0019)
   BPM_ORGANIZATION_KEY: ${BPM_ORGANIZATION_KEY:-tmsa}
   BPM_ORGANIZATION_NAME: ${BPM_ORGANIZATION_NAME:-TMSA}
+  # Multiempresa (docs/multi-tenancy): desligada por padrão; ligar é recusado no boot até a Fase 2 do roadmap
+  BPM_MULTI_TENANT_ENABLED: ${BPM_MULTI_TENANT_ENABLED:-false}
+  BPM_TENANCY_STRATEGY: ${BPM_TENANCY_STRATEGY:-shared}
+  BPM_TENANT_BASE_DOMAIN: ${BPM_TENANT_BASE_DOMAIN:-}
+  BPM_TENANT_LEGACY_KEY: ${BPM_TENANT_LEGACY_KEY:-}
+  # Proxies confiáveis e allowlist de Host (opcionais): "*" e vazio mantêm o comportamento atual
+  BPM_TRUSTED_PROXIES: ${BPM_TRUSTED_PROXIES:-*}
+  BPM_TRUSTED_HOSTS: ${BPM_TRUSTED_HOSTS:-}
   APP_ENV: ${APP_ENV:-local}
   APP_KEY: ${APP_KEY:?defina APP_KEY no .env}
   APP_DEBUG: "false"

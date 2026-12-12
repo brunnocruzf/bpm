@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Audit\AuditContext;
+use App\Models\Tenant;
+use App\Models\TenantDomain;
+use App\Support\AuditLogger;
+use App\Tenancy\BootGuard;
+use App\Tenancy\HostNormalizer;
+use App\Tenancy\TenancyBoot;
+use App\Tenancy\TenancyConfig;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Multiempresa (roadmap docs/multi-tenancy). Não liga nada: só cadastra o tenant legado e mostra o estado.
+ *   bpm:tenancy status                      → modo, estratégia e violações das guardas de boot
+ *   bpm:tenancy bootstrap [--host=...]      → cria (idempotente) o tenant da organização desta instância e, opcionalmente, o domínio primário
+ */
+class TenancyCommand extends Command
+{
+    protected $signature = 'bpm:tenancy
+        {action=status : status | bootstrap}
+        {--host= : Domínio primário do tenant legado (bootstrap)}';
+
+    protected $description = 'Estado da multiempresa e cadastro do tenant legado (não liga a multiempresa)';
+
+    private const ACTOR = 'console (bpm:tenancy)';
+
+    public function handle(): int
+    {
+        return match ((string) $this->argument('action')) {
+            'status' => $this->status(),
+            'bootstrap' => AuditContext::as(self::ACTOR, fn () => $this->bootstrap()),
+            default => $this->invalidAction(),
+        };
+    }
+
+    private function status(): int
+    {
+        $config = TenancyConfig::fromConfig();
+        $hasTables = Schema::hasTable('tenant');
+        $tenants = $hasTables ? Tenant::query()->where('status', '!=', Tenant::STATUS_ARCHIVED)->count() : null;
+        $legacy = $hasTables && $config->legacyKey !== '' ? Tenant::query()->where('slug', $config->legacyKey)->exists() : null;
+
+        $this->line('Multiempresa: '.($config->enabled ? 'LIGADA' : 'desligada (modo legado)'));
+        $this->line('Estratégia: '.$config->strategy.' · resolução: '.$config->resolutionMode);
+        $this->line('Tenants ativos: '.($tenants ?? 'tabela ainda não migrada'));
+        $this->line('Fundação de dados (tenant_id obrigatório): '.$this->yesNo(TenancyBoot::DATA_FOUNDATION_READY, 'pronta', 'pendente (Fase 2)'));
+        $this->line('RLS forçado: '.$this->yesNo(TenancyBoot::RLS_ENFORCED, 'sim', 'não'));
+        $this->line('Proxies confiáveis: '.($config->trustsAnyProxy() ? '* (qualquer um)' : 'lista explícita'));
+
+        $violations = BootGuard::violations($config, TenancyBoot::DATA_FOUNDATION_READY, TenancyBoot::RLS_ENFORCED, $tenants, $legacy);
+        foreach ($violations as $violation) {
+            $this->warn($violation);
+        }
+
+        return $violations === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function bootstrap(): int
+    {
+        if (! Schema::hasTable('tenant')) {
+            $this->error('Rode as migrações antes (php artisan migrate).');
+
+            return self::FAILURE;
+        }
+        $slug = strtolower(trim((string) config('bpm.organization.key')));
+        $name = (string) config('bpm.organization.name');
+        if (preg_match('/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/', $slug) !== 1) {
+            $this->error('BPM_ORGANIZATION_KEY não serve como slug de tenant.');
+
+            return self::FAILURE;
+        }
+        $host = null;
+        if (($raw = (string) $this->option('host')) !== '') {
+            $host = HostNormalizer::normalize($raw);
+            if ($host === null) {
+                $this->error('Host inválido.');
+
+                return self::FAILURE;
+            }
+        }
+
+        DB::transaction(function () use ($slug, $name, $host) {
+            $tenant = Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->first();
+            if ($tenant === null) {
+                $tenant = Tenant::create(['slug' => $slug, 'name' => $name, 'status' => Tenant::STATUS_ACTIVE, 'strategy' => 'shared']);
+                AuditLogger::record('tenant.created', 'tenant', $tenant->id, ['slug' => $slug, 'legacy' => true]);
+                $this->info("Tenant legado criado: {$slug}.");
+            } else {
+                $this->line("Tenant legado já existe: {$slug}.");
+            }
+            if ($host !== null && ! $tenant->domains()->whereRaw('lower(hostname) = ?', [$host])->exists()) {
+                $hasPrimary = $tenant->domains()->where('is_primary', true)->exists();
+                $tenant->domains()->create(['hostname' => $host, 'is_primary' => ! $hasPrimary, 'status' => TenantDomain::STATUS_ACTIVE, 'verified_at' => now()]);
+                AuditLogger::record('tenant.domain_added', 'tenant', $tenant->id, ['hostname' => $host]);
+                $this->info("Domínio cadastrado: {$host}.");
+            }
+        });
+
+        return self::SUCCESS;
+    }
+
+    private function yesNo(bool $value, string $yes, string $no): string
+    {
+        return $value ? $yes : $no;
+    }
+
+    private function invalidAction(): int
+    {
+        $this->error('Ação inválida. Use: status | bootstrap.');
+
+        return self::INVALID;
+    }
+}

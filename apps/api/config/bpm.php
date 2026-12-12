@@ -108,6 +108,17 @@ return [
         'name' => env('BPM_ORGANIZATION_NAME', 'TMSA'),
     ],
 
+    // Multiempresa (roadmap docs/multi-tenancy/ROADMAP_MULTI_TENANT.md). Valores crus: o parse estrito e as guardas de boot
+    // ficam em App\Tenancy. Desligada por padrão; ligar é recusado enquanto a fundação de dados (Fase 2) não existir.
+    'tenancy' => [
+        'enabled' => env('BPM_MULTI_TENANT_ENABLED', 'false'),
+        'strategy' => env('BPM_TENANCY_STRATEGY', 'shared'),
+        'resolution_mode' => env('BPM_TENANT_RESOLUTION_MODE', 'host'),
+        'base_domain' => env('BPM_TENANT_BASE_DOMAIN', ''),
+        'legacy_key' => env('BPM_TENANT_LEGACY_KEY', ''),
+        'trusted_proxies' => env('BPM_TRUSTED_PROXIES', '*'),
+    ],
+
     'comments' => [
         'days' => (int) env('BPM_INSTANCE_COMMENT_DAYS', 30),
     ],
