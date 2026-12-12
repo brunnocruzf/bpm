@@ -1,7 +1,27 @@
 # Login com Google Workspace
 
-Guia para ligar o login do Google Workspace numa instância. Decisão e motivos: ADR-0033. Uma instância tem **um** provedor
-corporativo (Entra **ou** Google); conta local e SuperAdmin continuam disponíveis em paralelo.
+Guia para ligar o login do Google Workspace. Decisão e motivos: ADR-0033 e ADR-0034. Cada organização tem **um** provedor
+corporativo por vez (Entra **ou** Google), escolhido **na tela** em **Configurações → Autenticação — login da
+aplicação**; conta local e SuperAdmin continuam disponíveis em paralelo.
+
+## 0. Pela tela (recomendado)
+
+1. **Configurações → Autenticação — login da aplicação.** A página não vem com provedor escolhido: marque **Google
+   Workspace**.
+2. Informe o **ID do cliente** e os **domínios do Workspace** (veja o passo 1 abaixo para criar o cliente) e salve.
+   A tela mostra a origem exata a autorizar no Google Cloud.
+3. **Validar descoberta** (o servidor fala com o Google) e **Teste de login**: entre com uma conta do domínio pelo botão
+   do Google que aparece na própria tela. Só então **Ativar configuração**.
+4. Clique em **Usar Google Workspace**. O Google vira o provedor da organização na hora, sem editar `.env` nem
+   reiniciar. Se você está logado pelo Entra, o BPM cadastra seu e-mail como conta Google com os mesmos papéis para você
+   não perder o acesso (se seu e-mail não for de um domínio permitido, a troca é recusada: faça com conta local ou
+   SuperAdmin).
+5. **Voltar ao Entra:** na mesma página escolha Microsoft Entra ID (precisa estar validado e ativado) e **Usar**. Para
+   editar a configuração do Google em uso, escolha antes outro provedor.
+
+Quem decide é o servidor: a tela só guarda parâmetros públicos, e a escolha só é aceita para um provedor pronto.
+Os passos 2 e 3 abaixo (`.env`, cadastro por comando) continuam valendo como **padrão do ambiente** enquanto nada foi
+escolhido na tela.
 
 ## 1. Google Cloud (uma vez)
 
@@ -12,7 +32,9 @@ corporativo (Entra **ou** Google); conta local e SuperAdmin continuam disponíve
    `email` e `profile`.
 4. Copie o **ID do cliente** (`…apps.googleusercontent.com`). Ele é público; **não existe client secret** neste fluxo.
 
-## 2. Ambiente (`.env` da instância)
+## 2. Ambiente (`.env`): só o padrão
+
+Opcional. Valem apenas enquanto a organização não escolheu nada na tela; a escolha da tela vence o ambiente.
 
 ```dotenv
 BPM_IDENTITY_PROVIDER=google
@@ -58,10 +80,11 @@ Recusas ficam em **Auditoria → Identidade e acesso** (`auth.login_failed`, com
 
 ## 5. Provedor inativo
 
-Com `BPM_IDENTITY_PROVIDER=google`: o access token do Entra é recusado, `/public/auth-config` não traz parâmetros do MSAL
-e as rotas de Configurações do Entra respondem 404. Para voltar ao Entra, defina `BPM_IDENTITY_PROVIDER=entra` (padrão).
-**Trocar de provedor numa base já em uso** exige reconciliação revisada por um administrador; não há casamento
-automático por e-mail.
+Com o Google em uso: o access token do Entra é recusado, `/public/auth-config` não traz parâmetros do MSAL, a importação
+do Entra (`/admin/entra/*` e o agendador) não roda e responde 404. **As telas de Configurações dos dois provedores
+continuam abertas**: é nelas que se prepara o provedor novo e se volta ao anterior (ADR-0034). Para voltar ao Entra,
+escolha-o na tela (ou, sem escolha gravada, `BPM_IDENTITY_PROVIDER=entra`). **Trocar de provedor numa base já em uso**
+exige reconciliação revisada por um administrador; não há casamento automático por e-mail.
 
 ## 6. Segurança, em resumo
 
@@ -73,5 +96,5 @@ automático por e-mail.
 
 ## 7. Ainda não existe
 
-Importação de usuários/grupos do Google, tela de configuração do login, foto/gestor/matrícula e alertas de credencial
-estão no roadmap (ADR-0033, "Fora desta entrega").
+Importação de usuários/grupos do Google, foto/gestor/matrícula e alertas de credencial estão no roadmap (ADR-0033,
+"Fora desta entrega"). Em **Autenticação — usuários e grupos** o Google mostra que o acesso é por cadastro.

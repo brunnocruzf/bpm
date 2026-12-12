@@ -30,6 +30,8 @@ use App\Settings\Types\DirectorySyncSettings;
 use App\Settings\Types\EmailSettings;
 use App\Settings\Types\EntraAuthSettings;
 use App\Settings\Types\FormPackagesSettings;
+use App\Settings\Types\GoogleAuthSettings;
+use App\Settings\Types\IdentityProviderSettings;
 use App\Settings\Types\PublishingSettings;
 use App\Settings\Types\ReportSettings;
 use App\Settings\Types\TeamsSettings;
@@ -54,6 +56,8 @@ class SettingsController extends ApiController
         'branding' => BrandingSettings::class,
         'entra/auth' => EntraAuthSettings::class,
         'entra/directory-sync' => DirectorySyncSettings::class,
+        'identity/provider' => IdentityProviderSettings::class,
+        'google/auth' => GoogleAuthSettings::class,
         'email' => EmailSettings::class,
         'audit-retention' => AuditRetentionSettings::class,
         'reports' => ReportSettings::class,

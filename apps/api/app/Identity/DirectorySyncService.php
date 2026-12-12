@@ -4,6 +4,7 @@ namespace App\Identity;
 
 use App\Audit\AuditContext;
 use App\Audit\AuditDiff;
+use App\Auth\AuthMethods;
 use App\Identity\Graph\GraphClient;
 use App\Identity\Graph\GraphException;
 use App\Identity\Graph\HttpGraphClient;
@@ -981,6 +982,10 @@ class DirectorySyncService
     /** Chamado pelo agendador: dispara se a periodicidade venceu. */
     public function runIfDue(): ?DirectorySyncRun
     {
+        // a importação do Entra só roda enquanto o Entra é o provedor da organização (ADR-0034)
+        if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
+            return null;
+        }
         $cfg = $this->config();
         if (! $cfg['enabled'] || (int) $cfg['scheduleMinutes'] <= 0 || $this->type()->missing($cfg)) {
             return null;

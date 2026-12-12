@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Admin\AiAgentSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AuditController;
+use App\Http\Controllers\Api\V1\Admin\AuthProviderController;
 use App\Http\Controllers\Api\V1\Admin\BackupController;
 use App\Http\Controllers\Api\V1\Admin\CatalogAreaController;
 use App\Http\Controllers\Api\V1\Admin\DecisionTableController;
@@ -351,8 +352,14 @@ Route::prefix('v1')->group(function () {
         Route::patch('admin/catalog/areas/{area}', [CatalogAreaController::class, 'update']);
 
         // Configurações (settings.manage). Segredos são somente escrita.
-        Route::prefix('admin/settings')->middleware(RequireIdentityProvider::class)->group(function () {
-            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
+        Route::prefix('admin/settings')->group(function () {
+            $slug = 'branding|entra/auth|entra/directory-sync|identity/provider|google/auth|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
+            // Autenticação (ADR-0034): escolha do provedor (só aceita provedor validado e ativado) e login Google
+            Route::put('identity/provider', [AuthProviderController::class, 'updateProvider'])->middleware('throttle:10,1');
+            Route::post('google/auth/validate', [AuthProviderController::class, 'validateGoogle'])->middleware('throttle:10,1');
+            Route::post('google/auth/token-test', [AuthProviderController::class, 'googleTokenTest'])->middleware('throttle:10,1');
+            Route::post('google/auth/activate', [AuthProviderController::class, 'activateGoogle']);
+            Route::post('google/auth/deactivate', [AuthProviderController::class, 'deactivateGoogle']);
             Route::get('/', [SettingsController::class, 'index']);
             Route::post('branding/assets', [SettingsController::class, 'uploadAsset'])->middleware('throttle:20,1');
             Route::get('branding/assets/{id}', [SettingsController::class, 'previewAsset'])->whereUuid('id');

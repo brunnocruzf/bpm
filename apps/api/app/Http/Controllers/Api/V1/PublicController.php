@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Auth\AuthMethods;
 use App\Auth\EntraAuthConfig;
+use App\Auth\GoogleAuthConfig;
 use App\Branding\Contrast;
 use App\Http\Controllers\Controller;
 use App\Models\BrandingAsset;
@@ -84,7 +85,7 @@ class PublicController extends Controller
             'source' => $entra ? $config->source() : null,
             'entra' => $entra ? $config->spaConfig() : null,
             // parâmetros públicos do Google Identity Services (client ID não é segredo); hd só quando há um domínio
-            'google' => AuthMethods::googleEnabled() ? ['clientId' => (string) config('bpm.auth.google.client_id'), 'hostedDomain' => count($domains) === 1 ? $domains[0] : null] : null,
+            'google' => AuthMethods::googleEnabled() ? ['clientId' => GoogleAuthConfig::effective()['client_id'], 'hostedDomain' => count($domains) === 1 ? $domains[0] : null] : null,
             'demoInstance' => AuthMethods::demoInstance(),
             'methods' => [
                 'entra' => AuthMethods::entraEnabled($config),

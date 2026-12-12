@@ -25,15 +25,25 @@ class GoogleIdTokenValidator
     private const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
     /**
+     * @param  array{client_id:string,allowed_domains:list<string>}|null  $candidate  configuração candidata (teste de login
+     *                                                                                antes de ativar); sem ela vale a efetiva, e só se o Google for o provedor
      * @return array{sub:string,email:string,name:string,hd:string,picture:?string} claims validadas
      *
      * @throws GoogleTokenException
      */
-    public function validate(string $jwt): array
+    public function validate(string $jwt, ?array $candidate = null): array
     {
-        $clientId = trim((string) config('bpm.auth.google.client_id', ''));
-        $domains = AuthMethods::googleAllowedDomains();
-        if (! AuthMethods::googleEnabled() || $clientId === '' || $domains === []) {
+        if ($candidate === null) {
+            $effective = GoogleAuthConfig::effective();
+            $clientId = $effective['client_id'];
+            $domains = $effective['allowed_domains'];
+            $enabled = AuthMethods::googleEnabled();
+        } else {
+            $clientId = trim($candidate['client_id']);
+            $domains = $candidate['allowed_domains'];
+            $enabled = true;
+        }
+        if (! $enabled || $clientId === '' || $domains === []) {
             throw new GoogleTokenException('not_configured', 'Login Google não configurado nesta instância.');
         }
 

@@ -149,12 +149,12 @@ export const auth = {
     const runtime = cfg?.entra ?? null
     if (!hasEntraConfig(runtime)) {
       authState.entraError = authState.methods.entra
-        ? 'Login Microsoft sem parâmetros do aplicativo (client ID/tenant). Ative a configuração em Configurações → Entra ID.'
+        ? 'Login Microsoft sem parâmetros do aplicativo (client ID/tenant). Ative a configuração em Configurações → Autenticação.'
         : 'Login Microsoft ainda não configurado neste ambiente.'
       return
     }
     try {
-      // configuração pública ativada em Configurações → Entra ID (fallback: variáveis do build)
+      // configuração pública ativada em Configurações → Autenticação (fallback: variáveis do build)
       if (await (await loadMsal()).initMsal(runtime)) {
         await switchTo('entra')
         sessionStorage.setItem(METHOD_KEY, 'entra')
@@ -261,7 +261,7 @@ export const auth = {
     clearLocal()
   },
 
-  /** Teste de login da configuração candidata (Configurações → Entra ID). Funciona em qualquer método. */
+  /** Teste de login da configuração candidata (Configurações → Autenticação). Funciona em qualquer método. */
   async testLogin(candidate: import('./msal').SpaAuthConfig): Promise<string> {
     return (await loadMsal()).testLogin(candidate)
   },

@@ -3,7 +3,9 @@
 namespace App\Settings;
 
 use App\Audit\AuditDiff;
+use App\Auth\AuthMethods;
 use App\Auth\EntraAuthConfig;
+use App\Auth\GoogleAuthConfig;
 use App\Flow\CatalogAreas;
 use App\Models\AppSetting;
 use App\Models\AppSettingRevision;
@@ -11,6 +13,8 @@ use App\Models\SettingValidation;
 use App\Models\User;
 use App\Settings\Types\CategoriesSettings;
 use App\Settings\Types\EntraAuthSettings;
+use App\Settings\Types\GoogleAuthSettings;
+use App\Settings\Types\IdentityProviderSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
@@ -157,6 +161,12 @@ class SettingsRepository
         Cache::forget(TenantCache::prefix().'bpm:setting:'.$type->key());
         if ($type instanceof EntraAuthSettings) {
             EntraAuthConfig::forget();
+        }
+        if ($type instanceof GoogleAuthSettings) {
+            GoogleAuthConfig::forget();
+        }
+        if ($type instanceof IdentityProviderSettings) {
+            AuthMethods::forgetProvider();
         }
     }
 }

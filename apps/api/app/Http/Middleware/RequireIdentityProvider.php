@@ -9,18 +9,18 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Fecha no SERVIDOR as rotas do provedor de identidade que não é o desta instância (ADR-0033): esconder o item no menu
- * não basta, o SPA nunca é a autoridade. Responde 404 (a rota "não existe" nesta instância).
+ * Fecha no SERVIDOR as rotas OPERACIONAIS de um provedor que não é o da organização (ADR-0033/0034): a importação de
+ * usuários e grupos do Entra, por exemplo, não existe enquanto o provedor é o Google. Responde 404.
  *
- *  - `RequireIdentityProvider::class.':entra'` exige esse provedor;
- *  - sem parâmetro, olha o caminho: tudo sob `admin/settings/entra/` e `admin/settings/logs/entra` exige o Entra.
+ * Só vale para rotas operacionais. As telas de Configurações → Autenticação dos DOIS provedores ficam sempre abertas
+ * (settings.manage): é nelas que o administrador prepara, valida e ativa um provedor antes de escolhê-lo.
+ * Uso: `RequireIdentityProvider::class.':entra'`.
  */
 class RequireIdentityProvider
 {
     public function handle(Request $request, Closure $next, ?string $provider = null): Response
     {
-        $required = $provider ?? ($request->is('api/v1/admin/settings/entra/*', 'api/v1/admin/settings/logs/entra') ? AuthMethods::ENTRA : null);
-        if ($required !== null && AuthMethods::identityProvider() !== $required) {
+        if ($provider !== null && AuthMethods::identityProvider() !== $provider) {
             throw ApiProblem::notFound();
         }
 
