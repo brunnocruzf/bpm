@@ -10,6 +10,7 @@ use App\Tenancy\BootGuard;
 use App\Tenancy\HostNormalizer;
 use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantTables;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Schema;
 class TenancyCommand extends Command
 {
     protected $signature = 'bpm:tenancy
-        {action=status : status | bootstrap}
+        {action=status : status | bootstrap | reconcile}
         {--host= : Domínio primário do tenant legado (bootstrap)}';
 
     protected $description = 'Estado da multiempresa e cadastro do tenant legado (não liga a multiempresa)';
@@ -34,6 +35,7 @@ class TenancyCommand extends Command
         return match ((string) $this->argument('action')) {
             'status' => $this->status(),
             'bootstrap' => AuditContext::as(self::ACTOR, fn () => $this->bootstrap()),
+            'reconcile' => $this->reconcile(),
             default => $this->invalidAction(),
         };
     }
@@ -104,6 +106,37 @@ class TenancyCommand extends Command
         return self::SUCCESS;
     }
 
+    /** Relatório de reconciliação (roadmap, passo 4): por tabela de negócio, linhas totais, sem tenant e com tenant inexistente. */
+    private function reconcile(): int
+    {
+        if (! Schema::hasTable('tenant')) {
+            $this->error('Rode as migrações antes (php artisan migrate).');
+
+            return self::FAILURE;
+        }
+        $bad = 0;
+        $total = 0;
+        foreach (TenantTables::owned() as $table) {
+            if (! Schema::hasColumn($table, 'tenant_id')) {
+                $this->warn("{$table}: sem tenant_id");
+                $bad++;
+
+                continue;
+            }
+            $rows = DB::table($table)->count();
+            $null = DB::table($table)->whereNull('tenant_id')->count();
+            $orphan = DB::table($table)->whereNotNull('tenant_id')->whereNotIn('tenant_id', DB::table('tenant')->select('id'))->count();
+            $total += $rows;
+            if ($null > 0 || $orphan > 0) {
+                $this->warn("{$table}: {$rows} linhas, {$null} sem tenant, {$orphan} com tenant inexistente");
+                $bad++;
+            }
+        }
+        $this->line(count(TenantTables::owned()).' tabelas de negócio, '.$total.' linhas, '.$bad.' com problema.');
+
+        return $bad === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
     private function yesNo(bool $value, string $yes, string $no): string
     {
         return $value ? $yes : $no;
@@ -111,7 +144,7 @@ class TenancyCommand extends Command
 
     private function invalidAction(): int
     {
-        $this->error('Ação inválida. Use: status | bootstrap.');
+        $this->error('Ação inválida. Use: status | bootstrap | reconcile.');
 
         return self::INVALID;
     }

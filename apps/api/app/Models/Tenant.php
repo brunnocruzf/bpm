@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Tenant técnico (roadmap multi-tenant). O id (UUID v7) é a ÚNICA chave de isolamento: imutável e nunca reciclado.
  * O slug é só leitura humana e subdomínio (mutável) e jamais chave de isolamento. Não confundir com
- * directory_group.tenant_id e users.entra_tid, que são o tenant EXTERNO do Entra.
+ * directory_group.entra_tenant_id e users.entra_tid, que são o tenant EXTERNO do Entra.
  *
  * @property string $id
  * @property string $slug

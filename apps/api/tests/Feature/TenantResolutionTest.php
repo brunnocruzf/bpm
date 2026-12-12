@@ -147,7 +147,8 @@ class TenantResolutionTest extends TestCase
 
         $this->assertSame(1, Tenant::count());
         $this->assertSame(['bpm.tmsa.ind.br'], TenantDomain::pluck('hostname')->all());
-        $this->assertSame(1, AuditEvent::where('action', 'tenant.created')->count());
+        // a migração tenant_id já criou o tenant legado da organização: o bootstrap só acrescenta o domínio
+        $this->assertSame(0, AuditEvent::where('action', 'tenant.created')->count());
         $this->assertSame(1, AuditEvent::where('action', 'tenant.domain_added')->count());
     }
 
