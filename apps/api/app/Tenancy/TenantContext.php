@@ -37,6 +37,26 @@ final class TenantContext
         return (string) $this->tenant()->getKey();
     }
 
+    /** Troca o contexto (job ou comando por tenant) e devolve o anterior para ser restaurado. Uso interno de filas e do agendador. */
+    public function swap(?Tenant $tenant): ?Tenant
+    {
+        $previous = $this->tenant;
+        $this->tenant = $tenant;
+
+        return $previous;
+    }
+
+    /** Executa $callback com o contexto ligado a $tenant e restaura o anterior (mesmo em exceção). */
+    public function runAs(Tenant $tenant, callable $callback): mixed
+    {
+        $previous = $this->swap($tenant);
+        try {
+            return $callback();
+        } finally {
+            $this->swap($previous);
+        }
+    }
+
     /** Limpa ao final da requisição/job (middleware terminável e JobProcessed). */
     public function clear(): void
     {

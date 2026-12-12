@@ -25,6 +25,7 @@ use App\Settings\SecretStore;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\IntegrationErrors;
+use App\Tenancy\TenantCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -110,7 +111,7 @@ class IntegrationCatalogController extends ApiController
             throw new ApiProblem(422, 'Documento OpenAPI indisponível', $e->getMessage(), $e->reason, [], ['explain' => IntegrationErrors::explain($e->reason, 'rest')]);
         }
         $previewId = (string) Str::uuid();
-        Cache::put('bpm:openapi-preview:'.$previewId, base64_encode((string) gzcompress((string) json_encode(['doc' => $parsed['doc'], 'hash' => $parsed['hash'], 'connection' => $c->id]), 6)), now()->addMinutes(30));
+        Cache::put(TenantCache::prefix().'bpm:openapi-preview:'.$previewId, base64_encode((string) gzcompress((string) json_encode(['doc' => $parsed['doc'], 'hash' => $parsed['hash'], 'connection' => $c->id]), 6)), now()->addMinutes(30));
 
         return response()->json(['previewId' => $previewId, 'bytes' => $parsed['bytes'], 'sameAsImported' => $parsed['hash'] === $c->openapi_hash, ...$importer->preview($parsed['doc'], $c)]);
     }
@@ -120,13 +121,13 @@ class IntegrationCatalogController extends ApiController
         Gate::authorize(Permissions::SETTINGS_MANAGE);
         $c = $this->connection($id);
         $data = $request->validate(['previewId' => ['required', 'uuid'], 'operations' => ['array'], 'operations.*' => ['string', 'max:320'], 'keys' => ['array']]);
-        $raw = Cache::get('bpm:openapi-preview:'.$data['previewId']);
+        $raw = Cache::get(TenantCache::prefix().'bpm:openapi-preview:'.$data['previewId']);
         $cached = is_string($raw) ? json_decode((string) gzuncompress((string) base64_decode($raw)), true) : null;
         if (! is_array($cached) || ($cached['connection'] ?? null) !== $c->id) {
             throw ApiProblem::conflict('A prévia expirou (30 min). Gere a prévia novamente.', 'preview_expired');
         }
         $result = $importer->apply((array) $cached['doc'], (string) $cached['hash'], $c, array_values((array) ($data['operations'] ?? [])), array_map('strval', (array) ($data['keys'] ?? [])), $this->user());
-        Cache::forget('bpm:openapi-preview:'.$data['previewId']);
+        Cache::forget(TenantCache::prefix().'bpm:openapi-preview:'.$data['previewId']);
 
         return response()->json($result);
     }
@@ -906,7 +907,7 @@ class IntegrationCatalogController extends ApiController
     /** @return array<string,mixed> */
     private function presentConnection(IntegrationConnection $c): array
     {
-        $policy = Cache::remember('bpm:integration-policy:v2:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
+        $policy = Cache::remember(TenantCache::prefix().'bpm:integration-policy:v2:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
             try {
                 return ['ok' => true, 'message' => null, 'via' => TargetPolicy::assertAllowed($c->base_url, connection: true)];
             } catch (IntegrationUnavailable $e) {

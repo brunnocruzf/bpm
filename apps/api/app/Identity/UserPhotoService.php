@@ -8,6 +8,7 @@ use App\Jobs\RefreshUserPhoto;
 use App\Models\User;
 use App\Models\UserPhoto;
 use App\Support\Masker;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -84,7 +85,7 @@ class UserPhotoService
             if (! $force && $checked && now()->parse($checked)->gt(now()->subHours((int) config('bpm.directory.photos.login_check_hours', 1)))) {
                 return false;
             }
-            if (! Cache::add('bpm:photo-refresh:'.$user->id, 1, 600)) {
+            if (! Cache::add(TenantCache::prefix().'bpm:photo-refresh:'.$user->id, 1, 600)) {
                 return false;
             }
             RefreshUserPhoto::dispatch($user->id)->onQueue('directory');
@@ -108,7 +109,7 @@ class UserPhotoService
         if (! $this->enabled($cfg) || ! $this->eligible($user, $cfg)) {
             return self::SKIPPED;
         }
-        $lock = Cache::lock('bpm:user-photo:'.$user->id, 120);
+        $lock = Cache::lock(TenantCache::prefix().'bpm:user-photo:'.$user->id, 120);
         if (! $lock->get()) {
             return self::SKIPPED;
         }
