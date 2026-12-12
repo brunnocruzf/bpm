@@ -508,7 +508,7 @@ class DirectorySyncService
 
         $affected = [];
         DB::transaction(function () use ($tenant, $selected, $adds, $removals, $memberSets, $removedGroups, $seenGroups, $full, &$affected, &$known) {
-            $groupIds = DirectoryGroup::where('tenant_id', $tenant)->when($selected !== null, fn ($q) => $q->whereIn('object_id', $selected))->pluck('id', 'object_id')->all();
+            $groupIds = DirectoryGroup::where('entra_tenant_id', $tenant)->when($selected !== null, fn ($q) => $q->whereIn('object_id', $selected))->pluck('id', 'object_id')->all();
             foreach ($adds as $goid => $members) {
                 foreach (array_keys($members) as $uoid) {
                     if (! isset($groupIds[$goid], $known[$uoid])) {
@@ -566,7 +566,7 @@ class DirectorySyncService
                 // todo o diretório: grupo importado que não veio na carga completa foi excluído no Entra
                 // (os vínculos dele já entram em $byAbsence e passam pela trava)
                 $absentGroups = $selected === null
-                    ? array_values(array_diff(DirectoryGroup::where('tenant_id', $tenant)->whereNull('removed_at')->pluck('object_id')->all(), array_keys($seenGroups), $removedGroups))
+                    ? array_values(array_diff(DirectoryGroup::where('entra_tenant_id', $tenant)->whereNull('removed_at')->pluck('object_id')->all(), array_keys($seenGroups), $removedGroups))
                     : [];
                 if ($this->exceedsThreshold(count($byAbsence), $active) || $this->exceedsThreshold(count($absentGroups), count($groupIds))) {
                     $this->s['blocked'] = 'Remoção de '.count($byAbsence)." de $active vínculos".($absentGroups ? ' e '.count($absentGroups).' de '.count($groupIds).' grupos' : '').' ultrapassa a trava de segurança; nada foi removido por ausência.';
@@ -623,7 +623,7 @@ class DirectorySyncService
 
     private function upsertGroup(string $tenant, string $oid, array $g): void
     {
-        $group = DirectoryGroup::firstOrNew(['tenant_id' => $tenant, 'object_id' => $oid]);
+        $group = DirectoryGroup::firstOrNew(['entra_tenant_id' => $tenant, 'object_id' => $oid]);
         $isNew = ! $group->exists;
         foreach (['displayName' => 'display_name', 'mail' => 'mail', 'description' => 'description', 'securityEnabled' => 'security_enabled'] as $src => $col) {
             if (array_key_exists($src, $g)) {
