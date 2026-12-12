@@ -8,6 +8,7 @@ use App\Identity\UserPhotoService;
 use App\Models\BpmGroup;
 use App\Models\User;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantCache;
 use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\SignatureInvalidException;
@@ -71,7 +72,7 @@ class TokenUserResolver
 
         // is_active pode ser null num usuário recém-criado (default do banco não carregado): só bloqueia se false.
         if ($user->is_active === false) {
-            if (Cache::add('bpm:login-blocked:'.$user->id, 1, 3600)) {
+            if (Cache::add(TenantCache::prefix().'bpm:login-blocked:'.$user->id, 1, 3600)) {
                 AuditLogger::record('auth.login_blocked', 'user', $user->id, ['reason' => $user->disabled_reason ?? 'inactive'], null, $user, outcome: 'blocked', context: ['object_name' => $user->name]);
             }
 

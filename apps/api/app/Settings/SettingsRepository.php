@@ -14,6 +14,7 @@ use App\Settings\Types\EntraAuthSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -36,7 +37,7 @@ class SettingsRepository
             return array_replace($type->defaults(), $this->get($type->key())->value ?? []);
         }
 
-        return Cache::remember('bpm:setting:'.$type->key(), 30, fn () => array_replace_recursive($type->defaults(), $this->get($type->key())->value ?? []));
+        return Cache::remember(TenantCache::prefix().'bpm:setting:'.$type->key(), 30, fn () => array_replace_recursive($type->defaults(), $this->get($type->key())->value ?? []));
     }
 
     /** @param array<string,mixed> $input */
@@ -153,7 +154,7 @@ class SettingsRepository
 
     public function forget(SettingType $type): void
     {
-        Cache::forget('bpm:setting:'.$type->key());
+        Cache::forget(TenantCache::prefix().'bpm:setting:'.$type->key());
         if ($type instanceof EntraAuthSettings) {
             EntraAuthConfig::forget();
         }

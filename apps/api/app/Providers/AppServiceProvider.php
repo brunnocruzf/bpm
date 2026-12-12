@@ -14,6 +14,7 @@ use App\Policies\ReportJobPolicy;
 use App\Storage\Azure\AzureBlobAdapter;
 use App\Storage\Azure\AzureBlobClient;
 use App\Tenancy\TenancyBoot;
+use App\Tenancy\TenancyQueue;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -45,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Multiempresa: parse estrito da chave e guardas de boot (recusa iniciar em configuração insegura).
         TenancyBoot::run();
+        TenancyQueue::register();
 
         // Guard "bpm-token": Entra ID (JWT/JWKS) ou stub dev, conforme BPM_AUTH_DRIVER.
         Auth::viaRequest('bpm-token', fn (Request $request) => app(TokenUserResolver::class)($request));

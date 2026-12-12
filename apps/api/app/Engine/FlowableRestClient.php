@@ -4,6 +4,8 @@ namespace App\Engine;
 
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -21,7 +23,7 @@ class FlowableRestClient
         // deploymentName precisa ir na query string (campo multipart é ignorado pelo Flowable 7.2);
         // é a chave usada na reconciliação do deploy.
         $response = $this->send(fn () => $this->http()
-            ->withQueryParameters(['deploymentName' => $deploymentName])
+            ->withQueryParameters($this->withTenant(['deploymentName' => $deploymentName]))
             ->attach('file', $xml, $fileName, ['Content-Type' => 'text/xml'])
             ->post('service/repository/deployments'));
         $this->assertOk($response, 'deploy');
@@ -33,7 +35,7 @@ class FlowableRestClient
     /** @return array{deploymentId:string,definitionId:string}|null */
     public function findDeploymentByName(string $deploymentName): ?array
     {
-        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', ['name' => $deploymentName]));
+        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', $this->withTenant(['name' => $deploymentName])));
         $this->assertOk($response, 'deployments');
         $id = $response->json('data.0.id');
 
@@ -77,12 +79,12 @@ class FlowableRestClient
     /** @return array{id:string,ended:bool}|null */
     public function findProcessByBusinessKey(string $businessKey): ?array
     {
-        $runtime = $this->send(fn () => $this->http()->get('service/runtime/process-instances', ['businessKey' => $businessKey]));
+        $runtime = $this->send(fn () => $this->http()->get('service/runtime/process-instances', $this->withTenant(['businessKey' => $businessKey])));
         $this->assertOk($runtime, 'process-instances');
         if ($id = $runtime->json('data.0.id')) {
             return ['id' => (string) $id, 'ended' => false];
         }
-        $history = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', ['businessKey' => $businessKey]));
+        $history = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', $this->withTenant(['businessKey' => $businessKey])));
         $this->assertOk($history, 'historic-process-instances');
         if ($id = $history->json('data.0.id')) {
             return ['id' => (string) $id, 'ended' => $history->json('data.0.endTime') !== null];
@@ -94,7 +96,7 @@ class FlowableRestClient
     /** @return list<array<string,mixed>> */
     public function activeTasks(string $processInstanceId): array
     {
-        $response = $this->send(fn () => $this->http()->get('service/runtime/tasks', ['processInstanceId' => $processInstanceId, 'size' => 500]));
+        $response = $this->send(fn () => $this->http()->get('service/runtime/tasks', $this->withTenant(['processInstanceId' => $processInstanceId, 'size' => 500])));
         $this->assertOk($response, 'tasks');
 
         return array_values((array) $response->json('data', []));
@@ -109,7 +111,7 @@ class FlowableRestClient
         }
         $this->assertOk($response, 'task');
 
-        return $response->json();
+        return $this->ownedByTenant($response->json());
     }
 
     /** @return array<string,mixed>|null */
@@ -121,7 +123,7 @@ class FlowableRestClient
         }
         $this->assertOk($response, 'historic-task');
 
-        return $response->json();
+        return $this->ownedByTenant($response->json());
     }
 
     public function assignTask(string $taskId, string $assignee): bool
@@ -212,7 +214,7 @@ class FlowableRestClient
     {
         $response = $this->send(fn () => $this->http()->post('external-job-api/acquire/jobs', [
             'topic' => $topic, 'lockDuration' => $lockDuration, 'numberOfTasks' => $count, 'workerId' => $workerId,
-        ]));
+        ] + ($this->tenantId() !== null ? ['tenantId' => $this->tenantId()] : [])));
         $this->assertOk($response, 'acquire-jobs');
 
         return array_values((array) $response->json());
@@ -279,7 +281,7 @@ class FlowableRestClient
     public function externalJobs(string $topic): array
     {
         try {
-            return array_values((array) $this->http()->get('external-job-api/jobs', ['topic' => $topic, 'size' => 200])->json('data', []));
+            return array_values((array) $this->http()->get('external-job-api/jobs', $this->withTenant(['topic' => $topic, 'size' => 200]))->json('data', []));
         } catch (\Throwable) {
             return [];
         }
@@ -313,6 +315,40 @@ class FlowableRestClient
         }
 
         return $out;
+    }
+
+    /**
+     * Tenant do contexto quando a multiempresa está ligada (null desligada: comportamento de sempre). Sem contexto falha: nenhuma
+     * chamada ao engine sai sem tenant. O tenantId do Flowable é só um atributo de dado, não uma fronteira: por isso todo filtro
+     * leva o tenant e o REST nunca é exposto ao navegador (roadmap, seção 9).
+     */
+    private function tenantId(): ?string
+    {
+        return TenancyConfig::fromConfig()->enabled ? app(TenantContext::class)->id() : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function withTenant(array $params): array
+    {
+        $tenant = $this->tenantId();
+
+        return $tenant === null ? $params : $params + ['tenantId' => $tenant];
+    }
+
+    /**
+     * Tarefa de outro tenant (ou sem tenant) é tratada como inexistente.
+     *
+     * @param  array<string, mixed>|null  $payload
+     * @return array<string, mixed>|null
+     */
+    private function ownedByTenant(?array $payload): ?array
+    {
+        $tenant = $this->tenantId();
+
+        return $tenant === null || ($payload !== null && ($payload['tenantId'] ?? null) === $tenant) ? $payload : null;
     }
 
     private function definitionForDeployment(string $deploymentId): string

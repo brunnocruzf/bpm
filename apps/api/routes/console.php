@@ -37,6 +37,7 @@ use App\Storage\AttachmentStorage;
 use App\Storage\Azure\AzureBlobClient;
 use App\Support\AuditLogger;
 use App\Support\Masker;
+use App\Tenancy\TenantSchedule;
 use App\Tour\TourExampleService;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Support\Facades\Artisan;
@@ -396,9 +397,9 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
     $this->info('Estado atual: '.app(RuntimeState::class)->mode());
 })->purpose('Retoma pelo diário uma restauração interrompida');
 
-Schedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 // Cadastro de uma conta do Google Workspace (ADR-0033). O Google não entrega papéis nem grupos: a pessoa só entra se já
 // tiver conta aqui (ou se BPM_GOOGLE_AUTO_PROVISION estiver ligado). Concessões além dos papéis padrão: telas de administração.
 Artisan::command('bpm:google-user {email : E-mail do Workspace} {--name= : Nome (opcional; vem do Google no primeiro acesso)}', function () {
@@ -427,20 +428,20 @@ Artisan::command('bpm:google-user {email : E-mail do Workspace} {--name= : Nome 
     $this->info("Conta cadastrada: {$email}. O vínculo com a conta Google acontece no primeiro acesso.");
 })->purpose('Cadastra uma conta do Google Workspace para o login Google (D4: quem não está cadastrado não entra)');
 
-Schedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:cleanup-orphans')->hourly()->onOneServer();
-Schedule::command('bpm:attachments-rescan')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:directory-photos')->hourly()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();
-Schedule::command('bpm:reports-schedule')->everyMinute()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
-Schedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:tour-cleanup')->dailyAt('03:55')->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:cleanup-orphans')->hourly()->onOneServer();
+TenantSchedule::command('bpm:attachments-rescan')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:directory-photos')->hourly()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:directory-sync')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:reports-expire')->everyFifteenMinutes()->onOneServer();
+TenantSchedule::command('bpm:reports-schedule')->everyMinute()->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:draft-locks-expire')->everyMinute()->onOneServer();
+TenantSchedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:tour-cleanup')->dailyAt('03:55')->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();
