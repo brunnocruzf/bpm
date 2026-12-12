@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\TenantDomain;
 use App\Support\AuditLogger;
 use App\Tenancy\BootGuard;
+use App\Tenancy\FlowableRedeploy;
 use App\Tenancy\HostNormalizer;
 use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyConfig;
@@ -23,8 +24,9 @@ use Illuminate\Support\Facades\Schema;
 class TenancyCommand extends Command
 {
     protected $signature = 'bpm:tenancy
-        {action=status : status | bootstrap | reconcile}
-        {--host= : Domínio primário do tenant legado (bootstrap)}';
+        {action=status : status | bootstrap | reconcile | flowable-redeploy}
+        {--host= : Domínio primário do tenant legado (bootstrap)}
+        {--apply : flowable-redeploy: executa de verdade (sem isto só mostra o plano)}';
 
     protected $description = 'Estado da multiempresa e cadastro do tenant legado (não liga a multiempresa)';
 
@@ -36,6 +38,7 @@ class TenancyCommand extends Command
             'status' => $this->status(),
             'bootstrap' => AuditContext::as(self::ACTOR, fn () => $this->bootstrap()),
             'reconcile' => $this->reconcile(),
+            'flowable-redeploy' => AuditContext::as(self::ACTOR, fn () => $this->flowableRedeploy()),
             default => $this->invalidAction(),
         };
     }
@@ -137,6 +140,28 @@ class TenancyCommand extends Command
         return $bad === 0 ? self::SUCCESS : self::FAILURE;
     }
 
+    /** D6: reimplanta com o tenantId as definições ativas do tenant legado. Sem --apply só mostra o plano. */
+    private function flowableRedeploy(): int
+    {
+        $slug = strtolower(trim((string) config('bpm.organization.key')));
+        $tenant = Schema::hasTable('tenant') ? Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->first() : null;
+        if ($tenant === null) {
+            $this->error('Tenant legado não encontrado (rode a migração e bpm:tenancy bootstrap).');
+
+            return self::FAILURE;
+        }
+        $service = app(FlowableRedeploy::class);
+        $apply = (bool) $this->option('apply');
+        $rows = $apply ? $service->apply($tenant) : $service->plan($tenant);
+        foreach ($rows as $row) {
+            $this->line(sprintf('%-40s v%-3s %-20s em andamento: %d%s', $row['catalogKey'], $row['version'], $row['state'], $row['runningInstances'], isset($row['result']) ? '  → '.$row['result'] : ''));
+        }
+        $failed = count(array_filter($rows, fn ($r) => ($r['result'] ?? null) === 'failed'));
+        $this->line(count($rows).' definição(ões) ativa(s) '.($apply ? 'processada(s)' : 'no plano (nada foi alterado; use --apply)').($failed > 0 ? ", {$failed} falhou" : '').'.');
+
+        return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
     private function yesNo(bool $value, string $yes, string $no): string
     {
         return $value ? $yes : $no;
@@ -144,7 +169,7 @@ class TenancyCommand extends Command
 
     private function invalidAction(): int
     {
-        $this->error('Ação inválida. Use: status | bootstrap | reconcile.');
+        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy.');
 
         return self::INVALID;
     }
