@@ -986,7 +986,7 @@ final class AiProposalValidator
         $condition = null;
         if (! empty($op['condition'])) {
             if ($from['type'] !== 'exclusive_gateway') {
-                throw new AiProposalRejected('invalid', 'Só uma decisão pode ter condição nas saídas.');
+                throw new AiProposalRejected('invalid', 'Condições em rotas só saem de uma decisão. "'.$from['name'].'" é do tipo "'.$from['type'].'", não uma decisão.');
             }
             try {
                 $condition = ConditionCompiler::normalize($op['condition']);
@@ -1007,7 +1007,7 @@ final class AiProposalValidator
             }
         }
         if ($default && $from['type'] !== 'exclusive_gateway') {
-            throw new AiProposalRejected('invalid', 'Só uma decisão tem "caso contrário".');
+            throw new AiProposalRejected('invalid', '"Caso contrário" (default) só existe em uma decisão. "'.$from['name'].'" é do tipo "'.$from['type'].'", não uma decisão.');
         }
         $existing = collect($this->routes)->first(fn ($r) => $r['from'] === $op['from'] && $r['to'] === $op['to']);
         $norm = ['op' => 'set_route', 'from' => $op['from'], 'to' => $op['to'], 'label' => $label, 'condition' => $condition, 'default' => $default];
