@@ -64,9 +64,19 @@ describe('fronteiras do SPA', () => {
     const conf = readFileSync(resolve(process.cwd(), 'nginx.conf'), 'utf8')
     const csp = /set \$csp "([^"]+)"/.exec(conf)?.[1] ?? ''
     expect(csp).not.toContain('graph.microsoft.com')
-    expect(csp).toMatch(/connect-src 'self' https:\/\/login\.microsoftonline\.com;/)
-    expect(csp).toMatch(/frame-src 'self' blob: https:\/\/login\.microsoftonline\.com/)
+    expect(csp).toMatch(/connect-src 'self' https:\/\/login\.microsoftonline\.com https:\/\/accounts\.google\.com\/gsi\/;/)
+    expect(csp).toMatch(/frame-src 'self' blob: https:\/\/login\.microsoftonline\.com https:\/\/accounts\.google\.com\/gsi\/;/)
     expect(csp).toContain("object-src 'none'")
-    expect(csp).not.toContain("'unsafe-inline' https")
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/)
+  })
+
+  it('CSP libera do Google (ADR-0033) só as URLs do Google Identity Services, nunca o domínio inteiro', () => {
+    const conf = readFileSync(resolve(process.cwd(), 'nginx.conf'), 'utf8')
+    const csp = /set \$csp "([^"]+)"/.exec(conf)?.[1] ?? ''
+    expect(csp).toMatch(/script-src 'self' 'unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client;/)
+    expect(csp).toMatch(/style-src 'self' 'unsafe-inline' https:\/\/accounts\.google\.com\/gsi\/style;/)
+    const googleSources = csp.match(/https:\/\/[a-z.]*google[a-z.]*[^\s;]*/g) ?? []
+    expect(googleSources.every((s) => s.startsWith('https://accounts.google.com/gsi/'))).toBe(true)
+    expect(csp).not.toMatch(/\*\.google|https:\/\/\*|googleapis/)
   })
 })

@@ -70,6 +70,11 @@ x-api-env: &api-env
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}
   BPM_ENTRA_TENANT_ID: ${BPM_ENTRA_TENANT_ID:-}
   BPM_ENTRA_AUDIENCE: ${BPM_ENTRA_AUDIENCE:-}
+  # Provedor de identidade corporativa ÚNICO da instância (ADR-0033): entra (padrão) | google | none
+  BPM_IDENTITY_PROVIDER: ${BPM_IDENTITY_PROVIDER:-entra}
+  BPM_GOOGLE_CLIENT_ID: ${BPM_GOOGLE_CLIENT_ID:-}
+  BPM_GOOGLE_ALLOWED_DOMAINS: ${BPM_GOOGLE_ALLOWED_DOMAINS:-}
+  BPM_GOOGLE_AUTO_PROVISION: ${BPM_GOOGLE_AUTO_PROVISION:-false}
   # Cofre de segredos das integrações: chave dedicada lida de Docker secret (nunca do .env em produção).
   BPM_SECRETS_KEY_FILE: /run/secrets/bpm_secrets_key
   BPM_SECRETS_DIR: /run/secrets

@@ -25,11 +25,13 @@ use Throwable;
  * Métodos (ADR-0015), escolhidos pelo formato do token e sempre restritos à origem da conta:
  *  - "dev:<username>"  → visitante/demonstração (somente usuários fictícios; nunca em produção);
  *  - "bpmsa_..."       → sessão SuperAdmin emitida pelo Laravel (SuperAdminAuth);
- *  - demais            → access token do Entra ID (JWKS).
+ *  - "bpml_..."        → sessão de conta local (LocalUserAuth);
+ *  - "bpmg_..."        → sessão do login Google Workspace, emitida na troca do ID token (GoogleUserAuth; ADR-0033);
+ *  - demais            → access token do Entra ID (JWKS), só quando BPM_IDENTITY_PROVIDER=entra.
  */
 class TokenUserResolver
 {
-    public function __construct(private readonly EntraTokenValidator $validator, private readonly SuperAdminAuth $superAdmin, private readonly LocalUserAuth $local) {}
+    public function __construct(private readonly EntraTokenValidator $validator, private readonly SuperAdminAuth $superAdmin, private readonly LocalUserAuth $local, private readonly GoogleUserAuth $google) {}
 
     public static function assertSafeConfiguration(): void
     {
@@ -49,6 +51,7 @@ class TokenUserResolver
                 str_starts_with($token, 'dev:') => [AuthMethods::DEMO, $this->fromDevToken($token)],
                 str_starts_with($token, SuperAdminAuth::TOKEN_PREFIX) => [AuthMethods::SUPERADMIN, $this->superAdmin->resolve($token, $request)],
                 str_starts_with($token, LocalUserAuth::TOKEN_PREFIX) => ['local', $this->local->resolve($token, $request)],
+                str_starts_with($token, GoogleUserAuth::TOKEN_PREFIX) => [AuthMethods::GOOGLE, $this->google->resolve($token, $request)],
                 default => [AuthMethods::ENTRA, $this->fromEntraToken($token)],
             };
         } catch (Throwable $e) {
@@ -97,6 +100,7 @@ class TokenUserResolver
             $e instanceof ExpiredException => 'token_expired',
             $e instanceof BeforeValidException => 'not_yet_valid',
             $e instanceof SignatureInvalidException => 'signature_invalid',
+            str_contains($msg, 'não é o provedor') => 'provider_inactive',
             str_contains($msg, 'não configurado') => 'not_configured',
             str_contains($msg, 'Tenant') => 'tenant_not_allowed',
             str_contains($msg, 'Issuer') => 'issuer_mismatch',
@@ -145,6 +149,10 @@ class TokenUserResolver
 
     private function fromEntraToken(string $token): User
     {
+        // Um provedor corporativo por instância (ADR-0033): com Google (ou nenhum), o access token do Entra não vale.
+        if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
+            throw new \RuntimeException('Entra ID não é o provedor de identidade desta instância.');
+        }
         $claims = $this->validator->validate($token);
 
         $groupIds = array_map('strval', (array) ($claims['groups'] ?? []));

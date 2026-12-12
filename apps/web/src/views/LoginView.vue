@@ -68,6 +68,41 @@ async function enterEntra() {
   }
 }
 
+// ---------------------------------------------------------------- Google Workspace (provedor corporativo único; ADR-0033)
+const googleHost = ref<HTMLElement>()
+const googleError = ref('')
+
+async function enterGoogle(credential: string) {
+  error.value = ''
+  loading.value = true
+  try {
+    // o ID token vai uma única vez ao servidor, que o troca por uma sessão em cookie HttpOnly; nada fica no navegador
+    await api('/auth/google/login', { method: 'POST', body: { credential } })
+    await auth.startGoogle()
+    await finish()
+  } catch (e) {
+    error.value = errorMessage(e)
+    await auth.reset()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function mountGoogleButton() {
+  const cfg = authState.google
+  if (props.mode !== 'entra' || !cfg) return
+  await nextTick()
+  if (!googleHost.value) return
+  googleError.value = ''
+  try {
+    const { renderGoogleButton } = await import('@/auth/google')
+    await renderGoogleButton(googleHost.value, cfg, (credential) => { void enterGoogle(credential) })
+  } catch (e) {
+    googleError.value = String((e as Error)?.message ?? e)
+  }
+}
+watch(() => authState.google, () => { void mountGoogleButton() }, { immediate: true })
+
 // ---------------------------------------------------------------- Visitante (demonstração, em /demo)
 const demoUsers = ref<DevUser[]>([])
 const demoGroups = computed(() => [
@@ -238,20 +273,36 @@ onMounted(async () => {
             <h1 id="lg-title">Bem-vindo ao {{ brand.branding.appName }}</h1>
             <p class="lg-intro">Acesse seus fluxos, etapas e formulários em um só lugar.</p>
 
-            <button class="lg-ms-btn" type="button" :disabled="loading || !authState.entraReady" aria-describedby="lg-secure" @click="enterEntra">
-              <span class="lg-ms-mark" aria-hidden="true"><span /><span /><span /><span /></span>
-              <span>{{ loading ? 'Redirecionando para a Microsoft…' : 'Entrar com Microsoft' }}</span>
-            </button>
-            <p v-if="!authState.entraReady" class="lg-unavailable" role="note">
+            <!-- um único botão corporativo, conforme o provedor da instância (BPM_IDENTITY_PROVIDER) -->
+            <template v-if="authState.provider === 'google'">
+              <div v-if="authState.google" ref="googleHost" class="lg-google" :aria-busy="loading" aria-label="Entrar com Google" />
+              <p v-if="loading" class="lg-secure" role="status">Entrando…</p>
+              <p v-if="!authState.google || googleError" class="lg-unavailable" role="note">
+                <i class="pi pi-info-circle" aria-hidden="true" />
+                <span>{{ googleError || authState.entraError || 'Login Google indisponível.' }}</span>
+              </p>
+            </template>
+            <template v-else-if="authState.provider === 'entra'">
+              <button class="lg-ms-btn" type="button" :disabled="loading || !authState.entraReady" aria-describedby="lg-secure" @click="enterEntra">
+                <span class="lg-ms-mark" aria-hidden="true"><span /><span /><span /><span /></span>
+                <span>{{ loading ? 'Redirecionando para a Microsoft…' : 'Entrar com Microsoft' }}</span>
+              </button>
+              <p v-if="!authState.entraReady" class="lg-unavailable" role="note">
+                <i class="pi pi-info-circle" aria-hidden="true" />
+                <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}</span>
+              </p>
+            </template>
+            <p v-else class="lg-unavailable" role="note">
               <i class="pi pi-info-circle" aria-hidden="true" />
-              <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}</span>
+              <span>Nenhum provedor corporativo está ativo neste ambiente. Use uma conta local.</span>
             </p>
             <p id="lg-secure" class="lg-secure">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M7 10V7a5 5 0 0 1 10 0v3M6.5 10h11A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M12 14v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
               </svg>
-              <span>Acesso protegido pela conta corporativa da sua organização. Sua senha é validada pela Microsoft.</span>
+              <span v-if="authState.provider === 'google'">Acesso protegido pela conta Google Workspace da sua organização. Sua senha é validada pelo Google.</span>
+              <span v-else>Acesso protegido pela conta corporativa da sua organização. Sua senha é validada pela Microsoft.</span>
             </p>
 
             <!-- somente conta Microsoft ou usuário local: demonstração (/demo) e SuperAdmin (/superadmin) não têm link aqui -->
@@ -427,6 +478,9 @@ onMounted(async () => {
 }
 .lg-content h1 { margin: 0; font-family: var(--lg-display); font-size: clamp(30px, 3vw, 38px); font-weight: 700; letter-spacing: -0.045em; line-height: 1.15; }
 .lg-intro { margin: 15px 0 28px; color: var(--lg-muted); font-size: 15px; line-height: 1.7; }
+
+/* botão oficial do Google (iframe do Google Identity Services), centralizado na coluna */
+.lg-google { display: flex; justify-content: center; min-height: 44px; width: 100%; }
 
 .lg-ms-btn {
   display: flex; width: 100%; min-height: 56px; align-items: center; justify-content: center; gap: 12px; padding: 0 18px;

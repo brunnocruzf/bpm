@@ -2,6 +2,7 @@
 
 use App\Ai\AiAgentService;
 use App\Audit\AuditRetentionService;
+use App\Auth\AuthMethods;
 use App\Backup\BackupAgent;
 use App\Backup\BackupFailure;
 use App\Backup\BackupScheduler;
@@ -21,6 +22,7 @@ use App\Models\BrandingAsset;
 use App\Models\IntegrationConnection;
 use App\Models\ProcessInstance;
 use App\Models\StartDraft;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
@@ -397,6 +399,34 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
 Schedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
+// Cadastro de uma conta do Google Workspace (ADR-0033). O Google não entrega papéis nem grupos: a pessoa só entra se já
+// tiver conta aqui (ou se BPM_GOOGLE_AUTO_PROVISION estiver ligado). Concessões além dos papéis padrão: telas de administração.
+Artisan::command('bpm:google-user {email : E-mail do Workspace} {--name= : Nome (opcional; vem do Google no primeiro acesso)}', function () {
+    if (AuthMethods::identityProvider() !== AuthMethods::GOOGLE) {
+        $this->error('BPM_IDENTITY_PROVIDER não é "google" nesta instância.');
+
+        return 1;
+    }
+    $email = mb_strtolower(trim((string) $this->argument('email')));
+    $domain = substr(strrchr($email, '@') ?: '', 1);
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! in_array($domain, AuthMethods::googleAllowedDomains(), true)) {
+        $this->error('E-mail inválido ou fora de BPM_GOOGLE_ALLOWED_DOMAINS.');
+
+        return 1;
+    }
+    if (User::whereRaw('LOWER(email) = ?', [$email])->exists()) {
+        $this->error('Já existe uma conta com este e-mail.');
+
+        return 1;
+    }
+    $user = new User(['auth_source' => User::SOURCE_GOOGLE, 'name' => trim((string) $this->option('name')) ?: $email, 'email' => $email, 'upn' => $email, 'is_active' => true,
+        'token_roles' => [], 'token_groups' => [], 'directory_roles' => [], 'directory_groups' => [], 'manual_roles' => User::defaultManualRoles()]);
+    $user->recomputeEffectiveAccess();
+    $user->save();
+    AuditLogger::record('identity.google_user_created', 'user', $user->id, ['method' => AuthMethods::GOOGLE, 'channel' => 'cli'], null, null, context: ['object_name' => $user->name]);
+    $this->info("Conta cadastrada: {$email}. O vínculo com a conta Google acontece no primeiro acesso.");
+})->purpose('Cadastra uma conta do Google Workspace para o login Google (D4: quem não está cadastrado não entra)');
+
 Schedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

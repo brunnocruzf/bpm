@@ -1,0 +1,77 @@
+# Login com Google Workspace
+
+Guia para ligar o login do Google Workspace numa instância. Decisão e motivos: ADR-0033. Uma instância tem **um** provedor
+corporativo (Entra **ou** Google); conta local e SuperAdmin continuam disponíveis em paralelo.
+
+## 1. Google Cloud (uma vez)
+
+1. Em **APIs e serviços → Credenciais**, crie um **ID do cliente OAuth** do tipo **Aplicativo da Web**.
+2. Em **Origens JavaScript autorizadas**, informe o endereço público do BPM (ex.: `https://bpm.empresa.com.br`).
+   Não é preciso URI de redirecionamento: o botão usa o fluxo de ID token, sem redirecionar.
+3. Em **Tela de permissão OAuth**, escolha **Interno** (só contas do seu Workspace) e deixe só os escopos `openid`,
+   `email` e `profile`.
+4. Copie o **ID do cliente** (`…apps.googleusercontent.com`). Ele é público; **não existe client secret** neste fluxo.
+
+## 2. Ambiente (`.env` da instância)
+
+```dotenv
+BPM_IDENTITY_PROVIDER=google
+BPM_GOOGLE_CLIENT_ID=123456-abc.apps.googleusercontent.com
+BPM_GOOGLE_ALLOWED_DOMAINS=empresa.com.br          # vírgula para vários domínios; obrigatório
+BPM_GOOGLE_AUTO_PROVISION=false                     # padrão: só entra quem o administrador cadastrou
+```
+
+Opcionais: `BPM_GOOGLE_SESSION_MINUTES` (480), `BPM_GOOGLE_IDLE_MINUTES` (30), `BPM_GOOGLE_MAX_ATTEMPTS` (10 por IP em
+15 min), `BPM_GOOGLE_JWKS_CACHE_SECONDS` (3600).
+
+Depois: `docker compose up -d api queue-worker scheduler` e `docker compose restart api-web reverse-proxy`.
+A API **não inicia** com `BPM_IDENTITY_PROVIDER=google` e client ID sem `BPM_GOOGLE_ALLOWED_DOMAINS`.
+
+## 3. Cadastrar quem pode entrar
+
+O Google não entrega papéis nem grupos. Quem não tem conta é recusado com a mensagem *"ainda não foi cadastrada"*.
+
+```bash
+docker compose exec api php artisan bpm:google-user ana@empresa.com.br --name="Ana Souza"
+```
+
+A conta nasce com os papéis padrão (Iniciador e Executor de etapa). Raias, papéis administrativos e demais acessos são
+concedidos pelas telas de administração, como para qualquer usuário. No primeiro acesso o BPM vincula a conta ao `sub` do
+Google; dali em diante a chave é o `sub`, não o e-mail (trocar o e-mail no Google não cria outra conta).
+
+Com `BPM_GOOGLE_AUTO_PROVISION=true`, quem entra com uma conta do domínio permitido ganha a conta na hora, **só com os
+papéis padrão**. Use apenas se a organização aceita que qualquer pessoa do domínio acesse o BPM.
+
+## 4. O que o login recusa
+
+| Situação | Resposta | `reason` / `code` |
+|---|---|---|
+| Conta de outro domínio ou sem Workspace (`@gmail.com`) | 401 | `domain_not_allowed` / `not_workspace_account` |
+| ID token de outro app, expirado ou com assinatura inválida | 401 | `audience_mismatch` / `token_expired` / `signature_invalid` |
+| E-mail não verificado no Google | 401 | `email_not_verified` |
+| Pessoa sem conta no BPM | 403 | `google_account_not_provisioned` |
+| E-mail já usado por conta de outra origem (local, Entra) | 403 | `google_email_in_use` (nunca há fusão por e-mail) |
+| Conta desativada | 403 | `account_inactive` |
+| Muitas tentativas do mesmo IP | 429 | `login_throttled` |
+
+Recusas ficam em **Auditoria → Identidade e acesso** (`auth.login_failed`, com `method=google` e o motivo; sem o token).
+
+## 5. Provedor inativo
+
+Com `BPM_IDENTITY_PROVIDER=google`: o access token do Entra é recusado, `/public/auth-config` não traz parâmetros do MSAL
+e as rotas de Configurações do Entra respondem 404. Para voltar ao Entra, defina `BPM_IDENTITY_PROVIDER=entra` (padrão).
+**Trocar de provedor numa base já em uso** exige reconciliação revisada por um administrador; não há casamento
+automático por e-mail.
+
+## 6. Segurança, em resumo
+
+- O ID token é enviado **uma vez** a `POST /api/v1/auth/google/login` e descartado; a sessão é o cookie HttpOnly
+  `bpm_local_session` (prefixo `bpmg_…`, só o hash no banco) com CSRF (`bpm_local_csrf`/`X-BPM-CSRF`).
+- A validação acontece no servidor (JWKS do Google, `iss`, `aud`, `exp`, `hd`, `email_verified`); o SPA não decide nada.
+- Sessão expira em `BPM_GOOGLE_SESSION_MINUTES` ou após `BPM_GOOGLE_IDLE_MINUTES` sem uso; no máximo 3 sessões por pessoa.
+- O CSP do nginx libera do Google só `accounts.google.com/gsi/…`.
+
+## 7. Ainda não existe
+
+Importação de usuários/grupos do Google, tela de configuração do login, foto/gestor/matrícula e alertas de credencial
+estão no roadmap (ADR-0033, "Fora desta entrega").

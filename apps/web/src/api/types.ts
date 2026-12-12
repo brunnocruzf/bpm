@@ -323,7 +323,7 @@ export interface Me {
   /** tempo real (ADR-0028): chave pública e prefixo do WebSocket; null/ausente = só a consulta periódica */
   realtime?: { key: string; path: string } | null
   /** método do login atual; SuperAdmin traz a expiração absoluta da sessão */
-  auth: { method: 'entra' | 'demo' | 'superadmin' | 'local'; expiresAt?: string; idleMinutes?: number }
+  auth: { method: 'entra' | 'google' | 'demo' | 'superadmin' | 'local'; expiresAt?: string; idleMinutes?: number }
 }
 
 export interface Option { key: string; label: string }

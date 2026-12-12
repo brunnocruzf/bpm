@@ -1,9 +1,21 @@
-export interface SettingsSection { name: string; slug: string; label: string; icon: string; description: string }
+export interface SettingsSection {
+  name: string; slug: string; label: string; icon: string; description: string
+  /** Só existe quando este é o provedor de identidade da instância (BPM_IDENTITY_PROVIDER; ADR-0033). */
+  provider?: 'entra'
+}
+
+/**
+ * Seções do provedor inativo somem do menu. Isto é só conveniência: o servidor também fecha essas rotas (404),
+ * porque o SPA nunca é a autoridade.
+ */
+export function visibleSettingsSections(provider: string): SettingsSection[] {
+  return SETTINGS_SECTIONS.filter((s) => !s.provider || s.provider === provider)
+}
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { name: 'settings-branding', slug: 'branding', label: 'Organização e identidade visual', icon: 'pi-palette', description: 'Nome, logos, favicon e cores com contraste acessível.' },
-  { name: 'settings-entra-auth', slug: 'entra/auth', label: 'Entra ID — login da aplicação', icon: 'pi-sign-in', description: 'SPA (MSAL + PKCE) e validação do access token na API.' },
-  { name: 'settings-entra-directory', slug: 'entra/directory-sync', label: 'Entra ID — usuários e grupos', icon: 'pi-users', description: 'Importação via Microsoft Graph (app-only, somente leitura).' },
+  { name: 'settings-entra-auth', slug: 'entra/auth', label: 'Entra ID — login da aplicação', icon: 'pi-sign-in', provider: 'entra', description: 'SPA (MSAL + PKCE) e validação do access token na API.' },
+  { name: 'settings-entra-directory', slug: 'entra/directory-sync', label: 'Entra ID — usuários e grupos', icon: 'pi-users', provider: 'entra', description: 'Importação via Microsoft Graph (app-only, somente leitura).' },
   { name: 'settings-email', slug: 'email', label: 'E-mail e notificações', icon: 'pi-envelope', description: 'Provedor, remetente, teste de conexão e envio de teste.' },
   { name: 'settings-audit', slug: 'audit-retention', label: 'Auditoria e retenção', icon: 'pi-shield', description: 'Prazo aprovado, arquivamento e expurgo controlado.' },
   { name: 'settings-reports', slug: 'reports', label: 'Relatórios e modelos', icon: 'pi-file-pdf', description: 'Renderer, confidencialidade e modelos versionados.' },

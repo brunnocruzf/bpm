@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/http'
+import { authState } from '@/auth'
 import type { SettingView } from '@/api/types'
 import { fmtDateTime } from '@/composables/format'
 import SettingStatus from '@/components/settings/SettingStatus.vue'
 import { agentApi, settingsState, STATE_PILL } from '@/composables/aiAgent'
-import { SETTINGS_SECTIONS as sections } from './sections'
+import { visibleSettingsSections } from './sections'
 
 defineEmits<{ changed: [] }>()
+const sections = computed(() => visibleSettingsSections(authState.provider))
 const items = ref<Record<string, SettingView & { slug: string }>>({})
 const agentPill = ref<{ label: string; tone: string } | null>(null)
 

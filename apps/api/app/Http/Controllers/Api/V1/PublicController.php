@@ -72,13 +72,22 @@ class PublicController extends Controller
      */
     public function authConfig(Request $request, EntraAuthConfig $config): JsonResponse
     {
+        $provider = AuthMethods::identityProvider();
+        $entra = $provider === AuthMethods::ENTRA;
+        $domains = AuthMethods::googleAllowedDomains();
+
         return response()->json([
             'driver' => config('bpm.auth.driver'),
-            'source' => $config->source(),
-            'entra' => $config->spaConfig(),
+            // provedor corporativo único desta instância (ADR-0033): o SPA desenha um botão corporativo só
+            'provider' => $provider,
+            'source' => $entra ? $config->source() : null,
+            'entra' => $entra ? $config->spaConfig() : null,
+            // parâmetros públicos do Google Identity Services (client ID não é segredo); hd só quando há um domínio
+            'google' => AuthMethods::googleEnabled() ? ['clientId' => (string) config('bpm.auth.google.client_id'), 'hostedDomain' => count($domains) === 1 ? $domains[0] : null] : null,
             'demoInstance' => AuthMethods::demoInstance(),
             'methods' => [
                 'entra' => AuthMethods::entraEnabled($config),
+                'google' => AuthMethods::googleEnabled(),
                 'demo' => AuthMethods::demoEnabled(),
                 'demoUrl' => AuthMethods::demoUrl(),
                 'superadmin' => AuthMethods::superAdminEnabled($request),
