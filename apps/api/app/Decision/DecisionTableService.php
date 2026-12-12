@@ -8,6 +8,7 @@ use App\Models\ProcessDefinitionVersion;
 use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 
 /** Regras de decisão editáveis (N13): rascunho, publicação por versão, teste, diff e "usada em". */
@@ -234,7 +235,7 @@ class DecisionTableService
     /** @return list<array<string,mixed>> */
     public function usedIn(string $tableId): array
     {
-        $rows = DB::table('process_stage_version')
+        $rows = TenantDB::table('process_stage_version')
             ->join('process_definition_version as v', 'v.id', '=', 'process_stage_version.definition_version_id')
             ->join('process_catalog as c', 'c.id', '=', 'v.catalog_id')
             ->whereIn('v.status', [ProcessDefinitionVersion::STATUS_DRAFT, ProcessDefinitionVersion::STATUS_PUBLISHED])

@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -159,8 +160,8 @@ class TourExampleService
             foreach ($instances as $instance) {
                 $this->tests->purgeInstance($instance->id);
             }
-            DB::table('engine_command_outbox')->whereIn('definition_version_id', $versionIds)->delete();
-            DB::table('sequence_counter')->where('sequence_key', 'test:'.$catalog->key)->delete(); // o exemplo recriado volta a HF-T0001
+            TenantDB::table('engine_command_outbox')->whereIn('definition_version_id', $versionIds)->delete();
+            TenantDB::table('sequence_counter')->where('sequence_key', 'test:'.$catalog->key)->delete(); // o exemplo recriado volta a HF-T0001
             AuditLogger::record('tour.example_removed', 'process_catalog', $catalog->id, ['key' => $catalog->key, 'reason' => $reason, 'requests' => $instances->count()], null, $owner,
                 context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
             ProcessCatalog::whereKey($catalog->id)->update(['current_published_version_id' => null]);

@@ -4,9 +4,9 @@ namespace App\Ai;
 
 use App\Models\AiConversation as Conversation;
 use App\Models\DefinitionVersionEvent as Event;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Métricas do agente de BPMN (ADR-0030, B01). Só números e rótulos de modelo; nenhum texto de pedido ou de resposta.
@@ -56,12 +56,12 @@ class AiUsageMetrics
         }
         foreach ($groups as $g) {
             $where = ['day' => $g['day'], 'provider' => $g['provider'], 'model' => $g['model'], 'prompt_version' => $g['prompt_version']];
-            $row = DB::table('ai_usage_daily')->where($where)->lockForUpdate()->first();
+            $row = TenantDB::table('ai_usage_daily')->where($where)->lockForUpdate()->first();
             if ($row) {
                 $this->merge($g, $this->fromRow((array) $row)); // soma o que já havia
-                DB::table('ai_usage_daily')->where($where)->update($this->toRow($g));
+                TenantDB::table('ai_usage_daily')->where($where)->update($this->toRow($g));
             } else {
-                DB::table('ai_usage_daily')->insert($where + $this->toRow($g));
+                TenantDB::table('ai_usage_daily')->insert(TenantDB::stamp($where + $this->toRow($g)));
             }
         }
     }
@@ -69,7 +69,7 @@ class AiUsageMetrics
     /** Apaga o acúmulo mais antigo que a retenção. */
     public function prune(): int
     {
-        return DB::table('ai_usage_daily')->where('day', '<', now()->subDays(self::RETENTION_DAYS)->toDateString())->delete();
+        return TenantDB::table('ai_usage_daily')->where('day', '<', now()->subDays(self::RETENTION_DAYS)->toDateString())->delete();
     }
 
     // ------------------------------------------------------------------ consulta
@@ -81,13 +81,13 @@ class AiUsageMetrics
     public function report(Carbon $from, Carbon $to, array $config): array
     {
         $groups = [];
-        foreach (DB::table('ai_usage_daily')->whereBetween('day', [$from->toDateString(), $to->toDateString()])->get() as $row) {
+        foreach (TenantDB::table('ai_usage_daily')->whereBetween('day', [$from->toDateString(), $to->toDateString()])->get() as $row) {
             $day = substr((string) $row->day, 0, 10);
             $head = ['key' => $this->key($day, $row->provider, $row->model, $row->prompt_version), 'day' => $day, 'provider' => $row->provider, 'model' => $row->model, 'prompt_version' => $row->prompt_version];
             $groups[$head['key']] ??= $this->group($head);
             $this->merge($groups[$head['key']], $this->fromRow((array) $row));
         }
-        $live = DB::table('ai_conversation')->whereBetween('created_at', [$from->copy()->startOfDay()->toDateTimeString(), $to->copy()->endOfDay()->toDateTimeString()])
+        $live = TenantDB::table('ai_conversation')->whereBetween('created_at', [$from->copy()->startOfDay()->toDateTimeString(), $to->copy()->endOfDay()->toDateTimeString()])
             ->selectRaw('id, created_at, provider, model, prompt_version, status, error_code, case when proposal is not null then 1 else 0 end as has_proposal, case when counted_at is not null then 1 else 0 end as counted, applied, response_text, input_tokens, output_tokens, latency_ms, tool_calls, tool_names, cache_read_tokens, cache_write_tokens, context_compacted, correction, corrected')->get();
         $undone = $this->undoneEvents($live->map(fn ($r) => $r->status === Conversation::APPLIED ? (json_decode((string) $r->applied, true)['historyEntryId'] ?? null) : null)->filter()->all());
         foreach ($live as $r) {

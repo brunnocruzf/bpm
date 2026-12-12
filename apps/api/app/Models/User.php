@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -55,6 +56,7 @@ use Illuminate\Support\Carbon;
 class User extends Model implements AuthenticatableContract
 {
     use Authenticatable, HasFactory, HasUuids;
+    use BelongsToTenant;
 
     public const SOURCE_ENTRA = 'entra';
 

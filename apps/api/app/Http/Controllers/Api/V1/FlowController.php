@@ -18,6 +18,7 @@ use App\Runtime\Access;
 use App\Settings\Types\CategoriesSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -55,7 +56,7 @@ class FlowController extends ApiController
         $catalogs = $query->get();
         $editors = $designer ? $locks->draftEditors($catalogs->pluck('id')->all(), $user) : [];
         $startDrafts = StartDraft::where('user_id', $user->id)->whereIn('catalog_id', $catalogs->pluck('id'))->where('expires_at', '>', now())->get()->keyBy('catalog_id');
-        $pins = DB::table('user_pinned_flows')->where('user_id', $user->id)->pluck('catalog_id')->flip();
+        $pins = TenantDB::table('user_pinned_flows')->where('user_id', $user->id)->pluck('catalog_id')->flip();
         $items = $catalogs->map(fn (ProcessCatalog $c) => [
             ...FlowPresenter::catalog($c, (int) ($totals[$c->id] ?? 0), (int) ($open[$c->id] ?? 0)),
             'pinned' => isset($pins[$c->id]),
@@ -165,7 +166,7 @@ class FlowController extends ApiController
     public function pin(string $key): Response
     {
         $catalog = $this->pinnable($key);
-        DB::table('user_pinned_flows')->insertOrIgnore(['user_id' => $this->user()->id, 'catalog_id' => $catalog->id, 'pinned_at' => now('UTC')]);
+        TenantDB::table('user_pinned_flows')->insertOrIgnore(TenantDB::stamp(['user_id' => $this->user()->id, 'catalog_id' => $catalog->id, 'pinned_at' => now('UTC')]));
 
         return response()->noContent();
     }
@@ -173,7 +174,7 @@ class FlowController extends ApiController
     public function unpin(string $key): Response
     {
         $catalog = $this->pinnable($key);
-        DB::table('user_pinned_flows')->where('user_id', $this->user()->id)->where('catalog_id', $catalog->id)->delete();
+        TenantDB::table('user_pinned_flows')->where('user_id', $this->user()->id)->where('catalog_id', $catalog->id)->delete();
 
         return response()->noContent();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,7 @@ use Illuminate\Support\Carbon;
 /** @property int $level @property string $action @property array<string,mixed> $details @property Carbon $triggered_at */
 class TaskEscalation extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $table = 'task_escalation';

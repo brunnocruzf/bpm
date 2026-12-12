@@ -9,6 +9,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\CategoriesSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -17,10 +18,10 @@ class CatalogAreas
 {
     public function lock(): void
     {
-        DB::table('app_setting')->insertOrIgnore([
+        TenantDB::table('app_setting')->insertOrIgnore(TenantDB::stamp([
             'id' => (string) Str::uuid(), 'key' => CategoriesSettings::KEY, 'value' => '{}',
             'version' => 0, 'status' => AppSetting::INCOMPLETE, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        ]));
         AppSetting::where('key', CategoriesSettings::KEY)->lockForUpdate()->firstOrFail();
     }
 

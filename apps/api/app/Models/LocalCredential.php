@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class LocalCredential extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $fillable = ['user_id', 'password_hash', 'password_changed_at', 'failed_attempts', 'locked_until', 'last_login_at', 'last_login_ip', 'activated_at'];

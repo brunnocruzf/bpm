@@ -6,6 +6,7 @@ use App\Models\StorageTarget;
 use App\Models\User;
 use App\Settings\SecretStore;
 use App\Settings\Types\AttachmentStorageSettings;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,7 +54,7 @@ class StorageTargetService
     /** @return list<array<string,mixed>> uso por destino (contagem e tamanho dos anexos), sem segredos */
     public function usage(): array
     {
-        $rows = DB::table('attachment')->selectRaw('disk, count(*) as total, coalesce(sum(size), 0) as bytes')->groupBy('disk')->get();
+        $rows = TenantDB::table('attachment')->selectRaw('disk, count(*) as total, coalesce(sum(size), 0) as bytes')->groupBy('disk')->get();
         $targets = StorageTarget::all()->keyBy('disk');
 
         return $rows->map(function ($r) use ($targets) {

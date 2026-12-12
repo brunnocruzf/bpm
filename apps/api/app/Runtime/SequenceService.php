@@ -2,6 +2,7 @@
 
 namespace App\Runtime;
 
+use App\Tenancy\TenantDB;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -19,12 +20,12 @@ class SequenceService
 
         return DB::transaction(function () use ($key, $year) {
             $now = now('UTC');
-            DB::table('sequence_counter')->insertOrIgnore([
+            TenantDB::table('sequence_counter')->insertOrIgnore(TenantDB::stamp([
                 'sequence_key' => $key, 'year' => $year, 'value' => 0, 'created_at' => $now, 'updated_at' => $now,
-            ]);
-            $row = DB::table('sequence_counter')->where('sequence_key', $key)->where('year', $year)->lockForUpdate()->first();
+            ]));
+            $row = TenantDB::table('sequence_counter')->where('sequence_key', $key)->where('year', $year)->lockForUpdate()->first();
             $value = (int) $row->value + 1;
-            DB::table('sequence_counter')->where('id', $row->id)->update(['value' => $value, 'updated_at' => $now]);
+            TenantDB::table('sequence_counter')->where('id', $row->id)->update(['value' => $value, 'updated_at' => $now]);
 
             return ['year' => $year, 'value' => $value];
         });

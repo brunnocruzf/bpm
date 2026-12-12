@@ -20,10 +20,10 @@ use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion;
 use App\Support\ApiProblem;
+use App\Tenancy\TenantDB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 /** Versões, etapas, rotas, formulários, BPMN, validação e publicação. */
 class DefinitionController extends ApiController
@@ -249,7 +249,7 @@ class DefinitionController extends ApiController
     {
         $this->requireRole('designer', 'admin');
         $q = trim((string) $request->query('q', ''));
-        $forms = DB::table('form_schema_version')
+        $forms = TenantDB::table('form_schema_version')
             ->join('process_definition_version as v', 'v.id', '=', 'form_schema_version.definition_version_id')
             ->join('process_catalog as c', 'c.id', '=', 'v.catalog_id')
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('form_schema_version.title', 'like', "%$q%")->orWhere('c.name', 'like', "%$q%")))
