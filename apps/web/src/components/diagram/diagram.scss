@@ -1,0 +1,94 @@
+.djs-container .djs-visual { font-family: Inter, sans-serif; }
+.djs-container text.djs-label { font-family: Inter, sans-serif !important; font-size: 11px !important; font-weight: 500 !important; fill: #33465a; }
+.djs-container .tm-bpmn-human text.djs-label, .djs-container .tm-bpmn-service text.djs-label { font-size: 12px !important; font-weight: 600 !important; }
+
+.djs-container .tm-bpmn-human > rect:first-child { fill: #f1f6fd !important; stroke: #2b6cb0 !important; stroke-width: 1.6px !important; }
+.djs-container .tm-bpmn-human > path { fill: #2b6cb0 !important; stroke: #2b6cb0 !important; }
+.djs-container .tm-bpmn-service > rect:first-child { fill: #f5f2fd !important; stroke: #6b4bc4 !important; stroke-width: 1.6px !important; }
+.djs-container .tm-bpmn-service > path { fill: #6b4bc4 !important; stroke: #6b4bc4 !important; }
+.djs-container .tm-bpmn-gateway > polygon { fill: #fff !important; stroke: #586a7c !important; stroke-width: 1.6px !important; }
+.djs-container .tm-bpmn-gateway path { stroke: #33434f !important; stroke-width: 3px !important; }
+.djs-container .tm-bpmn-start > circle { fill: #e8f6ee !important; stroke: #23885b !important; stroke-width: 2px !important; }
+.djs-container .tm-bpmn-end-positive > circle:first-child { fill: #e8f6ee !important; stroke: #23885b !important; stroke-width: 4px !important; }
+.djs-container .tm-bpmn-end-negative > circle:first-child { fill: #fff0ef !important; stroke: #b54545 !important; stroke-width: 4px !important; }
+.djs-container .tm-bpmn-end-neutral > circle:first-child { fill: #f3f6f8 !important; stroke: #6b7c8c !important; stroke-width: 4px !important; }
+.djs-container .tm-bpmn-end-positive > circle:nth-child(2) { fill: #23885b !important; }
+.djs-container .tm-bpmn-end-negative > circle:nth-child(2) { fill: #b54545 !important; }
+.djs-container .tm-bpmn-end-neutral > circle:nth-child(2) { fill: #6b7c8c !important; }
+.djs-container .tm-bpmn-timer > circle:first-child { fill: #eaf7f9 !important; stroke: #0b7285 !important; }
+.djs-container .tm-bpmn-timer > circle, .djs-container .tm-bpmn-timer > path { stroke: #0b7285 !important; }
+.djs-container .tm-bpmn-lane > rect:first-child, .djs-container .tm-bpmn-lane-alt > rect:first-child { fill: #fff !important; stroke: #d6e0e8 !important; stroke-width: 1px !important; }
+.djs-container .tm-bpmn-lane-alt > rect:first-child { fill: #f6f9fb !important; }
+.djs-container .tm-bpmn-lane-head { fill: #edf2f6; stroke: #d6e0e8; stroke-width: 1px; }
+.djs-container .tm-bpmn-pool > rect:first-child { fill: none !important; stroke: #c4d1dc !important; }
+.djs-container .tm-bpmn-pool-head { fill: #e3eaf0; stroke: #c4d1dc; stroke-width: 1px; }
+.djs-container .tm-bpmn-lane-label text, .djs-container .tm-bpmn-pool-label text { transform: rotate(-90deg); transform-origin: center; font-size: 12px !important; font-weight: 650 !important; fill: #344659 !important; }
+.djs-container .tm-bpmn-return > path { stroke: #a86513 !important; stroke-dasharray: 7 4 !important; stroke-width: 1.7px !important; }
+.djs-container .tm-bpmn-negative-flow > path { stroke: #b54545 !important; }
+.djs-container .tm-bpmn-positive-flow > path { stroke: #23885b !important; }
+.djs-container .tm-bpmn-default-mark { fill: none; stroke: #7d8d9c; stroke-width: 1.6px; pointer-events: none; }
+.djs-container .tm-bpmn-default-flow.tm-bpmn-return .tm-bpmn-default-mark { stroke: #a86513; }
+.djs-container .tm-bpmn-default-flow.tm-bpmn-negative-flow .tm-bpmn-default-mark { stroke: #b54545; }
+.djs-container .tm-bpmn-default-flow.tm-bpmn-positive-flow .tm-bpmn-default-mark { stroke: #23885b; }
+.djs-container .tm-bpmn-return .djs-label { fill: #87500f !important; }
+.djs-container .tm-bpmn-negative-flow .djs-label { fill: #9b3636 !important; }
+.djs-container .tm-bpmn-positive-flow .djs-label { fill: #1b6b47 !important; }
+.djs-container text.djs-label { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+
+.djs-container .tm-diagram-number circle { fill: #fff; stroke: #7d8d9c; stroke-width: 1.2px; }
+.djs-container .tm-diagram-number text { fill: #3a4c5e; font: 700 10px Inter, sans-serif; stroke: #fff; stroke-width: 0; }
+.djs-container .tm-diagram-deadline rect { fill: #fff; stroke: #c3d0db; }
+.djs-container .tm-diagram-deadline text { fill: #4a5c6e; font: 650 10px Inter, sans-serif; }
+.djs-container .tm-diagram-deadline circle, .djs-container .tm-diagram-deadline path { fill: none; stroke: #6b7c8c; stroke-width: 1.2px; }
+.djs-container .tm-diagram-completed-check circle { fill: #fff; stroke: #23885b; stroke-width: 1.5px; }
+.djs-container .tm-diagram-completed-check text { fill: #1b6b47; font: 700 12px Inter, sans-serif; }
+
+.djs-container .tm-unreached { opacity: .55; }
+.djs-container .tm-active .djs-visual > :first-child { stroke: #2b6cb0 !important; stroke-width: 3px !important; fill: #eaf3ff !important; }
+.djs-container .tm-active .djs-visual { animation: tm-diagram-pulse 1.8s ease-in-out infinite; }
+.djs-container .tm-completed .djs-visual > :first-child { stroke: #23885b !important; fill: #e8f6ee !important; }
+.tm-diagram-tracking .djs-container .tm-bpmn-human > rect:first-child,
+.tm-diagram-tracking .djs-container .tm-bpmn-service > rect:first-child,
+.tm-diagram-tracking .djs-container .tm-bpmn-gateway > polygon,
+.tm-diagram-tracking .djs-container .tm-bpmn-timer > circle:first-child { stroke: #7d8d9c !important; fill: #fff !important; }
+/* no acompanhamento a cor de estado vence a cor neutra do tipo (mesma especificidade, vem depois) */
+.tm-diagram-tracking .djs-container .tm-active .djs-visual > :first-child { stroke: #2b6cb0 !important; stroke-width: 3px !important; fill: #eaf3ff !important; }
+.tm-diagram-tracking .djs-container .tm-completed .djs-visual > :first-child { stroke: #23885b !important; fill: #e8f6ee !important; }
+.djs-container .tm-selected .djs-visual > :first-child { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--brand) 45%, transparent)); stroke: color-mix(in srgb, var(--brand) 70%, #000) !important; stroke-width: 2px !important; }
+.djs-container .tm-error .djs-visual > :first-child { stroke: #b54545 !important; stroke-width: 2.5px !important; }
+
+@keyframes tm-diagram-pulse { 50% { filter: drop-shadow(0 0 5px rgb(43 108 176 / 42%)); } }
+@media (prefers-reduced-motion: reduce) { .djs-container .tm-active .djs-visual { animation: none; } }
+
+.tm-diagram-legend { padding: 14px; border-top: 1px solid #e3eaf0; }
+.tm-diagram-legend h3 { margin: 0 0 10px; color: #344659; font-size: 13px; font-weight: 700; }
+.tm-diagram-legend ul { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; }
+.tm-diagram-legend li { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: #33465a; font-size: 12px; }
+.tm-legend-icon { width: 30px; height: 22px; flex: 0 0 auto; overflow: visible; }
+.tm-legend-icon .human { fill: #f1f6fd; stroke: #2b6cb0; stroke-width: 1.5; }
+.tm-legend-icon .human-icon { fill: #2b6cb0; stroke: #2b6cb0; stroke-width: 1.2; }
+.tm-legend-icon .service { fill: #f5f2fd; stroke: #6b4bc4; stroke-width: 1.5; }
+.tm-legend-icon .service-icon { fill: none; stroke: #6b4bc4; stroke-width: 1.2; }
+.tm-legend-icon .decision { fill: #fff; stroke: #586a7c; stroke-width: 1.5; }
+.tm-legend-icon .decision-mark { fill: none; stroke: #33434f; stroke-width: 1.8; }
+.tm-legend-icon .timer { fill: #eaf7f9; stroke: #0b7285; stroke-width: 1.5; }
+.tm-legend-icon .timer-mark { fill: none; stroke: #0b7285; stroke-width: 1.5; }
+.tm-legend-icon .positive { fill: #e8f6ee; stroke: #23885b; stroke-width: 2; }
+.tm-legend-icon .positive-fill { fill: #23885b; }
+.tm-legend-icon .negative { fill: #fff0ef; stroke: #b54545; stroke-width: 2; }
+.tm-legend-icon .negative-fill { fill: #b54545; }
+.tm-legend-icon .neutral { fill: #f3f6f8; stroke: #6b7c8c; stroke-width: 2; }
+.tm-legend-icon .negative-line { fill: none; stroke: #b54545; stroke-width: 1.8; }
+.tm-legend-icon .return-line { fill: none; stroke: #a86513; stroke-width: 1.8; stroke-dasharray: 5 3; }
+.tm-legend-icon .default-line { fill: none; stroke: #7d8d9c; stroke-width: 1.7; }
+.tm-legend-icon .number { fill: #fff; stroke: #7d8d9c; stroke-width: 1.2; }
+.tm-legend-icon text { fill: #3a4c5e; font: 700 8px Inter, sans-serif; }
+.tm-legend-icon .deadline { fill: #fff; stroke: #c3d0db; }
+.tm-legend-icon .deadline-icon { fill: none; stroke: #6b7c8c; stroke-width: 1; }
+.tm-diagram-tracking-legend { padding: 8px 12px; border-top: 1px solid #e3eaf0; color: #526477; font-size: 12px; }
+@media (max-width: 480px) {
+  .tm-diagram-legend { padding: 10px; }
+  .tm-diagram-legend ul { gap: 6px 10px; }
+  .tm-diagram-legend li { font-size: 11px; }
+  .tm-legend-icon { width: 26px; }
+}

@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $failed_at
  * @property Carbon|null $created_at
  * @property list<array<string,mixed>>|null $attempt_log uma entrada por tentativa (resultado, código, duração, próxima tentativa)
+ * @property array<string,mixed>|null $test_original para quem o e-mail iria na vida real ("Testar rascunho")
  */
 class NotificationMessage extends Model
 {
@@ -59,7 +60,7 @@ class NotificationMessage extends Model
     protected $fillable = [
         'event', 'channel', 'recipient', 'recipient_address', 'recipient_name', 'recipient_user_id', 'subject', 'body', 'state', 'attempts',
         'max_attempts', 'last_error', 'error_code', 'process_instance_id', 'task_projection_id', 'idempotency_key', 'correlation_id',
-        'causation_id', 'provider', 'provider_message_id', 'available_at', 'locked_until', 'last_attempt_at', 'sent_at', 'failed_at', 'attempt_log',
+        'causation_id', 'provider', 'provider_message_id', 'available_at', 'locked_until', 'last_attempt_at', 'sent_at', 'failed_at', 'attempt_log', 'test_original',
     ];
 
     protected $attributes = ['state' => self::QUEUED, 'attempts' => 0, 'channel' => 'mail', 'max_attempts' => 6];
@@ -68,7 +69,7 @@ class NotificationMessage extends Model
     {
         return [
             'available_at' => 'datetime', 'locked_until' => 'datetime', 'last_attempt_at' => 'datetime',
-            'sent_at' => 'datetime', 'failed_at' => 'datetime', 'attempts' => 'integer', 'max_attempts' => 'integer', 'attempt_log' => 'array',
+            'sent_at' => 'datetime', 'failed_at' => 'datetime', 'attempts' => 'integer', 'max_attempts' => 'integer', 'attempt_log' => 'array', 'test_original' => 'array',
         ];
     }
 }

@@ -99,7 +99,7 @@ onMounted(load)
     <button class="tm-btn" @click="load"><i class="pi pi-refresh" /> Atualizar</button>
   </div>
 
-  <nav class="tm-tabbar" aria-label="Seções">
+  <nav class="tm-tabbar" data-tour="integracoes-uso" aria-label="Seções">
     <button v-for="t in TABS" :key="t.key" class="tm-tab" :class="{ active: tab === t.key }" :aria-current="tab === t.key ? 'page' : undefined" @click="tab = t.key">{{ t.label }}</button>
   </nav>
 

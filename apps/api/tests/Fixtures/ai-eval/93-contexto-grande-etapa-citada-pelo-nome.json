@@ -1,0 +1,43 @@
+{
+  "id": "contexto-grande-etapa-citada-pelo-nome",
+  "title": "Pedido que cita uma etapa resumida pelo nome: ela vai detalhada",
+  "draftGenerator": {
+    "stages": 80,
+    "fields": 6
+  },
+  "draft": {},
+  "contextBudget": 12000,
+  "prompt": "Na Etapa número 70, mude o rótulo do primeiro campo para Código.",
+  "cannedAnswer": {
+    "text": "Ajusto o rótulo do campo.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "update_form_field",
+        "stage": "etapa_70",
+        "key": "campo_70_1",
+        "label": "Código"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "context": {
+      "compacted": true,
+      "detailed": [
+        "etapa_70"
+      ],
+      "summarized": [
+        "etapa_5",
+        "etapa_40"
+      ]
+    },
+    "assert": [
+      {
+        "op": "update_form_field",
+        "stage": "etapa_70",
+        "min": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+/* Excluir e renomear área do catálogo (N31): o visual exato vem do canvas "Excluir área" (assets/area.css), sobre o CSS real do SPA. */
+
+/* "⋯" por área (só settingsManage): 26 px desenhados; em toque e tela estreita a área de toque sobe a 32 px, o ícone fica em 16 px */
+.ar-row-wrap { position: relative; }
+.ar-row-wrap.ar-has-more .tm-side-sub { padding-right: 36px; }
+.ar-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #667587; display: grid; place-items: center; cursor: pointer; opacity: 0; }
+.ar-more svg { width: 16px; height: 16px; }
+.ar-row-wrap:hover .ar-more, .ar-row-wrap:focus-within .ar-more, .ar-more:focus-visible, .ar-more[aria-expanded="true"] { opacity: 1; }
+.ar-more[aria-expanded="true"] { background: #eaeff4; color: #26394b; }
+.ar-more:hover { background: #eaeff4; color: #26394b; }
+.ar-more:focus-visible { outline: 2px solid var(--focus-ring, #2b6cb0); outline-offset: 1px; background: #fff; }
+@media (hover: none), (max-width: 760px) { .ar-more { opacity: 1; width: 32px; height: 32px; } }
+
+/* menu da área */
+.ar-menu { position: fixed; z-index: 1300; width: 236px; background: #fff; border: 1px solid #d6dfe7; border-radius: 10px; box-shadow: 0 14px 36px rgba(15, 25, 36, 0.2); padding: 6px; }
+.ar-menu button { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 7px; font: inherit; font-size: 13px; color: #172230; cursor: pointer; }
+.ar-menu button:hover, .ar-menu button:focus-visible { background: #f1f5f8; }
+.ar-menu button:focus-visible { outline: 2px solid var(--focus-ring, #2b6cb0); outline-offset: -2px; }
+.ar-menu .sep { height: 1px; background: #e6ecf1; margin: 5px 4px; }
+.ar-menu .danger, .ar-menu .danger .pi { color: #a8322a; }
+.ar-menu button[aria-disabled="true"] { color: #8b98a7; cursor: not-allowed; }
+.ar-menu button[aria-disabled="true"] .pi { color: #8b98a7; }
+.ar-menu button[aria-disabled="true"]:hover { background: transparent; }
+.ar-menu .why { font-size: 11.5px; color: #566779; line-height: 1.45; padding: 0 10px 6px 29px; }
+.ar-menu .second { color: #43586a; }
+
+/* janelas (PrimeVue Dialog com o conteúdo do canvas) */
+.ar-dialog.p-dialog { border-radius: 14px; }
+.ar-dialog .p-dialog-header { padding: 16px 20px; border-bottom: 1px solid #e6ecf1; }
+.ar-dialog .p-dialog-title { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.ar-dialog .p-dialog-content { padding: 16px 20px; font-size: 13.5px; line-height: 1.55; color: #26394b; }
+.ar-dialog .p-dialog-footer { padding: 12px 20px; border-top: 1px solid #e6ecf1; background: #fafcfd; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.ar-dbody p { margin: 0 0 10px; }
+.ar-danger { background: #b3382c !important; border-color: #b3382c !important; color: #fff !important; box-shadow: none !important; }
+.ar-danger:disabled { background: #d9a8a3 !important; border-color: #d9a8a3 !important; cursor: not-allowed; }
+.ar-flows { border: 1px solid #e1e8ee; border-radius: 10px; margin: 8px 0 12px; overflow: hidden; max-height: 240px; overflow-y: auto; }
+.ar-flow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #eef2f6; font-size: 13px; flex-wrap: wrap; }
+.ar-flow:last-child { border-bottom: 0; }
+.ar-flow b { font-weight: 600; flex: 1 1 180px; min-width: 120px; overflow-wrap: anywhere; }
+.ar-flow .ico { width: 26px; height: 26px; border-radius: 7px; background: var(--brand-softer, #fdece4); color: var(--brand-text, #a8501f); display: grid; place-items: center; font-size: 12px; flex: none; }
+.ar-flow.new { background: #fff7e6; }
+.ar-new { font-size: 10.5px; font-weight: 800; color: #7a5200; background: #ffe9b8; border: 1px solid #e7c773; border-radius: 999px; padding: 1px 7px; }
+.ar-sum { font-size: 12.5px; color: #43586a; background: #f4f7f9; border-radius: 8px; padding: 9px 12px; margin: 10px 0 0; }
+.ar-dest option[disabled] { color: #8b98a7; }
+
+/* lista da janela "Gerenciar áreas" */
+.ar-rows { border: 1px solid #e1e8ee; border-radius: 10px; overflow: hidden; margin: 6px 0 14px; }
+.ar-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #eef2f6; font-size: 13.5px; flex-wrap: wrap; }
+.ar-row:last-child { border-bottom: 0; }
+.ar-row .nm { flex: 1 1 140px; min-width: 100px; font-weight: 600; overflow-wrap: anywhere; }
+.ar-row .ct { font-size: 12px; color: #566779; }
+.ar-row .tm-btn { min-height: 32px; }
+.ar-row.fixed { background: #fafcfd; color: #566779; }
+.ar-row .why { flex-basis: 100%; font-size: 11.5px; color: #566779; padding-left: 26px; }
+
+/* avisos dentro da janela */
+.ar-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; font-size: 13px; line-height: 1.5; margin: 0 0 12px; border: 1px solid; }
+.ar-note .pi { margin-top: 2px; flex: none; }
+.ar-note.warn { background: #fff7e6; border-color: #f1dcae; color: #5b4410; }
+.ar-note.err { background: #fdecea; border-color: #f0b8b2; color: #7a1f18; }
+.ar-note.info { background: #e8f1f8; border-color: #bcd3e4; color: #244a67; }
+
+/* aviso do editor: a área do fluxo mudou */
+.ar-editor-note { margin: 0 0 12px; }
+
+.ar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ar-label-actions { display: inline-flex; gap: 2px; margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) { .ar-menu, .ar-dialog { animation: none !important; transition: none !important; } }
+.ar-note code { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.06); font-size: 12px; }

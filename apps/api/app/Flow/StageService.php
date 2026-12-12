@@ -2,7 +2,9 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
 use App\Audit\AuditDiff;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
@@ -52,11 +54,16 @@ class StageService
     public function add(ProcessDefinitionVersion $version, string $type, ?string $afterStageKey, ?string $name, User $user): Stage
     {
         self::assertDraft($version);
+        // N11: "aprovação múltipla" é uma tarefa humana com config.multiApproval
+        $multiApproval = $type === 'multi_approval';
+        $callFlow = $type === 'call_flow'; // N12: "chamar fluxo" é uma etapa de integração com config.callFlow
+        $type = $multiApproval ? Stage::USER_TASK : ($callFlow ? Stage::SERVICE_TASK : $type);
+        $name = $name ?: ($callFlow ? 'Chamar fluxo' : null);
         if (! array_key_exists($type, self::DEFAULT_NAMES)) {
             throw ApiProblem::validation(['type' => ['Tipo de etapa inválido.']]);
         }
 
-        return DB::transaction(function () use ($version, $type, $afterStageKey, $name, $user) {
+        return DB::transaction(function () use ($version, $type, $afterStageKey, $name, $user, $multiApproval, $callFlow) {
             $g = FlowGraph::load($version);
             $after = $afterStageKey ? $g->byKey($afterStageKey) : null;
             if ($afterStageKey && ! $after) {
@@ -86,7 +93,7 @@ class StageService
                 'stage_type' => $type,
                 'lane' => in_array($type, [Stage::USER_TASK, Stage::SERVICE_TASK], true) ? null : $after?->lane,
                 'position' => $position,
-                'config' => $this->defaultConfig($type),
+                'config' => $multiApproval ? ['multiApproval' => MultiApproval::defaults()] : ($callFlow ? ['operation' => null, 'callFlow' => CallFlowConfig::defaults()] : $this->defaultConfig($type)),
             ]);
             if ($type === Stage::USER_TASK) {
                 $this->createForm($version, $stage);
@@ -133,7 +140,15 @@ class StageService
                 $stage->description = $attrs['description'] !== null ? mb_substr(strip_tags((string) $attrs['description']), 0, 2000) : null;
             }
             if (array_key_exists('config', $attrs)) {
+                $this->assertSlaConfig($stage, (array) $attrs['config']);
+                $this->assertVisibilityConfig($stage, (array) $attrs['config']);
                 $stage->config = $this->sanitizeConfig($stage->stage_type, (array) $attrs['config']);
+                if (($stage->config['simpleApproval'] ?? null) === true) {
+                    $check = SimpleApproval::forMarkedStage($stage);
+                    if (! $check['ok']) {
+                        throw ApiProblem::validation(['config.simpleApproval' => ['Esta etapa não pode ser aprovação simples: '.SimpleApproval::REASONS[(string) $check['reason']]]]);
+                    }
+                }
             }
             $stage->save();
             $this->touch($version, $user);
@@ -390,8 +405,8 @@ class StageService
         };
     }
 
-    /** @return array<string,mixed> */
-    private function sanitizeConfig(string $type, array $config): array
+    /** Configuração de etapa só com as chaves conhecidas do tipo (usada pelo editor e pela importação de pacote). @return array<string,mixed> */
+    public function sanitizeConfig(string $type, array $config): array
     {
         $groups = fn ($list) => array_values(array_filter(array_map('strval', (array) $list), fn ($g) => preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', $g)));
 
@@ -399,13 +414,31 @@ class StageService
             Stage::USER_TASK => array_filter([
                 'notifyAssignee' => $this->notifyAssigneeConfig($config['notifyAssignee'] ?? null),
                 'slaDays' => isset($config['slaDays']) && $config['slaDays'] !== '' ? (int) $config['slaDays'] : null,
+                'slaValue' => isset($config['slaValue']) && $config['slaValue'] !== '' ? (int) $config['slaValue'] : null,
+                'slaUnit' => in_array($config['slaUnit'] ?? null, ['hours', 'days', 'business_hours', 'business_days'], true) ? $config['slaUnit'] : null,
+                'escalation' => $this->escalationConfig($config['escalation'] ?? null),
+                'onDue' => in_array($config['onDue'] ?? 'none', ['none', 'route', 'auto_complete'], true) ? ($config['onDue'] ?? 'none') : 'none',
+                'dueTargetKey' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['dueTargetKey'] ?? '')) ? $config['dueTargetKey'] : null,
+                'dueAnswers' => is_array($config['dueAnswers'] ?? null) ? $config['dueAnswers'] : null,
+                'reminders' => $this->remindersConfig($config['reminders'] ?? null),
                 'notifyOnComplete' => $groups($config['notifyOnComplete'] ?? []) ?: null,
                 'actionPlan' => in_array($config['actionPlan']['mode'] ?? null, ['capture', 'execute'], true)
                     ? ['mode' => $config['actionPlan']['mode'], 'field' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['actionPlan']['field'] ?? '')) ? $config['actionPlan']['field'] : 'acoes']
                     : null,
                 'assignment' => $this->assignmentConfig($config['assignment'] ?? null),
+                'separation' => RequesterSeparation::normalize($config['separation'] ?? null),
+                'allowPass' => ($config['allowPass'] ?? null) === true ?: null, // M13
+                'allowReturn' => ($config['allowReturn'] ?? null) === true ?: null, // M09
+                'simpleApproval' => ($config['simpleApproval'] ?? null) === true ?: null, // M12
+                'multiApproval' => MultiApproval::normalize($config['multiApproval'] ?? null), // N11
+                'visibility' => StageVisibility::normalize($config['visibility'] ?? null), // ADR-0029
             ], fn ($v) => $v !== null),
-            Stage::SERVICE_TASK => ['operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null],
+            Stage::SERVICE_TASK => array_filter([
+                'operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null,
+                'callFlow' => CallFlowConfig::normalize($config['callFlow'] ?? null), // N12
+                'visibility' => StageVisibility::normalize($config['visibility'] ?? null), // ADR-0029
+            ], fn ($v, $k) => $k === 'operation' || $v !== null, ARRAY_FILTER_USE_BOTH),
+            Stage::EXCLUSIVE_GATEWAY => $this->gatewayDecisionConfig($config['decision'] ?? null),
             Stage::TIMER => ($config['mode'] ?? 'duration') === 'date'
                 ? ['mode' => 'date', 'dateField' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['dateField'] ?? '')) ? $config['dateField'] : null]
                 : ['mode' => 'duration', 'duration' => strtoupper(substr((string) ($config['duration'] ?? 'P1D'), 0, 20))],
@@ -418,6 +451,88 @@ class StageService
         };
     }
 
+    /** ADR-0029: a visibilidade malformada vira 422 no editor (a importação de pacote descarta o que não vale). @param array<string,mixed> $config */
+    private function assertVisibilityConfig(Stage $stage, array $config): void
+    {
+        if (! array_key_exists('visibility', $config) || ! StageVisibility::appliesTo($stage->stage_type)) {
+            return;
+        }
+        $problems = StageVisibility::problems($config['visibility']);
+        if ($problems !== []) {
+            throw ApiProblem::validation(['config.visibility' => $problems]);
+        }
+    }
+
+    /** @param array<string,mixed> $config */
+    private function assertSlaConfig(Stage $stage, array $config): void
+    {
+        if ($stage->stage_type !== Stage::USER_TASK || ! array_key_exists('slaValue', $config)) {
+            return;
+        }
+        $unit = $config['slaUnit'] ?? null;
+        $value = filter_var($config['slaValue'], FILTER_VALIDATE_INT);
+        $max = in_array($unit, ['hours', 'business_hours'], true) ? 8760 : 365;
+        if ($value === false || $value < 1 || $value > $max || ! in_array($unit, ['hours', 'days', 'business_hours', 'business_days'], true) || (isset($config['slaDays']) && $config['slaDays'] !== '')) {
+            throw ApiProblem::validation(['config.slaValue' => ["O prazo da etapa “{$stage->name}” deve ser de 1 a 8.760 horas ou de 1 a 365 dias."]]);
+        }
+    }
+
+    /** @return list<array<string,mixed>>|null */
+    private function escalationConfig(mixed $escalations): ?array
+    {
+        if ($escalations === null || $escalations === []) {
+            return null;
+        }
+        if (! is_array($escalations) || count($escalations) > 3) {
+            throw ApiProblem::validation(['config.escalation' => ['Configure no máximo três níveis de escalonamento.']]);
+        }
+        $out = [];
+        foreach ($escalations as $i => $item) {
+            $trigger = (array) ($item['trigger'] ?? []);
+            $action = (array) ($item['action'] ?? []);
+            $mode = $trigger['mode'] ?? null;
+            $value = filter_var($trigger['value'] ?? null, FILTER_VALIDATE_INT);
+            if (! in_array($mode, ['at_due', 'business_hours_after'], true) || ($mode === 'business_hours_after' && ($value === false || $value < 1 || $value > 8760))) {
+                throw ApiProblem::validation(["config.escalation.$i.trigger" => ['Configure o gatilho no vencimento ou após um período de horas úteis.']]);
+            }
+            $type = $action['type'] ?? null;
+            $recipient = $action['recipient'] ?? null;
+            $group = $action['groupKey'] ?? null;
+            $target = $action['targetKey'] ?? null;
+            if (! in_array($type, ['notify', 'reassign', 'route'], true)
+                || ($type === 'notify' && (! in_array($recipient, ['manager', 'group', 'owner'], true) || ($recipient === 'group' && ! preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', (string) $group))))
+                || ($type === 'reassign' && ! preg_match('/^[A-Z][A-Z0-9_]{1,39}$/', (string) $group))
+                || ($type === 'route' && ! preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) $target))) {
+                throw ApiProblem::validation(["config.escalation.$i.action" => ['Configure uma ação válida para o escalonamento.']]);
+            }
+            $out[] = [
+                'trigger' => ['mode' => $mode, ...($mode === 'business_hours_after' ? ['value' => (int) $value] : [])],
+                'action' => array_filter(['type' => $type, 'recipient' => $recipient, 'groupKey' => $group, 'targetKey' => $target], fn ($v) => $v !== null),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * N13: o gateway decide pelo resultado de uma regra de decisão publicada.
+     *
+     * @return array<string,mixed>
+     */
+    private function gatewayDecisionConfig(mixed $decision): array
+    {
+        if (! is_array($decision) || ($decision['mode'] ?? null) !== 'decision_table') {
+            return [];
+        }
+        $id = (string) ($decision['decisionTableId'] ?? '');
+
+        return ['decision' => [
+            'mode' => 'decision_table',
+            'decisionTableId' => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) ? strtolower($id) : null,
+            'inputs' => AssignmentRule::fieldMap($decision['inputs'] ?? []),
+        ]];
+    }
+
     /** @return array<string,mixed>|null regra de atribuição; modo group não guarda chave */
     private function assignmentConfig(mixed $rule): ?array
     {
@@ -426,6 +541,27 @@ class StageService
         }
 
         return AssignmentRule::normalize($rule);
+    }
+
+    /** @return array{enabled:bool,before:array{mode:string,value:int},overdue:bool}|null */
+    private function remindersConfig(mixed $reminders): ?array
+    {
+        if ($reminders === null) {
+            return null;
+        }
+        if (! is_array($reminders)) {
+            throw ApiProblem::validation(['config.reminders' => ['Configuração de lembretes inválida.']]);
+        }
+        $before = (array) ($reminders['before'] ?? []);
+        $mode = $before['mode'] ?? 'percent';
+        $value = filter_var($before['value'] ?? 80, FILTER_VALIDATE_INT);
+        $min = $mode === 'percent' ? 10 : 1;
+        $max = $mode === 'percent' ? 95 : 720;
+        if (! in_array($mode, ['percent', 'hours'], true) || $value === false || $value < $min || $value > $max) {
+            throw ApiProblem::validation(['config.reminders.before' => ['Informe antecedência entre 10 e 95% ou entre 1 e 720 horas.']]);
+        }
+
+        return ['enabled' => (bool) ($reminders['enabled'] ?? false), 'before' => ['mode' => $mode, 'value' => (int) $value], 'overdue' => (bool) ($reminders['overdue'] ?? true)];
     }
 
     /**

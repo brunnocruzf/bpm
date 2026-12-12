@@ -1,0 +1,106 @@
+{
+  "id": "validacao-corrige-ligando-ao-fim",
+  "title": "Corrige o problema de validação com uma rota para o fim",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "revisao",
+        "name": "Revisão",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "revisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": false,
+      "problems": [
+        {
+          "severity": "error",
+          "code": "no_path_to_end",
+          "message": "A etapa \"Revisão\" não tem caminho até um fim do fluxo.",
+          "stageKey": "revisao"
+        }
+      ]
+    }
+  },
+  "prompt": "Corrija os problemas da validação.",
+  "cannedAnswer": {
+    "text": "Ligo a etapa \"Revisão\" ao Fim, que é o que a validação acusa.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "set_route",
+        "from": "revisao",
+        "to": "fim"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "set_route",
+        "from": "revisao",
+        "to": "fim",
+        "min": 1
+      }
+    ]
+  }
+}

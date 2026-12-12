@@ -4,10 +4,12 @@ namespace App\Settings;
 
 use App\Audit\AuditDiff;
 use App\Auth\EntraAuthConfig;
+use App\Flow\CatalogAreas;
 use App\Models\AppSetting;
 use App\Models\AppSettingRevision;
 use App\Models\SettingValidation;
 use App\Models\User;
+use App\Settings\Types\CategoriesSettings;
 use App\Settings\Types\EntraAuthSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
@@ -29,6 +31,11 @@ class SettingsRepository
     /** @return array<string,mixed> valor efetivo (padrões + gravado) */
     public function value(SettingType $type): array
     {
+        if ($type instanceof CategoriesSettings) {
+            // O editor e o menu precisam observar exclusões assim que a transação confirmar.
+            return array_replace($type->defaults(), $this->get($type->key())->value ?? []);
+        }
+
         return Cache::remember('bpm:setting:'.$type->key(), 30, fn () => array_replace_recursive($type->defaults(), $this->get($type->key())->value ?? []));
     }
 
@@ -36,6 +43,9 @@ class SettingsRepository
     public function update(SettingType $type, array $input, User $by): AppSetting
     {
         return DB::transaction(function () use ($type, $input, $by) {
+            if ($type instanceof CategoriesSettings) {
+                app(CatalogAreas::class)->lock();
+            }
             $setting = AppSetting::where('key', $type->key())->lockForUpdate()->first() ?? new AppSetting(['key' => $type->key()]);
             $before = array_replace_recursive($type->defaults(), $setting->value ?? []);
             $after = $type->normalize($input, $before, $by);

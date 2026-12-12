@@ -7,11 +7,14 @@ import Tooltip from 'primevue/tooltip'
 import 'primeicons/primeicons.css'
 import './styles/formio.scss'
 import './styles/app.scss'
+import './styles/tour.scss'
+import './styles/area.scss'
+import './styles/flowicon.scss'
 import App from './App.vue'
 import { router } from './router'
 import { TmsaPreset } from './theme'
 import { auth } from './auth'
-import { setUnauthorizedHandler } from './api/http'
+import { setMaintenanceHandler, setUnauthorizedHandler } from './api/http'
 import { useBranding } from './stores/branding'
 
 async function bootstrap() {
@@ -23,6 +26,8 @@ async function bootstrap() {
   app.use(router)
   app.use(PrimeVue, {
     theme: { preset: TmsaPreset, options: { darkModeSelector: false, cssLayer: false } },
+    // menus e overlays suspensos ficam acima do cabeçalho (1050) e do diagrama em janela inteira (1060), abaixo dos diálogos (1100)
+    zIndex: { modal: 1100, overlay: 1070, menu: 1070, tooltip: 1100 },
     locale: {
       accept: 'Sim', reject: 'Não', cancel: 'Cancelar', choose: 'Escolher', upload: 'Enviar', clear: 'Limpar',
       emptyMessage: 'Nenhum resultado', emptyFilterMessage: 'Nenhum resultado', searchMessage: '{0} resultados',
@@ -36,11 +41,15 @@ async function bootstrap() {
   app.use(ConfirmationService)
   app.directive('tooltip', Tooltip)
 
+  setMaintenanceHandler(() => {
+    if (router.currentRoute.value.name !== 'maintenance') router.replace({ name: 'maintenance' })
+  })
   setUnauthorizedHandler(() => {
-    // sessão de visitante/SuperAdmin expirada ou revogada no servidor
+    // sessão de visitante/SuperAdmin expirada ou revogada no servidor: volta à tela de entrada do mesmo método
+    const entry = auth.loginRoute()
     auth.expireLocal()
     if (!router.currentRoute.value.meta.public) {
-      router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+      router.push({ name: entry, query: { redirect: router.currentRoute.value.fullPath } })
     }
   })
 

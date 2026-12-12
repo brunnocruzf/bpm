@@ -273,7 +273,7 @@ async function createGroup() {
   <div class="tm-crumbs"><span>Administração</span><span class="sep">›</span><span>Usuários e grupos</span></div>
   <div class="tm-heading"><div><h1>Usuários e grupos</h1><p class="tm-subtitle">Gerencie contas locais, consulte identidades Entra e administre grupos internos do BPM.</p></div></div>
 
-<div class="tm-tabbar" role="tablist" aria-label="Administração de identidades">
+<div class="tm-tabbar" data-tour="grupos-tabela" role="tablist" aria-label="Administração de identidades">
     <button v-for="(item, index) in tabs" :id="`identity-tab-${item.id}`" :key="item.id" class="tm-tab" :class="{ active: activeTab === item.id }" role="tab" :aria-selected="activeTab === item.id" :aria-controls="`identity-panel-${item.id}`" :tabindex="activeTab === item.id ? 0 : -1" @click="selectTab(item.id)" @keydown="onTabKeydown($event, index)">{{ item.label }}</button>
   </div>
 

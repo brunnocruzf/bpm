@@ -3,12 +3,14 @@
 namespace App\Engine;
 
 use App\Audit\AuditContext;
+use App\Backup\RuntimeState;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
+use App\Runtime\InstanceCancellation;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
@@ -29,10 +31,15 @@ class EngineCommandProcessor
         private readonly ProjectionSync $sync,
         private readonly EngineCommandDispatcher $dispatcher,
         private readonly Notifier $notifier,
+        private readonly RuntimeState $state,
     ) {}
 
     public function process(string $commandId): void
     {
+        // durante os snapshots do backup o comando fica pendente: a varredura do bpm:outbox o retoma
+        if ($this->state->holdsEngine()) {
+            return;
+        }
         $command = $this->claim($commandId);
         if (! $command) {
             return;
@@ -125,6 +132,25 @@ class EngineCommandProcessor
 
                 return ['completed' => true];
             })(),
+            EngineCommand::CANCEL => (function () use ($c) {
+                $engineId = ProcessInstance::whereKey($c->process_instance_id)->value('engine_process_instance_id');
+                if (! $engineId) {
+                    return ['cancelled' => true, 'local' => true]; // o START não chegou ao engine
+                }
+                // o motivo fica só no BPM (pode ter dado pessoal); já encerrada no engine: ok
+                $this->engine->deleteProcessInstance((string) $engineId, 'Cancelada no BPM');
+
+                return ['cancelled' => true];
+            })(),
+            // M09: tira a instância da etapa atual e reabre a de destino; o restante do fluxo segue o BPMN
+            EngineCommand::MOVE => (function () use ($c) {
+                $p = $c->payload;
+                if (! $this->engine->changeState((string) $p['engineProcessInstanceId'], [(string) $p['fromActivityId']], [(string) $p['toActivityId']])) {
+                    throw new EngineRejected('Instância não encontrada no engine.', 404);
+                }
+
+                return ['moved' => true];
+            })(),
             default => throw new EngineRejected("Comando desconhecido {$c->command}."),
         };
     }
@@ -145,6 +171,26 @@ class EngineCommandProcessor
                     return ['completed' => true, 'reconciled' => true];
                 }
                 throw new EngineRejected('Tarefa inexistente no engine; reconciliação manual necessária.', 404);
+            })(),
+            // resposta perdida: encerrada no histórico = aplicado; senão reenvia (excluir é idempotente)
+            EngineCommand::CANCEL => (function () use ($c) {
+                $engineId = ProcessInstance::whereKey($c->process_instance_id)->value('engine_process_instance_id');
+                $historic = $engineId ? $this->engine->historicProcess((string) $engineId) : null;
+
+                return $historic && ! empty($historic['endTime']) ? ['cancelled' => true, 'reconciled' => true] : null;
+            })(),
+            // resposta perdida: a tarefa de origem ainda ativa = não aplicado (reenvia); destino ativo = aplicado
+            EngineCommand::MOVE => (function () use ($c) {
+                $p = $c->payload;
+                if ($this->engine->getTask((string) $p['engineTaskId']) !== null) {
+                    return null;
+                }
+                foreach ($this->engine->activeTasks((string) $p['engineProcessInstanceId']) as $t) {
+                    if (($t['taskDefinitionKey'] ?? null) === $p['toActivityId']) {
+                        return ['moved' => true, 'reconciled' => true];
+                    }
+                }
+                throw new EngineRejected('A etapa de origem saiu do engine sem a devolução; reconciliação manual necessária.', 404);
             })(),
             default => null,
         };
@@ -175,6 +221,23 @@ class EngineCommandProcessor
                     $task->update(['status' => TaskProjection::COMPLETED, 'completed_at' => $task->completed_at ?? now(), 'row_version' => $task->row_version + 1]);
                     $instance = $task->instance;
                     AuditLogger::record('engine.task_completed', 'task_projection', $task->id, ['reconciled' => $result['reconciled'] ?? false], $task->process_instance_id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key]);
+                    break;
+                case EngineCommand::CANCEL:
+                    $instance = ProcessInstance::findOrFail($c->process_instance_id);
+                    $instance->update(['cancelled_at' => now()]);
+                    if (! empty($result['local'])) {
+                        InstanceCancellation::closeLocally($instance);
+                    }
+                    AuditLogger::record('instance.cancelled', 'process_instance', $instance->id, ['reason' => $instance->cancel_reason, 'reconciled' => $result['reconciled'] ?? false],
+                        $instance->id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key, 'object_name' => $instance->number]);
+                    $this->notifier->instanceCancelled($instance, (array) ($c->payload['openTaskIds'] ?? []));
+                    break;
+                case EngineCommand::MOVE:
+                    // a etapa de destino nasce na sincronização abaixo, com o responsável de antes (TaskReturn::pendingFor)
+                    $task = TaskProjection::findOrFail($c->task_projection_id);
+                    $task->update(['status' => TaskProjection::RETURNED, 'completed_at' => now(), 'row_version' => $task->row_version + 1]);
+                    $instance = $task->instance;
+                    AuditLogger::record('engine.task_moved', 'task_projection', $task->id, ['to' => $c->payload['toStageKey'] ?? null, 'reconciled' => $result['reconciled'] ?? false], $task->process_instance_id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key]);
                     break;
             }
         });
@@ -213,7 +276,25 @@ class EngineCommandProcessor
             'available_at' => now()->addSeconds($delay),
         ]);
         Log::warning('Comando de engine em reconciliação', ['command' => $c->id, 'type' => $c->command, 'attempt' => $c->attempts]);
+        if ($c->attempts >= 3) {
+            $this->notifyStuck($c); // só avisa quando a conciliação não se resolveu sozinha nas primeiras tentativas
+        }
         $this->dispatcher->dispatch($c, $delay);
+    }
+
+    /** Aviso de integração parada (item 5 de notificações): uma vez por comando, mesmo que a tentativa se repita. */
+    private function notifyStuck(EngineCommand $c): void
+    {
+        try {
+            $instance = $c->process_instance_id ? ProcessInstance::find($c->process_instance_id) : null;
+            if ($instance) {
+                $stage = $c->task_projection_id ? TaskProjection::whereKey($c->task_projection_id)->value('name') : null;
+                $stageKey = $c->task_projection_id ? TaskProjection::whereKey($c->task_projection_id)->value('stage_key') : null;
+                $this->notifier->integrationStuck($instance, $stage, 'command:'.$c->id, $stageKey);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Aviso de comando parado não saiu', ['command' => $c->id, 'error' => Masker::error($e)]);
+        }
     }
 
     private function fail(EngineCommand $c, string $message): void
@@ -223,13 +304,18 @@ class EngineCommandProcessor
             if ($c->command === EngineCommand::START && $c->process_instance_id) {
                 ProcessInstance::whereKey($c->process_instance_id)->update(['status' => ProcessInstance::ERROR]);
             }
-            if ($c->command === EngineCommand::COMPLETE && $c->task_projection_id) {
-                // reabre a tarefa para nova tentativa; a submissão permanece no histórico
+            if (in_array($c->command, [EngineCommand::COMPLETE, EngineCommand::MOVE], true) && $c->task_projection_id) {
+                // reabre a tarefa para nova tentativa (conclusão ou devolução); a submissão permanece no histórico
                 $task = TaskProjection::find($c->task_projection_id);
                 if ($task && $task->status === TaskProjection::COMPLETING) {
                     $task->update(['status' => $task->assignee_id ? TaskProjection::CLAIMED : TaskProjection::OPEN, 'completed_at' => null, 'completed_by' => null, 'row_version' => $task->row_version + 1]);
                 }
             }
+            if ($c->command === EngineCommand::CANCEL && $c->process_instance_id) {
+                // o engine recusou: a solicitação segue em andamento e o cancelamento pode ser pedido de novo
+                ProcessInstance::whereKey($c->process_instance_id)->whereNull('cancelled_at')->update(['cancel_requested_at' => null, 'cancelled_by' => null, 'cancel_reason' => null]);
+            }
+            $this->notifyStuck($c);
             AuditLogger::record('engine.command_failed', 'engine_command', $c->id, ['command' => $c->command, 'error' => $message], $c->process_instance_id, outcome: 'failure', context: ['outbox_id' => $c->id, 'task_id' => $c->task_projection_id]);
         });
         Log::error('Comando de engine falhou', ['command' => $c->id, 'type' => $c->command]);
@@ -243,7 +329,7 @@ class EngineCommandProcessor
         }
         // attempts = 1 → o próximo claim incrementa para 2 e força reconciliação antes de reenviar.
         $c->update(['state' => EngineCommand::RECONCILIATION_REQUIRED, 'attempts' => 1, 'available_at' => now(), 'locked_until' => null]);
-        if ($c->command === EngineCommand::COMPLETE && $c->task_projection_id) {
+        if (in_array($c->command, [EngineCommand::COMPLETE, EngineCommand::MOVE], true) && $c->task_projection_id) {
             TaskProjection::whereKey($c->task_projection_id)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])->update(['status' => TaskProjection::COMPLETING]);
         }
         AuditLogger::record('engine.command_retry', 'engine_command', $c->id, ['command' => $c->command], $c->process_instance_id, context: ['outbox_id' => $c->id, 'task_id' => $c->task_projection_id]);
@@ -253,6 +339,9 @@ class EngineCommandProcessor
     /** @return int quantidade de comandos despachados */
     public function dispatchDue(): int
     {
+        if ($this->state->holdsEngine()) {
+            return 0;
+        }
         $n = 0;
         $due = EngineCommand::whereIn('state', [EngineCommand::PENDING, EngineCommand::RECONCILIATION_REQUIRED])
             ->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))

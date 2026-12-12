@@ -2,6 +2,8 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\ProcessStageVersion;
 use XMLWriter;
@@ -32,12 +34,20 @@ class BpmnGenerator
 
     public const EXTERNAL_TOPIC = 'tmsa-integration';
 
-    public function generate(FlowGraph $g): string
+    /** Chave de processo e tópico do "Testar rascunho": nunca se confundem com os da versão publicada. */
+    public const TEST_SUFFIX = '__teste';
+
+    public const TEST_TOPIC = 'tmsa-integration-test';
+
+    private string $topic = self::EXTERNAL_TOPIC;
+
+    public function generate(FlowGraph $g, bool $test = false): string
     {
         $catalog = $g->version->catalog;
-        $processId = $catalog->key;
+        $processId = $catalog->key.($test ? self::TEST_SUFFIX : '');
+        $this->topic = $test ? self::TEST_TOPIC : self::EXTERNAL_TOPIC;
         $layout = BpmnLayout::compute($g);
-        $fieldTypes = array_map(fn ($f) => $f['type'], $g->fieldIndex());
+        $fieldTypes = array_map(fn ($f) => $f['type'], $g->fieldIndex() + VirtualFields::of($g));
         $groupNames = BpmGroup::pluck('name', 'key')->all();
 
         $w = new XMLWriter;
@@ -156,8 +166,13 @@ class BpmnGenerator
                 if ($s->form) {
                     $w->writeAttribute('flowable:formKey', $s->form->form_key);
                 }
-                if (! empty($config['slaDays'])) {
-                    $w->writeAttribute('flowable:dueDate', 'P'.(int) $config['slaDays'].'D');
+                $slaValue = $config['slaValue'] ?? $config['slaDays'] ?? null;
+                if ($slaValue !== null && $slaValue !== '') {
+                    $unit = $config['slaUnit'] ?? 'days';
+                    if (in_array($unit, ['hours', 'days'], true)) {
+                        $duration = $unit === 'hours' ? 'PT'.(int) $slaValue.'H' : 'P'.(int) $slaValue.'D';
+                        $w->writeAttribute('flowable:dueDate', $duration);
+                    }
                 }
                 if ($s->description) {
                     $w->writeElement('documentation', $s->description);
@@ -191,7 +206,22 @@ class BpmnGenerator
                     $w->writeCdata((string) json_encode($assignment, JSON_UNESCAPED_UNICODE));
                     $w->endElement();
                 }
+                $approval = MultiApproval::of($s);
+                if ($approval) {
+                    // N11: configuração completa para o BpmnImporter reconstruir a etapa
+                    $w->startElement('tmsa:multiApproval');
+                    $w->writeCdata((string) json_encode($approval, JSON_UNESCAPED_UNICODE));
+                    $w->endElement();
+                }
                 $w->endElement();
+                if ($approval) {
+                    // multi-instância: uma tarefa por aprovador; o Laravel decide a rodada e avisa pela variável "decidida"
+                    $w->startElement('multiInstanceLoopCharacteristics');
+                    $w->writeAttribute('isSequential', $approval['mode'] === 'sequential' ? 'true' : 'false');
+                    $w->writeElement('loopCardinality', '${vars:getOrDefault('.MultiApproval::variable($s->stage_key, 'n').', 1)}');
+                    $w->writeElement('completionCondition', '${vars:getOrDefault('.MultiApproval::variable($s->stage_key, 'decidida').', false)}');
+                    $w->endElement();
+                }
                 $w->endElement();
                 break;
 
@@ -200,11 +230,17 @@ class BpmnGenerator
                 $w->writeAttribute('id', $s->element_id);
                 $w->writeAttribute('name', $s->name);
                 $w->writeAttribute('flowable:type', 'external-worker');
-                $w->writeAttribute('flowable:topic', self::EXTERNAL_TOPIC);
+                $w->writeAttribute('flowable:topic', $this->topic);
                 $w->startElement('extensionElements');
                 $w->startElement('tmsa:integration');
                 $w->writeAttribute('operation', (string) ($config['operation'] ?? ''));
                 $w->endElement();
+                if ($callFlow = CallFlowConfig::of($s)) {
+                    // N12: a filha é aberta pelo worker do Laravel, nunca pelo motor
+                    $w->startElement('tmsa:callFlow');
+                    $w->writeCdata((string) json_encode($callFlow, JSON_UNESCAPED_UNICODE));
+                    $w->endElement();
+                }
                 $w->endElement();
                 $w->endElement();
                 break;

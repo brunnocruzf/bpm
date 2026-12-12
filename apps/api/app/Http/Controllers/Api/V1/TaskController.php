@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\ProcessInstance;
 use App\Models\SupplierAction;
 use App\Models\TaskProjection;
 use App\Runtime\Access;
 use App\Runtime\GridFilters;
 use App\Runtime\Idempotency;
 use App\Runtime\RuntimePresenter;
+use App\Runtime\StageVisibility;
 use App\Runtime\SupplierActionService;
 use App\Runtime\TaskService;
 use App\Support\ApiProblem;
@@ -27,18 +29,27 @@ class TaskController extends ApiController
         $user = $this->user();
         $scope = (string) $request->query('scope', 'mine');
         $groups = $user->groups ?: ['__none__'];
-        $query = TaskProjection::query()->with(['instance.catalog', 'assignee', 'completedByUser']);
+        $query = TaskProjection::query()->with(['instance.catalog', 'assignee', 'completedByUser', 'stage'])
+            ->whereIn('process_instance_id', ProcessInstance::realOrOwnTour($user)->select('id')); // tarefas do "Testar rascunho" ficam fora; as do exemplo do tour, só para o dono (ADR-0031)
+        $ownTour = ProcessInstance::ownTour($user)->select('id');
 
         switch ($scope) {
             case 'mine':
                 $query->whereIn('status', [TaskProjection::CLAIMED, TaskProjection::OPEN, TaskProjection::COMPLETING])
-                    ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $groups)));
+                    ->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere(fn ($q2) => $q2->whereNull('assignee_id')->whereIn('candidate_group', $groups))
+                        ->orWhereIn('process_instance_id', $ownTour)); // o dono age em todas as etapas do exemplo
                 break;
             case 'groups':
-                $query->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED, TaskProjection::COMPLETING])->whereIn('candidate_group', $groups);
+                $query->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED, TaskProjection::COMPLETING])
+                    ->where(fn ($q) => $q->whereIn('candidate_group', $groups)->orWhereIn('process_instance_id', $ownTour));
                 break;
             case 'started':
                 $query->whereIn('status', TaskProjection::ACTIVE)->whereHas('instance', fn ($q) => $q->where('requester_id', $user->id));
+                // ADR-0029: o solicitante não vê a tarefa de uma etapa restrita para ele
+                $hidden = StageVisibility::hiddenTaskIdsFor($user, ProcessInstance::real()->where('requester_id', $user->id)->pluck('id'));
+                if ($hidden !== []) {
+                    $query->whereNotIn('id', $hidden);
+                }
                 break;
             case 'completed':
                 $query->where('status', TaskProjection::COMPLETED)->where('completed_by', $user->id);
@@ -130,6 +141,7 @@ class TaskController extends ApiController
         if (! $task || ! Access::canViewInstance($this->user(), $task->instance)) {
             throw ApiProblem::notFound('Tarefa não encontrada ou sem permissão de acesso.');
         }
+        StageVisibility::assertTaskVisible($this->user(), $task); // ADR-0029: etapa oculta responde 404
 
         return $task;
     }

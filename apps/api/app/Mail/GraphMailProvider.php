@@ -42,6 +42,16 @@ class GraphMailProvider implements MailProvider
                 $mail->correlationId ? ['name' => 'X-BPM-Correlation-Id', 'value' => $mail->correlationId] : null,
             ]),
         ];
+        if ($mail->inline !== []) {
+            $message['attachments'] = array_map(fn (array $image) => [
+                '@odata.type' => '#microsoft.graph.fileAttachment',
+                'name' => $image['name'],
+                'contentType' => $image['contentType'],
+                'contentBytes' => base64_encode($image['bytes']),
+                'contentId' => $image['cid'],
+                'isInline' => true,
+            ], $mail->inline);
+        }
         if ($this->replyTo) {
             $message['replyTo'] = [['emailAddress' => ['address' => $this->replyTo]]];
         }

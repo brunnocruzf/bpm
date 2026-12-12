@@ -9,6 +9,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { api, ApiError } from '@/api/http'
 import { useNotify } from '@/composables/notify'
+import RetryPolicyFields from './RetryPolicyFields.vue'
+import { defaultRetryPolicy, type RetryPolicy } from './retryPolicy'
 import { AUTH_LABEL, METHOD_TONE, type Connection, type Endpoint, type Field, type Param } from './types'
 
 const props = defineProps<{ endpointId: string | null; connections: Connection[] }>()
@@ -29,7 +31,7 @@ const testing = ref(false)
 const testResult = ref<any>(null)
 
 const form = reactive({
-  connectionId: props.connections[0]?.id ?? '', key: '', name: '', enabled: false, method: 'GET', path: '/', tag: '', description: '', timeoutSeconds: null as number | null,
+  connectionId: props.connections[0]?.id ?? '', key: '', name: '', enabled: false, method: 'GET', path: '/', tag: '', description: '', timeoutSeconds: null as number | null, idempotencyHeader: '', retry: defaultRetryPolicy() as RetryPolicy,
   params: [] as Param[], responseFields: [] as Field[], responseIsList: false, resultPath: '',
   lookup: { expose: false, label: '', inputParam: '', fields: [] as string[], allowSensitive: false },
   acknowledgeContract: false,
@@ -51,7 +53,7 @@ async function load() {
     current.value = e
     Object.assign(form, {
       connectionId: e.connection.id, key: e.key, name: e.name, enabled: e.enabled, method: e.method, path: e.path, tag: e.tag ?? '', description: e.description ?? '',
-      timeoutSeconds: e.timeoutSeconds, params: e.params.map((p) => ({ ...p })), responseFields: e.responseFields.map((f) => ({ ...f })), responseIsList: e.responseIsList,
+      timeoutSeconds: e.timeoutSeconds, idempotencyHeader: e.idempotencyHeader ?? '', retry: e.retry ? { ...e.retry, statuses: [...e.retry.statuses] } : defaultRetryPolicy(), params: e.params.map((p) => ({ ...p })), responseFields: e.responseFields.map((f) => ({ ...f })), responseIsList: e.responseIsList,
       resultPath: e.resultPath ?? '', lookup: { expose: !!e.lookup?.expose, label: e.lookup?.label ?? '', inputParam: e.lookup?.inputParam ?? '', fields: [...(e.lookup?.fields ?? [])], allowSensitive: !!e.lookup?.allowSensitive },
     })
   } catch (err) {
@@ -114,7 +116,8 @@ async function save() {
   errors.value = {}
   try {
     const body: Record<string, unknown> = {
-      connectionId: form.connectionId, key: form.key, name: form.name, enabled: form.enabled, tag: form.tag, description: form.description, timeoutSeconds: form.timeoutSeconds,
+      connectionId: form.connectionId, key: form.key, name: form.name, enabled: form.enabled, tag: form.tag, description: form.description, timeoutSeconds: form.timeoutSeconds, ...(isWrite.value ? { idempotencyHeader: form.idempotencyHeader.trim() || null } : {}),
+      retryAttempts: form.retry.attempts, retryWaitSeconds: form.retry.waitSeconds, retryStatuses: form.retry.statuses, retryOnNoResponse: form.retry.onNoResponse,
       params: form.params, responseFields: form.responseFields, responseIsList: form.responseIsList, resultPath: form.resultPath, lookup: form.lookup,
     }
     if (manual.value) Object.assign(body, { method: form.method, path: form.path })
@@ -175,6 +178,7 @@ const paramErr = (i: number) => errors.value[`params.${i}`]?.[0]
             <div class="tm-field"><label for="w-to">Tempo de espera (s) — vazio = da conexão ({{ connection?.timeoutSeconds ?? 15 }} s)</label><input id="w-to" v-model.number="form.timeoutSeconds" type="number" min="2" max="120" /></div>
             <div class="tm-field" style="grid-column: span 2"><label for="w-d">Descrição</label><input id="w-d" v-model="form.description" /></div>
           </div>
+          <RetryPolicyFields v-model:header="form.idempotencyHeader" v-model:policy="form.retry" :method="form.method" :errors="errors" />
           <div v-if="current?.warnings?.length" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><span v-for="w in current.warnings" :key="w" style="display:block">{{ w }}</span></span></div>
         </template>
 

@@ -42,7 +42,11 @@ class ReportController extends ApiController
         if (! $instance || ! Access::canViewInstance($this->user(), $instance)) {
             throw ApiProblem::notFound();
         }
-        $job = $this->reports->requestInstanceReport($instance, $this->user(), (array) $request->json()->all(), $request->header('Idempotency-Key'));
+        $input = (array) $request->json()->all();
+        if (isset($input['includeComments']) && ! is_bool($input['includeComments'])) {
+            throw ApiProblem::validation(['includeComments' => ['Informe verdadeiro ou falso.']]);
+        }
+        $job = $this->reports->requestInstanceReport($instance, $this->user(), $input, $request->header('Idempotency-Key'));
 
         return response()->json($this->present($job), 202);
     }

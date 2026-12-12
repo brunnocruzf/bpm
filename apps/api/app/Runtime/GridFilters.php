@@ -183,6 +183,10 @@ final class GridFilters
     /** Responsável exibido: grupo candidato (nome ou chave) ou pessoa que assumiu a tarefa. */
     private static function whereResponsible(Builder $tasks, string $like): Builder
     {
+        if (str_starts_with($like, '%group:') && str_ends_with($like, '%')) {
+            return $tasks->where('candidate_group', '=', strtoupper(substr($like, 7, -1)));
+        }
+
         return $tasks->where(fn (Builder $w) => $w->whereRaw('lower(candidate_group) like ?', [$like])
             ->orWhereIn('candidate_group', BpmGroup::select('key')->whereRaw('lower(name) like ?', [$like]))
             ->orWhereHas('assignee', fn (Builder $u) => $u->whereRaw('lower(name) like ?', [$like])));

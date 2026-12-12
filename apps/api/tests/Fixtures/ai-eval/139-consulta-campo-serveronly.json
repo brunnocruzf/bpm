@@ -1,0 +1,43 @@
+{
+  "id": "consulta-campo-serveronly",
+  "title": "Campo de origem serverOnly no preenchimento é recusado.",
+  "draft": {
+    "flow": { "name": "Solicitação (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "matricula", "label": "Matrícula", "type": "textfield", "required": true, "description": "", "placeholder": "" },
+        { "key": "identificador", "label": "Identificador", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false }
+    ],
+    "lookupSources": [
+      { "key": "employee", "label": "Matrícula → Colaborador e gestor imediato (usuários do Entra)", "system": "cadastro de usuários", "fields": [
+        { "key": "name", "label": "Nome do colaborador", "serverOnly": false },
+        { "key": "userId", "label": "ID do colaborador (referência interna)", "serverOnly": true },
+        { "key": "managerUserId", "label": "ID do gestor imediato (referência interna)", "serverOnly": true }
+      ] }
+    ]
+  },
+  "prompt": "Preencha o identificador do colaborador a partir da matrícula.",
+  "cannedAnswer": {
+    "text": "Acrescento a consulta de colaborador preenchendo o identificador.",
+    "operations": [
+      { "op": "add_lookup_field", "stage": "abertura", "field": { "key": "colaborador", "label": "Colaborador" }, "source": "employee", "fill": { "userId": "identificador" } }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

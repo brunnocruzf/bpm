@@ -1,0 +1,46 @@
+{
+  "id": "aprovadores-por-lista-de-pessoas",
+  "title": "Os aprovadores são a Ana, o Bruno e a Carla.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "parecer", "label": "Parecer", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "A aprovação fica com a Ana, o Bruno e a Carla.",
+  "cannedAnswer": {
+    "text": "A aprovação passa a precisar das três pessoas.",
+    "operations": [
+      {
+        "op": "set_multi_approval",
+        "stage": "aprovacao",
+        "approvers": { "source": "list", "users": [ "ev_u1", "ev_u2", "ev_u3" ] },
+        "mode": "parallel",
+        "rule": { "type": "all" }
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

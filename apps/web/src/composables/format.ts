@@ -9,6 +9,19 @@ export function fmtDateTime(iso?: string | null): string {
   return iso ? dateTimeFmt.format(new Date(iso)) : '—'
 }
 
+const dayNumFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const timeFmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+/** Hora do dia (14:32). */
+export function fmtTime(iso?: string | Date | null): string {
+  return iso ? timeFmt.format(new Date(iso)) : '—'
+}
+
+/** Dia em números (11/11/2026). */
+export function fmtDayNum(iso?: string | Date | null): string {
+  return iso ? dayNumFmt.format(new Date(iso)) : '—'
+}
+
 export function fmtAge(hours: number): string {
   if (hours < 1) return 'agora'
   if (hours < 24) return `${hours} h`
@@ -19,7 +32,8 @@ export function fmtAge(hours: number): string {
 export function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
 export const STAGE_TYPE_LABELS: Record<string, string> = {
@@ -36,7 +50,7 @@ export const INSTANCE_STATUS: Record<string, { label: string; tone: string }> = 
   starting: { label: 'Processando', tone: 'amber' },
   running: { label: 'Em andamento', tone: 'blue' },
   completed: { label: 'Concluída', tone: 'green' },
-  cancelled: { label: 'Cancelada', tone: 'neutral' },
+  cancelled: { label: 'Cancelada', tone: 'red' },
   error: { label: 'Erro de integração', tone: 'red' },
 }
 
@@ -46,6 +60,7 @@ export const TASK_STATUS: Record<string, { label: string; tone: string }> = {
   completing: { label: 'Processando', tone: 'amber' },
   completed: { label: 'Concluída', tone: 'green' },
   cancelled: { label: 'Cancelada', tone: 'neutral' },
+  returned: { label: 'Devolvida', tone: 'neutral' },
 }
 
 /** Classificação administrativa de contas locais (não concede acesso). */

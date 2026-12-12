@@ -34,6 +34,9 @@
 // Ajustes de tema TMSA no Form.io
 .formio-component {
   font-size: 13px;
+  // sem o reboot do Bootstrap, a caixa de texto ficaria com a fonte monoespaçada do navegador;
+  // manter Arial, que o navegador usa nos demais controles do formulário
+  textarea.form-control { font-family: Arial, sans-serif; }
   .col-form-label, label {
     font-size: 12px;
     font-weight: 650;
@@ -61,6 +64,11 @@
     background: #f4f7f9;
     color: #3d5063;
   }
+  // campo com ícone ou prefixo/sufixo (calendário, R$, %): a caixa do ícone tem a mesma altura e o mesmo alinhamento do campo
+  .input-group { flex-wrap: nowrap; align-items: stretch; }
+  .input-group > .form-control { height: 32px; }
+  .input-group-append, .input-group-prepend { display: flex; align-items: stretch; }
+  .input-group-text { box-sizing: border-box; height: 32px; margin: 0; padding: 0 12px; align-items: center; font-size: 13px; line-height: 1; }
   .card { border-color: #e4eaf0; border-radius: 9px; }
   .card-header { background: #fafcfd; font-size: 12px; font-weight: 700; color: #2c3e50; }
   .field-required::after, .field-required:after { color: #c6504e; }
@@ -76,6 +84,152 @@
   .drag-and-drop-alert { font-size: 12px; }
 }
 .formio-dialog { z-index: 2000; }
+// a confirmação do sistema (remover campo) abre por cima da janela do Form.io
+.p-dialog-mask:has(.p-confirmdialog) { z-index: 2100 !important; }
+// ---------- Janela de edição de componente (padrão do BPM; markup em components/forms/builderWindow.ts) ----------
+.formio-dialog.tm-cmp-dialog {
+  position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 24px; overflow: hidden;
+  font-family: inherit; color: #1d2b3a;
+  .formio-dialog-overlay { position: absolute; inset: 0; background: rgb(23 34 48 / 55%); }
+  .formio-dialog-content {
+    position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; margin: 0;
+    width: min(1240px, 100%); max-width: none; height: min(840px, calc(100vh - 48px));
+    background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 24px 60px rgb(23 34 48 / 35%);
+  }
+  // "×" na faixa do cabeçalho
+  .tm-cmp-x {
+    position: absolute; top: 14px; right: 20px; z-index: 3; width: 34px; height: 34px; border: 0; border-radius: 8px;
+    background: transparent; color: #4d5f71; display: grid; place-items: center; font-size: 15px; cursor: pointer;
+    &:hover { background: #eef2f5; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  }
+}
+
+.tm-cmp-dialog .component-edit-container, .tm-cmp-dialog .formio-dialog-content > div:not(.tm-cmp-x) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tm-cmp {
+  display: flex; flex-direction: column; min-height: 0; flex: 1; font-size: 13px;
+  .tm-cmp-head { display: flex; align-items: center; gap: 12px; padding: 14px 64px 14px 20px; border-bottom: 1px solid var(--line); flex: none; }
+  .tm-cmp-type { width: 34px; height: 34px; border-radius: 9px; background: var(--brand-soft); color: var(--brand-ink); display: grid; place-items: center; flex: none; }
+  .tm-cmp-title { min-width: 0; flex: 1; }
+  .tm-cmp-title h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; color: #1d2b3a; }
+  .tm-cmp-title small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+
+  .tm-cmp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 420px; }
+  .tm-cmp-body.no-preview { grid-template-columns: minmax(0, 1fr); }
+  .tm-cmp-form { min-width: 0; min-height: 0; overflow-y: auto; padding: 0 24px 12px; }
+  .tm-cmp-side { border-left: 1px solid var(--line); background: var(--surface-soft, #f7f9fb); padding: 20px; overflow-y: auto; }
+  .tm-cmp-pv { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .tm-cmp-pv-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; color: #2c3e50; background: #fafcfd; }
+  .tm-cmp-pv-b { padding: 14px; }
+  .tm-cmp-pv-lead { margin: 0 0 10px; font-size: 11px; color: #5f6f80; line-height: 1.45; }
+  .tm-cmp-pv-toggle { display: none; }
+  .tm-cmp-pv-off { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 8px 10px 8px 14px; border: 1px dashed var(--line-strong); border-radius: 9px; font-size: 12px; color: #526477; }
+
+  .tm-cmp-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: #fbfcfd; flex: none; flex-wrap: wrap; }
+  .tm-cmp-sp { flex: 1; }
+
+  .tm-cmp-btn {
+    height: 36px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: #344455;
+    font: inherit; font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; white-space: nowrap;
+    &:hover:not(:disabled) { background: #f4f7f9; }
+    &.small { height: 30px; font-size: 11px; padding: 0 10px; }
+    &.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); box-shadow: 0 3px 8px var(--brand-shadow, rgb(247 124 80 / 22%)); &:hover:not(:disabled) { background: var(--brand-hover, var(--brand)); } }
+    &.danger { border-color: transparent; background: transparent; color: var(--red); &:hover:not(:disabled) { background: var(--red-soft); } }
+    &:disabled { background: #eef2f5; border-color: #dfe6ec; color: #6b7a8a; box-shadow: none; cursor: not-allowed; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  }
+
+  // abas do formulário de edição: sublinhadas na cor da marca, com rolagem para o lado
+  .nav-tabs {
+    display: flex; flex-wrap: nowrap; gap: 22px; margin: 0 -24px; padding: 0 24px; border-bottom: 1px solid var(--line); overflow-x: auto; position: sticky; top: 0; background: #fff; z-index: 2;
+    .nav-item { flex: none; margin: 0; }
+    .nav-link {
+      position: relative; height: 42px; display: flex; align-items: center; padding: 0; border: 0; border-radius: 0; background: none;
+      font-size: 12px; font-weight: 650; color: #526477; white-space: nowrap;
+      &:hover { color: var(--brand-text); }
+      &.active { color: var(--brand-text); background: none; }
+      &.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--brand); border-radius: 2px 2px 0 0; }
+      &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+    }
+  }
+  .card, .card-header, .card-body, .tab-content { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .tab-pane { padding-top: 18px; }
+
+  // títulos de seção dentro das abas (sections.ts)
+  .tm-sec { margin: 22px 0 10px; font-size: 13px; font-weight: 750; color: #1d2b3a; letter-spacing: 0; }
+  .tab-pane > .formio-component-htmlelement:first-child .tm-sec, .tab-pane > .formio-component-htmlelement:first-child { margin-top: 0; }
+  .tab-pane > .formio-component-htmlelement:first-child .tm-sec { margin-top: 0; }
+
+  // só o lado do formulário: a pré-visualização continua como o renderer
+  .tm-cmp-form {
+    // botões que o Form.io põe dentro das abas (Adicionar valor, remover linha...): no padrão do BPM, sem as cores do Bootstrap
+    .btn { height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: #344455; font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: none; }
+    .btn:hover { background: #f4f7f9; color: #344455; border-color: var(--line-strong); }
+    .btn-primary, .btn-success { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+    .btn-primary:hover, .btn-success:hover { background: var(--brand-hover, var(--brand)); border-color: var(--brand-hover, var(--brand)); color: var(--on-brand); }
+    .btn-danger, .btn-outline-danger { background: #fff; border-color: var(--line-strong); color: var(--red); }
+    .btn-danger:hover, .btn-outline-danger:hover { background: var(--red-soft); color: var(--red); border-color: var(--red-soft); }
+    .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+
+    // campos
+    .formio-component { margin-bottom: 14px; }
+    label, .col-form-label { font-size: 12px; font-weight: 700; color: #43566a; margin-bottom: 6px; }
+    .field-required::after { color: var(--red); }
+    .form-control, .form-select, input.form-control { height: 32px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 12px; font-size: 13px; color: #1d2b3a; background-color: #fff; }
+    textarea.form-control { height: auto; padding: 9px 12px; }
+    // listas do Form.io (Choices.js): caixa de 36 px com o texto centralizado, como os campos de texto
+    .choices .form-control.dropdown, .choices__inner { min-height: 32px; padding: 0 12px; display: flex; align-items: center; background: #fff; font-size: 13px; }
+    .choices__list--single { padding: 0; width: 100%; }
+    .choices__list--single .choices__item { line-height: 1.2; }
+    .choices[data-type*='select-one'] .choices__button { top: 50%; margin-top: -8px; }
+    .choices[data-type*='select-one']::after { top: 50%; margin-top: -2.5px; }
+    .form-control:focus, .form-select:focus, .choices.is-focused .choices__inner { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--brand-line); outline: none; }
+    .is-invalid, .formio-error-wrapper.has-error .form-control { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+    .formio-errors .error, .invalid-feedback { font-size: 11px; color: var(--red); }
+    .text-muted, .form-text { color: #5f6f80 !important; font-size: 11px; }
+  }
+}
+
+// abaixo de 900 px a pré-visualização não cabe ao lado (o formulário ficaria com ~310 px): vira uma faixa recolhida no fim
+@media (max-width: 900px) {
+  .tm-cmp {
+    .tm-cmp-body, .tm-cmp-body.no-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .tm-cmp-side { border-left: 0; border-top: 1px solid var(--line); padding: 0; max-height: 60vh; overflow-y: auto; }
+    .tm-cmp-pv { border: 0; border-radius: 0; }
+    .tm-cmp-pv-h { padding: 0; border-bottom: 0; background: #fff;
+      > span, > .tm-cmp-btn { display: none; }
+      .tm-cmp-pv-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; height: 44px; padding: 0 20px; border: 0; background: #fff; font: inherit; font-size: 12px; font-weight: 700; color: #2c3e50; cursor: pointer; flex-direction: row-reverse; }
+    }
+    .tm-cmp-pv-b { display: none; border-top: 1px solid var(--line); }
+    .tm-cmp-side.open .tm-cmp-pv-b { display: block; }
+    .tm-cmp-side.open .tm-cmp-pv-toggle i { transform: rotate(180deg); }
+  }
+}
+
+// celular: janela de tela cheia, cabeçalho e rodapé fixos, abas que rolam
+@media (max-width: 560px) {
+  .formio-dialog.tm-cmp-dialog {
+    padding: 0;
+    .formio-dialog-content { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
+    .tm-cmp-x { right: 12px; }
+  }
+  .tm-cmp {
+    .tm-cmp-head { padding: 12px 56px 12px 16px; }
+    .tm-cmp-form { padding: 0 16px 12px; }
+    .nav-tabs { margin: 0 -16px; padding: 0 16px; }
+    .tm-cmp-pv-h .tm-cmp-pv-toggle { padding: 0 16px; }
+    .tm-cmp-foot { padding: 10px 16px; flex-wrap: nowrap;
+      [data-tm-remove] span { display: none; }
+      [data-tm-remove] { padding: 0 12px; }
+      .tm-cmp-sp { display: none; }
+      [ref='cancelButton'], [ref='saveButton'] { flex: 1 1 0; }
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tm-cmp .tm-cmp-pv-toggle i { transition: transform 0.15s; }
+}
+
 .tm-axlookup-btn {
   margin-left: 6px;
   white-space: nowrap;
@@ -93,4 +247,133 @@
   flex-wrap: nowrap;
   > .formcomponents { flex: 0 0 200px; max-width: 200px; width: 200px; }
   > .formarea { flex: 1 1 auto; max-width: calc(100% - 200px); min-width: 0; }
+}
+
+// no celular a paleta de 200 px espreme a área de construção (11-mobile): empilha — paleta em cima, construção embaixo
+@media (max-width: 520px) {
+  .tm-builder .formbuilder {
+    flex-direction: column;
+    > .formcomponents { flex: none; width: 100%; max-width: none; }
+    > .formarea { max-width: 100%; }
+  }
+}
+
+// ---------- Paleta de componentes e seleção de campos no construtor (board 7) ----------
+.formbuilder {
+  .formcomponents .builder-sidebar { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: none; }
+  .builder-sidebar_search {
+    height: 32px; margin: 0 0 6px; padding: 0 2px 0 26px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; color: #1d2b3a; box-shadow: none;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%23667587' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l3.5 3.5'/%3E%3C/svg%3E") no-repeat 9px center;
+    &:focus { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--brand-line); }
+  }
+  .form-builder-panel { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; margin: 0; }
+  .form-builder-group-header { background: none; border: 0; padding: 0; }
+  .builder-group-button {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 6px 4px; border: 0; border-radius: 0; background: none; box-shadow: none;
+    font-size: 12px; font-weight: 700; color: #2c3e50; text-align: left;
+    &::after { content: ''; flex: none; width: 6px; height: 6px; border-right: 2px solid #526477; border-bottom: 2px solid #526477; transform: rotate(45deg) translate(-2px, -2px); }
+    &[aria-expanded='true'] { color: var(--brand-text); }
+    &[aria-expanded='true']::after { transform: rotate(-135deg) translate(-1px, -1px); }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  }
+  .formcomponents .formcomponent {
+    min-height: 30px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff;
+    color: #2d4153; font-size: 12px; font-weight: 500; text-align: left; white-space: normal; cursor: grab; box-shadow: none;
+    &:hover, &:active { border-color: var(--brand); background: var(--brand-softer); color: #2d4153; }
+    &:focus-visible { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--brand-line); }
+    > i { flex: none; width: 20px; height: 20px; margin: 0 !important; border-radius: 5px; background: var(--brand-soft); color: var(--brand-ink); display: grid; place-items: center; font-size: 11px; }
+  }
+
+  // área de construção: soltar, passar o mouse, selecionado
+  .drag-container { border: 1px dashed var(--brand-line); border-radius: 10px; background: #fff; }
+  // espaço para soltar componentes (dentro do repetidor, de painéis...): tracejado da marca, sem o azul do Bootstrap
+  .drag-and-drop-alert.alert-info { border: 1px dashed var(--brand-line); border-radius: 10px; background: transparent; color: #526477; font-size: 12px; padding: 14px; margin: 0; }
+  .builder-component { position: relative; border: 1px solid transparent; border-radius: 8px; transition: none; }
+  .builder-component:hover:not(:has(.builder-component:hover)) { border-color: var(--brand-line); background: var(--brand-softer); }
+  .builder-component.tm-selected { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-line); background: #fff; }
+  .tm-bc-bar {
+    position: absolute; top: -36px; right: 10px; left: auto; z-index: 6; display: inline-flex !important; opacity: 0; pointer-events: none; flex-direction: row; float: none; gap: 2px; padding: 3px; background: #fff; border: 1px solid var(--brand); border-radius: 8px; box-shadow: 0 4px 12px rgb(23 34 48 / 12%);
+  }
+  .builder-component:hover:not(:has(.builder-component:hover)) > .tm-bc-bar, .builder-component.tm-selected > .tm-bc-bar, .builder-component:focus-within:not(:has(.builder-component:focus-within)) > .tm-bc-bar { opacity: 1; pointer-events: auto; }
+  .tm-bc-btn {
+    float: none; position: static;
+    width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #4d5f71; display: grid; place-items: center; font-size: 13px; cursor: pointer; padding: 0; box-shadow: none;
+    &:hover { background: var(--brand-soft); color: var(--brand-ink); }
+    &.tm-bc-danger:hover { background: var(--red-soft); color: var(--red); }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+    &.component-settings-button-move { cursor: grab; }
+  }
+}
+
+// ---------- Repetidor (tabela do formulário): formulário, somente leitura, pré-visualização e construtor (boards 5 e 6) ----------
+.tm-grid { margin: 0; container-type: inline-size; }
+.tm-grid-box { border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+// o Form.io põe borda de 3px com !important no repetidor: aqui só a linha fina entre as linhas
+.formio-component-datagrid .tm-grid-table {
+  width: 100%; margin: 0; border-collapse: collapse; border: 0 !important;
+  th { padding: 9px 12px; border: 0 !important; border-bottom: 1px solid var(--line) !important; background: #fafcfd; text-align: left; vertical-align: middle; font-size: 11px; font-weight: 700; color: #43566a; }
+  td { padding: 10px 12px; border: 0 !important; border-bottom: 1px solid #eef2f5 !important; vertical-align: top; background: #fff; }
+  tbody tr:last-child td { border-bottom: 0 !important; }
+  tbody tr:hover td { background: var(--brand-softer); }
+  th.field-required::after { content: ' *'; color: var(--red); }
+  // o asterisco de dentro do campo fica escondido: o cabeçalho (e, no celular, o nome da coluna) já o traz
+  td .required-star { display: none; }
+  // no construtor o cabeçalho basta: o rótulo de cada campo não se repete na célula
+  .formbuilder & td label.col-form-label { display: none; }
+  .formio-component, .form-group { margin-bottom: 0; }
+  .form-control, .form-select { height: 32px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 12px; font-size: 13px; color: #1d2b3a; background-color: #fff; }
+  textarea.form-control { height: auto; padding: 9px 12px; }
+  .form-control:focus, .form-select:focus, .choices.is-focused .form-control.dropdown { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--brand-line); outline: none; }
+  .form-control:disabled, .form-control[readonly], .form-select:disabled { background: #f4f7f9; color: #3d5063; }
+  .is-invalid, .has-error .form-control { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+  .choices .form-control.dropdown { min-height: 32px; padding: 0 12px; display: flex; align-items: center; }
+  .choices__list--single { padding: 0; width: 100%; }
+  // data e hora: o ícone fica dentro da caixa
+  .input-group { position: relative; flex-wrap: nowrap; }
+  .input-group .form-control { padding-right: 32px; border-radius: 8px !important; }
+  .input-group-text, .input-group-append .btn { position: absolute; right: 0; top: 0; bottom: 0; z-index: 3; display: grid; place-items: center; width: 32px; padding: 0; border: 0; background: transparent; color: #4d5f71; pointer-events: none; }
+  // caixa de seleção: quadradinho de 18 px, com a marca da organização quando marcada
+  .form-check { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-left: 0; margin: 0; }
+  .form-check-input { float: none; margin-left: 0; width: 18px; height: 18px; margin-top: 0; border: 1.5px solid #6b7a8a; border-radius: 5px; }
+  .form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+  .form-check-input:focus { box-shadow: 0 0 0 3px var(--brand-line); border-color: var(--focus-ring); }
+  .tm-grid-act { width: 52px; padding: 10px 8px 10px 0; text-align: right; }
+}
+.tm-grid-rm {
+  width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #4d5f71; display: inline-grid; place-items: center; font-size: 13px; cursor: pointer; padding: 0;
+  &:hover:not(:disabled) { background: var(--red-soft); color: var(--red); }
+  &:disabled { opacity: 0.4; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+}
+.tm-grid-foot { display: flex; align-items: center; gap: 14px; padding: 10px 12px; background: #fafcfd; border-top: 1px solid var(--line); }
+.tm-grid-add {
+  height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: #344455; font: inherit; font-size: 11px; font-weight: 650;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; white-space: nowrap;
+  &:hover { background: #f4f7f9; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+.tm-grid-count { font-size: 11px; color: #5f6f80; }
+
+// celular (e qualquer lugar estreito, como a pré-visualização da janela): cada linha vira um cartão "Linha n", com o nome da coluna em cada campo
+@container (max-width: 640px) {
+  .tm-grid-box { border: 0; border-radius: 0; background: none; overflow: visible; }
+  .formio-component-datagrid .tm-grid-table {
+    display: block;
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    colgroup { display: none; }
+    tbody { display: block; counter-reset: row; }
+    tbody tr { counter-increment: row; position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; padding: 0 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+    tbody tr:hover td { background: none; }
+    tbody tr::before { content: 'Linha ' counter(row); grid-column: 1 / -1; margin: 0 -12px; padding: 12px 52px 12px 12px; background: #fafcfd; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; color: #43566a; }
+    td { display: block; grid-column: 1 / -1; padding: 0; border: 0 !important; }
+    td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; margin-bottom: 5px; font-size: 11px; font-weight: 700; color: #43566a; }
+    td:has(.formio-component-time) { grid-column: span 1; }
+    td.tm-grid-act { position: absolute !important; top: 3px; right: 6px; width: auto; padding: 0 !important; }
+    td:has(.form-check)::before { display: none !important; }
+    // no construtor os campos já mostram o próprio rótulo
+    .formbuilder & td[data-label]::before { display: none !important; }
+  }
+  .tm-grid-foot { padding: 0; background: none; border: 0; }
+  .tm-grid-add { width: 100%; height: 36px; }
+  .tm-grid-count { display: none; }
 }

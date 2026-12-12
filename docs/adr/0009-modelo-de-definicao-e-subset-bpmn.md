@@ -15,3 +15,8 @@
 
 - Fluxo **nunca publicado** (todas as versões em rascunho, sem solicitações nem comandos do engine) pode ser excluído, com confirmação digitando o identificador; etapas, rotas e formulários saem em cascata e a auditoria guarda o resumo (`flow.deleted`).
 - Em fluxo publicado, só o **rascunho** em edição pode ser descartado (`version.draft_discarded`); versões publicadas continuam imutáveis e nunca são apagadas.
+
+## Atualização — segregação entre autor e publicador (2026-11-13)
+
+- A regra "publicador diferente do autor" passa a ser configuração da organização, em Configurações → Publicação de fluxos (`PUT /admin/settings/publishing`, `requireDistinctPublisher`), auditada como as demais (`settings.updated`). `BPM_REQUIRE_DISTINCT_PUBLISHER` vale só como valor inicial, enquanto nada for gravado na tela.
+- Com a regra ligada, ninguém que alterou o rascunho o publica: contam os autores do histórico de edição (ADR-0024; alterações e desfazer, refazer e restaurar, não a simples tomada da edição) e, para rascunhos anteriores ao histórico, quem criou e quem salvou por último. A recusa (403 `publisher_is_author`) diz quem pode publicar.

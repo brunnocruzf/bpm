@@ -1,0 +1,49 @@
+{
+  "id": "layout-sobre-paineis-sem-condicao",
+  "title": "Formulário já em painéis sem condição pode ser reorganizado por completo.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "descricao", "label": "Descrição", "type": "textarea", "required": true, "description": "", "placeholder": "" },
+        { "key": "valor", "label": "Valor estimado", "type": "currency", "required": false, "description": "", "placeholder": "" },
+        { "key": "data_necessidade", "label": "Data de necessidade", "type": "datetime", "required": false, "description": "", "placeholder": "" }
+      ],
+      "layout": [
+        { "kind": "panel", "title": "Identificação", "children": [
+          { "kind": "field", "key": "descricao", "title": "Descrição" },
+          { "kind": "field", "key": "valor", "title": "Valor estimado" }
+        ] },
+        { "kind": "field", "key": "data_necessidade", "title": "Data de necessidade" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [],
+    "lookupSources": []
+  },
+  "prompt": "Reorganize o formulário juntando tudo numa seção só.",
+  "cannedAnswer": {
+    "text": "Reorganizo o formulário numa seção só; nenhum campo muda.",
+    "operations": [
+      { "op": "layout_form", "stage": "abertura", "sections": [
+        { "title": "Dados do pedido", "fieldKeys": ["descricao", "valor", "data_necessidade"] }
+      ] }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "layout_form", "stage": "abertura", "min": 1 } ]
+  }
+}

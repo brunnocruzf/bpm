@@ -35,6 +35,12 @@ class EngineCommand extends Model
 
     public const COMPLETE = 'COMPLETE';
 
+    /** Cancelamento pedido pelo usuário (N01): encerra a instância no engine. */
+    public const CANCEL = 'CANCEL';
+
+    /** Devolução a uma etapa já concluída (M09): changeState do Flowable, da etapa atual para a de destino. */
+    public const MOVE = 'MOVE';
+
     public const PENDING = 'PENDING';
 
     public const SENDING = 'SENDING';

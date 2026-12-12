@@ -8,6 +8,7 @@ import { api } from '@/api/http'
 import { useNotify } from '@/composables/notify'
 import { useConfirm } from 'primevue/useconfirm'
 import EndpointWizard from './EndpointWizard.vue'
+import { retrySummary } from './retryPolicy'
 import { METHOD_TONE, type Connection, type EndpointRow } from './types'
 
 const props = defineProps<{ connections: Connection[] }>()
@@ -107,9 +108,9 @@ defineExpose({ load })
       </div>
       <div style="overflow-x:auto">
         <table class="tm-table">
-          <thead><tr><th style="width:30px" /><th style="width:70px">Situação</th><th>Identificador</th><th>Nome</th><th>Serviço</th><th>Grupo</th><th>Origem</th><th>Saída</th><th>Uso</th></tr></thead>
+          <thead><tr><th style="width:30px" /><th style="width:70px">Situação</th><th>Identificador</th><th>Nome</th><th>Serviço</th><th>Grupo</th><th>Origem</th><th>Saída</th><th>Repetição</th><th>Uso</th></tr></thead>
           <tbody>
-            <tr v-if="!rows.length && !loading"><td colspan="9" class="tm-empty">Nenhum endpoint. Importe do Swagger pela conexão ou cadastre manualmente.</td></tr>
+            <tr v-if="!rows.length && !loading"><td colspan="10" class="tm-empty">Nenhum endpoint. Importe do Swagger pela conexão ou cadastre manualmente.</td></tr>
             <tr v-for="r in paged" :key="r.id" :class="{ sel: selected === r.id }" @click="selected = r.id" @dblclick="wizard = { id: r.id }">
               <td><input type="radio" name="ep" :checked="selected === r.id" :aria-label="`Selecionar ${r.key}`" @change="selected = r.id" /></td>
               <td><button class="state" :class="{ on: r.enabled }" :title="r.enabled ? 'Habilitado — clique para desabilitar' : 'Desabilitado — clique para habilitar'" :aria-label="`${r.enabled ? 'Desabilitar' : 'Habilitar'} ${r.key}`" @click.stop="toggle(r)"><i class="pi" :class="r.enabled ? 'pi-check' : 'pi-minus'" /></button></td>
@@ -119,6 +120,7 @@ defineExpose({ load })
               <td>{{ r.tag ?? '—' }}</td>
               <td><span class="tm-pill" :class="r.source === 'swagger' ? 'blue' : 'neutral'">{{ r.source === 'swagger' ? 'Swagger' : 'Manual' }}</span></td>
               <td><span :class="r.hasResponseFields ? 'ok' : 'tm-muted'">{{ r.hasResponseFields ? 'definida' : 'pendente' }}</span></td>
+              <td class="tm-muted" style="font-size:12px">{{ retrySummary(r.kind, r.retryMode) }}</td>
               <td>
                 <span v-if="r.lookupExposed" class="tm-pill green">consulta</span>
                 <span v-if="r.boundTo" class="tm-pill brand" style="margin-left:3px">{{ r.boundTo }}</span>

@@ -3,13 +3,14 @@ import { reactive } from 'vue'
 /**
  * Autenticação do SPA — métodos simultâneos (ADR-0015). Quais métodos existem é decisão do servidor
  * (/public/auth-config) e é o servidor quem aceita ou recusa cada token; o SPA só guarda a sessão do
- * método escolhido nesta aba (sessionStorage).
+ * método escolhido nesta aba (sessionStorage). A tela /login oferece só Entra e conta local; visitante e
+ * SuperAdmin têm endereço próprio, fora da tela (ADR-0022).
  *  - entra:      MSAL Browser (Authorization Code + PKCE). Access token do scope da API; nunca o ID token.
  *                Nenhum client secret no frontend.
- *  - demo:       visitante com usuários fictícios ("Bearer dev:<username>"). Só existe em builds de
- *                desenvolvimento/demonstração; em produção o link aponta para um ambiente separado.
- *  - superadmin: usuário e senha enviados uma única vez a POST /auth/superadmin/login; guarda apenas o
- *                token opaco devolvido (expira). A senha nunca é armazenada.
+ *  - demo:       visitante com usuários fictícios ("Bearer dev:<username>") em /demo. Só existe em builds de
+ *                desenvolvimento/demonstração; numa base oficial /demo abre a instância de demonstração separada.
+ *  - superadmin: usuário e senha (em /superadmin) enviados uma única vez a POST /auth/superadmin/login; guarda
+ *                apenas o token opaco devolvido (expira). A senha nunca é armazenada.
  * O frontend nunca é fonte de verdade de papéis: a API valida o token e devolve permissões em /me.
  */
 export type AuthMethod = 'entra' | 'demo' | 'superadmin' | 'local'
@@ -41,13 +42,18 @@ async function loadMsal(): Promise<MsalModule> {
 /** Estado público (reativo) para a tela de login. */
 export const authState = reactive({
   methods: { entra: false, demo: false, demoUrl: null, superadmin: false, local: false } as AuthMethods,
+  /** Instância dedicada à demonstração: quem está sem sessão entra por /demo (e não por /login). */
+  demoInstance: false,
   /** MSAL inicializado (botão Microsoft utilizável) */
   entraReady: false,
   entraError: null as string | null,
   configLoaded: false,
 })
 
-interface PublicAuthConfig { entra: import('./msal').SpaAuthConfig | null; methods?: Partial<AuthMethods> }
+/** Tela de entrada de cada situação: /login (Entra e conta local), /demo (visitante) ou /superadmin (emergência). */
+export type EntryRoute = 'login' | 'demo' | 'superadmin'
+
+interface PublicAuthConfig { entra: import('./msal').SpaAuthConfig | null; demoInstance?: boolean; methods?: Partial<AuthMethods> }
 
 async function publicConfig(): Promise<PublicAuthConfig | null> {
   try {
@@ -111,6 +117,7 @@ export const auth = {
       superadmin: m.superadmin ?? false,
       local: m.local ?? false,
     }
+    authState.demoInstance = cfg?.demoInstance === true && authState.methods.demo
     authState.configLoaded = cfg !== null
     const runtime = cfg?.entra ?? null
     if (!hasEntraConfig(runtime)) {
@@ -137,6 +144,24 @@ export const auth = {
     const m = currentMethod()
     if (m) return m
     return msal?.hasAccount() ? 'entra' : null
+  },
+
+  /**
+   * Para onde vai quem está sem sessão (ou saiu): cada método volta à própria tela — o SuperAdmin a /superadmin e
+   * o visitante a /demo, endereços que não aparecem em /login. Calcule ANTES de expirar a sessão (o método é apagado).
+   */
+  loginRoute(): EntryRoute {
+    const m = this.method()
+    if (m === 'superadmin') return 'superadmin'
+    if (m === 'demo' || (m === null && authState.demoInstance)) return 'demo'
+    return 'login'
+  },
+
+  /** Numa base oficial, /demo leva à instância de demonstração separada (endereço do servidor, só http/https). */
+  openDemo(): boolean {
+    if (!authState.methods.demoUrl) return false
+    window.location.replace(authState.methods.demoUrl)
+    return true
   },
 
   isAuthenticated(): boolean {

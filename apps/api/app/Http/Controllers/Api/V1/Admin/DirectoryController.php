@@ -89,7 +89,7 @@ class DirectoryController extends ApiController
             'data' => DirectoryRoleMapping::orderBy('entra_group_name')->get()->map(fn ($m) => $this->presentMapping($m)),
             'roles' => array_values((array) config('bpm.roles')),
             'privilegedRoles' => array_values((array) config('bpm.privileged_roles')),
-            'groups' => BpmGroup::orderBy('name')->get(['key', 'name']),
+            'groups' => BpmGroup::query()->selectable()->orderBy('name')->get(['key', 'name']),
         ]);
     }
 

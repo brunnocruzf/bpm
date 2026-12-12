@@ -1,0 +1,41 @@
+{
+  "id": "layout-campo-inexistente",
+  "title": "Layout com campo que não existe é recusado.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "descricao", "label": "Descrição", "type": "textarea", "required": true, "description": "", "placeholder": "" },
+        { "key": "valor", "label": "Valor estimado", "type": "currency", "required": false, "description": "", "placeholder": "" }
+      ],
+      "layout": [
+        { "kind": "field", "key": "descricao", "title": "Descrição" },
+        { "kind": "field", "key": "valor", "title": "Valor estimado" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [],
+    "lookupSources": []
+  },
+  "prompt": "Organize o formulário colocando o campo de desconto na primeira seção.",
+  "cannedAnswer": {
+    "text": "Organizo o formulário com o campo de desconto na primeira seção.",
+    "operations": [
+      { "op": "layout_form", "stage": "abertura", "sections": [
+        { "title": "Dados do pedido", "fieldKeys": ["desconto", "descricao"] }
+      ] }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

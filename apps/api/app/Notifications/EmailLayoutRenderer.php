@@ -7,6 +7,8 @@ use App\Models\BrandingAsset;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Renderiza e-mails em HTML de tabela, compatível com Outlook e clientes móveis.
@@ -19,6 +21,20 @@ final class EmailLayoutRenderer
     public function render(string $event, string $subject, string $text, array $layout, array $branding): string
     {
         return $this->renderDocument($event, $subject, $text, $layout, $branding)['html'];
+    }
+
+    /**
+     * HTML de envio: o logo vai incorporado à mensagem (cid:), sem depender de o cliente de e-mail
+     * alcançar o endereço do BPM. Se o logo não puder ser incorporado, mantém o link público.
+     *
+     * @param  array<string,mixed>  $layout  @param array<string,mixed> $branding
+     * @return array{html:string,inline:list<array{cid:string,name:string,contentType:string,bytes:string}>}
+     */
+    public function renderMail(string $event, string $subject, string $text, array $layout, array $branding): array
+    {
+        $doc = $this->renderDocument($event, $subject, $text, $layout, $branding, true);
+
+        return ['html' => $doc['html'], 'inline' => $doc['inline']];
     }
 
     /** @param array<string,mixed> $layout @param array<string,mixed> $branding @return array{html:string,renderer:string} */
@@ -36,6 +52,7 @@ final class EmailLayoutRenderer
             'identity.invitation' => ['subject' => "Ative sua conta $app", 'text' => "Olá, Bruno.\n\nSeu acesso ao $app foi preparado. Este convite é válido por 60 minutos e pode ser usado uma única vez.\n\nUse o botão para ativar sua conta: $base/invite/preview-token"],
             'identity.password_reset' => ['subject' => "Redefina sua senha $app", 'text' => "Recebemos uma solicitação para redefinir sua senha. O link é válido por 60 minutos e pode ser usado uma única vez.\n\nContinue com segurança: $base/password/reset/preview-token"],
             'instance.ended' => ['subject' => "[$org] IRR-000123/26 encerrada", 'text' => "A solicitação IRR-000123/26 (Recebimento de materiais) foi encerrada.\n\nConsulte (login necessário): $base/instances/preview-instance"],
+            'instance.cancelled' => ['subject' => "[$org] IRR-000123/26 cancelada", 'text' => "A solicitação IRR-000123/26 (Recebimento de materiais) foi cancelada por Ana Souza.\n\nMotivo: Pedido aberto em duplicidade.\n\nAs etapas em aberto foram encerradas e não precisam mais ser feitas.\n\nConsulte (login necessário): $base/instances/preview-instance"],
             'admin.alert' => ['subject' => "[$app] Atenção necessária", 'text' => "Uma verificação operacional precisa de atenção da equipe administradora.\n\nConsulte o painel do BPM: $base/settings"],
             'email.test' => ['subject' => "[$org] E-mail de teste", 'text' => "Este é um e-mail de teste enviado pela configuração de notificações.\n\nSe recebeu esta mensagem, o envio está funcionando.\n\nAcesse o BPM: $base"],
         ];
@@ -44,9 +61,10 @@ final class EmailLayoutRenderer
         return $this->renderDocument($sample, $example['subject'], $example['text'], $layout, $branding);
     }
 
-    /** @param array<string,mixed> $layout @param array<string,mixed> $branding @return array{html:string,renderer:string} */
-    private function renderDocument(string $event, string $subject, string $text, array $layout, array $branding): array
+    /** @param array<string,mixed> $layout @param array<string,mixed> $branding @return array{html:string,renderer:string,inline:list<array{cid:string,name:string,contentType:string,bytes:string}>} */
+    private function renderDocument(string $event, string $subject, string $text, array $layout, array $branding, bool $embedLogo = false): array
     {
+        $inline = [];
         $layout = array_replace(EmailLayout::defaults(), $layout);
         $accent = (string) $layout['accentColor'];
         if (! Contrast::isHex($accent) || Contrast::bestForeground($accent)[1] < Contrast::TEXT_MIN) {
@@ -68,7 +86,7 @@ final class EmailLayoutRenderer
             'preheader' => $this->plainText($subject),
             'headerTitle' => $this->plainText((string) $layout['headerTitle']),
             'orgName' => $orgName,
-            'logoHtml' => $this->logoHtml($branding, $appUrl, $orgName, (string) $layout['headerTitle']),
+            'logoHtml' => $this->logoHtml($branding, $appUrl, $orgName, (string) $layout['headerTitle'], $embedLogo, $inline),
             'accentColor' => $accent,
             'accentTextColor' => Contrast::bestForeground($accent)[0],
             'eyebrow' => $this->plainText((string) $eventTexts['eyebrow']),
@@ -86,8 +104,8 @@ final class EmailLayoutRenderer
         $carbone = $this->renderWithCarbone($template, $data);
 
         return $carbone !== null
-            ? ['html' => $carbone, 'renderer' => 'carbone']
-            : ['html' => $this->renderLocally($template, $data), 'renderer' => 'native'];
+            ? ['html' => $carbone, 'renderer' => 'carbone', 'inline' => $inline]
+            : ['html' => $this->renderLocally($template, $data), 'renderer' => 'native', 'inline' => $inline];
     }
 
     /** @return array{?string,string} */
@@ -123,7 +141,8 @@ final class EmailLayoutRenderer
         return implode('', $out);
     }
 
-    private function logoHtml(array $branding, string $appUrl, string $orgName, string $headerTitle): string
+    /** @param list<array{cid:string,name:string,contentType:string,bytes:string}> $inline preenchido quando o logo é incorporado */
+    private function logoHtml(array $branding, string $appUrl, string $orgName, string $headerTitle, bool $embed, array &$inline): string
     {
         $id = (string) ($branding['logos']['main'] ?? '');
         $asset = $id !== ''
@@ -134,8 +153,45 @@ final class EmailLayoutRenderer
         }
 
         $url = $appUrl.'/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12);
+        // SVG não é exibido por Outlook/Gmail: nesse caso fica o link público; WebP é convertido para PNG
+        $type = strtolower((string) $asset->content_type);
+        if ($embed && in_array($type, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
+            try {
+                $bytes = Storage::disk($asset->disk)->get($asset->object_key);
+            } catch (Throwable) {
+                $bytes = null;
+            }
+            if ($type === 'image/webp' && is_string($bytes) && $bytes !== '') {
+                $bytes = $this->webpToPng($bytes);
+                $type = 'image/png';
+            }
+            if (is_string($bytes) && $bytes !== '') {
+                $cid = 'bpm-logo@bpm.tmsa';
+                $inline[] = ['cid' => $cid, 'name' => 'logo.'.($type === 'image/jpeg' ? 'jpg' : substr($type, 6)), 'contentType' => $type, 'bytes' => $bytes];
+                $url = 'cid:'.$cid;
+            }
+        }
 
         return '<img src="'.e($url).'" alt="'.e('Logo '.$orgName).'" height="48" style="display:block;height:48px;max-width:190px;width:auto;border:0;outline:none;text-decoration:none;">';
+    }
+
+    /** Outlook desktop não exibe WebP; devolve null se o GD não conseguir converter (aí fica o link público). */
+    private function webpToPng(string $webp): ?string
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagepng')) {
+            return null;
+        }
+        $img = @imagecreatefromstring($webp);
+        if ($img === false) {
+            return null;
+        }
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        ob_start();
+        imagepng($img, null, 9);
+        $png = (string) ob_get_clean();
+
+        return $png !== '' ? $png : null;
     }
 
     private function renderWithCarbone(string $template, array $data): ?string
@@ -178,7 +234,7 @@ final class EmailLayoutRenderer
             Log::warning('Carbone indisponível para renderizar e-mail; usando o template HTML local.', ['exception' => $e::class]);
 
             return null;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::warning('Falha no renderizador Carbone para e-mail; usando o template HTML local.', ['exception' => $e::class]);
 
             return null;

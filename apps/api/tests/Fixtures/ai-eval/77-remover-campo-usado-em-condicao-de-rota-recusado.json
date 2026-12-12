@@ -1,0 +1,187 @@
+{
+  "id": "remover-campo-usado-em-condicao-de-rota-recusado",
+  "title": "Remover campo usado em condição de rota é recusado (lista a rota)",
+  "draft": {
+    "flow": {
+      "name": "Fluxo de remoção (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "pedido",
+        "name": "Pedido",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "categoria",
+            "label": "Categoria",
+            "type": "textfield",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "justificativa",
+            "label": "Justificativa",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": "",
+            "visible": {
+              "show": true,
+              "conjunction": "all",
+              "conditions": [
+                {
+                  "field": "categoria",
+                  "operator": "isEqual",
+                  "value": "outro"
+                }
+              ]
+            }
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "decisao",
+        "name": "Valor alto?",
+        "description": "",
+        "type": "exclusive_gateway",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": true
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "pedido",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "pedido",
+        "to": "decisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "decisao",
+        "to": "aprovacao",
+        "label": "Valor alto",
+        "condition": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "valor_total",
+              "operator": "gt",
+              "value": 5000
+            }
+          ]
+        },
+        "default": false
+      },
+      {
+        "from": "decisao",
+        "to": "fim",
+        "label": "Caso contrário",
+        "condition": null,
+        "default": true
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Apague o campo Valor total.",
+  "cannedAnswer": {
+    "text": "Removo o Valor total.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "remove_form_field",
+        "stage": "pedido",
+        "key": "valor_total"
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

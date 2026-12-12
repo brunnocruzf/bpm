@@ -1,0 +1,96 @@
+{
+  "id": "remover-unica-etapa-humana-recusado",
+  "title": "Remover a única etapa de pessoa é recusado",
+  "draft": {
+    "flow": {
+      "name": "Fluxo de remoção (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "pedido",
+        "name": "Pedido",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "descricao",
+            "label": "Descrição",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "pedido",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "pedido",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Tire a etapa Pedido.",
+  "cannedAnswer": {
+    "text": "Removo o Pedido.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "remove_stage",
+        "stage": "pedido"
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

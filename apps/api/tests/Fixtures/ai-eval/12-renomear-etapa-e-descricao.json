@@ -1,0 +1,119 @@
+{
+  "id": "renomear-etapa-e-descricao",
+  "title": "Renomear etapa e mudar a descrição",
+  "draft": {
+    "flow": {
+      "name": "Solicitação de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      },
+      {
+        "key": "solicitacao",
+        "name": "Solicitação",
+        "description": "",
+        "type": "user_task",
+        "group": "ev_compras",
+        "assignment": "group",
+        "fields": [
+          {
+            "key": "fornecedor",
+            "label": "Fornecedor",
+            "type": "textfield",
+            "required": true,
+            "description": "Nome do fornecedor",
+            "placeholder": "Ex.: Metalúrgica Alfa"
+          },
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "justificativa",
+            "label": "Justificativa",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "solicitacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "solicitacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "ev_compras",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "ev_financeiro",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "ev_gestores",
+        "name": "Gestores (avaliação)"
+      }
+    ],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Renomeie a etapa Solicitação para \"Pedido de compra\" e descreva: \"Quem precisa comprar preenche aqui\".",
+  "cannedAnswer": {
+    "text": "Renomeio a etapa e acrescento a descrição; a chave da etapa não muda.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "solicitacao",
+        "name": "Pedido de compra",
+        "description": "Quem precisa comprar preenche aqui"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "rename_stage",
+        "stage": "solicitacao",
+        "name": "Pedido de compra",
+        "min": 1
+      }
+    ]
+  }
+}

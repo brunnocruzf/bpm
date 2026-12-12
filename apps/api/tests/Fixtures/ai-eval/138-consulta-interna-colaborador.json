@@ -1,0 +1,52 @@
+{
+  "id": "consulta-interna-colaborador",
+  "title": "Preencha o nome do colaborador a partir da matrícula (consulta interna).",
+  "draft": {
+    "flow": { "name": "Solicitação (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "matricula", "label": "Matrícula", "type": "textfield", "required": true, "description": "", "placeholder": "" },
+        { "key": "nome_colaborador", "label": "Nome do colaborador", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false }
+    ],
+    "lookupSources": [
+      { "key": "employee", "label": "Matrícula → Colaborador e gestor imediato (usuários do Entra)", "system": "cadastro de usuários", "fields": [
+        { "key": "name", "label": "Nome do colaborador", "serverOnly": false },
+        { "key": "registrationNumber", "label": "Matrícula completa (com empresa)", "serverOnly": false },
+        { "key": "company", "label": "Empresa", "serverOnly": false },
+        { "key": "department", "label": "Departamento", "serverOnly": false },
+        { "key": "managerName", "label": "Gestor imediato", "serverOnly": false },
+        { "key": "managerEmail", "label": "E-mail do gestor imediato", "serverOnly": false },
+        { "key": "userId", "label": "ID do colaborador (referência interna)", "serverOnly": true },
+        { "key": "managerUserId", "label": "ID do gestor imediato (referência interna)", "serverOnly": true }
+      ] }
+    ]
+  },
+  "prompt": "Preencha o nome do colaborador a partir da matrícula.",
+  "cannedAnswer": {
+    "text": "Acrescento um campo de consulta de colaborador pela matrícula; ao consultar, ele preenche o nome no campo que já existe.",
+    "operations": [
+      { "op": "add_lookup_field", "stage": "abertura", "field": { "key": "colaborador", "label": "Colaborador" }, "source": "employee", "fill": { "name": "nome_colaborador" } }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "add_lookup_field", "stage": "abertura", "source": "employee", "min": 1 } ]
+  }
+}

@@ -15,7 +15,7 @@ Responda e escreva textos de interface, mensagens de commit e documentação em 
 
 1. Leia `README.md` (fonte de verdade das regras do projeto, do mapa do código e do fluxo de trabalho, além da arquitetura e das instruções de execução) e as ADRs relevantes em `docs/adr/`. Se este arquivo e o `README.md` divergirem, vale o `README.md`.
 2. Procure como o código vizinho já resolve o problema e siga o mesmo estilo, nomes e densidade de comentários. Não introduza padrões novos sem necessidade.
-3. `.github/copilot/references/` contém material local de referência (especificações, protótipos, prints do SoftExpert e o guia `login/INSTRUCOES_DE_LOGIN.md`) e **não é versionado**: nunca o adicione ao Git. Alguns prints contêm token e dados pessoais (pendência 33 em `docs/pendencias-validacao.md`).
+3. `.github/copilot/references/` contém material local de referência (especificações, protótipos, prints do SoftExpert e o guia antigo `login/INSTRUCOES_DE_LOGIN.md`) e **não é versionado**: nunca o adicione ao Git. Alguns prints contêm token e dados pessoais (pendência 33 em `docs/pendencias-validacao.md`). O guia versionado de acesso (login, demonstração e SuperAdmin) fica em `docs/acesso/`.
 
 ## Arquitetura em uma tela
 
@@ -48,16 +48,17 @@ Dev/POC: `rustfs/rustfs:1.0.1`, `axllent/mailpit:v1.27`, `mcr.microsoft.com/azur
 - **Nunca faça DML nas tabelas do Flowable.** Bancos (`bpm_app` × `flowable`) e roles são separados. A identidade do usuário final nunca é repassada ao engine (basic auth de usuário técnico).
 - **Sem transação distribuída** (ADR-0005). Mudança que afeta o engine passa pelo **outbox** (`engine_command_outbox`: `DEPLOY | START | COMPLETE`, estados `PENDING → SENDING → CONFIRMED | RECONCILIATION_REQUIRED | FAILED`), gravado na mesma transação da submissão e da auditoria; o job `ProcessEngineCommand` (fila `engine`) faz claim atômico e **reconcilia antes de repetir**. Nunca chame o Flowable direto num request HTTP de usuário. `Idempotency-Key` é obrigatória em `POST /process-instances` e aceita em `POST /tasks/{id}/complete`.
 - **Autorização no servidor** (`App\Runtime\Access` e `app/Authorization`), negando por padrão, com Gates por permissão. O frontend nunca é fonte de verdade.
-- **Form.io só no cliente**, sem Form.io API Server (OSL 3.0) e sem JavaScript livre do designer. Todo schema passa pelo `FormioSchemaSanitizer` (remove `customConditional`, `calculateValue`, `logic`, `validate.custom/json`, URLs e recursos externos, HTML não sanitizado), e toda submissão pelo `SubmissionProcessor` (visibilidade, obrigatoriedade, tipos, anexos). Campos `properties.tmsaAuto` são calculados no servidor.
+- **Form.io só no cliente**, sem Form.io API Server (OSL 3.0) e sem JavaScript livre do designer. Todo schema passa pelo `FormioSchemaSanitizer` (remove `customConditional`, `calculateValue`, `logic`, `validate.custom/json`, scripts e `widget` do calendário, `attributes`, editores ricos, templates `{{ }}`/`{% %}`, URLs e recursos externos, HTML não sanitizado; força `inputFormat: 'plain'`; tira vários valores de campo simples — ADR-0003), e toda submissão pelo `SubmissionProcessor` (visibilidade, obrigatoriedade, tipos, anexos). Campos `properties.tmsaAuto` são calculados no servidor.
 - **Condições de gateway só pela DSL** (`ConditionCompiler`, lista branca `vars:equals`, `vars:isEmpty`, `vars:greaterThanOrEquals`, `vars:contains`). Não aceite JUEL, SpEL nem JS digitado pelo designer.
 - **Subset BPMN fechado** (ADR-0009): startEvent, userTask, exclusiveGateway, parallelGateway, serviceTask (external worker), intermediateCatchEvent (timer) e endEvent. Sem scripts, listeners, classes Java, expressões livres, subprocessos ou eventos de borda — o `BpmnImporter` recusa o que estiver fora do subset. O layout é regenerado (`BpmnLayout`); posições manuais não são preservadas.
 - **Versões publicadas são imutáveis.** Alterar significa criar uma nova versão (clone). Publicar exige `Bpm.Publisher` e passa pelo `FlowValidator` (início único, fim alcançável, tarefa com responsável e formulário, condições válidas).
 - **Auditoria:** use sempre `AuditLogger::record`. Todo evento novo entra no `AuditCatalog` (há teste de arquitetura). `audit_event` é append-only (o model recusa update/delete e há trigger no PostgreSQL e no SQLite). Nunca grave tokens, segredos, o cabeçalho `Authorization`, conteúdo de arquivo nem valores de formulário. Use `Masker` para redigir e `AuditDiff` para diffs; `correlation_id` e `causation_id` ligam evento → comando → notificação.
 - **Segredos:** nada de segredo no frontend nem no Git (`.env` e `deploy/docker/secrets/*` fora do versionamento). Segredos de configuração são somente escrita, guardados no `SecretStore` (AES-256-GCM, `key_id` para rotação) e referenciados por `db:` ou `file:`. Sem PII ou tokens em logs (use `Masker`).
-- **Login:** os modos `dev` e visitante são proibidos em produção (a aplicação recusa iniciar e o build do SPA recusa `VITE_AUTH_MODE=dev`). A senha do SuperAdmin só é definida por `php artisan bpm:superadmin`, nunca por API, tela, `.env` ou argumento. Cada método só autentica contas da sua origem (`users.auth_source`: `entra | demo | superadmin | local`); falha no Entra não cai para conta local e não há associação automática por e-mail.
+- **Login:** os modos `dev` e visitante são proibidos em produção (a aplicação recusa iniciar e o build do SPA recusa `VITE_AUTH_MODE=dev`) e nunca ficam ligados numa base com dados reais: a demonstração é uma instância separada (organização `demo`, `.env.demo.example`), e `BPM_DEMO_URL` desliga o visitante na instância que aponta para ela (ADR-0022). A tela `/login` mostra só Entra e usuário local; não adicione nela links para `/demo` ou `/superadmin`. A senha do SuperAdmin só é definida por `php artisan bpm:superadmin`, nunca por API, tela, `.env` ou argumento. Cada método só autentica contas da sua origem (`users.auth_source`: `entra | demo | superadmin | local`); falha no Entra não cai para conta local e não há associação automática por e-mail.
 - **Dependências:** verifique a licença antes de adicionar ou atualizar (ADR-0008). Proibidos: PrimeVue 5.x sem licença, Form.io Server e n8n. O PrimeVue fica fixado na 4.x (MIT). O Carbone foi liberado pelo responsável do projeto sem revisão jurídica da licença (ADR-0011): não remova essa nota das ADRs.
 - **Contratos externos:** nunca invente campos. O **AX 2012** vem do OpenAPI do `apidax` importado no catálogo (só OpenAPI 3 JSON; Swagger 2.0 é recusado). No **AX 2012 R3** a escrita só vai por AIF/WCF ou façade REST aprovada, o SQL é só leitura autorizada (`SQL_READONLY_VIEW` é bloqueado para escrita), e vale o transporte MOCK até haver contrato. Escritas externas são idempotentes e não se repetem em resultado incerto (`unknown` → `reconciliation_required`).
-- **Anti-SSRF:** todo destino externo configurável passa por `TargetPolicy` (REST e storage) ou `HostPolicy` (e-mail): HTTPS, sem loopback/link-local/rede privada/metadata, sem `user:pass` na URL, sem seguir redirecionamentos, com allowlist em `BPM_INTEGRATION_ALLOWED_HOSTS` ou `BPM_MAIL_PRIVATE_RELAY_HOSTS`.
+- **Anti-SSRF:** todo destino externo configurável passa por `TargetPolicy` (REST e storage) ou `HostPolicy` (e-mail): HTTPS, sem loopback/link-local/rede privada/metadata, sem `user:pass` na URL, sem seguir redirecionamentos, com allowlist em `BPM_INTEGRATION_ALLOWED_HOSTS` ou `BPM_MAIL_PRIVATE_RELAY_HOSTS`. Exceção (ADR-0016, Atualização): URL de conexão do catálogo (`connection: true`) libera o próprio host na rede interna se for https e nome com domínio, nunca loopback/metadata nem as redes da stack (`HostResolver::ownNetworks`), e nunca em instância com visitante (`AuthMethods::demoEnabled()`).
+- **Backup (ADR-0021):** o Docker só é alcançado pelo `docker-gate`; liberar rota nova é decisão de segurança. O agente lê pedidos de tipo fixo em `backup_job`, nunca da fila do Laravel. Dump sempre com `bpm_app` antes de `flowable`. Restauração só em stack descartável (`deploy/docker/tests/backup-e2e.mjs` e, para Linux, `dr-linux-test.mjs`): nunca rode contra homologação ou produção sem autorização explícita. Antes de mexer, leia `docs/backup/processo-de-implementacao.md`: ele lista o que já quebrou e como foi pego.
 - **Anexos:** download sempre por **URL assinada de 5 minutos** emitida pelo Laravel, com `Content-Security-Policy: sandbox`. O navegador nunca fala direto com o bucket nem com o Azure. Sem fallback silencioso entre destinos: falha ao gravar devolve `503 storage_unavailable`.
 
 ## Integrações reais: nunca sem autorização
@@ -85,6 +86,7 @@ No mock do AX, valores iniciados por `NAOEXISTE` simulam "não encontrado" e `IN
 | E-mail e notificações | `apps/api/app/Mail`, `apps/api/app/Notifications` | provedores + `HostPolicy`, `Notifier`, `NotificationSender`, template fechado |
 | Relatórios | `apps/api/app/Reports` | `InstanceReportBuilder`, `OperationalReports`, `ReportDocument`, `ReportRenderer`, `NativeReportRenderer`, `CarboneReportRenderer`, `PdfWriter`, `ReportService` |
 | Destino dos anexos | `apps/api/app/Storage` | `AttachmentStorage`, `StorageTargetService`, `StorageProbe`, `Azure/{SharedKeySigner,AzureBlobClient,AzureBlobAdapter}` (driver `bpm-azure-blob`) |
+| Backup e recuperação | `apps/api/app/Backup`, `deploy/docker/dr-restore.sh` | `BackupAgent` (serviço `backup-agent`), `BackupRunner`, `RestoreRunner` (carga ao lado e troca por renomeação), `BackupCatalog`, `BackupTools` (pg_dump, zstd, age), `RuntimeState` (estado em arquivo), `DockerGate` (filtro `docker-gate`) |
 | Identidade visual | `apps/api/app/Branding` | upload seguro (PNG/WebP, recodificação por GD), `Contrast` (WCAG 4.5:1), `IcoCodec` |
 | Permissões | `apps/api/app/Authorization`, `apps/api/app/Policies` | Gates por papel, policies de auditoria e relatório |
 | Seed do PO 159 | `apps/api/database/seeders/Blueprints/Po159.php` | fluxo publicado para demonstração |
@@ -105,19 +107,19 @@ Os papéis efetivos são os App Roles do token somados aos mapeamentos explícit
 
 ## Rotas da SPA
 
-`/` catálogo · `/flows/:flowKey/edit` editor (Etapas · Formulários · Diagrama · Configurações) · `/flows/:flowKey/start` · `/flows/:flowKey/results` · `/tasks` e `/tasks/:id` · `/instances/:id` · `/monitor` · `/admin/*` (grupos, integrações e entregas) · `/login`, `/login/visitante`, `/login/superadmin` · portal de documentação embutido (`apps/web/src/docs`, sincronizado de `docs/` por `apps/web/scripts/sync-docs.mjs`).
+`/` catálogo · `/flows/:flowKey/edit` editor (Etapas · Formulários · Diagrama · Configurações) · `/flows/:flowKey/start` · `/flows/:flowKey/results` · `/tasks` e `/tasks/:id` · `/instances/:id` · `/monitor` · `/admin/*` (grupos, integrações e entregas) · `/login` (só Entra e usuário local), `/login/local`, `/demo` (visitante) e `/superadmin` (emergência) — os dois últimos sem link na tela de login; `/login/visitante` e `/login/superadmin` redirecionam (ADR-0022) · Base de conhecimento pública em `/docs` (`apps/web/src/docsKnowledge`; o conteúdo mora na API e é importado de `docs/` por `php artisan docs:import`, a partir de `apps/api/resources/docs`, gerada por `apps/api/scripts/sync-docs.mjs`).
 
-Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENV_LABEL`.
+Variáveis do SPA (nenhuma é segredo): `VITE_API_BASE_URL`, `VITE_AUTH_MODE`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENV_LABEL` e `VITE_APP_VERSION` (gravada pelo build da imagem; ADR-0023).
 
 ## Operação: filas, agendador e comandos
 
-Filas do `queue-worker`: `engine`, `notifications`, `directory`, `reports`, `default`.
+Filas do `queue-worker`: `engine`, `notifications`, `directory`, `reports`, `default`; a fila `ai` (agente de BPMN) tem worker próprio no mesmo container.
 
-Agendador: `bpm:outbox` (10 s) · `bpm:external-jobs` (15 s) · `bpm:reconcile` (30 s) · `bpm:notifications` (30 s) · `bpm:directory-sync` (5 min) · `bpm:directory-photos` (1 h) · `bpm:reports-expire` (15 min) · `bpm:cleanup-orphans` (1 h) · `bpm:audit-retention` (03:30) · `bpm:openapi-check` (06:10 UTC).
+Agendador: `bpm:outbox` (10 s) · `bpm:external-jobs` (15 s) · `bpm:reconcile` (30 s) · `bpm:notifications` (30 s) · `bpm:directory-sync` (5 min) · `bpm:directory-photos` (1 h) · `bpm:reports-expire` (15 min) · `bpm:draft-locks-expire` (1 min) · `bpm:draft-tests-cleanup` (03:45) · `bpm:cleanup-orphans` (1 h) · `bpm:audit-retention` (03:30) · `bpm:openapi-check` (06:10 UTC) · `bpm:backup-tick` (1 min).
 
-Outros comandos: `bpm:superadmin {set-password|status|unlock|revoke-sessions|disable}`, `bpm:secrets-rotate`, `bpm:storage-init`, `bpm:storage-azure-init`.
+Outros comandos: `bpm:superadmin {set-password|status|unlock|revoke-sessions|disable}`, `bpm:secrets-rotate`, `bpm:storage-init`, `bpm:storage-azure-init`, `bpm:backup-agent` (serviço), `bpm:backup-recover`, `bpm:backup-import` (recuperação de desastre).
 
-Saúde: `GET /api/v1/health` (liveness) e `GET /api/v1/ready` (banco e engine; 503 se degradado).
+Saúde: `GET /api/v1/health` (liveness e `version` da release) e `GET /api/v1/ready` (banco e engine; 503 se degradado).
 
 ## Códigos de erro recorrentes
 
@@ -181,6 +183,7 @@ Contratos AX reais, autenticação de fornecedores externos (no MVP o grupo `FOR
 
 - Branch de trabalho: `hmg`; branch principal: `prod`.
 - Mensagens no padrão `feat:`, `fix:`, `docs:`, `chore:`, em português.
+- Versões: Versionamento Semântico 2.0.0 (ADR-0023). Use `feat:` para funcionalidade, `fix:` para correção, e `!` (`feat!:`) ou o rodapé `BREAKING CHANGE:` para mudança incompatível na API pública (`apps/api/openapi.yaml`). O agente de publicação calcula a versão a partir disso e cria a tag `vX.Y.Z`. Nunca mova nem apague uma tag de versão.
 - Faça commit só dos arquivos da sua tarefa. **Faça push apenas quando o usuário pedir.**
 - Nunca versione `.env`, `deploy/docker/secrets/*` nem `.github/copilot/references/`.
 

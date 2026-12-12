@@ -2,10 +2,9 @@
 import { ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { api } from '@/api/http'
-import type { FormSchema } from '@/api/types'
-import { fmtDateTime } from '@/composables/format'
+import type { FormSchema, HistoryEntry } from '@/api/types'
 import { useNotify } from '@/composables/notify'
-import FormRenderer from '@/components/forms/FormRenderer.vue'
+import SubmissionDetailContent from './SubmissionDetailContent.vue'
 
 interface SubmissionDetail {
   id: string
@@ -38,17 +37,7 @@ watch(id, async (v) => {
 <template>
   <Dialog :visible="!!id" modal :header="detail ? `${detail.stage.name} — ${detail.instance.number}` : 'Resposta'" :style="{ width: 'min(820px, 96vw)' }" @update:visible="(v) => { if (!v) id = null }">
     <template v-if="detail">
-      <div class="tm-muted" style="font-size:12px;margin-bottom:12px">
-        Enviado por <b>{{ detail.authorName }}</b> em {{ fmtDateTime(detail.createdAt) }} · revisão {{ detail.revision }} · schema da época <code>{{ detail.form.hash?.slice(0, 10) }}</code>
-      </div>
-      <FormRenderer :schema="detail.form.schema" :data="detail.payload" read-only />
-      <div v-if="detail.metadata.lookups && Object.keys(detail.metadata.lookups).length" class="tm-note">
-        <i class="pi pi-database" />
-        <span>
-          <strong>Consultas ao AX registradas:</strong>
-          <template v-for="(l, k) in detail.metadata.lookups" :key="k"> {{ k }} = "{{ l.value }}" ({{ l.transport }}, {{ fmtDateTime(l.at) }});</template>
-        </span>
-      </div>
+      <SubmissionDetailContent :entry="{ ...detail, kind: 'form', stageKey: detail.stage.key, stageName: detail.stage.name, revision: detail.revision } as HistoryEntry" />
     </template>
     <div v-else class="tm-empty">Carregando...</div>
   </Dialog>

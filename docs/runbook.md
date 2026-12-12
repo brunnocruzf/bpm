@@ -16,7 +16,7 @@ O container `api` executa migrations, cria o bucket de anexos e (com `SEED_ON_ST
 
 ## Saúde
 
-- `GET /api/v1/health` — liveness da API.
+- `GET /api/v1/health` — liveness da API e versão da release (`version`; `dev` fora de um build de release, ADR-0023).
 - `GET /api/v1/ready` — banco + Flowable (503 se degradado).
 - *Administração → Integrações e entregas*: engine, outbox, execuções AX e entregas de e-mail (dead-letter).
 - *Configurações*: estado de cada integração (configurada, incompleta, teste pendente, erro, desabilitada) e última validação.
@@ -28,7 +28,7 @@ O container `api` executa migrations, cria o bucket de anexos e (com `SEED_ON_ST
 | `reverse-proxy` | único exposto; `/api` → `api-web`, resto → `web`; `/flowable-rest` bloqueado |
 | `api` / `api-web` | PHP-FPM + Nginx interno |
 | `queue-worker` | filas `engine` (outbox Flowable), `notifications` (e-mail), `directory` (Graph), `reports` (relatórios), `default` |
-| `scheduler` | `bpm:outbox` (10 s), `bpm:external-jobs` (15 s), `bpm:reconcile` (30 s), `bpm:notifications` (30 s), `bpm:directory-sync` (5 min, dispara conforme periodicidade), `bpm:reports-expire` (15 min), `bpm:cleanup-orphans` (1 h), `bpm:audit-retention` (03:30) |
+| `scheduler` | `bpm:outbox` (10 s), `bpm:external-jobs` (15 s), `bpm:reconcile` (30 s), `bpm:notifications` (30 s), `bpm:directory-sync` (5 min, dispara conforme periodicidade), `bpm:reports-expire` (15 min), `bpm:draft-locks-expire` (1 min), `bpm:draft-tests-cleanup` (03:45), `bpm:cleanup-orphans` (1 h), `bpm:audit-retention` (03:30) |
 | `flowable-rest` | engine BPMN (rede interna) |
 | `postgres` | bancos `bpm_app` e `flowable` |
 | `storage` | RustFS (S3): anexos (padrão), logos, relatórios, arquivo de auditoria |
@@ -47,9 +47,13 @@ docker compose exec api php artisan bpm:reports-expire    # remove artefatos de 
 docker compose logs -f queue-worker scheduler
 ```
 
-## Login e acesso de emergência (SuperAdmin)
+## Login, demonstração e acesso de emergência (SuperAdmin)
 
-Guia completo: `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md` (ADR-0015).
+Guias: `docs/acesso/README.md` (todas as formas de acesso), `docs/acesso/superadmin.md` (procedimento completo do
+SuperAdmin) e `docs/acesso/ambiente-demonstracao.md` (ADR-0015 e ADR-0022).
+
+A tela `/login` mostra só **Entrar com Microsoft** e **Entrar com usuário local**. O SuperAdmin fica em `/superadmin` e o
+visitante em `/demo`, sem link na tela de login.
 
 ```bash
 docker compose exec api php artisan bpm:superadmin set-password         # cria/troca a senha (interativo; --generate | --stdin | --password-file)
@@ -59,9 +63,10 @@ docker compose exec api php artisan bpm:superadmin revoke-sessions      # derrub
 docker compose exec api php artisan bpm:superadmin disable              # desativa (reative com set-password)
 ```
 
-- Habilitar: `BPM_SUPERADMIN_LOGIN_ENABLED=true` (+ `BPM_SUPERADMIN_ALLOWED_IPS` obrigatório em produção) e `docker compose up -d`.
+- Habilitar: `BPM_SUPERADMIN_LOGIN_ENABLED=true` (+ `BPM_SUPERADMIN_ALLOWED_IPS` obrigatório em produção), `docker compose up -d api queue-worker scheduler` e `docker compose restart api-web reverse-proxy`; entrar em `<endereço>/superadmin`.
 - Após o uso em produção: trocar a senha ou desativar, voltar `BPM_SUPERADMIN_LOGIN_ENABLED=false` e revisar a Auditoria (Identidade e acesso).
-- Visitante (demonstração): `BPM_AUTH_DRIVER=dev` ou `BPM_DEMO_LOGIN_ENABLED=true` + build `WEB_BUILD_MODE=docker-dev`; a API recusa iniciar assim em `APP_ENV=production` (use `BPM_DEMO_URL` para apontar a um ambiente de demonstração separado).
+- Outra organização: `./orgs.sh exec <org> api php artisan bpm:superadmin <ação>` (sem `-p`/`--env-file`, `docker compose exec` age sobre a TMSA).
+- Demonstração (visitante em `/demo`): instância separada, só com dados fictícios — `cp .env.demo.example .env.demo`, `sh secrets/generate.sh demo`, `./orgs.sh up demo`; recriar do zero com `./orgs.sh reset demo` (recusa outras instâncias). Na base oficial: `BPM_AUTH_DRIVER=entra`, `BPM_DEMO_LOGIN_ENABLED=false` e `BPM_DEMO_URL=<endereço da demonstração>/demo` (o `/demo` de lá abre a demonstração; com `BPM_DEMO_URL` definido o visitante nunca vale na base oficial). A API recusa iniciar com o visitante em `APP_ENV=production`.
 
 ## Logs das integrações (E-mail e Entra ID)
 
@@ -76,8 +81,8 @@ Em **Configurações → E-mail e notificações** e **Configurações → Entra
 
 Guia: `docs/integracoes/README.md` (ADR-0016).
 
-- Host interno da API do AX (`apidax.tmsa.ind.br` → 10.x) precisa estar em `BPM_INTEGRATION_ALLOWED_HOSTS` (plataforma); em produção, todos os hosts.
-- Erros de chamada: aba **Execuções** (explicação de cada código + correlation ID). `target_blocked` = host não declarado; `credential_invalid` = senha/token do usuário de serviço; `write_not_allowed` = escrita não liberada na conexão.
+- O host das URLs de cada conexão (ex.: `apidax.tmsa.ind.br` → 10.x) é liberado pela própria conexão, inclusive em produção: https, nome com domínio, nunca loopback/metadata nem as redes Docker da stack. `BPM_INTEGRATION_ALLOWED_HOSTS` só para http, IP, nome sem domínio, `.internal`/`.local` e instâncias com visitante ligado (`BPM_AUTH_DRIVER=dev` sem `BPM_DEMO_URL`, ou a demonstração), onde a conexão não libera a rede interna (ADR-0016, Atualização).
+- Erros de chamada: aba **Execuções** (explicação de cada código + correlation ID). `target_blocked` = destino fora da política (a mensagem diz qual regra); `credential_invalid` = senha/token do usuário de serviço; `write_not_allowed` = escrita não liberada na conexão.
 - **Escrita com resultado incerto** (`unknown`, tempo esgotado após o envio): confira no AX e use **Reconciliar** ("foi feita" com as saídas ou "não foi feita"). Não há repetição automática antes disso.
 - Mudança no Swagger: `docker compose exec api php artisan bpm:openapi-check` (também diário) marca endpoints alterados; reimporte pela conexão e revise.
 - Rollback: desative o **vínculo** (a operação volta ao transporte configurado, MOCK) ou o endpoint/conexão.
@@ -86,7 +91,7 @@ Os guias de `docs/integracoes` são escritos para usuários. Referência técnic
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `BPM_INTEGRATION_ALLOWED_HOSTS` | — | hosts liberados (lista por vírgula); obrigatório para IP privado e, em produção, para todos |
+| `BPM_INTEGRATION_ALLOWED_HOSTS` | — | hosts liberados pela plataforma (lista por vírgula), além dos que cada conexão libera: http, IP, nome sem domínio, `.internal`/`.local`, instância com visitante e destinos fora das conexões (Azure Blob; em produção, obrigatório para eles) |
 | `BPM_INTEGRATION_MAX_RESPONSE_BYTES` | 2 MB | resposta máxima de uma chamada (`response_too_large`) |
 | `BPM_INTEGRATION_MAX_OPENAPI_BYTES` | 5 MB | documento OpenAPI máximo |
 | `BPM_INTEGRATION_TIMEOUT` | 15 s | tempo limite padrão (2–120 na conexão) |
@@ -159,13 +164,18 @@ docker compose exec api php artisan bpm:secrets-rotate
 
 Sem a chave, os segredos do cofre ficam ilegíveis: inclua o arquivo da chave no backup **separado** do banco.
 
-## Backup e restauração (dev)
+## Backup e recuperação
 
-```bash
-docker compose exec postgres pg_dump -U postgres -Fc bpm_app  > bpm_app.dump
-docker compose exec postgres pg_dump -U postgres -Fc flowable > flowable.dump
-# restaurar: pg_restore -U postgres -d <db> --clean <arquivo>
-```
+Decisões em ADR-0021; uso pela tela em `docs/integracoes/guia-backup-e-recuperacao.md`; como foi construído e testado em `docs/backup/processo-de-implementacao.md`.
+
+- **Serviços:** `backup-agent` executa os pedidos de `backup_job`, um por vez. `docker-gate` é o único com o socket do Docker e libera só o que está em `nginx/docker-gate.conf.template`. Mudou esse arquivo, rode `deploy/docker/tests/docker-gate-test.sh`.
+- **Onde ficam:** `BPM_BACKUP_PATH` no `.env` (de preferência outro disco; vazio usa o volume `backupdata`) e, com o envio ligado, a pasta configurada no contêiner do destino ativo de anexos. O layout é o mesmo: `<org>/AAAA/MM/<id>/` e `<org>/images/`.
+- **Antes de usar:** gere a chave de recuperação, ligue o soft delete da conta Azure e faça um backup de Aplicação inteira. Sem esse nível não há recuperação em servidor novo.
+- **Estado:** `docker compose exec backup-agent cat /state/runtime.json` mostra o modo (`normal`, `pause`, `maintenance`, `safe`), a etapa e o diário da restauração. Agente fora do ar: `docker compose logs backup-agent`.
+- **Restauração presa em manutenção:** o agente retoma pelo diário ao reiniciar (`docker compose restart backup-agent`): antes da troca ele limpa, depois da troca ele volta aos bancos antigos. Para forçar: `docker compose exec backup-agent php artisan bpm:backup-recover`. Se `failed` aparecer no estado, confira os bancos com `\l` no `psql`: os antigos ficam como `bpm_app_pre_<id>` e `flowable_pre_<id>`. Só edite `runtime.json` à mão depois de confirmar qual banco está em uso.
+- **Recuperação de desastre:** `deploy/docker/LEIA-ME-RECUPERACAO.md`, com cópia na pasta de backups do Azure. O roteiro é `dr-restore.sh`.
+- **Ensaio:** `node deploy/docker/tests/backup-e2e.mjs` sobe uma stack descartável (`bpm-drtest`), restaura, desfaz, apaga volumes e recupera do zero. Com `--keep` e `BPM_E2E_DIR=<pasta>`, `node deploy/docker/tests/dr-linux-test.mjs <pasta> 28` repete a recuperação num Docker vazio de Linux, onde dono e modo de arquivo valem de verdade. Nunca aponte para homologação ou produção.
+- **Sem a tela:** `./orgs.sh backup [org]` continua gerando dumps abertos em `backups/<org>/<data>/`, para uso manual. Eles não entram no catálogo e não são criptografados.
 
 ## Armazenamento de anexos (Azure Blob)
 
@@ -176,7 +186,7 @@ docker compose exec postgres pg_dump -U postgres -Fc flowable > flowable.dump
 5. **Rollback:** "Voltar ao padrão" faz os novos anexos voltarem ao disco do ambiente; os anexos no Azure continuam legíveis enquanto a chave existir. **Não apague** a chave/conta enquanto houver anexos nela. Arquivos **não são migrados** automaticamente.
 6. **Desenvolvimento:** `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d azurite`, `BPM_AZURITE_BLOB_ENDPOINT=http://azurite:10000/devstoreaccount1` na API, endpoint "Emulador" na tela (chave pública documentada do Azurite) e `php artisan bpm:storage-azure-init` para criar o contêiner. Teste de integração: `AZURITE_IT_ENDPOINT=http://127.0.0.1:10000/devstoreaccount1 php artisan test --testsuite=Integration --filter=AzuriteBlobTest`.
 
-Faça backup dos dois bancos **e** do volume `storagedata` (e, com Azure, da política de soft delete/versionamento da conta) no mesmo ponto no tempo; guarde a chave do cofre em local separado. Teste a restauração periodicamente. Em produção, use banco gerenciado/HA e política de backup imutável/offsite.
+Os anexos no Azure não entram nos backups: dependem do soft delete/versionamento da conta. Em produção, avalie banco gerenciado/HA e política de backup imutável/offsite.
 
 ## Multi-organização (uma instância por organização)
 
@@ -197,13 +207,19 @@ sh secrets/generate.sh ims          # chave do cofre em secrets/ims/ (BPM_SECRET
   - integrações: na API do AX, o DataAreaId da organização vai como parâmetro **constante** do endpoint ou do binding.
 - **Seed:** fora da TMSA (`BPM_ORGANIZATION_KEY` diferente de `tmsa`), o seed não cria raias, PO 159 nem fluxos de demonstração. Os processos de outra organização são importados por BPMN no editor.
 - **Release:** `./orgs.sh pull` ou `./orgs.sh build`, depois `./orgs.sh up`, que roda as migrations de cada organização. Para canário, rode `./orgs.sh up <org>` em uma organização antes das demais.
-- **Backup:** `./orgs.sh backup [org]` gera dumps dos dois bancos em `backups/<org>/<data>/`. Inclua também o volume `bpm-<org>_storagedata` e guarde a chave do cofre da organização separada.
+- **Backup:** cada organização tem o próprio `backup-agent` e `docker-gate`, e a lista do filtro só cita os containers dela. Defina `BPM_BACKUP_PATH` e `BPM_ENV_FILE` no `.env.<org>`. Veja "Backup e recuperação".
 - **Desligar:** `./orgs.sh down <org>` mantém os volumes. **Nunca** use `down -v` sem backup aprovado.
 
+## Memória de conversas do agente de BPMN
+
+A API usa o orçamento padrão de 4.000 tokens estimados para até seis turnos anteriores. Para configurar outro valor, defina `BPM_AI_THREAD_MAX_TOKENS` no ambiente efetivo do worker da fila `ai` e reinicie o worker. Quando esse histórico passa do orçamento, o pedido ao provedor omite os turnos mais antigos até caber no limite. A retenção configurada para conversas também vale para cada turno do fio.
+
 ## Rollback de versão da aplicação
+
+As versões são tags `vX.Y.Z` na `hmg` (ADR-0023). A versão em uso aparece em `/api/v1/health`, no menu lateral e no rótulo `org.opencontainers.image.version` das imagens, e volta junto quando a imagem anterior volta.
 
 As migrations novas são aditivas (colunas anuláveis e tabelas novas). Para voltar a imagem anterior: `docker compose up -d` com a tag anterior; as tabelas novas são ignoradas. `php artisan migrate:rollback` remove os triggers de auditoria e as tabelas da fase 2 — use apenas com backup e aprovação (apaga configurações, execuções e relatórios).
 
 ## Limitações
 
-Compose em servidor único não oferece alta disponibilidade, failover nem DR; serve para desenvolvimento e piloto restrito (§11.4).
+Compose em servidor único não oferece alta disponibilidade nem failover; serve para desenvolvimento e piloto restrito (§11.4). A recuperação de desastre é manual (ADR-0021) e perde o que foi registrado depois do último backup.

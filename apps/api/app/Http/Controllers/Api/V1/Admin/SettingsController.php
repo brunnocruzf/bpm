@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Audit\AuditDiff;
 use App\Authorization\Permissions;
+use App\Backup\BackupDestinationProbe;
 use App\Branding\BrandingAssetService;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Identity\DirectorySyncService;
@@ -16,17 +17,22 @@ use App\Models\NotificationMessage;
 use App\Notifications\EmailLayout;
 use App\Notifications\EmailLayoutRenderer;
 use App\Notifications\Notifier;
+use App\Notifications\TeamsNotifier;
 use App\Reports\CarboneReportRenderer;
 use App\Settings\SettingsRepository;
 use App\Settings\SettingType;
 use App\Settings\Types\AttachmentStorageSettings;
 use App\Settings\Types\AuditRetentionSettings;
+use App\Settings\Types\BackupSettings;
 use App\Settings\Types\BrandingSettings;
 use App\Settings\Types\CategoriesSettings;
 use App\Settings\Types\DirectorySyncSettings;
 use App\Settings\Types\EmailSettings;
 use App\Settings\Types\EntraAuthSettings;
+use App\Settings\Types\FormPackagesSettings;
+use App\Settings\Types\PublishingSettings;
 use App\Settings\Types\ReportSettings;
+use App\Settings\Types\TeamsSettings;
 use App\Storage\StorageProbe;
 use App\Storage\StorageTargetService;
 use App\Support\ApiProblem;
@@ -53,6 +59,10 @@ class SettingsController extends ApiController
         'reports' => ReportSettings::class,
         'attachments-storage' => AttachmentStorageSettings::class,
         'categories' => CategoriesSettings::class,
+        'backups' => BackupSettings::class,
+        'publishing' => PublishingSettings::class,
+        'form-packages' => FormPackagesSettings::class,
+        'teams' => TeamsSettings::class,
     ];
 
     public function __construct(private readonly SettingsRepository $settings) {}
@@ -120,15 +130,35 @@ class SettingsController extends ApiController
         $request->validate(['kind' => ['required', 'in:logo_main,logo_compact,favicon'], 'file' => ['required', 'file']]);
         $asset = $assets->upload($request->file('file'), (string) $request->input('kind'), $this->user());
 
-        return response()->json(['id' => $asset->id, 'kind' => $asset->kind, 'width' => $asset->width, 'height' => $asset->height, 'type' => $asset->content_type, 'size' => $asset->size], 201);
+        return response()->json(['id' => $asset->id, 'kind' => $asset->kind, 'width' => $asset->width, 'height' => $asset->height, 'type' => $asset->content_type, 'size' => $asset->size, 'avStatus' => $asset->av_status], 201);
     }
 
     public function previewAsset(string $id, BrandingAssetService $assets): Response
     {
         $this->authorizeSettings();
         $asset = BrandingAsset::find($id) ?? throw ApiProblem::notFound();
+        if ($asset->av_status === 'infected') {
+            throw ApiProblem::forbidden('O arquivo foi bloqueado pelo antivírus.');
+        }
+        if (config('bpm.attachments.scan_policy', 'optional') !== 'optional' && in_array($asset->av_status, ['pending', 'not_scanned'], true)) {
+            throw new ApiProblem(409, 'Anexo em verificação', 'O anexo está em verificação pelo antivírus. Tente novamente mais tarde.', 'attachment_scan_pending');
+        }
 
         return response((string) $assets->contents($asset), 200, ['Content-Type' => $asset->content_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'"]);
+    }
+
+    /** Mensagem de teste do Teams: só para quem pediu, com texto que diz que é teste. */
+    public function testTeams(TeamsNotifier $teams): JsonResponse
+    {
+        $this->authorizeSettings();
+        if ($teams->connection() === null) {
+            throw ApiProblem::conflict('Ligue o Teams e escolha uma conexão antes de enviar a mensagem de teste.', 'teams_disabled');
+        }
+        if (! $this->user()->entra_oid) {
+            throw ApiProblem::conflict('Sua conta não está ligada ao Entra ID, então não dá para receber mensagens no Teams.', 'no_entra_account');
+        }
+
+        return response()->json($teams->sendTest($this->user()));
     }
 
     public function resetBranding(): JsonResponse
@@ -258,6 +288,19 @@ class SettingsController extends ApiController
         $this->authorizeSettings();
 
         return response()->json(['data' => $targets->usage()]);
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    public function testBackupDestination(BackupDestinationProbe $probe): JsonResponse
+    {
+        $this->authorizeSettings();
+        $type = app(BackupSettings::class);
+        $setting = $this->settings->get($type->key());
+        $result = $probe->run();
+        $this->settings->recordValidation($type, (bool) $result['ok'], $result, $this->user(), $setting->version);
+
+        return $this->show($type);
     }
 
     // ------------------------------------------------------------------ e-mail

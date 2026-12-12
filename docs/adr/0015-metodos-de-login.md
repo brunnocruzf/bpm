@@ -1,8 +1,10 @@
 # ADR-0015 — Métodos de login: Entra ID, visitante (demonstração) e SuperAdmin (emergência)
 
-- **Status:** aceito
-- **Relaciona:** ADR-0004 (identidade Entra), ADR-0013 (login × sincronização), ADR-0014 (identidade visual)
-- **Guia operacional:** `.github/copilot/references/login/INSTRUCOES_DE_LOGIN.md`
+- **Status:** aceito; **atualizado pela ADR-0022** — a tela de login mostra só Entra ID e conta local, o visitante fica em
+  `/demo` numa instância de demonstração separada e o SuperAdmin em `/superadmin`
+- **Relaciona:** ADR-0004 (identidade Entra), ADR-0013 (login × sincronização), ADR-0014 (identidade visual), ADR-0022
+- **Guia operacional:** `docs/acesso/README.md` (SuperAdmin: `docs/acesso/superadmin.md`; demonstração:
+  `docs/acesso/ambiente-demonstracao.md`)
 
 ## Contexto
 

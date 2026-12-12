@@ -3,24 +3,11 @@
 namespace App\Flow;
 
 use App\Integrations\BpmOperations;
+use App\Packages\IntegrationPackages;
 
 /** Operações de integração e resultados de encerramento suportados pelo produto. */
 final class StageCatalog
 {
-    /**
-     * Service tasks executadas pelo worker Laravel (Flowable external worker).
-     * inputs: chaves do contexto enviadas ao adaptador; outputs: chaves gravadas de volta.
-     */
-    public const SERVICE_OPERATIONS = [
-        'ax.transferAndBlock' => [
-            'label' => 'AX: diário de transferência, marcação da OCDev na OC e bloqueio do item',
-            'system' => 'AX',
-            'axOperation' => 'transferAndBlock',
-            'inputs' => ['numeroOcdev', 'codigoItem', 'ordemCompra'],
-            'outputs' => ['numeroDiarioTransferencia', 'ocdevMarcadaNaOc', 'itemBloqueado'],
-        ],
-    ];
-
     public const END_RESULTS = [
         'concluido' => 'Concluído',
         'nao_procedente' => 'Encerrado — não procedente',
@@ -31,19 +18,20 @@ final class StageCatalog
     ];
 
     /**
-     * Operações fixas + etapas automáticas criadas em Integrações → Mapeamentos ("map:<chave>").
+     * Operações dos pacotes de integração (resolvem mesmo com o pacote desativado) + etapas automáticas criadas em Integrações → Mapeamentos ("map:<chave>").
      *
      * @return array<string, array{label:string, system:string, axOperation:string, inputs:list<string>, outputs:list<string>, active?:bool}>
      */
-    public static function serviceOperations(): array
+    public static function serviceOperations(bool $onlyActive = false): array
     {
-        return self::SERVICE_OPERATIONS + BpmOperations::customServiceOperations();
+        return IntegrationPackages::serviceOperations($onlyActive) + BpmOperations::customServiceOperations();
     }
 
     /** @return array<string,mixed> */
     public static function describe(): array
     {
-        $ops = self::serviceOperations();
+        // o catálogo do editor só oferece as operações dos pacotes ativos
+        $ops = self::serviceOperations(true);
 
         return [
             'serviceOperations' => array_map(fn ($k, $v) => ['key' => $k, 'label' => $v['label'], 'inputs' => $v['inputs'], 'outputs' => $v['outputs'], 'active' => $v['active'] ?? true], array_keys($ops), $ops),

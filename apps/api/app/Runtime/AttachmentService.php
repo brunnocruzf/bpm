@@ -25,12 +25,15 @@ class AttachmentService
 {
     public function __construct(private readonly VirusScanner $scanner) {}
 
-    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null): Attachment
+    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null): Attachment
     {
         if ($task && ! Access::canWork($user, $task)) {
             throw ApiProblem::forbidden('Você não pode anexar arquivos nesta tarefa.');
         }
-        if (! $task && ! $user->hasRole('initiator')) {
+        if (! $task && ! $instance && ! $user->hasRole('initiator')) {
+            throw ApiProblem::forbidden();
+        }
+        if ($instance && ! Access::canViewInstance($user, $instance)) {
             throw ApiProblem::forbidden();
         }
 
@@ -63,6 +66,9 @@ class AttachmentService
             AuditLogger::record('attachment.rejected_infected', 'attachment', null, ['name' => $file->getClientOriginalName()], $task?->process_instance_id);
             throw ApiProblem::validation(['file' => ['O arquivo foi bloqueado pelo antivírus.']]);
         }
+        if ($av === 'not_scanned' && config('bpm.attachments.scan_policy', 'optional') !== 'optional') {
+            $av = 'pending';
+        }
 
         $storage = app(AttachmentStorage::class);
         $disk = $storage->currentDisk();
@@ -87,7 +93,7 @@ class AttachmentService
             'size' => (int) $file->getSize(),
             'sha256' => hash_file('sha256', $file->getRealPath()),
             'uploader_id' => $user->id,
-            'process_instance_id' => $task?->process_instance_id,
+            'process_instance_id' => $task ? $task->process_instance_id : $instance?->id,
             'task_projection_id' => $task?->id,
             'supplier_action_id' => $supplierActionId,
             'field_key' => $fieldKey && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', $fieldKey) ? $fieldKey : null,
@@ -144,8 +150,16 @@ class AttachmentService
             return $a->uploader_id === $user->id;
         }
         $instance = ProcessInstance::find($a->process_instance_id);
+        if (! $instance || ! Access::canViewInstance($user, $instance)) {
+            return false;
+        }
+        if ($a->task_projection_id === null) {
+            return true;
+        }
+        // ADR-0029: o anexo de uma etapa restrita só baixa quem vê a etapa
+        $stageKey = TaskProjection::whereKey($a->task_projection_id)->value('stage_key');
 
-        return $instance && Access::canViewInstance($user, $instance);
+        return $stageKey === null || StageVisibility::isVisible($user, $instance, $stageKey);
     }
 
     public function signedUrl(Attachment $a, User $user, string $disposition = 'attachment'): string

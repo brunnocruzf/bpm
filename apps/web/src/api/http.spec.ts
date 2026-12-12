@@ -29,6 +29,14 @@ describe('api client', () => {
     expect(errorMessage(error)).toBe('Preencha "Data prazo (07)".')
   })
 
+  it('com vários erros de validação, mostra os três primeiros e quantos faltam', () => {
+    const problem = (errors: Record<string, string[]>) => new ApiError({ title: 'Dados inválidos', status: 422, detail: 'O formulário contém componentes ou propriedades não suportados.', errors } as any)
+    expect(errorMessage(problem({ a: ['Erro A.'], b: ['Erro B.'] }))).toBe('Erro A. Erro B.')
+    expect(errorMessage(problem({ a: ['Erro A.', 'Erro A2.'], b: ['Erro B.'], c: ['Erro C.'], d: ['Erro D.'] }))).toBe('Erro A. Erro A2. Erro B. E mais 2 erros.')
+    expect(errorMessage(problem({ a: ['1.'], b: ['2.'], c: ['3.'], d: ['4.'] }))).toBe('1. 2. 3. E mais 1 erro.')
+    expect(errorMessage(problem({}))).toBe('O formulário contém componentes ou propriedades não suportados.')
+  })
+
   it('falha de rede vira erro com status 0 (permite reenviar com a mesma chave)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
     const error = await api('/x').catch((e) => e)

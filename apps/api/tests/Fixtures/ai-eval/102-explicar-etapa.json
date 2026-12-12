@@ -1,0 +1,134 @@
+{
+  "id": "explicar-etapa",
+  "since": "B12",
+  "draft": {
+    "flow": {
+      "name": "Pedido (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "descricao",
+            "label": "Descrição",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "title": "O pedido de explicação cita uma etapa existente",
+  "prompt": "Explique o papel da etapa Abertura.",
+  "mode": "explain",
+  "cannedAnswer": {
+    "text": "Abertura registra a descrição do pedido.",
+    "operations": []
+  },
+  "expect": {
+    "status": "text_only",
+    "assert": [
+      {
+        "textContains": "Abertura"
+      },
+      {
+        "opCount": {
+          "max": 0
+        }
+      }
+    ]
+  }
+}

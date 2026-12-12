@@ -26,6 +26,7 @@ final class EmailLayout
             'task.assigned' => ['eyebrow' => 'Ação necessária', 'headline' => 'Uma tarefa aguarda sua atenção', 'actionLabel' => 'Acessar tarefa', 'bodyIntro' => ''],
             'stage.completed' => ['eyebrow' => 'Atualização do processo', 'headline' => 'Etapa concluída', 'actionLabel' => 'Acompanhar solicitação', 'bodyIntro' => ''],
             'instance.ended' => ['eyebrow' => 'Processo finalizado', 'headline' => 'Solicitação encerrada', 'actionLabel' => 'Ver solicitação', 'bodyIntro' => ''],
+            'instance.cancelled' => ['eyebrow' => 'Processo cancelado', 'headline' => 'Solicitação cancelada', 'actionLabel' => 'Ver solicitação', 'bodyIntro' => ''],
             'identity.invitation' => ['eyebrow' => 'Acesso ao BPM', 'headline' => 'Você recebeu um convite', 'actionLabel' => 'Ativar minha conta', 'bodyIntro' => ''],
             'identity.password_reset' => ['eyebrow' => 'Segurança da conta', 'headline' => 'Redefina sua senha', 'actionLabel' => 'Criar nova senha', 'bodyIntro' => ''],
             'admin.alert' => ['eyebrow' => 'Operação do sistema', 'headline' => 'Alerta do BPM', 'actionLabel' => 'Abrir o BPM', 'bodyIntro' => ''],
@@ -84,6 +85,10 @@ final class EmailLayout
                         $errors["layout.texts.$event.$field"][] = 'Campo de texto não permitido.';
 
                         continue;
+                    }
+                    // ConvertEmptyStringsToNull transforma o '' do campo opcional em null antes de chegar aqui
+                    if ($raw === null && $field === 'bodyIntro') {
+                        $raw = '';
                     }
                     if (! is_string($raw)) {
                         $errors["layout.texts.$event.$field"][] = 'Informe um texto válido.';

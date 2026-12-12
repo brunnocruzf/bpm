@@ -24,16 +24,17 @@ use InvalidArgumentException;
  */
 final class IntegrationLog
 {
-    public const AREAS = ['email', 'entra', 'storage'];
+    public const AREAS = ['email', 'entra', 'storage', 'backup'];
 
     /** kinds por área */
     public const KINDS = [
         'email' => ['test', 'delivery', 'config'],
         'entra' => ['test', 'sync', 'access', 'config', 'mapping', 'user'],
         'storage' => ['test', 'config'],
+        'backup' => ['test', 'config'],
     ];
 
-    private const SETTINGS = ['email' => ['email'], 'entra' => ['entra.auth', 'entra.directory'], 'storage' => ['attachments.storage']];
+    private const SETTINGS = ['email' => ['email'], 'entra' => ['entra.auth', 'entra.directory'], 'storage' => ['attachments.storage'], 'backup' => ['backups']];
 
     private const CONFIG_ACTIONS = ['settings.updated', 'settings.secret_updated', 'settings.activated', 'settings.disabled'];
 
@@ -45,7 +46,7 @@ final class IntegrationLog
 
     private const EVENT_LABELS = [
         'email.test' => 'E-mail de teste', 'task.assigned' => 'Notificação de etapa (nova tarefa)', 'stage.completed' => 'Aviso de etapa concluída',
-        'instance.ended' => 'Solicitação encerrada', 'admin.alert' => 'Alerta para administradores',
+        'instance.ended' => 'Solicitação encerrada', 'instance.cancelled' => 'Solicitação cancelada', 'admin.alert' => 'Alerta para administradores',
     ];
 
     private const STATE_LABELS = ['queued' => 'Na fila', 'sending' => 'Enviando', 'sent' => 'Aceito pelo provedor', 'retrying' => 'Aguardando nova tentativa', 'failed' => 'Falhou (dead-letter)', 'skipped' => 'Descartado'];

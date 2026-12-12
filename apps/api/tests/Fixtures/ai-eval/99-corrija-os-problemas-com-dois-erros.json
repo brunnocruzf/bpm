@@ -1,0 +1,143 @@
+{
+  "id": "corrija-os-problemas-com-dois-erros",
+  "title": "Corrija os erros do fluxo: o rascunho tem dois erros e a proposta os resolve",
+  "draft": {
+    "flow": {
+      "name": "Pedido (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "descricao",
+            "label": "Descrição",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": false,
+      "problems": [
+        {
+          "severity": "error",
+          "code": "no_outgoing",
+          "message": "A etapa \"Aprovação\" não tem saída.",
+          "stageKey": "aprovacao"
+        },
+        {
+          "severity": "error",
+          "code": "no_path_to_end",
+          "message": "A etapa \"Aprovação\" não tem caminho até um fim do fluxo.",
+          "stageKey": "aprovacao"
+        }
+      ]
+    }
+  },
+  "prompt": "Corrija os erros do fluxo.",
+  "cannedAnswer": {
+    "text": "Ligo a Aprovação ao Fim, que resolve os dois erros.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "set_route",
+        "from": "aprovacao",
+        "to": "fim"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "set_route",
+        "from": "aprovacao",
+        "to": "fim",
+        "min": 1
+      }
+    ]
+  }
+}

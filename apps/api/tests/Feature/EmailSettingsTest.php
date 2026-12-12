@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\FakeMail;
@@ -167,6 +168,18 @@ class EmailSettingsTest extends TestCase
         $this->assertStringContainsString('/invite/preview-token', $invite);
     }
 
+    public function test_empty_optional_body_intro_is_accepted(): void
+    {
+        // a tela envia '' e o ConvertEmptyStringsToNull entrega null à validação
+        $saved = $this->as('admin')->putJson('/api/v1/admin/settings/email', [
+            'layout' => ['texts' => ['task.assigned' => [
+                'eyebrow' => 'Ação necessária', 'headline' => 'Uma tarefa aguarda sua atenção',
+                'actionLabel' => 'Acessar tarefa', 'bodyIntro' => '',
+            ]]],
+        ])->assertOk();
+        $this->assertSame('', $saved->json('value.layout.texts')['task.assigned']['bodyIntro']);
+    }
+
     public function test_notification_delivery_uses_the_shared_professional_email_layout(): void
     {
         $this->saveSmtp(['password' => 'x1'])->assertOk();
@@ -206,6 +219,57 @@ class EmailSettingsTest extends TestCase
         $this->assertStringContainsString('A conferência foi concluída', $html);
         $this->assertStringContainsString('Confira os detalhes abaixo.', $html);
         $this->assertStringContainsString('Ver processo', $html);
+    }
+
+    public function test_outgoing_email_embeds_the_logo_as_cid_and_falls_back_to_the_public_link(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.png', 'PNGBYTES');
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.png', 'content_type' => 'image/png',
+            'size' => 8, 'width' => 240, 'height' => 80, 'sha256' => str_repeat('b', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+        $branding = ['orgName' => 'TMSA', 'logos' => ['main' => $asset->id]];
+        $renderer = app(EmailLayoutRenderer::class);
+
+        $mail = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertCount(1, $mail['inline']);
+        $this->assertSame('PNGBYTES', $mail['inline'][0]['bytes']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+
+        // arquivo ausente: mantém o link público e não anexa nada
+        Storage::disk('local')->delete('branding/logo-main.png');
+        $fallback = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+        $this->assertStringContainsString('/api/v1/public/branding/assets/'.$asset->id, $fallback['html']);
+        $this->assertSame([], $fallback['inline']);
+    }
+
+    public function test_outgoing_email_converts_a_webp_logo_to_png_before_embedding(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD sem suporte a WebP.');
+        }
+        $img = imagecreatetruecolor(20, 10);
+        ob_start();
+        imagewebp($img, null, 90);
+        $webp = (string) ob_get_clean();
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.webp', $webp);
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.webp', 'content_type' => 'image/webp',
+            'size' => strlen($webp), 'width' => 20, 'height' => 10, 'sha256' => str_repeat('c', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+
+        $mail = app(EmailLayoutRenderer::class)->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), ['orgName' => 'IMS', 'logos' => ['main' => $asset->id]]);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+        $this->assertSame('logo.png', $mail['inline'][0]['name']);
+        $this->assertStringStartsWith("\x89PNG", $mail['inline'][0]['bytes']);
     }
 
     public function test_email_renderer_uses_carbone_html_when_enabled_and_escapes_template_data(): void

@@ -151,7 +151,7 @@ class StageNotificationTest extends TestCase
     public function test_template_rejects_unknown_placeholders_and_code(): void
     {
         $v = ProcessCatalog::where('key', 'reclamacao')->first()->latestVersion()->version;
-        $this->as('designer')->postJson('/api/v1/definitions/reclamacao/versions')->assertStatus(201);
+        $this->as('designer')->postJson('/api/v1/definitions/reclamacao/versions', ['sessionId' => self::EDIT_SESSION])->assertStatus(201);
         $draft = $v + 1;
         $this->as('designer')->patchJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef", ['config' => ['notifyAssignee' => ['enabled' => true, 'subject' => 'Olá {{cpf}}', 'body' => '{{link}}']]])
             ->assertStatus(422)->assertJsonValidationErrors('notifyAssignee.subject');

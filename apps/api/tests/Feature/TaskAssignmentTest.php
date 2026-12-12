@@ -175,7 +175,7 @@ class TaskAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('gestorId', $submission->payload);
         $this->assertStringNotContainsString($chefe->id, (string) json_encode($submission->metadata), 'os metadados são devolvidos em Resultados');
 
-        $this->as('solicitante')->getJson('/api/v1/lookups/employee?value=4085')->assertOk()
+        $this->as('solicitante')->getJson('/api/v1/lookups/employee?value=4085&flowKey='.self::FLOW)->assertOk()
             ->assertJsonPath('data.name', 'Colaborador')->assertJsonMissingPath('data.userId')->assertJsonMissingPath('data.managerUserId');
     }
 
@@ -373,6 +373,7 @@ class TaskAssignmentTest extends TestCase
     public function test_saving_or_importing_an_unknown_mode_is_refused(): void
     {
         $version = $this->draft($this->spec($this->fieldRule()));
+        $this->takeEdit(self::FLOW, 1);
         $base = '/api/v1/definitions/'.self::FLOW.'/versions/1';
 
         $this->as('designer')->patchJson("$base/stages/aprovar", ['config' => ['assignment' => ['mode' => 'robo']]])->assertStatus(422);

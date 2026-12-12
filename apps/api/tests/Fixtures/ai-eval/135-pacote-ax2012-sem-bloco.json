@@ -1,0 +1,42 @@
+{
+  "id": "pacote-ax2012-sem-bloco",
+  "title": "O pacote AX 2012 não entra por use_form_package (sem bloco pronto).",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "codigo_item", "label": "Código do item", "type": "textfield", "required": true, "description": "", "placeholder": "" },
+        { "key": "descricao_material", "label": "Descrição do material", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false }
+    ],
+    "lookupSources": [
+      { "key": "item", "label": "Código do item → Material", "system": "AX", "fields": [
+        { "key": "itemDescription", "label": "Descrição do material", "serverOnly": false },
+        { "key": "unit", "label": "Unidade", "serverOnly": false }
+      ] }
+    ]
+  },
+  "prompt": "Inclua o pacote AX 2012 no formulário.",
+  "cannedAnswer": {
+    "text": "Incluo o pacote AX 2012 no formulário.",
+    "operations": [
+      { "op": "use_form_package", "stage": "abertura", "package": "ax2012" }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

@@ -8,6 +8,12 @@ namespace App\Forms;
  */
 final class ConditionalEvaluator
 {
+    /** Operadores aceitos por {@see self::test()} (usados também pela visibilidade da etapa). */
+    public const OPERATORS = [
+        'isEqual', 'isNotEqual', 'isEmpty', 'isNotEmpty', 'includes', 'notIncludes',
+        'lessThan', 'greaterThan', 'lessThanOrEqual', 'greaterThanOrEqual',
+    ];
+
     /**
      * @param  array<string,mixed>  $component
      * @param  array<string,mixed>  $data  dados raiz

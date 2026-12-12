@@ -93,4 +93,22 @@ describe('abertura de anexos', () => {
     expect(saveBlob).not.toHaveBeenCalled()
     w.unmount()
   })
+
+  it('informa que o anexo está em verificação quando o download responde 409', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ title: 'Em verificação', status: 409 }), {
+      status: 409, headers: { 'Content-Type': 'application/problem+json' },
+    }))
+    const w = render(attachment('foto.png', 'image/png'))
+    await w.get('.tm-link-btn').trigger('click')
+    await flushPromises()
+    expect(w.get('[role="status"]').text()).toContain('em verificação pelo antivírus')
+    expect(saveBlob).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('marca o anexo pendente como em verificação na lista', async () => {
+    const w = render({ ...attachment('foto.png', 'image/png'), avStatus: 'pending' })
+    expect(w.text()).toContain('em verificação')
+    w.unmount()
+  })
 })

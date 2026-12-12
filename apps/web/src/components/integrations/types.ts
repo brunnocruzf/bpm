@@ -1,3 +1,4 @@
+import type { RetryMode, RetryPolicy } from './retryPolicy'
 /** Tipos do catálogo de integrações REST (Administração → Integrações e entregas; ADR-0016). */
 export interface Explain { title: string; cause: string; action: string }
 
@@ -11,7 +12,8 @@ export interface Connection {
   lastTest: { ok: boolean; verified?: boolean; code: string; message: string; durationMs: number; checks: { name: string; ok: boolean; code?: string | null; message?: string | null; detail?: string | null }[]; by?: string } | null
   lastTestedAt: string | null; lastTestExplain: Explain | null
   endpointsCount: number; enabledEndpointsCount: number; changedEndpoints: number
-  policy: { ok: boolean; message: string | null }; hostDeclared: boolean; updatedAt: string | null
+  // via: declarado no ambiente (platform), liberado pela própria conexão na rede interna (connection) ou público
+  policy: { ok: boolean; message: string | null; via?: 'platform' | 'connection' | 'public' | null }; hostDeclared: boolean; updatedAt: string | null
 }
 
 export type AuthType = 'none' | 'bearer_token' | 'basic' | 'api_key_header' | 'login' | 'oauth2_client_credentials'
@@ -21,8 +23,12 @@ export interface Field { path: string; label: string; type: string; sensitive: b
 
 export interface EndpointRow {
   id: string; key: string; name: string; tag: string | null; method: string; path: string; enabled: boolean; kind: 'read' | 'write'
+  /** nome do serviço no Swagger; a lista só o traz quando a API o envia (o detalhe sempre traz) */
+  operationId?: string | null
   source: 'swagger' | 'manual'; contractStatus: 'ok' | 'changed' | 'removed'; version: number
   connection: { id: string; key: string; name: string; system: string; enabled: boolean; allowWrites: boolean; environment: string }
+  /** M18: política de idempotência e repetição (cabeçalho de idempotência e repetição por código) */
+  idempotencyHeader?: string | null; retry?: RetryPolicy; retryMode?: RetryMode
   lookupExposed: boolean; boundTo: string | null; hasResponseFields: boolean; paramsCount: number; warningsCount: number; updatedAt: string | null
 }
 
@@ -59,8 +65,21 @@ export interface BindingOp {
 
 export const KIND_LABEL: Record<BindingOp['kind'], string> = { lookup: 'consulta nos formulários', write: 'etapa automática · escrita', task: 'etapa automática do fluxo' }
 
+/** Nome e valor do cabeçalho de idempotência enviado numa execução (o mesmo em todas as tentativas). */
+export interface IdempotencyHeader { name: string; value: string }
+
+export interface ExecutionAttempt {
+  n: number; id: string; at: string; result: string; httpStatus: number | null; durationMs: number; message: string | null; willRetry: boolean; explain: Explain | null
+}
+
+/** GET /admin/integrations/executions/{id}: a operação inteira, com todas as tentativas. */
+export interface ExecutionDetail {
+  id: string; endpoint: string | null; operation: string; system: string; transport: string; processInstanceId: string | null; correlationId: string | null
+  idempotencyHeader: IdempotencyHeader | null; result: string; attemptCount: number; attempts: ExecutionAttempt[]
+}
+
 export interface Execution {
-  id: string; at: string; system: string; operation: string; transport: string; endpoint: string | null; result: string; httpStatus: number | null; attempt: number
+  id: string; idempotencyHeader?: IdempotencyHeader | null; at: string; system: string; operation: string; transport: string; endpoint: string | null; result: string; httpStatus: number | null; attempt: number
   durationMs: number; correlationId: string | null; processInstanceId: string | null; idempotencyKey: string | null; request: unknown; response: unknown; explain: Explain | null
 }
 

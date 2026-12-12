@@ -1,0 +1,148 @@
+{
+  "id": "autocorrecao-erro-novo-no-fluxo",
+  "title": "A primeira resposta deixaria a aprovação sem saída (erro novo) e a segunda corrige",
+  "draft": {
+    "flow": {
+      "name": "Pedido (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "descricao",
+            "label": "Descrição",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Renomeie a etapa de aprovação para Aprovação do gestor.",
+  "cannedAnswer": {
+    "text": "Tiro a saída e renomeio.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "remove_route",
+        "from": "aprovacao",
+        "to": "fim"
+      }
+    ]
+  },
+  "cannedCorrection": {
+    "text": "Renomeio a etapa.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "aprovacao",
+        "name": "Aprovação do gestor"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "corrected": true,
+    "assert": [
+      {
+        "op": "rename_stage",
+        "stage": "aprovacao",
+        "min": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "layout-condicao-em-fieldset",
+  "title": "Grupo de campos (fieldset) com condição de exibição impede a reorganização (schema intacto).",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "tipo", "label": "Tipo", "type": "textfield", "required": true, "description": "", "placeholder": "" },
+        { "key": "descricao", "label": "Descrição", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ],
+      "layout": [
+        { "kind": "field", "key": "tipo", "title": "Tipo" },
+        { "kind": "fieldset", "title": "Detalhes", "conditional": true, "children": [
+          { "kind": "field", "key": "descricao", "title": "Descrição" }
+        ] }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [],
+    "lookupSources": []
+  },
+  "prompt": "Organize o formulário numa seção só.",
+  "cannedAnswer": {
+    "text": "Organizo o formulário numa seção só.",
+    "operations": [
+      { "op": "layout_form", "stage": "abertura", "sections": [
+        { "title": "Dados do pedido", "fieldKeys": ["tipo", "descricao"] }
+      ] }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

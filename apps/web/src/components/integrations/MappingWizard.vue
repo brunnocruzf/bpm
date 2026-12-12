@@ -6,11 +6,12 @@
  * Consulta AX) ou etapa automática do fluxo (integração executada). A definição sai do próprio de/para:
  * a entrada diz de onde vem cada parâmetro do endpoint; a saída diz quais dados voltam para o BPM.
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { api, ApiError } from '@/api/http'
 import { useNotify } from '@/composables/notify'
 import { useSession } from '@/stores/session'
+import { endpointMatches } from './endpointSearch'
 import { METHOD_TONE, type BindingOp, type Endpoint, type EndpointRow } from './types'
 
 const props = defineProps<{ op: BindingOp | null; endpoints: EndpointRow[] }>()
@@ -62,11 +63,37 @@ watch(() => form.kind, () => {
   if (form.kind === 'lookup' && detail.value && detail.value.method !== 'GET') pickEndpoint('')
 })
 
+/** endpoints que este tipo aceita (consulta: só leitura) */
+const allowed = computed(() => props.endpoints.filter((e) => (form.kind === 'lookup' ? e.method === 'GET' : true)))
+const query = computed(() => endpointFilter.value.trim())
+const matching = computed(() => allowed.value.filter((e) => endpointMatches(e, query.value)))
+/** o endpoint já escolhido continua na lista mesmo que o filtro não o case */
 const candidates = computed(() => {
-  const q = endpointFilter.value.trim().toLowerCase()
-  return props.endpoints
-    .filter((e) => (form.kind === 'lookup' ? e.method === 'GET' : true))
-    .filter((e) => !q || `${e.key} ${e.name} ${e.path} ${e.tag ?? ''}`.toLowerCase().includes(q) || e.id === form.endpointId)
+  const picked = form.endpointId ? allowed.value.find((e) => e.id === form.endpointId) : undefined
+  return picked && !matching.value.includes(picked) ? [picked, ...matching.value] : matching.value
+})
+/** a frase de status só acompanha o filtro quando a digitação para (leitor de tela não repete a cada tecla) */
+const noteQuery = ref('')
+let noteTimer: ReturnType<typeof setTimeout> | undefined
+watch(query, (q) => {
+  clearTimeout(noteTimer)
+  if (!q) { noteQuery.value = ''; return }
+  noteTimer = setTimeout(() => { noteQuery.value = q }, 400)
+})
+onBeforeUnmount(() => clearTimeout(noteTimer))
+/** diz quantos aparecem e, quando nenhum aparece, por quê (inclusive endpoints de gravação que corresponderiam) */
+const filterNote = computed<{ text: string; empty: boolean }>(() => {
+  const q = noteQuery.value
+  const lookup = form.kind === 'lookup'
+  const kindWord = lookup ? ' de leitura' : ''
+  if (!props.endpoints.length) return { empty: true, text: 'Nenhum endpoint cadastrado. Importe o Swagger ou crie um na aba Endpoints.' }
+  if (!allowed.value.length) return { empty: true, text: 'Nenhum endpoint de leitura (GET) cadastrado: consultas só aceitam leitura. Cadastre ou importe um na aba Endpoints.' }
+  if (!q) return { empty: false, text: `${allowed.value.length} endpoint(s)${kindWord} disponíveis.` }
+  const found = allowed.value.filter((e) => endpointMatches(e, q)).length
+  if (found) return { empty: false, text: `${found} de ${allowed.value.length} endpoint(s)${kindWord}.` }
+  const writes = lookup ? props.endpoints.filter((e) => e.method !== 'GET' && endpointMatches(e, q)).length : 0
+  const extra = writes ? ` Há ${writes} endpoint(s) de gravação que correspondem, mas consultas só aceitam leitura (GET): use o tipo Etapa automática para vê-los.` : ''
+  return { empty: true, text: `Nenhum endpoint${kindWord} encontrado para “${q}”.${extra}` }
 })
 
 async function pickEndpoint(id: string) {
@@ -234,13 +261,17 @@ const outErr = (i: number) => {
           <h2>Qual serviço do sistema externo será chamado?</h2>
           <p class="tm-hint" style="margin-top:0">{{ form.kind === 'lookup' ? 'Consultas aceitam apenas endpoints de leitura (GET).' : 'A etapa automática pode ler (GET) ou gravar (POST/PUT) no sistema externo.' }} A lista mostra os endpoints cadastrados na aba <em>Endpoints</em>.</p>
           <div class="g-ep">
-            <div class="tm-field"><label for="m-ep-q">Filtrar</label><input id="m-ep-q" v-model="endpointFilter" placeholder="Nome, identificador ou caminho" /></div>
+            <div class="tm-field"><label for="m-ep-q">Filtrar</label><input id="m-ep-q" v-model="endpointFilter" placeholder="Nome, caminho, conexão ou grupo" aria-describedby="m-ep-note" autocomplete="off" /></div>
             <div class="tm-field"><label for="m-ep">Endpoint *</label>
               <select id="m-ep" :value="form.endpointId" @change="pickEndpoint(($event.target as HTMLSelectElement).value)">
                 <option value="">Selecione…</option>
                 <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.method }} {{ e.path }} — {{ e.name }} ({{ e.connection.name }}){{ e.enabled ? '' : ' · desabilitado' }}</option>
               </select>
               <div v-if="err('endpointId')" class="tm-hint err">{{ err('endpointId') }}</div></div>
+            <div id="m-ep-note" class="ep-note" aria-live="polite" aria-atomic="true">
+              <div v-if="filterNote.empty" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ filterNote.text }}</span></div>
+              <div v-else class="tm-hint">{{ filterNote.text }}</div>
+            </div>
           </div>
           <p v-if="loadingDetail" class="tm-hint" role="status">Carregando o endpoint…</p>
           <template v-if="detail && selectedEndpoint">
@@ -371,6 +402,8 @@ const outErr = (i: number) => {
 .kind.locked { cursor: default; }
 .kind.locked:not(.on) { opacity: .55; }
 .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ep-note { grid-column: 1 / -1; }
+.ep-note .tm-note { margin-top: 0; }
 .g-ep { display: grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 1.4fr); gap: 10px; }
 .addbody { display: flex; gap: 6px; margin-top: 8px; }
 .addbody .tm-input { flex: 1; }

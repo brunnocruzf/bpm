@@ -1,0 +1,263 @@
+{
+  "id": "fluxo-novo-compra-de-material",
+  "title": "Fluxo novo: compra de material com decisão por valor",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": null,
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Monte o fluxo de compra de material: o solicitante pede, o gestor aprova, se passar de 5 mil o financeiro também aprova e depois Compras executa.",
+  "cannedAnswer": {
+    "text": "Reaproveitei a etapa 1 como a solicitação. Assumi que o gestor aprova antes do financeiro e que Compras fecha o pedido.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_1",
+        "name": "Solicitação de compra",
+        "description": "O solicitante descreve o material e o valor."
+      },
+      {
+        "op": "set_assignee",
+        "stage": "etapa_1",
+        "mode": "group",
+        "group": "EV_COMPRAS"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "descricao_material",
+          "label": "Descrição do material",
+          "type": "textarea",
+          "required": true
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "valor_total",
+          "label": "Valor total",
+          "type": "currency",
+          "required": true
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Aprovação do gestor",
+        "type": "user_task",
+        "after": "etapa_1",
+        "assignment": {
+          "mode": "requester_manager",
+          "fallbackGroup": "EV_GESTORES"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:2",
+        "name": "Valor acima de 5 mil?",
+        "type": "exclusive_gateway",
+        "after": "new:1"
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:3",
+        "name": "Aprovação do financeiro",
+        "type": "user_task",
+        "after": "new:2",
+        "assignment": {
+          "mode": "group",
+          "group": "EV_FINANCEIRO"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:4",
+        "name": "Compras executa",
+        "type": "user_task",
+        "after": "new:3",
+        "assignment": {
+          "mode": "group",
+          "group": "EV_COMPRAS"
+        }
+      },
+      {
+        "op": "remove_route",
+        "from": "new:2",
+        "to": "fim"
+      },
+      {
+        "op": "set_route",
+        "from": "new:2",
+        "to": "new:3",
+        "label": "Acima de 5 mil",
+        "condition": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "valor_total",
+              "operator": "gt",
+              "value": 5000
+            }
+          ]
+        }
+      },
+      {
+        "op": "set_route",
+        "from": "new:2",
+        "to": "new:4",
+        "label": "Caso contrário",
+        "default": true
+      },
+      {
+        "op": "set_flow_info",
+        "description": "Pedido de compra de material com aprovação do gestor e, acima de 5 mil reais, do financeiro.",
+        "icon": "clipboard-check"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:1",
+        "field": {
+          "key": "parecer_new_1",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:3",
+        "field": {
+          "key": "parecer_new_3",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:4",
+        "field": {
+          "key": "parecer_new_4",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_1",
+        "min": 1
+      },
+      {
+        "op": "add_stage",
+        "type": "exclusive_gateway",
+        "min": 1
+      },
+      {
+        "op": "set_flow_info",
+        "min": 1
+      },
+      {
+        "op": "add_stage",
+        "type": "end",
+        "min": 0,
+        "max": 0
+      }
+    ]
+  }
+}

@@ -6,8 +6,11 @@ use App\Identity\EmployeeDirectory;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\LookupAmbiguous;
 use App\Integrations\LookupRunner;
+use App\Models\BpmGroup;
+use App\Models\User;
 use App\Support\ApiProblem;
 use DateTimeImmutable;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -59,7 +62,7 @@ class SubmissionProcessor
         $data = [];
         foreach ($fields as $c) {
             $key = $c['key'];
-            if (isset($c['properties']['tmsaAuto']) || isset($lookupTargets[$key])) {
+            if (isset($c['properties']['tmsaAuto']) || isset($lookupTargets[$key]) || array_key_exists('calculation', $c)) {
                 $data[$key] = null;
             } elseif (! empty($c['disabled'])) {
                 $data[$key] = $ctx->contextData[$key] ?? null;
@@ -114,6 +117,20 @@ class SubmissionProcessor
             ];
         }
 
+        // 3b. consultas dentro de linhas do datagrid: cada linha tem sua prÃ³pria matrÃ­cula e seus destinos.
+        foreach ($fields as $c) {
+            if (($c['type'] ?? '') !== 'datagrid' || ! empty($c['disabled'])) {
+                continue;
+            }
+            $gridKey = (string) $c['key'];
+            if (ConditionalEvaluator::isVisible($c, $data)) {
+                $data[$gridKey] = $this->processGridLookups($c, $data[$gridKey] ?? null, $data, $meta, $errors, $ctx);
+            }
+        }
+
+        // 3c. CEP: o servidor consulta a conexão do catálogo; sem resposta, o que a pessoa digitou vale
+        $this->fillAddressesByCep($fields, $data, $meta, $ctx);
+
         // 4. campos automáticos
         foreach ($fields as $c) {
             if (isset($c['properties']['tmsaAuto'])) {
@@ -121,6 +138,8 @@ class SubmissionProcessor
                 $meta['auto'][$c['key']] = $c['properties']['tmsaAuto'];
             }
         }
+        $this->stampConsents($fields, $data, $ctx);
+        $this->calculateFields($fields, $data);
 
         // 5-6. duas passadas de visibilidade (campos ocultos podem afetar outras condições)
         $out = [];
@@ -145,6 +164,10 @@ class SubmissionProcessor
         }
         if ($references !== []) {
             $meta['references'] = $references;
+        }
+        $totals = $this->gridTotals($fields, $out);
+        if ($totals !== []) {
+            $meta['totals'] = $totals;
         }
 
         return new ProcessedSubmission($out, array_values(array_unique($hidden)), $meta, $values);
@@ -244,6 +267,7 @@ class SubmissionProcessor
 
         $out = [];
         foreach ($rows as $i => $row) {
+            $this->calculateFields(FormioSchema::dataComponents((array) ($c['components'] ?? [])), $row, $data);
             $rowOut = [];
             $rowHidden = [];
             $this->walk((array) ($c['components'] ?? []), $data, $row, true, $rowOut, $rowHidden, $errors, $ctx, "{$path}[$i].");
@@ -251,6 +275,331 @@ class SubmissionProcessor
         }
 
         return $out;
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $fields
+     * @param  array<string,mixed>  $data
+     * @param  array<string,mixed>|null  $outerData
+     */
+    private function calculateFields(array $fields, array &$data, ?array $outerData = null): void
+    {
+        $calculated = [];
+        foreach ($fields as $field) {
+            if (array_key_exists('calculation', $field)) {
+                $calculated[(string) $field['key']] = (array) $field['calculation'];
+            }
+        }
+        $resolving = [];
+        $resolve = function (string $key) use (&$resolve, &$data, &$calculated, &$resolving, $outerData): ?float {
+            if (! array_key_exists($key, $calculated)) {
+                $value = $data[$key] ?? ($outerData[$key] ?? null);
+
+                return is_numeric($value) ? (float) $value : null;
+            }
+            if (isset($resolving[$key])) {
+                return null;
+            }
+            $resolving[$key] = true;
+            $value = $this->evaluateFormula($calculated[$key], $data, $outerData ?? $data, $resolve);
+            unset($resolving[$key]);
+            $data[$key] = $value;
+
+            return $value;
+        };
+        foreach (array_keys($calculated) as $key) {
+            $resolve($key);
+        }
+    }
+
+    /** @param array<string,mixed> $formula @param callable(string):?float $resolve */
+    private function evaluateFormula(array $formula, array $data, array $grids, callable $resolve): ?float
+    {
+        if (isset($formula['field'])) {
+            return $resolve((string) $formula['field']);
+        }
+        if (array_key_exists('number', $formula)) {
+            return (float) $formula['number'];
+        }
+        if (($formula['op'] ?? '') === 'dateDiffDays') {
+            $from = $data[$formula['from']] ?? null;
+            $to = $data[$formula['to']] ?? null;
+            if (! is_string($from) || ! is_string($to) || $from === '' || $to === '') {
+                return null;
+            }
+            try {
+                $fromDate = new DateTimeImmutable($from);
+                $toDate = new DateTimeImmutable($to);
+
+                return (float) $fromDate->diff($toDate)->days * ($toDate >= $fromDate ? 1 : -1);
+            } catch (Throwable) {
+                return null;
+            }
+        }
+        if (($formula['op'] ?? '') === 'sumColumn') {
+            $rows = $grids[$formula['field']] ?? null;
+            if (! is_array($rows)) {
+                return null;
+            }
+            $sum = 0.0;
+            foreach ($rows as $row) {
+                if (! is_array($row) || ! is_numeric($row[$formula['column']] ?? null)) {
+                    return null;
+                }
+                $sum += (float) $row[$formula['column']];
+            }
+
+            return $sum;
+        }
+        $values = [];
+        foreach ((array) ($formula['args'] ?? []) as $arg) {
+            $value = $this->evaluateFormula($arg, $data, $grids, $resolve);
+            if ($value === null) {
+                return null;
+            }
+            $values[] = $value;
+        }
+
+        return match ($formula['op'] ?? '') {
+            'add' => array_sum($values),
+            'subtract' => $this->foldValues($values, fn (float $a, float $b): float => $a - $b),
+            'multiply' => $this->foldValues($values, fn (float $a, float $b): float => $a * $b),
+            'divide' => $this->divideValues($values),
+            'min' => min(...$values),
+            'max' => max(...$values),
+            'round' => round($values[0] ?? 0, (int) ($formula['decimals'] ?? 0)),
+            default => null,
+        };
+    }
+
+    /** @param list<float> $values @param callable(float,float):float $operation */
+    private function foldValues(array $values, callable $operation): ?float
+    {
+        $result = array_shift($values);
+        foreach ($values as $value) {
+            $result = $operation($result, $value);
+        }
+
+        return $result;
+    }
+
+    /** @param list<float> $values */
+    private function divideValues(array $values): ?float
+    {
+        $result = array_shift($values);
+        foreach ($values as $value) {
+            if ($value == 0.0) {
+                return null;
+            }
+            $result /= $value;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Reexecuta os axlookup de cada linha e ignora valores de destino enviados pelo navegador.
+     * ReferÃªncias de usuÃ¡rio em linhas ficam no dado da grade (quando hÃ¡ campo no schema), nunca em `references`.
+     *
+     * @param  array<string,mixed>  $grid
+     * @param  array<string,mixed>  $data
+     * @param  array<string,mixed>  $meta
+     * @param  array<string,list<string>>  $errors
+     * @return list<array<string,mixed>>
+     */
+    private function processGridLookups(array $grid, mixed $value, array $data, array &$meta, array &$errors, SubmissionContext $ctx): array
+    {
+        $rows = is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
+        $children = FormioSchema::dataComponents((array) ($grid['components'] ?? []));
+        $lookups = array_values(array_filter($children, fn (array $component) => ($component['type'] ?? '') === 'axlookup'));
+        if ($lookups === []) {
+            return $rows;
+        }
+
+        $gridKey = (string) $grid['key'];
+        foreach ($rows as $i => &$row) {
+            // O limite de linhas tambÃ©m limita as consultas disparadas pelo servidor.
+            if ($i >= self::MAX_ROWS) {
+                break;
+            }
+            foreach ($lookups as $lookup) {
+                foreach ((array) ($lookup['fillMap'] ?? []) as $mapping) {
+                    $target = (string) ($mapping['to'] ?? '');
+                    if ($target !== '') {
+                        $row[$target] = null;
+                    }
+                }
+
+                if (! ConditionalEvaluator::isVisible($lookup, $data, $row)) {
+                    continue;
+                }
+                $lookupKey = (string) ($lookup['key'] ?? '');
+                $raw = $row[$lookupKey] ?? null;
+                $lookupValue = is_scalar($raw) ? trim((string) $raw) : '';
+                if ($lookupValue === '') {
+                    continue;
+                }
+
+                $sourceKey = (string) ($lookup['lookupSource'] ?? '');
+                $sources ??= FieldCatalog::lookupSources();
+                $source = $sources[$sourceKey] ?? null;
+                if (! $source) {
+                    continue;
+                }
+                $system = (string) ($source['system'] ?? 'AX');
+                try {
+                    $result = $this->lookups->run($sourceKey, $lookupValue, $ctx->instance?->id);
+                } catch (LookupAmbiguous $e) {
+                    $errors["{$gridKey}[$i].{$lookupKey}"][] = $e->getMessage();
+
+                    continue;
+                } catch (IntegrationUnavailable $e) {
+                    if ($e->reason === 'not_configured') {
+                        throw ApiProblem::unavailable("A consulta de \"{$lookup['label']}\" nÃ£o estÃ¡ ativa no momento. Avise o administrador das integraÃ§Ãµes; seus dados nÃ£o foram perdidos.");
+                    }
+                    throw ApiProblem::unavailable("NÃ£o foi possÃ­vel consultar o $system para \"{$lookup['label']}\". Seus dados nÃ£o foram perdidos; tente novamente em instantes.");
+                }
+
+                if ($result === null) {
+                    $errors["{$gridKey}[$i].{$lookupKey}"][] = "\"$lookupValue\" nÃ£o foi encontrado no $system.";
+
+                    continue;
+                }
+                foreach ((array) ($lookup['fillMap'] ?? []) as $mapping) {
+                    $target = (string) ($mapping['to'] ?? '');
+                    if ($target !== '') {
+                        $row[$target] = $result[$mapping['from']] ?? null;
+                    }
+                }
+                $meta['lookups']["{$gridKey}[$i].{$lookupKey}"] = [
+                    'source' => $sourceKey,
+                    'value' => $lookupValue,
+                    'result' => EmployeeDirectory::withoutUserRefs($sourceKey, $result),
+                    'transport' => $this->lookups->transportName($sourceKey),
+                    'at' => now('UTC')->toIso8601String(),
+                ];
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * CEP (M06): com uma conexão do catálogo escolhida, o servidor consulta e preenche os campos do mapa. A pessoa
+     * nunca fica sem conseguir enviar: conexão inativa, fora do ar ou CEP não encontrado deixam o endereço digitado.
+     *
+     * @param  list<array<string,mixed>>  $fields
+     * @param  array<string,mixed>  $data
+     * @param  array<string,mixed>  $meta
+     */
+    private function fillAddressesByCep(array $fields, array &$data, array &$meta, SubmissionContext $ctx): void
+    {
+        $fieldKeys = array_flip(array_column($fields, 'key'));
+        foreach ($fields as $c) {
+            $source = (string) ($c['lookupSource'] ?? '');
+            if (($c['type'] ?? '') !== 'cep' || $source === '' || ! str_starts_with($source, FieldCatalog::API_PREFIX) || ! ConditionalEvaluator::isVisible($c, $data)) {
+                continue;
+            }
+            $key = (string) $c['key'];
+            $cep = is_string($data[$key]) ? FormValueRules::cep($data[$key]) : null;
+            if ($cep === null) {
+                continue;
+            }
+            try {
+                $result = $this->lookups->run($source, FormValueRules::digits($cep), $ctx->instance?->id);
+                $status = $result === null ? 'not_found' : 'ok';
+            } catch (Throwable) {
+                $result = null;
+                $status = 'unavailable';
+            }
+            $meta['cep'][$key] = ['source' => $source, 'status' => $status, 'at' => now('UTC')->toIso8601String()];
+            foreach ((array) ($c['fillMap'] ?? []) as $m) {
+                $to = (string) ($m['to'] ?? '');
+                $value = $result[(string) ($m['from'] ?? '')] ?? null;
+                if (isset($fieldKeys[$to]) && is_scalar($value) && trim((string) $value) !== '') {
+                    $data[$to] = trim((string) $value);
+                }
+            }
+        }
+    }
+
+    /**
+     * Ciência (M06): quem marca a caixa fica registrado com nome, data e hora pelo servidor. A ciência que já está
+     * na solicitação (ex.: etapa devolvida) permanece com o autor e a hora originais; o navegador não informa nenhum dos dois.
+     *
+     * @param  list<array<string,mixed>>  $fields
+     * @param  array<string,mixed>  $data
+     */
+    private function stampConsents(array $fields, array &$data, SubmissionContext $ctx): void
+    {
+        foreach ($fields as $c) {
+            if (($c['type'] ?? '') !== 'consent') {
+                continue;
+            }
+            $key = (string) $c['key'];
+            $previous = $ctx->contextData[$key] ?? null;
+            if (is_array($previous) && ! empty($previous['accepted']) && isset($previous['at'])) {
+                $given = true;
+            } else {
+                $input = $data[$key];
+                $given = $input === true || (is_array($input) && ! empty($input['accepted']));
+                $previous = null;
+            }
+            $data[$key] = ! $given ? null : ($previous !== null
+                ? ['accepted' => true, 'userId' => $previous['userId'] ?? null, 'userName' => $previous['userName'] ?? null, 'at' => $previous['at']]
+                : ['accepted' => true, 'userId' => $ctx->user->id, 'userName' => $ctx->user->name, 'at' => now('UTC')->toIso8601String()]);
+        }
+    }
+
+    /**
+     * Soma por coluna das tabelas com totais (M06), sobre as linhas já validadas.
+     *
+     * @param  list<array<string,mixed>>  $fields
+     * @param  array<string,mixed>  $out
+     * @return array<string,array<string,int|float>>
+     */
+    private function gridTotals(array $fields, array $out): array
+    {
+        $totals = [];
+        foreach ($fields as $c) {
+            $key = (string) $c['key'];
+            if (($c['type'] ?? '') !== 'datagrid' || empty($c['totals']) || ! isset($out[$key])) {
+                continue;
+            }
+            foreach ((array) $c['totals'] as $column) {
+                $name = (string) ($column['column'] ?? '');
+                $sum = 0;
+                foreach ((array) $out[$key] as $row) {
+                    $sum += is_numeric($row[$name] ?? null) ? $row[$name] : 0;
+                }
+                $totals[$key][$name] = is_float($sum) ? round($sum, 10) : $sum;
+            }
+        }
+
+        return $totals;
+    }
+
+    /** Pessoa ou grupo (M06): UUID de usuário ativo ou chave de grupo existente. @return list<string> */
+    private function personErrors(array $c, string $value, string $label): array
+    {
+        $limitGroup = (string) ($c['limitGroup'] ?? '');
+        $allowGroups = ($c['allowGroups'] ?? true) !== false && $limitGroup === '';
+        $invalid = [$allowGroups ? "Escolha uma pessoa ou grupo ativo em \"$label\"." : "Escolha uma pessoa ativa em \"$label\"."];
+
+        if (Str::isUuid($value)) {
+            $user = User::find(strtolower($value));
+            if (! $user || $user->is_active === false || $user->account_enabled === false) {
+                return $invalid;
+            }
+            if ($limitGroup !== '' && ! in_array($limitGroup, (array) ($user->groups ?? []), true)) {
+                return ["A pessoa escolhida em \"$label\" não faz parte do grupo $limitGroup."];
+            }
+
+            return [];
+        }
+
+        return $allowGroups && BpmGroup::where('key', $value)->exists() ? [] : $invalid;
     }
 
     /** @return array{0:mixed,1:list<string>} */
@@ -262,8 +611,14 @@ class SubmissionProcessor
         $required = ! empty($validate['required']);
         $errors = [];
 
-        if (is_string($value) && in_array($type, ['textfield', 'email', 'phoneNumber', 'axlookup', 'time'], true)) {
+        if (is_string($value) && in_array($type, ['textfield', 'email', 'phoneNumber', 'axlookup', 'time', 'cpf', 'cnpj', 'cep', 'person'], true)) {
             $value = trim($value);
+        }
+
+        if ($type === 'consent') {
+            $given = is_array($value) && ! empty($value['accepted']);
+
+            return [$given ? $value : null, $required && ! $given ? ["Marque \"$label\"."] : []];
         }
 
         // Valores vazios
@@ -289,7 +644,6 @@ class SubmissionProcessor
             case 'textfield':
             case 'textarea':
             case 'email':
-            case 'phoneNumber':
             case 'axlookup':
                 if (is_int($value) || is_float($value)) {
                     $value = (string) $value;
@@ -314,17 +668,51 @@ class SubmissionProcessor
 
                 return [$value, $errors];
 
+            case 'phoneNumber':
+                $phone = is_string($value) ? FormValueRules::phone($value) : null;
+
+                return $phone === null ? [null, ['Informe o telefone com DDD, por exemplo (11) 99999-9999.']] : [$phone, []];
+
+            case 'cpf':
+                $cpf = is_string($value) ? FormValueRules::cpf($value) : null;
+
+                return $cpf === null ? [null, ['O CPF informado não é válido. Confira os números.']] : [$cpf, []];
+
+            case 'cnpj':
+                $cnpj = is_string($value) ? FormValueRules::cnpj($value) : null;
+
+                return $cnpj === null ? [null, ['O CNPJ informado não é válido. Confira os números.']] : [$cnpj, []];
+
+            case 'cep':
+                $cep = is_string($value) ? FormValueRules::cep($value) : null;
+
+                return $cep === null ? [null, ['O CEP informado não é válido. Informe os 8 números, por exemplo 01310-100.']] : [$cep, []];
+
+            case 'person':
+                if (! is_string($value)) {
+                    return [null, ["Valor inválido em \"$label\"."]];
+                }
+
+                return [Str::isUuid($value) ? strtolower($value) : $value, $this->personErrors($c, $value, $label)];
+
             case 'number':
             case 'currency':
-                if (! is_numeric($value)) {
+                $n = FormValueRules::number($value);
+                if ($n === null) {
                     return [null, ["\"$label\" deve ser numérico."]];
                 }
-                $n = $value + 0;
-                if (isset($validate['min']) && $validate['min'] !== '' && $n < (float) $validate['min']) {
-                    $errors[] = "\"$label\" deve ser no mínimo {$validate['min']}.";
+                if (isset($c['decimalLimit']) && is_numeric($c['decimalLimit'])) {
+                    $places = max(0, min(10, (int) $c['decimalLimit']));
+                    if (is_float($n) && abs(round($n, $places) - $n) > 1e-9) {
+                        $errors[] = $places === 0 ? "\"$label\" aceita só números inteiros." : "\"$label\" aceita no máximo $places ".($places === 1 ? 'casa decimal.' : 'casas decimais.');
+                    }
+                    $n = is_float($n) ? round($n, $places) : $n;
                 }
-                if (isset($validate['max']) && $validate['max'] !== '' && $n > (float) $validate['max']) {
-                    $errors[] = "\"$label\" deve ser no máximo {$validate['max']}.";
+                foreach (['min' => ['mínimo', fn ($v) => $n < $v], 'max' => ['máximo', fn ($v) => $n > $v]] as $bound => [$word, $breaks]) {
+                    if (isset($validate[$bound]) && is_numeric($validate[$bound]) && $breaks((float) $validate[$bound])) {
+                        $shown = $type === 'currency' ? 'R$ '.number_format((float) $validate[$bound], 2, ',', '.') : FormValueRules::format((float) $validate[$bound]);
+                        $errors[] = "\"$label\" deve ser no $word $shown.";
+                    }
                 }
 
                 return [$n, $errors];

@@ -4,6 +4,7 @@
 # Produção: use o secret manager corporativo (Vault/Key Vault/Swarm secrets) montado em /run/secrets.
 #   sh generate.sh        → ./bpm_secrets_key (instância padrão, TMSA)
 #   sh generate.sh ims    → ./ims/bpm_secrets_key (outra organização; BPM_SECRETS_KEY_PATH no .env.ims)
+#   sh generate.sh demo   → ./demo/bpm_secrets_key (instância de demonstração; BPM_SECRETS_KEY_PATH no .env.demo)
 set -e
 cd "$(dirname "$0")"
 if [ -n "$1" ]; then

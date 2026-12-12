@@ -57,7 +57,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-topbar {
   height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--line);
-  position: sticky; top: 0; z-index: 30;
+  position: sticky; top: 0; z-index: 1050;
 }
 .tm-brand { display: flex; align-items: center; gap: 12px; min-width: 230px; text-decoration: none; color: inherit; }
 .tm-brand-logo { height: 34px; max-width: 160px; object-fit: contain; display: block; }
@@ -101,14 +101,28 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-side-count { margin-left: auto; border-radius: 12px; padding: 2px 7px; font-size: 10px; background: #eef2f5; color: #68798a; }
 .tm-side-footer { margin-top: auto; padding: 14px 10px 2px; color: #8794a0; font-size: 11px; line-height: 1.6; border-top: 1px solid var(--line); }
 .tm-main { min-width: 0; margin-left: 236px; padding: 28px 32px 48px; }
+/* gaveta do Agente de BPMN aberta no editor: com espaço (1700 px ou mais) a página reserva a faixa à direita; abaixo disso a gaveta sobrepõe o editor, com sombra */
+@media (min-width: 1700px) { .tm-main.agent-open { margin-right: 440px; } }
+/* gaveta sobrepondo o editor: a prévia da proposta (diagrama e formulário) deixa a faixa da gaveta livre para não ficar cortada por baixo dela */
+@media (min-width: 961px) and (max-width: 1699px) { .tm-main.agent-open .pv, .tm-main.agent-open .pf { margin-right: 456px; } }
+.tm-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: #627384; font-size: 12px; line-height: 1.5; }
+.tm-footer p { margin: 0; }
+.tm-footer .tm-footer-copy { margin-left: auto; }
+.tm-footer-logo { height: 22px; max-width: 96px; object-fit: contain; display: block; }
 .tm-page { max-width: 1440px; margin: 0 auto; }
 
 @media (max-width: 960px) {
   .tm-layout { grid-template-columns: 1fr; }
   .tm-sidebar { display: none; }
-  .tm-sidebar.open { display: flex; position: fixed; top: 64px; bottom: 0; left: 0; width: 250px; z-index: 40; box-shadow: var(--shadow); }
+  .tm-sidebar.open { display: flex; position: fixed; top: 64px; bottom: 0; left: 0; width: 250px; z-index: 1050; box-shadow: var(--shadow); }
   .tm-search, .tm-user-name { display: none; }
   .tm-main { margin-left: 0; padding: 20px 14px 36px; }
+}
+@media (max-width: 600px) {
+  .tm-topbar { padding: 0 12px; gap: 8px; }
+  .tm-brand { min-width: 0; flex: 1; }
+  .tm-brand-name, .tm-brand-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tm-top-actions { min-width: 0; flex-shrink: 0; gap: 8px; }
 }
 .tm-btn.tm-menu-btn { display: none; }
 @media (max-width: 960px) { .tm-btn.tm-menu-btn { display: inline-flex; } }
@@ -131,9 +145,21 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   &.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
   &.ghost { border-color: transparent; background: transparent; color: var(--muted); }
   &.danger { color: var(--red); }
+  /* ação destrutiva no cabeçalho (contorno vermelho) e confirmação final (vermelho cheio) */
+  &.danger-outline { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, #fff); }
+  &.danger-outline:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red); }
+  &.danger-solid { color: #fff; background: var(--red); border-color: var(--red); }
+  &.danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 88%, #000); border-color: color-mix(in srgb, var(--red) 88%, #000); }
+  &.warn { color: #fff; background: var(--amber); border-color: var(--amber); }
+  &.warn:hover:not(:disabled) { background: color-mix(in srgb, var(--amber) 85%, #000); border-color: color-mix(in srgb, var(--amber) 85%, #000); }
   &.small { height: 30px; font-size: 11px; padding: 0 10px; }
   &.icon { width: 34px; padding: 0; }
 }
+
+.tm-btn-group { display: inline-flex; }
+.tm-btn-group .tm-btn { border-radius: 0; margin-left: -1px; }
+.tm-btn-group .tm-btn:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.tm-btn-group .tm-btn:last-child { border-radius: 0 8px 8px 0; }
 
 .tm-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 5px rgba(28, 50, 69, 0.025); min-width: 0; }
 .tm-panel-head { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #edf1f4; }
@@ -147,6 +173,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
   &.amber { color: var(--amber); background: var(--amber-soft); }
   &.blue { color: #2a5e9a; background: var(--blue-soft); }
   &.red { color: var(--red); background: var(--red-soft); }
+  &.violet { color: #5a3d86; background: #f0eafa; }
   &.neutral { color: #647486; background: #eef2f5; }
   &.brand { color: var(--brand-text); background: var(--brand-soft); }
 }
@@ -256,5 +283,77 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-link-btn { border: 0; background: none; color: var(--brand-text); padding: 0; cursor: pointer; font-size: inherit; font-weight: 650; font-family: inherit; }
 
 // PrimeVue: Dialog com aparência do protótipo
-.p-dialog .p-dialog-title { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; }
-.p-toast { font-size: 13px; }
+.p-dialog .p-dialog-header { gap: 12px; }
+// min-width 0: título longo quebra em vez de encostar no botão de fechar
+.p-dialog .p-dialog-title { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; min-width: 0; }
+.p-toast { font-size: 13px; max-width: calc(100vw - 40px); }
+
+// confirmações do sistema: largura de leitura, mesmo com mensagem longa (Descartar alterações, Remover este campo)
+.p-confirmdialog { width: min(440px, calc(100vw - 32px)); }
+
+/* N08 — sino e central de notificações */
+.o4-bellwrap { position: relative; display: inline-flex; }
+.o4-bell { position: relative; }
+.o4-bell.open { background: #fdeee6; }
+/* aviso de notificação nova (tempo real): clicar abre o destino */
+.p-toast-message.o4-toast-n { cursor: pointer; }
+.o4-badge { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; border-radius: 999px; background: #b42318; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.o4-npanel { position: absolute; right: 0; top: calc(100% + 8px); width: min(400px, calc(100vw - 24px)); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(23, 34, 48, 0.2); z-index: 70; text-align: left; overflow: hidden; }
+/* telas estreitas: o painel ocupa a largura da tela em vez de se alinhar ao sino (que fica longe da borda esquerda) */
+@media (max-width: 480px) { .o4-npanel { position: fixed; top: 72px; left: 12px; right: 12px; width: auto; } }
+.o4-nhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: #172230; }
+.o4-n { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; color: #172230; text-decoration: none; border-bottom: 1px solid #eef2f6; }
+.o4-n:hover { background: #f9fbfc; }
+.o4-n.unread { background: #fff8f4; }
+.o4-n-ic { width: 30px; height: 30px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #e25f22; flex: none; }
+.o4-n-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.o4-n-t b { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.o4-n-t small { font-size: 12px; color: #53677a; margin-top: 2px; }
+.o4-n-w { font-size: 11px; color: #5f7385; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.o4-dot { width: 8px; height: 8px; border-radius: 50%; background: #e25f22; display: inline-block; }
+.o4-nfoot { padding: 10px 14px; text-align: center; font-size: 13px; }
+.o4-nfoot a { font-weight: 700; color: var(--brand-text); }
+.o4-sempty { display: flex; gap: 12px; align-items: flex-start; padding: 16px 14px; font-size: 13px; color: #43586a; line-height: 1.5; }
+.o4-sempty i { font-size: 18px; color: #8aa0b2; margin-top: 2px; }
+.o4-nlist .o4-n { padding: 12px 16px; }
+.o4-ng { padding: 10px 16px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #5f7385; background: #f7f9fb; border-bottom: 1px solid #eef2f6; }
+.o4-more { padding: 12px; text-align: center; }
+
+/* M13 — passar a tarefa a um colega (diálogo em cartões, contador, aviso de quem passou, ações do executor no editor) */
+.o4-p { margin: 0 0 14px; font-size: 13px; color: #43586a; line-height: 1.55; }
+.o4-opts { display: grid; gap: 8px; }
+.o4-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-weight: 400; }
+.o4-opt b { display: block; font-size: 13px; color: #172230; }
+.o4-opt small { display: block; font-size: 12px; color: #53677a; line-height: 1.45; margin-top: 2px; }
+.o4-opt.sel { border-color: #e25f22; background: #fff6f1; }
+.o4-opt input { margin-top: 2px; }
+.tm-hint.counter { display: flex; justify-content: space-between; gap: 12px; }
+.o4-passed { margin: 0 0 14px; }
+.o4-exec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 6px; }
+.tm-field > .o4-chk { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; margin: 0; font-weight: 400; cursor: pointer; }
+.o4-chk b { display: block; font-size: 13px; color: #172230; }
+.o4-chk small { display: block; font-size: 12px; color: #53677a; line-height: 1.45; margin-top: 2px; max-width: 520px; }
+.o4-chk.off { cursor: default; }
+.o4-chk.off b { color: #5f7385; }
+
+/* M09 — devolver à etapa anterior (etapa indisponível, aviso do destino, devolução na linha do tempo) */
+.o4-opt.off { background: #f3f6f9; cursor: default; }
+.o4-opt.off b, .o4-opt.off small { color: #5f7385; }
+.o4-note { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 10px; font-size: 13px; line-height: 1.5; background: #eef5fb; border: 1px solid #c7dbee; color: #27465f; }
+.o4-note i { margin-top: 3px; }
+.tm-tl-dot.warn { background: var(--amber); outline-color: color-mix(in srgb, var(--amber) 45%, #fff); }
+
+/* M11 — busca global no topo (lista de resultados) e página "Ver todos" */
+.tm-search { position: relative; }
+.o4-sdrop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(23, 34, 48, 0.18); padding: 6px; z-index: 60; text-align: left; max-height: min(70vh, 640px); overflow-y: auto; }
+.o4-sg { font-size: 11px; font-weight: 700; color: #53677a; text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 10px 4px; }
+.o4-sr { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 9px; color: #172230; text-decoration: none; }
+.o4-sr.sel { background: #fdeee6; }
+.o4-sr-id { min-width: 104px; font-weight: 700; font-size: 13px; color: #172230; }
+.o4-sr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.o4-sr-main b, .o4-sr-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o4-sr-main b { font-size: 13px; }
+.o4-sr-main small { font-size: 12px; color: #53677a; }
+.o4-sfoot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); margin-top: 6px; padding: 9px 10px 4px; font-size: 12px; color: #53677a; }
+.o4-sfoot a { font-weight: 700; color: var(--brand-text); }
+.o4-why { color: #53677a; }

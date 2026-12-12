@@ -99,6 +99,78 @@ class SubmissionProcessorTest extends TestCase
         }
     }
 
+    public function test_grid_lookups_are_reexecuted_per_row_and_server_values_replace_client_values(): void
+    {
+        $first = User::factory()->create([
+            'registration_number' => '01014085',
+            'name' => 'Ana Primeira',
+            'email' => 'ana@example.test',
+        ]);
+        $second = User::factory()->create([
+            'registration_number' => '02020987',
+            'name' => 'Bruno Segundo',
+            'email' => 'bruno@example.test',
+        ]);
+        $form = [F::datagrid('horas', 'Colaboradores e horários', [
+            F::lookup('matricula', 'Matrícula', 'employee', [
+                'name' => 'nome',
+                'registrationNumber' => 'matriculaConfirmada',
+                'managerUserId' => 'gestorId',
+            ], ['required' => true, 'maxLength' => 20]),
+            F::text('nome', 'Nome', ['required' => true]),
+            F::text('matriculaConfirmada', 'Matrícula confirmada'),
+            F::text('gestorId', 'Gestor'),
+        ], ['required' => true])];
+
+        $out = $this->process($form, ['horas' => [
+            ['matricula' => '014085', 'nome' => 'Forjado 1', 'matriculaConfirmada' => 'forjada', 'gestorId' => 'forjado'],
+            ['matricula' => '020987', 'nome' => 'Forjado 2', 'matriculaConfirmada' => 'forjada', 'gestorId' => 'forjado'],
+        ]]);
+
+        $this->assertSame([
+            ['matricula' => '014085', 'nome' => 'Ana Primeira', 'matriculaConfirmada' => '01014085', 'gestorId' => $first->manager_user_id],
+            ['matricula' => '020987', 'nome' => 'Bruno Segundo', 'matriculaConfirmada' => '02020987', 'gestorId' => $second->manager_user_id],
+        ], $out->data['horas']);
+        $this->assertArrayHasKey('horas[0].matricula', $out->metadata['lookups']);
+        $this->assertArrayHasKey('horas[1].matricula', $out->metadata['lookups']);
+        $this->assertArrayNotHasKey('userId', $out->metadata['lookups']['horas[0].matricula']['result']);
+        $this->assertArrayNotHasKey('managerUserId', $out->metadata['lookups']['horas[0].matricula']['result']);
+        $this->assertSame([], $out->references, 'IDs vindos de lookup dentro de uma linha nunca alimentam atribuição.');
+    }
+
+    public function test_grid_lookup_errors_are_reported_against_the_row_field(): void
+    {
+        $form = [F::datagrid('horas', 'Colaboradores e horários', [
+            F::lookup('matricula', 'Matrícula', 'employee', ['name' => 'nome'], ['required' => true]),
+            F::text('nome', 'Nome', ['required' => true]),
+        ], ['required' => true])];
+
+        try {
+            $this->process($form, ['horas' => [
+                ['matricula' => '014085'],
+                ['matricula' => 'NAOEXISTE-2'],
+            ]]);
+            $this->fail('A segunda linha deve apontar o erro no campo de matrícula.');
+        } catch (ApiProblem $e) {
+            $this->assertSame(422, $e->status);
+            $this->assertArrayHasKey('horas[1].matricula', $e->errors);
+        }
+    }
+
+    public function test_copied_datagrid_converts_only_lookup_children_to_readonly_text_fields(): void
+    {
+        $copied = F::copied(F::datagrid('horas', 'Colaboradores', [
+            F::lookup('matricula', 'Matrícula', 'employee', ['name' => 'nome']),
+            F::text('nome', 'Nome'),
+        ]));
+
+        $this->assertTrue($copied['disabled']);
+        $this->assertSame('textfield', $copied['components'][0]['type']);
+        $this->assertArrayNotHasKey('lookupSource', $copied['components'][0]);
+        $this->assertArrayNotHasKey('fillMap', $copied['components'][0]);
+        $this->assertSame('textfield', $copied['components'][1]['type']);
+    }
+
     public function test_validates_types_options_grids_and_attachments(): void
     {
         $form = [

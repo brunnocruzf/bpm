@@ -9,6 +9,8 @@
 #
 # Outra organização = outra instância isolada (banco, engine, anexos, cofre e volumes próprios; ADR-0019):
 #   docker compose -p bpm-ims --env-file .env.ims up -d     # modelo: .env.ims.example · ./orgs.sh
+# A demonstração (visitante em /demo, só dados fictícios) também é uma instância separada (ADR-0022):
+#   ./orgs.sh up demo                                       # modelo: .env.demo.example
 #
 # Perfis: dev/test → Mailpit (captura e-mails, sem entrega externa) · carbone → Carbone (somente após
 # aprovação da licença; ver ADR-0011). Imagens de terceiros fixadas por tag + digest.
@@ -48,8 +50,14 @@ x-api-env: &api-env
   BPM_DEMO_URL: ${BPM_DEMO_URL:-}
   BPM_SUPERADMIN_LOGIN_ENABLED: ${BPM_SUPERADMIN_LOGIN_ENABLED:-false}
   BPM_SUPERADMIN_ALLOWED_IPS: ${BPM_SUPERADMIN_ALLOWED_IPS:-}
-  # Catálogo de integrações REST (ADR-0016): hosts internos/produção que o servidor pode chamar (não editável pela tela)
+  # Catálogo de integrações REST (ADR-0016): exceções declaradas pela plataforma (o host de cada conexão já é liberado por ela)
   BPM_INTEGRATION_ALLOWED_HOSTS: ${BPM_INTEGRATION_ALLOWED_HOSTS:-}
+  # Agente de BPMN (ADR-0030): provedores reais (Anthropic, compatível com OpenAI) só com true; o job da fila ai também lê esta chave
+  BPM_AI_REAL_PROVIDERS: ${BPM_AI_REAL_PROVIDERS:-false}
+  # Tempo máximo do provedor por pedido (segundos, 60 a 3300; padrão 30 min). O timeout do job e o retry_after da conexão database_ai derivam dele.
+  BPM_AI_REQUEST_TIMEOUT: ${BPM_AI_REQUEST_TIMEOUT:-1800}
+  # Conexão de fila do agente: o worker dedicado (dentro do queue-worker) escuta só a fila ai
+  BPM_AI_QUEUE_CONNECTION: ${BPM_AI_QUEUE_CONNECTION:-database_ai}
   # Emulador de Azure Blob (somente dev/test; a API recusa em produção). Formato: http://host:10000/{conta}
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}
   BPM_ENTRA_TENANT_ID: ${BPM_ENTRA_TENANT_ID:-}
@@ -75,6 +83,14 @@ x-api-env: &api-env
   BPM_CARBONE_TOKEN_FILE: ${BPM_CARBONE_TOKEN_FILE:-}
   # Desenvolvimento: token service-to-service direto do .env local (não versionado). Produção: arquivo montado (BPM_CARBONE_TOKEN_FILE).
   BPM_CARBONE_TOKEN: ${BPM_CARBONE_TOKEN:-}
+  # Estado do backup (ADR-0021): o agente escreve, os demais só leem. A API segue respondendo enquanto os bancos são trocados.
+  BPM_BACKUP_STATE_DIR: /state
+  # Tempo real (ADR-0028): API e worker publicam no serviço "reverb" (rede interna); o navegador abre o WebSocket em /ws.
+  # BPM_REALTIME_ENABLED=false desliga: a tela volta a consultar o sino a cada 30 s. As credenciais saem do APP_KEY.
+  BROADCAST_CONNECTION: reverb
+  BPM_REALTIME_ENABLED: ${BPM_REALTIME_ENABLED:-true}
+  BPM_REALTIME_ALLOWED_ORIGINS: ${BPM_REALTIME_ALLOWED_ORIGINS:-}
+  REVERB_HOST: reverb
 
 x-api-secrets: &api-secrets
   - bpm_secrets_key
@@ -204,13 +220,20 @@ services:
     restart: unless-stopped
 
   api:
-    build: ../../apps/api
+    build:
+      context: ../../apps/api
+      target: runtime
+      # versão da release gravada na imagem (ADR-0023): o agente de publicação define BPM_APP_VERSION no build
+      args:
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
     image: bpm-tmsa/api:dev
     environment:
       <<: *api-env
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
       SEED_ON_START: ${SEED_ON_START:-false}
     secrets: *api-secrets
+    volumes:
+      - backupstate:/state:ro
     depends_on:
       postgres: { condition: service_healthy }
       flowable-rest: { condition: service_healthy }
@@ -242,11 +265,20 @@ services:
 
   queue-worker:
     image: bpm-tmsa/api:dev
-    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios)
-    command: ["php", "artisan", "queue:work", "database", "--queue=engine,notifications,directory,reports,default", "--sleep=1", "--tries=1", "--timeout=3500", "--max-time=3600"]
+    # filas: engine (outbox Flowable), notifications (e-mail), directory (Graph), reports (relatórios); ai (agente de BPMN, ADR-0030) em worker próprio, abaixo
+    # A fila ai tem worker próprio no mesmo container (um pedido lento, até BPM_AI_REQUEST_TIMEOUT, não para as outras filas). Fica no mesmo
+    # serviço de propósito: o backup/restauração e o docker-gate já param e iniciam o queue-worker, e um serviço novo ficaria de fora deles.
+    command:
+      - sh
+      - -c
+      - |
+        (while true; do php artisan queue:work database_ai --queue=ai --sleep=1 --tries=1 --timeout=3500 --max-time=3600; sleep 1; done) &
+        exec php artisan queue:work database --queue=engine,notifications,directory,reports,default --sleep=1 --tries=1 --timeout=3500 --max-time=3600
     environment:
       <<: *api-env
     secrets: *api-secrets
+    volumes:
+      - backupstate:/state:ro
     depends_on:
       api: { condition: service_healthy }
     deploy:
@@ -255,12 +287,46 @@ services:
     networks: [backend, edge]
     restart: unless-stopped
 
+  reverb:
+    # WebSocket do tempo real (ADR-0028): só avisa o navegador de que chegou algo novo; o conteúdo vem da API.
+    # Sem banco (cache em memória), sem cofre de segredos e sem porta publicada: o proxy de borda encaminha apenas /ws/app/*.
+    # Por não depender do Postgres, segue de pé quando os bancos são trocados numa restauração.
+    image: bpm-tmsa/api:dev
+    entrypoint: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    environment:
+      APP_NAME: ${BPM_APP_NAME:-BPM TMSA}
+      APP_ENV: ${APP_ENV:-local}
+      APP_KEY: ${APP_KEY:?defina APP_KEY no .env}
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CACHE_STORE: array
+      BROADCAST_CONNECTION: reverb
+      BPM_REALTIME_ENABLED: ${BPM_REALTIME_ENABLED:-true}
+      BPM_REALTIME_ALLOWED_ORIGINS: ${BPM_REALTIME_ALLOWED_ORIGINS:-}
+      REVERB_HOST: reverb
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "php -r '$$s = @fsockopen(\"127.0.0.1\", 8080, $$e, $$m, 2); exit($$s ? 0 : 1);'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { memory: 192m }
+    networks: [edge]
+    restart: unless-stopped
+
   scheduler:
     image: bpm-tmsa/api:dev
     command: ["php", "artisan", "schedule:work"]
     environment:
       <<: *api-env
     secrets: *api-secrets
+    volumes:
+      - backupstate:/state:ro
     depends_on:
       api: { condition: service_healthy }
     deploy:
@@ -269,11 +335,79 @@ services:
     networks: [backend, edge]
     restart: unless-stopped
 
+  backup-agent:
+    # Executa backups e restaurações (ADR-0021). Nenhuma porta aberta: lê pedidos de tipo fixo em backup_job. É o único
+    # serviço com a senha de superusuário do banco e com o .env. Só fala com o Docker pelo docker-gate.
+    build:
+      context: ../../apps/api
+      target: backup-agent
+      args:
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
+    image: bpm-tmsa/backup-agent:dev
+    user: "0:0"
+    environment:
+      <<: *api-env
+      BPM_BACKUP_DIR: /backups
+      BPM_BACKUP_KEY_DIR: /run/backup-keys
+      BPM_BACKUP_STACK: ${COMPOSE_PROJECT_NAME}
+      BPM_BACKUP_DOCKER_URL: http://docker-gate:2375
+      BPM_BACKUP_PG_HOST: postgres
+      BPM_BACKUP_PG_USER: postgres
+      BPM_BACKUP_PG_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    secrets: *api-secrets
+    volumes:
+      - backupstate:/state
+      # BPM_BACKUP_PATH: caminho no host para guardar os backups em outro disco; vazio usa um volume
+      - ${BPM_BACKUP_PATH:-backupdata}:/backups
+      # só o .env desta organização, nunca a pasta inteira: nela estão os das outras
+      - ${BPM_ENV_FILE:-./.env}:/host/env:ro
+      - ./docker-compose.yml:/host/deploy/docker-compose.yml:ro
+      - ./docker-compose.dev.yml:/host/deploy/docker-compose.dev.yml:ro
+      - ./orgs.sh:/host/deploy/orgs.sh:ro
+      - ./dr-restore.sh:/host/deploy/dr-restore.sh:ro
+      - ./LEIA-ME-RECUPERACAO.md:/host/deploy/LEIA-ME-RECUPERACAO.md:ro
+      - ./nginx:/host/deploy/nginx:ro
+      - ./postgres:/host/deploy/postgres:ro
+    # a chave de recuperação fica aqui só durante uma restauração, em memória
+    tmpfs:
+      - /run/backup-keys:mode=0700
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy }
+      docker-gate: { condition: service_started }
+    stop_grace_period: 2m
+    deploy:
+      # 0 desliga o backup nesta instância (demonstração: qualquer visitante é administrador)
+      replicas: ${BPM_BACKUP_AGENT_REPLICAS:-1}
+      resources:
+        limits: { memory: 512m }
+    networks: [backend, edge, dockergate]
+    restart: unless-stopped
+
+  docker-gate:
+    # Único ponto com o socket do Docker: libera parar e iniciar os serviços desta stack, consultá-los e exportar imagens.
+    # Todo o resto é 403 (criar, exec, apagar, carregar imagem, outra organização). Rede própria, só com o agente.
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    environment:
+      BPM_STACK: ${COMPOSE_PROJECT_NAME}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./nginx/docker-gate.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+    deploy:
+      # acompanha o agente de backup: sem agente, ninguém nesta instância alcança o Docker
+      replicas: ${BPM_BACKUP_AGENT_REPLICAS:-1}
+      resources:
+        limits: { memory: 32m }
+    networks: [dockergate]
+    restart: unless-stopped
+
   web:
     build:
       context: ../../apps/web
       args:
         BUILD_MODE: ${WEB_BUILD_MODE:-docker-dev}
+        APP_VERSION: ${BPM_APP_VERSION:-dev}
     image: bpm-tmsa/web:dev
     deploy:
       resources:
@@ -308,8 +442,13 @@ networks:
     internal: true
   # Apenas para publicar a UI do Mailpit em 127.0.0.1 (perfil dev).
   mailui: {}
+  # Agente de backup e filtro do Docker: mais ninguém alcança o docker-gate.
+  dockergate:
+    internal: true
 
 volumes:
   pgdata: {}
   storagedata: {}
   azuritedata: {}
+  backupstate: {}
+  backupdata: {}

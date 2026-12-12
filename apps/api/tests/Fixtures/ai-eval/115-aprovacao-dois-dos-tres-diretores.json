@@ -1,0 +1,55 @@
+{
+  "id": "aprovacao-dois-dos-tres-diretores",
+  "title": "Essa aprovação precisa de dois dos três diretores.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "parecer", "label": "Parecer", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" },
+      { "key": "EV_DIRETORIA", "name": "Diretoria (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "A aprovação precisa de dois dos três diretores.",
+  "cannedAnswer": {
+    "text": "A aprovação passa a precisar de pelo menos 2 aprovações da Diretoria, em paralelo, e ganha o campo de decisão Aprovar/Reprovar.",
+    "operations": [
+      {
+        "op": "add_form_field",
+        "stage": "aprovacao",
+        "field": { "key": "decisao", "label": "Decisão", "type": "radio", "required": true, "options": [ { "label": "Aprovar" }, { "label": "Reprovar" } ] }
+      },
+      {
+        "op": "set_multi_approval",
+        "stage": "aprovacao",
+        "approvers": { "source": "group", "group": "EV_DIRETORIA" },
+        "mode": "parallel",
+        "rule": { "type": "min", "min": 2 }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "set_multi_approval", "rule.type": "min", "rule.min": 2, "min": 1 } ],
+    "afterApply": [ { "stage": "aprovacao", "config": "multiApproval.rule", "equals": { "type": "min", "min": 2 } } ]
+  }
+}

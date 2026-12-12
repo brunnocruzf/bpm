@@ -6,10 +6,12 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 |---|---|---|
 | §4.3 Novo fluxo cria fluxo + versão draft + Etapa 1 + formulário + Início→Etapa 1→Fim em uma transação | `FlowAuthoringTest::test_new_flow_creates_draft_first_human_stage_linked_form_and_initial_path_atomically`, `::test_flow_creation_rolls_back_completely_on_failure` | ✅ |
 | §4.3 Adicionar etapa humana cria form; gateway/timer/integração não cria form órfão; manter ≥1 tarefa humana | `FlowAuthoringTest::test_adding_stages_links_forms_only_to_human_tasks` | ✅ |
-| §4.2/§10 Builder sem JavaScript livre; HTML/URLs perigosos; fontes externas; keys válidas | `FormioSchemaSanitizerTest` (5 testes) | ✅ |
+| §4.2/§10 Builder sem JavaScript livre; HTML/URLs perigosos; fontes externas; keys válidas | `FormioSchemaSanitizerTest` (11 testes) | ✅ |
 | §4.2 Condições em lista branca (sem JUEL/SpEL livre) e escape de literais | `ConditionCompilerTest` (9 casos) + validado no Flowable real | ✅ |
 | §4.3 item 6 Validação: form válido, responsável, rotas, campos referenciados, caminho até o fim | `FlowAuthoringTest::test_validation_reports_actionable_problems_and_blocks_publication`, `::test_gateway_conditions_must_reference_existing_fields` | ✅ |
 | §4.4 Publicação congela versão; artefatos imutáveis; nova versão por clone | `FlowAuthoringTest::test_form_is_sanitized_and_published_versions_are_immutable` | ✅ |
+| §4.4 Gateway exclusivo com condição na única saída bloqueia a publicação; saída única sem condição continua publicável | `FlowAuthoringTest::test_publish_blocks_a_single_gateway_exit_with_condition` | ✅ |
+| §4.4 Editor distingue falha de implantação e mostra motivo seguro | `FlowAuthoringTest::test_version_endpoints_report_only_the_latest_deploy_and_a_safe_error`, `apps/web/src/views/FlowEditorView.spec.ts` | ✅ |
 | §4.2 Import/export BPMN com recusa de elementos não suportados; preserva forms | `FlowAuthoringTest::test_bpmn_export_and_import_round_trip_preserves_forms_and_rejects_unsupported_elements` | ✅ |
 | §3.3 Outbox/idempotência/reconciliação sem duplicar instância | `RuntimeTest::test_lost_start_response_is_reconciled_without_duplicating_the_instance` | ✅ |
 | §3.3 Resposta perdida na conclusão reconciliada pelo histórico | `RuntimeTest::test_lost_complete_response_is_reconciled_from_history` | ✅ |
@@ -25,7 +27,8 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | §13 PO 159: abertura, 06 Sim→07/08→09→11, 24/26/27/28 com Comitê e revisão do RACF (histórico imutável), 29 paralelismo, 30 com múltiplas ações, validação negativa e reenvio, 30.1 bloqueio até concluir ações + evidência, 30.2 eficaz, 33 devolução, 45/46 sem NF espelho, integração AX (service task), 40, 41 FOB com timer, 44, sincronização e fim | `Po159EndToEndTest` contra Flowable 7.2 real (94 asserções) | ✅ |
 | §13 Demais ramos 33–47 (garantia TMSA tipo 01/03/09, garantia fornecedor → 39, NF espelho Sim → 47, CIF) | Roteamento coberto pelo validador e pelo BPMN; cenário E2E dedicado pendente | 🟡 |
 | §13 30.3 loop com limite (6 ciclos) e timer P30D | Modelado; teste com duração reduzida pendente | 🟡 |
-| §13 Virada de ano, backup/restore, anexo infectado (ClamAV real), logs sem PII | Sequência por ano implementada; demais em homologação | ⏳ |
+| §13 Virada de ano, anexo infectado (ClamAV real), logs sem PII | Sequência por ano implementada; demais em homologação | ⏳ |
+| §13 Backup e restauração | `BackupTest` · `deploy/docker/tests/backup-e2e.mjs` (ver a seção Backup e recuperação) | ✅ |
 | §7 Contratos AX reais (AIF/WCF ou façade REST) | Transportes não configurados de propósito | ⏳ |
 | §6.2 Autenticação do fornecedor externo | Decisão pendente | ⏳ |
 
@@ -59,10 +62,17 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | §8.1 Teste integrado com o container do Carbone | Verificação manual (perfil `carbone`, "Testar serviço Carbone") | 🟡 manual |
 | §11 E2E no navegador (configurações, marca, e-mail, diretório mock, notificação no editor, relatório PDF, auditoria) | Executado com Playwright (MCP) contra o Compose; não há suíte Playwright automatizada no repositório | 🟡 manual |
 
-## Tela de login (`.github/copilot/references/login`) — Entra ID, visitante e SuperAdmin (ADR-0015)
+## Tela de login — Entra ID, usuário local, visitante e SuperAdmin (ADR-0015/0022; guia `docs/acesso/README.md`)
 
 | Requisito | Evidência | Status |
 |---|---|---|
+| `/login` mostra só Microsoft e usuário local, mesmo com visitante, demonstração externa e SuperAdmin habilitados | `apps/web/src/views/LoginView.spec.ts` | ✅ |
+| Visitante em `/demo`: perfis fictícios na instância de demonstração; numa base oficial abre a demonstração separada (só http/https); sem configuração, explica | `LoginView.spec.ts`, `apps/web/src/auth/auth.spec.ts` | ✅ |
+| SuperAdmin em `/superadmin` com formulário só quando habilitado para a rede; endereços antigos redirecionam | `LoginView.spec.ts`, `apps/web/src/router.ts` | ✅ |
+| Cada método volta à própria tela ao sair ou expirar; só a instância `demo` abre em `/demo` | `auth.spec.ts`, `LoginMethodsTest::test_only_the_dedicated_demo_instance_opens_on_the_visitor_page` | ✅ |
+| Base que aponta para a demonstração (`BPM_DEMO_URL`) recusa o visitante mesmo com `BPM_AUTH_DRIVER=dev` (valor inválido também) | `LoginMethodsTest::test_instance_pointing_to_the_demo_never_accepts_visitors` | ✅ |
+| Instância `demo` recebe perfis, raias, PO 159 e fluxos fictícios, com auditoria própria; outra organização começa vazia | `DemoEnvironmentTest` | ✅ |
+| Demonstração sem agente de backup nem `docker-gate`; `reset` só para a demonstração | `docker compose config` com `.env.demo.example` (`replicas: 0`); `orgs.sh reset` recusa outra instância | 🟡 manual |
 | Métodos simultâneos refletidos em `/public/auth-config`; `demoUrl` só http(s); visitante 404 quando desabilitado | `LoginMethodsTest::test_public_config_reflects_enabled_methods`, `apps/web/src/auth/auth.spec.ts` | ✅ |
 | SuperAdmin: senha só por comando (hash), sessão opaca (só hash), `/me` com método, logout revoga, auditoria sem senha/token | `LoginMethodsTest::test_superadmin_login_session_and_logout_are_audited_without_secrets` | ✅ |
 | Resposta genérica, bloqueio por falhas consecutivas, desbloqueio; tentativa atribuída a ator não autenticado | `LoginMethodsTest::test_wrong_password_is_generic_and_locks_the_account` | ✅ |
@@ -159,4 +169,54 @@ Legenda: ✅ coberto por teste automatizado · 🟡 coberto parcialmente/manual 
 | Fim com terminate mantém o resultado de negócio; só cancelamento real ou fim "cancelado" cancelam | `For784FlowTest::test_the_end_keeps_the_business_result_and_only_a_real_cancellation_cancels` · `For784EndToEndTest` (com `FLOWABLE_IT_URL`) | ✅ |
 | Tela: modos de "Quem executa?", devolver ao grupo e reatribuir | `StageSettings.spec.ts` · `TaskView.spec.ts` · `ReassignDialog.spec.ts` | ✅ |
 
-Comandos: `php artisan test` (API) · `FLOWABLE_IT_URL=... php artisan test --testsuite=Integration` · `npm test` (web).
+## Backup e recuperação (ADR-0021)
+
+| Requisito | Evidência | Situação |
+|---|---|---|
+| Chave de recuperação: mostrada uma vez, só a pública fica guardada, não entra por PUT, sem rastro em auditoria | `BackupTest::test_the_recovery_key_is_returned_once_and_only_its_public_part_is_stored` · `test_the_public_key_cannot_be_set_through_the_settings_endpoint` | ✅ |
+| Agendamentos diário, semanal e mensal no fuso configurado, uma execução por horário, alerta de atraso | `BackupTest::test_slots_follow_the_configured_timezone_and_clamp_to_the_month` · `test_the_tick_creates_each_slot_once_and_waits_for_the_recovery_key` · `test_an_overdue_schedule_alerts_the_admins_once_a_day` | ✅ |
+| Partes criptografadas, manifesto por último, bpm_app antes de flowable, falha não deixa backup pela metade | `BackupTest::test_a_backup_encrypts_every_part_and_writes_the_manifest_last` · `test_a_failed_dump_leaves_no_backup_and_releases_the_pause` | ✅ |
+| Azure: blocos, faixas e listagem; falha mantém o backup no servidor; catálogo refeito do Azure | `BackupTest::test_azure_upload_failure_keeps_the_backup_on_the_server_and_can_be_retried` · `test_the_catalog_is_rebuilt_from_azure_when_the_database_forgot_it` · `AzuriteBlobTest` (com `AZURITE_IT_ENDPOINT`) | ✅ |
+| Retenção: limite por agendamento, nunca o mais recente nem a única cópia; imagem uma vez por digest | `BackupTest::test_retention_keeps_the_limit_and_never_the_only_copy_or_the_latest` · `test_full_scope_saves_config_and_images_once_per_digest` | ✅ |
+| Restauração recusada sem confirmação, com chave errada, com parte corrompida, manifesto trocado, versão mais nova ou outra organização | `BackupTest::test_restore_is_refused_without_confirmation_or_with_the_wrong_key` · `test_a_corrupted_part_is_refused_before_anything_changes` · `test_a_changed_manifest_is_refused` · `test_a_backup_from_a_newer_version_or_another_organization_is_refused` | ✅ |
+| Falha na carga não toca nos dados em uso; falha depois da troca volta aos bancos antigos; queda do agente retoma pelo diário | `BackupTest::test_a_load_failure_keeps_the_data_in_use_and_never_enters_maintenance` · `test_a_failure_after_the_swap_rolls_back_and_restarts_everything` · `test_recover_after_a_crash_past_the_swap_goes_back_to_the_old_databases` | ✅ |
+| Comandos pendentes reconciliam antes de reenviar; auditoria posterior arquivada; desfazer e liberar | `BackupTest::test_restore_swaps_both_databases_and_lands_in_safe_mode` · `test_undo_returns_to_the_previous_databases` · `test_release_decides_the_pending_emails_and_drops_the_old_databases` | ✅ |
+| Manutenção sem banco; modo seguro só para administradores; integrações e e-mails pausados | `BackupTest::test_maintenance_answers_without_the_database_and_blocks_everything_else` · `test_safe_mode_lets_only_settings_managers_in` · `test_the_pause_holds_engine_traffic_and_safe_mode_holds_external_effects` | ✅ |
+| Filtro do Docker: libera só a lista e nega o resto, inclusive outra organização | `deploy/docker/tests/docker-gate-test.sh` | ✅ |
+| Retomada e desfazer: troca fora do diário, volta repetida, desfazer que falha, cópia de segurança sem retenção, pedido de origem concluído | `BackupTest::test_recover_detects_a_swap_that_the_journal_did_not_record` · `test_the_rollback_can_run_again_after_the_old_databases_are_back` · `test_a_failed_undo_goes_back_to_safe_mode_instead_of_staying_in_maintenance` · `test_the_safety_copy_never_prunes_the_backup_being_restored` · `test_the_restored_history_shows_the_job_that_made_the_backup_as_succeeded` | ✅ |
+| Limpeza de imagens conta os manifestos do disco e do Azure, não só o catálogo | `BackupTest::test_image_cleanup_keeps_what_a_manifest_only_in_azure_still_cites` · `test_image_cleanup_keeps_what_a_manifest_only_on_disk_still_cites` | ✅ |
+| Ponta a ponta com PostgreSQL, Flowable e Azurite reais, com ensaio de desastre do zero | `deploy/docker/tests/backup-e2e.mjs` | ✅ |
+| Recuperação num Docker vazio de Linux (overlay2 e containerd), operador sem root, cofre legível pela API, backup e restauração pelo `docker-gate` | `deploy/docker/tests/dr-linux-test.mjs` | ✅ |
+| Telas: confirmação da restauração, chave, avisos, consulta periódica, manutenção | `RestoreDialog.spec.ts` · `RecoveryKeyDialog.spec.ts` · `BackupSettings.spec.ts` · `MaintenanceView.spec.ts` | ✅ |
+| Backup e restauração com conta real do Azure | Não executado (sem autorização) | ⏳ |
+
+## Agente de BPMN (N16) — fechamento das fases 0 a 2
+
+Registro de 2026-12-11. O commit `5cd4754` versiona a API B01–B17. Os testes e casos abaixo são referências rastreáveis no candidato. A verificação da execução e do resultado por versão cabe ao ticket `06-qa`. O escopo é regido pela [ADR-0030](../adr/0030-agente-bpmn-ia.md) e pela decisão de fase 3 registrada no [contexto de Produto](../../BPM_PROJECT_CONTEXT.md#15-histórico-deste-documento).
+
+| Requisitos da API | Evidência versionada em `apps/api/tests` |
+|---|---|
+| B01–B03: medição, avaliação offline e provedor reserva | `Feature/AiAgentMetricsTest.php`, `Feature/AiEvalTest.php`, `Feature/AiFallbackTest.php` |
+| B04–B09: etapas, atribuição por campo/regra, campos, remoção, fluxo novo, validação e dados pessoais | `Feature/AiStageOpsTest.php`, `Feature/AiAssigneeTest.php`, `Feature/AiFieldsTest.php`, `Feature/AiRemovalTest.php`, `Feature/AiNewFlowTest.php`, `Feature/AiPersonalDataTest.php`, `Feature/AiAgentTest.php` |
+| B10–B13: ferramentas e contexto, autocorreção, memória/foco/modo explicar e custo do contexto | `Feature/AiToolsTest.php`, `Feature/AiSelfCorrectionTest.php`, `Feature/AiAgentTest.php`, `Feature/AiContextCostTest.php`. B12: casos 101–105 em `Fixtures/ai-eval/`. |
+| B14–B17: configurações de etapa, decisões e visibilidade, layout/pacote/consulta e modo de aplicação | `Feature/AiStageSettingsTest.php`, `Feature/AiDecisionVisibilityTest.php`, `Feature/AiFormLayoutTest.php`, `Feature/AiAgentTest.php`. B14: casos 111–124 em `Fixtures/ai-eval/`. |
+
+Aceite do SPA conforme o registro de Design de 2026-12-11 em `roadmap-ia/tickets-fechamento/05-evidencia` e `09-f06`. As capturas combinam interface local e respostas simuladas declaradas. A conferência integrada depende da identificação do commit do SPA e da versão efetivamente testada (tickets `04-front`, `06-qa` e `10-aceite`).
+
+| Frente | Situação documentada |
+|---|---|
+| F01 e F03–F05 | Aceite visual registrado para o escopo revisado. F01 usa o provedor Simulado. Em F03, falha pós-criação simulada e confirmação ao vivo do B08 pendente. F04 e F05 têm estados simulados identificados no ticket. A recaptura do menu do avatar de F05 foi aprovada. |
+| F02 | Aceite parcial. Faltam evidências de B05 por regra de decisão e B07 remoção de campo. A conferência ao vivo dos textos do servidor segue pendente. |
+| F06 | Protótipo aprovado. Faltam capturas do SPA com B14–B16 e seleção em 390, 820 e 1440 px. Capturas simuladas podem avançar com respostas fiéis ao provedor Simulado e ao OpenAPI. Evidência ao vivo dos quatro cenários B14 (subprocesso, e-mail de etapa, devolução e aprovação múltipla) depende de autorização específica de consumo. |
+| F07 | Boards 16–19b aprovados. Preferência pessoal e medição/preços com evidência real. Aplicação/desfazer e variantes de métricas incluem simulações declaradas. |
+
+## N31 — áreas do catálogo (2026-12-09)
+
+| Requisito | Testes | Estado |
+|---|---|---|
+| Excluir com destino, renomear, autorização, auditoria e rollback; preservar versões e solicitações | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Snapshot desatualizado recusa alteração; lista antiga não pode deixar fluxos órfãos; editor não revive área | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Normalizar legados em Outros sem mover exemplo do tour; contagens por estado | `CatalogAreasTest` | Implementado; execução registrada na entrega |
+| Pacote com área desconhecida usa Outros | `ProcessPackageTest` | Implementado; execução registrada na entrega |
+
+Comandos: `php artisan test` (API) · `FLOWABLE_IT_URL=... php artisan test --testsuite=Integration` · `npm test` (web) · `node deploy/docker/tests/backup-e2e.mjs` · `node deploy/docker/tests/dr-linux-test.mjs <pasta> 28` · `deploy/docker/tests/docker-gate-test.sh`.

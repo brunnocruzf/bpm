@@ -54,6 +54,26 @@ class FlowableRestClient
         return (string) $response->json('id');
     }
 
+    /** Encerra uma instância em andamento pela REST do Flowable (usado só pelo "Testar rascunho"). Já encerrada: ok. */
+    public function deleteProcessInstance(string $processInstanceId, string $reason): void
+    {
+        $response = $this->send(fn () => $this->http()->delete('service/runtime/process-instances/'.rawurlencode($processInstanceId).'?deleteReason='.rawurlencode($reason)));
+        if ($response->status() === 404) {
+            return;
+        }
+        $this->assertOk($response, 'delete-process-instance');
+    }
+
+    /** Remove uma implantação de teste ("Testar rascunho"), com suas instâncias encerradas. Já removida: ok. */
+    public function deleteDeployment(string $deploymentId): void
+    {
+        $response = $this->send(fn () => $this->http()->delete('service/repository/deployments/'.rawurlencode($deploymentId).'?cascade=true'));
+        if ($response->status() === 404) {
+            return;
+        }
+        $this->assertOk($response, 'delete-deployment');
+    }
+
     /** @return array{id:string,ended:bool}|null */
     public function findProcessByBusinessKey(string $businessKey): ?array
     {
@@ -130,6 +150,51 @@ class FlowableRestClient
         return true;
     }
 
+    /**
+     * M09: move a instância de uma atividade para outra (changeState). 404 = instância não existe mais.
+     *
+     * @param  list<string>  $cancelActivityIds
+     * @param  list<string>  $startActivityIds
+     */
+    public function changeState(string $processInstanceId, array $cancelActivityIds, array $startActivityIds): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/change-state', [
+            'cancelActivityIds' => $cancelActivityIds,
+            'startActivityIds' => $startActivityIds,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'change-state');
+
+        return true;
+    }
+
+    /** N14: a definição ainda existe no motor? */
+    public function definitionExists(string $processDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->get('service/repository/process-definitions/'.rawurlencode($processDefinitionId)));
+
+        return $response->successful();
+    }
+
+    /**
+     * N14: migra a instância em andamento para outra definição do mesmo processo (as etapas mantêm o id do elemento).
+     * false = instância não encontrada.
+     */
+    public function migrateInstance(string $processInstanceId, string $toProcessDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/migrate', [
+            'toProcessDefinitionId' => $toProcessDefinitionId,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'migrate-instance');
+
+        return true;
+    }
+
     /** @return array<string,mixed>|null */
     public function historicProcess(string $processInstanceId): ?array
     {
@@ -170,12 +235,63 @@ class FlowableRestClient
         $this->assertOk($response, 'fail-job');
     }
 
+    /** @return list<array<string,mixed>> timers pendentes de uma instância ("Testar rascunho": Avançar o tempo) */
+    public function timerJobs(string $processInstanceId): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/management/timer-jobs', ['processInstanceId' => $processInstanceId]));
+        $this->assertOk($response, 'timer-jobs');
+
+        return array_values((array) $response->json('data', []));
+    }
+
+    /**
+     * Dispara um timer agora: move para executável e executa os jobs da instância (sem depender do executor
+     * assíncrono do motor). Job que o motor já executou (404) é ignorado.
+     */
+    public function fireTimer(string $timerJobId, string $processInstanceId): void
+    {
+        $moved = $this->send(fn () => $this->http()->post('service/management/timer-jobs/'.rawurlencode($timerJobId), ['action' => 'move']));
+        $this->assertOk($moved, 'move-timer');
+        $jobs = $this->send(fn () => $this->http()->get('service/management/jobs', ['processInstanceId' => $processInstanceId]));
+        $this->assertOk($jobs, 'jobs');
+        foreach ((array) $jobs->json('data', []) as $job) {
+            $run = $this->send(fn () => $this->http()->post('service/management/jobs/'.rawurlencode((string) $job['id']), ['action' => 'execute']));
+            if ($run->status() !== 404) {
+                $this->assertOk($run, 'execute-job');
+            }
+        }
+    }
+
     public function health(): bool
     {
         try {
             return $this->http()->timeout(3)->get('actuator/health')->json('status') === 'UP';
         } catch (\Throwable) {
             return false;
+        }
+    }
+
+    /**
+     * Service tasks à espera do worker, sem adquirir nada; vazio quando o engine não responde.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function externalJobs(string $topic): array
+    {
+        try {
+            return array_values((array) $this->http()->get('external-job-api/jobs', ['topic' => $topic, 'size' => 200])->json('data', []));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /** Versão do engine para o manifesto dos backups; null quando ele não responde. */
+    public function version(): ?string
+    {
+        try {
+            return $this->http()->timeout(3)->get('service/management/engine')->json('version');
+        } catch (\Throwable) {
+            return null;
         }
     }
 
