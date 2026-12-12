@@ -10,6 +10,7 @@ use App\Models\ProcessInstance;
 use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,8 +43,8 @@ class FlowDeletionService
                 throw ApiProblem::conflict('Há comandos do engine para este fluxo; ele não pode ser excluído.', 'flow_has_engine_commands');
             }
             $summary = ['key' => $locked->key, 'name' => $locked->name, 'category' => $locked->category, 'versions' => $versions->pluck('version')->all(),
-                'stages' => DB::table('process_stage_version')->whereIn('definition_version_id', $ids)->count(),
-                'forms' => DB::table('form_schema_version')->whereIn('definition_version_id', $ids)->count()];
+                'stages' => TenantDB::table('process_stage_version')->whereIn('definition_version_id', $ids)->count(),
+                'forms' => TenantDB::table('form_schema_version')->whereIn('definition_version_id', $ids)->count()];
             AuditLogger::record('flow.deleted', 'process_catalog', $locked->id, $summary, null, $by, context: ['object_name' => $locked->name, 'flow_key' => $locked->key]);
             $locked->delete(); // versões, etapas, rotas e formulários em cascata
         });

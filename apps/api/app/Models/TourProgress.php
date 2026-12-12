@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -21,6 +22,8 @@ use Illuminate\Support\Carbon;
  */
 class TourProgress extends Model
 {
+    use BelongsToTenant;
+
     public const NOT_STARTED = 'not_started';
 
     public const IN_PROGRESS = 'in_progress';

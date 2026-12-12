@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,7 @@ use Illuminate\Support\Collection;
 /** @property array<int,int> $weekdays @property array<int,array{start:string,end:string}> $windows @property-read Collection<int,BusinessCalendarHoliday> $holidays */
 class BusinessCalendar extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $table = 'business_calendar';

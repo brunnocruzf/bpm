@@ -20,6 +20,7 @@ use App\Runtime\TaskService;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -199,9 +200,9 @@ class DraftTestService
     public function purgeInstance(string $instanceId): void
     {
         // auditoria é append-only e fica; anexos perdem o vínculo e a limpeza de órfãos (bpm:cleanup-orphans) os remove
-        DB::table('attachment')->where('process_instance_id', $instanceId)->update(['process_instance_id' => null, 'task_projection_id' => null]);
+        TenantDB::table('attachment')->where('process_instance_id', $instanceId)->update(['process_instance_id' => null, 'task_projection_id' => null]);
         foreach (['engine_command_outbox', 'notification_outbox', 'supplier_action', 'form_submission'] as $table) {
-            DB::table($table)->where('process_instance_id', $instanceId)->delete();
+            TenantDB::table($table)->where('process_instance_id', $instanceId)->delete();
         }
         TaskProjection::where('process_instance_id', $instanceId)->delete();
         ProcessInstance::whereKey($instanceId)->delete();
@@ -221,7 +222,7 @@ class DraftTestService
                 report($e); // implantação de teste órfã no motor não afeta nada; a próxima limpeza não a encontra mais
             }
         }
-        DB::table('engine_command_outbox')->where('definition_version_id', $snapshotId)->delete();
+        TenantDB::table('engine_command_outbox')->where('definition_version_id', $snapshotId)->delete();
         ProcessDefinitionVersion::whereKey($snapshotId)->where('status', ProcessDefinitionVersion::STATUS_TEST)->delete();
     }
 

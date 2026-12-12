@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
  */
 class IntegrationBinding extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     /** Prefixo da operação (e da fonte de consulta / integração do fluxo) dos mapeamentos personalizados. */

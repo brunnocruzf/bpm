@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /** Metadados do anexo. O binário fica no storage S3-compatível (ou disco local em dev). */
 class Attachment extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $table = 'attachment';

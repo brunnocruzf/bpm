@@ -21,6 +21,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\AiAgentSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -213,24 +214,24 @@ class AiAgentService
 
     public function consented(User $user): bool
     {
-        return DB::table('ai_consent')->where('user_id', $user->id)->exists();
+        return TenantDB::table('ai_consent')->where('user_id', $user->id)->exists();
     }
 
     public function consentAt(User $user): ?string
     {
-        $at = DB::table('ai_consent')->where('user_id', $user->id)->value('accepted_at');
+        $at = TenantDB::table('ai_consent')->where('user_id', $user->id)->value('accepted_at');
 
         return $at ? Carbon::parse($at)->toIso8601String() : null;
     }
 
     public function accept(User $user): void
     {
-        DB::table('ai_consent')->insertOrIgnore(['user_id' => $user->id, 'accepted_at' => now()]);
+        TenantDB::table('ai_consent')->insertOrIgnore(TenantDB::stamp(['user_id' => $user->id, 'accepted_at' => now()]));
     }
 
     public function autoApplyPreference(User $user): string
     {
-        return DB::table('ai_preferences')->where('user_id', $user->id)->value('auto_apply') ?? 'organization';
+        return TenantDB::table('ai_preferences')->where('user_id', $user->id)->value('auto_apply') ?? 'organization';
     }
 
     /** Modo de aplicação escolhido pela organização, sem a preferência pessoal (B17, painel de preferências do F07). */
@@ -241,7 +242,7 @@ class AiAgentService
 
     public function saveAutoApplyPreference(User $user, string $preference): void
     {
-        DB::table('ai_preferences')->upsert(['user_id' => $user->id, 'auto_apply' => $preference], ['user_id'], ['auto_apply']);
+        TenantDB::table('ai_preferences')->upsert(TenantDB::stamp(['user_id' => $user->id, 'auto_apply' => $preference]), ['user_id'], ['auto_apply']);
     }
 
     // ------------------------------------------------------------------ F2: conversa

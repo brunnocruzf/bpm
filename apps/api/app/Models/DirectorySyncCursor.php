@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  */
 class DirectorySyncCursor extends Model
 {
+    use BelongsToTenant;
+
     protected $table = 'directory_sync_cursor';
 
     protected $fillable = ['resource', 'delta_link', 'next_link', 'next_link_run_id', 'scope_hash', 'delta_saved_at', 'full_sync_required'];
