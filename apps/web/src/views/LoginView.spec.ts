@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/api/http'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '@/api/http'
 import { auth, authState } from '@/auth'
+import { renderGoogleButton } from '@/auth/google'
 import LoginView from './LoginView.vue'
+
+vi.mock('@/auth/google', () => ({ renderGoogleButton: vi.fn().mockResolvedValue(undefined), disableGoogleAutoSelect: vi.fn() }))
 
 /** Tela de acesso (ADR-0022): /login só com Microsoft e conta local; visitante em /demo e SuperAdmin em /superadmin. */
 const replace = vi.hoisted(() => vi.fn())
@@ -15,13 +18,15 @@ vi.mock('@/api/http', async (importOriginal) => ({
 vi.mock('@/auth', async () => {
   const { reactive } = await import('vue')
   const authState = reactive({
-    methods: { entra: true, demo: false, demoUrl: null as string | null, superadmin: false, local: true },
+    methods: { entra: true, google: false, demo: false, demoUrl: null as string | null, superadmin: false, local: true },
+    provider: 'entra' as 'entra' | 'google' | 'none',
+    google: null as { clientId: string; hostedDomain: string | null } | null,
     demoInstance: false, entraReady: true, entraError: null as string | null, configLoaded: true,
   })
   return {
     authState,
     auth: {
-      isAuthenticated: vi.fn(() => false), loginEntra: vi.fn(), loginDemo: vi.fn(), reset: vi.fn(), startSuperAdmin: vi.fn(), startLocal: vi.fn(),
+      isAuthenticated: vi.fn(() => false), loginEntra: vi.fn(), loginDemo: vi.fn(), reset: vi.fn(), startSuperAdmin: vi.fn(), startLocal: vi.fn(), startGoogle: vi.fn(),
       openDemo: vi.fn(() => !!authState.methods.demoUrl),
     },
   }
@@ -29,12 +34,18 @@ vi.mock('@/auth', async () => {
 
 const RouterLink = { props: ['to'], template: '<a :data-route="to.name"><slot /></a>' }
 
-async function render(mode: 'entra' | 'demo' | 'superadmin', methods: Partial<typeof authState.methods> = {}) {
-  authState.methods = { entra: true, demo: false, demoUrl: null, superadmin: false, local: true, ...methods }
+async function render(mode: 'entra' | 'demo' | 'superadmin', methods: Partial<typeof authState.methods> = {}, provider: 'entra' | 'google' | 'none' = 'entra') {
+  authState.provider = provider
+  authState.google = provider === 'google' ? { clientId: 'cid.apps.googleusercontent.com', hostedDomain: 'tmsa.example' } : null
+  authState.methods = { entra: provider === 'entra', google: provider === 'google', demo: false, demoUrl: null, superadmin: false, local: true, ...methods }
   const wrapper = mount(LoginView, { props: { mode }, global: { stubs: { RouterLink } } })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
+// authState é compartilhado: telas de testes anteriores seguem observando o estado e disparariam o botão do Google de novo
+const mounted: { unmount: () => void }[] = []
+afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()) })
 
 const routes = (w: Awaited<ReturnType<typeof render>>) => w.findAll('a[data-route]').map((a) => a.attributes('data-route'))
 
@@ -58,6 +69,45 @@ describe('tela de acesso', () => {
     expect(wrapper.text()).toContain('Entrar com Microsoft')
     expect(wrapper.text()).not.toContain('usuário local')
     expect(routes(wrapper)).toEqual([])
+  })
+
+  describe('provedor corporativo único (ADR-0033)', () => {
+    it('com o Google, mostra só o botão do Google (nenhum botão Microsoft) e mantém a conta local', async () => {
+      const wrapper = await render('entra', {}, 'google')
+      expect(wrapper.find('.lg-google').exists()).toBe(true)
+      expect(wrapper.text()).not.toContain('Entrar com Microsoft')
+      expect(wrapper.text()).toContain('Entrar com usuário local')
+      expect(wrapper.text()).toContain('validada pelo Google')
+      expect(renderGoogleButton).toHaveBeenCalledOnce()
+    })
+
+    it('troca o ID token por sessão uma única vez e entra', async () => {
+      vi.mocked(api).mockResolvedValue({} as never)
+      await render('entra', {}, 'google')
+      const onCredential = vi.mocked(renderGoogleButton).mock.calls[0][2]
+      onCredential('id-token-do-google')
+      await flushPromises()
+      expect(api).toHaveBeenCalledWith('/auth/google/login', { method: 'POST', body: { credential: 'id-token-do-google' } })
+      expect(auth.startGoogle).toHaveBeenCalledOnce()
+      expect(replace).toHaveBeenCalledWith('/')
+    })
+
+    it('conta recusada pelo servidor mostra o motivo e não deixa sessão', async () => {
+      vi.mocked(api).mockRejectedValue(new ApiError({ status: 403, title: 'Conta não cadastrada', detail: 'Sua conta Google foi reconhecida, mas ainda não foi cadastrada.', code: 'google_account_not_provisioned' } as never))
+      const wrapper = await render('entra', {}, 'google')
+      vi.mocked(renderGoogleButton).mock.calls[0][2]('id-token')
+      await flushPromises()
+      expect(wrapper.text()).toContain('ainda não foi cadastrada')
+      expect(auth.startGoogle).not.toHaveBeenCalled()
+      expect(auth.reset).toHaveBeenCalled()
+    })
+
+    it('sem provedor corporativo, explica e deixa a conta local', async () => {
+      const wrapper = await render('entra', {}, 'none')
+      expect(wrapper.text()).toContain('Nenhum provedor corporativo está ativo')
+      expect(wrapper.text()).not.toContain('Entrar com Microsoft')
+      expect(renderGoogleButton).not.toHaveBeenCalled()
+    })
   })
 
   it('/demo na instância de demonstração lista os perfis fictícios', async () => {

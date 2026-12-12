@@ -21,6 +21,27 @@ return [
     'auth' => [
         'driver' => env('BPM_AUTH_DRIVER', 'entra'),
 
+        // Provedor de identidade corporativa DESTA instância (ADR-0033): entra | google | none. Um só por instância;
+        // valor desconhecido falha fechado (nenhum provedor corporativo). Conta local e SuperAdmin independem dele.
+        'identity_provider' => env('BPM_IDENTITY_PROVIDER', 'entra'),
+
+        // Login Google Workspace: ID token (Google Identity Services) trocado por uma sessão opaca do BPM.
+        'google' => [
+            'client_id' => env('BPM_GOOGLE_CLIENT_ID'),
+            // Domínios do Workspace aceitos (claim hd do ID token), separados por vírgula. Obrigatório com o provedor ligado.
+            'allowed_domains' => array_values(array_filter(array_map(fn ($d) => mb_strtolower(trim($d)), explode(',', (string) env('BPM_GOOGLE_ALLOWED_DOMAINS', ''))))),
+            // Pessoa autenticada que ainda não foi cadastrada: false (padrão) recusa; true cria a conta com os papéis padrão.
+            'auto_provision' => (bool) env('BPM_GOOGLE_AUTO_PROVISION', false),
+            'jwks_url' => env('BPM_GOOGLE_JWKS_URL', 'https://www.googleapis.com/oauth2/v3/certs'),
+            'jwks_cache_seconds' => (int) env('BPM_GOOGLE_JWKS_CACHE_SECONDS', 3600),
+            'leeway_seconds' => 60,
+            'session_minutes' => (int) env('BPM_GOOGLE_SESSION_MINUTES', 480),
+            'idle_minutes' => (int) env('BPM_GOOGLE_IDLE_MINUTES', 30),
+            'max_sessions' => 3,
+            'max_attempts' => (int) env('BPM_GOOGLE_MAX_ATTEMPTS', 10),
+            'attempt_window_seconds' => 900,
+        ],
+
         'demo' => [
             'enabled' => (bool) env('BPM_DEMO_LOGIN_ENABLED', false),
             // Endereço da instância de demonstração SEPARADA (dados fictícios; ADR-0022). Numa base com dados reais,

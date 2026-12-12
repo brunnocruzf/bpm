@@ -52,6 +52,7 @@ use App\Http\Controllers\Api\V1\TourController;
 use App\Http\Controllers\Api\V1\UserPhotoController;
 use App\Http\Controllers\Api\V1\UserViewController;
 use App\Http\Controllers\Api\V1\VersionDiffController;
+use App\Http\Middleware\RequireIdentityProvider;
 use App\Http\Middleware\SafeModeGate;
 use Illuminate\Support\Facades\Route;
 
@@ -93,6 +94,8 @@ Route::prefix('v1')->group(function () {
 
     // Login SuperAdmin (acesso de emergência): limite por rota + limite/bloqueio por usuário e IP no serviço.
     Route::post('auth/superadmin/login', [AuthController::class, 'superAdminLogin'])->middleware('throttle:20,1');
+    Route::post('auth/google/login', [AuthController::class, 'googleLogin'])->middleware('throttle:20,1');
+    Route::post('auth/google/logout', [AuthController::class, 'googleLogout'])->middleware('throttle:20,1');
     Route::post('auth/local/login', [AuthController::class, 'localLogin'])->middleware('throttle:20,1');
     Route::post('auth/local/logout', [AuthController::class, 'localCookieLogout'])->middleware('throttle:20,1');
     Route::post('auth/local/forgot-password', [AuthController::class, 'requestLocalPasswordReset'])->middleware('throttle:10,1');
@@ -337,8 +340,8 @@ Route::prefix('v1')->group(function () {
         Route::get('admin/groups/{key}/members', [GroupMembershipController::class, 'index']);
         Route::post('admin/groups/{key}/members', [GroupMembershipController::class, 'store']);
         Route::delete('admin/groups/{key}/members/{userId}', [GroupMembershipController::class, 'destroy'])->whereUuid('userId');
-        Route::get('admin/groups/{key}/entra-members', [GroupMembershipController::class, 'entraMembers']);
-        Route::post('admin/groups/{key}/members/import-entra', [GroupMembershipController::class, 'importEntra'])->middleware('throttle:10,1');
+        Route::get('admin/groups/{key}/entra-members', [GroupMembershipController::class, 'entraMembers'])->middleware(RequireIdentityProvider::class.':entra');
+        Route::post('admin/groups/{key}/members/import-entra', [GroupMembershipController::class, 'importEntra'])->middleware(['throttle:10,1', RequireIdentityProvider::class.':entra']);
         Route::put('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'exclude'])->whereUuid('userId');
         Route::delete('admin/groups/{key}/exclusions/{userId}', [GroupMembershipController::class, 'restore'])->whereUuid('userId');
 
@@ -348,7 +351,7 @@ Route::prefix('v1')->group(function () {
         Route::patch('admin/catalog/areas/{area}', [CatalogAreaController::class, 'update']);
 
         // Configurações (settings.manage). Segredos são somente escrita.
-        Route::prefix('admin/settings')->group(function () {
+        Route::prefix('admin/settings')->middleware(RequireIdentityProvider::class)->group(function () {
             $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
             Route::get('/', [SettingsController::class, 'index']);
             Route::post('branding/assets', [SettingsController::class, 'uploadAsset'])->middleware('throttle:20,1');
@@ -403,7 +406,7 @@ Route::prefix('v1')->group(function () {
         });
 
         // Sincronização do diretório Entra (execução no worker, nunca no browser)
-        Route::prefix('admin/entra')->group(function () {
+        Route::prefix('admin/entra')->middleware(RequireIdentityProvider::class.':entra')->group(function () {
             Route::post('sync/preview', [DirectoryController::class, 'preview'])->middleware('throttle:10,1');
             Route::post('sync/run', [DirectoryController::class, 'run'])->middleware('throttle:10,1');
             Route::get('sync/runs', [DirectoryController::class, 'runs']);

@@ -51,13 +51,21 @@ components:
       properties:
         driver: { type: string, description: Legado (dev habilita o visitante) }
         source: { type: string, enum: [settings, environment] }
-        entra: { type: [object, 'null'], description: "Parâmetros públicos do MSAL da configuração ATIVADA (null = variáveis do build)" }
+        provider: { type: string, enum: [entra, google, none], description: "Provedor de identidade corporativa ÚNICO desta instância (BPM_IDENTITY_PROVIDER, ADR-0033). Valor desconhecido no ambiente vira none (falha fechada). Conta local e SuperAdmin independem dele" }
+        entra: { type: [object, 'null'], description: "Parâmetros públicos do MSAL da configuração ATIVADA (null = variáveis do build; sempre null quando provider != entra)" }
+        google:
+          type: [object, 'null']
+          description: "Parâmetros públicos do Google Identity Services (null quando provider != google ou sem client ID/domínios)"
+          properties:
+            clientId: { type: string, description: "Client ID OAuth do app (público, não é segredo)" }
+            hostedDomain: { type: [string, 'null'], description: "Domínio do Workspace quando só há um aceito; dica de interface, o servidor sempre valida o claim hd" }
         demoInstance: { type: boolean, description: "Instância dedicada à demonstração (organização demo, ADR-0022): quem está sem sessão entra por /demo" }
         methods:
           type: object
           description: "A tela /login mostra só entra e local; o visitante fica em /demo e o SuperAdmin em /superadmin (ADR-0022)"
           properties:
-            entra: { type: boolean }
+            entra: { type: boolean, description: "Só é true quando provider = entra" }
+            google: { type: boolean, description: "Só é true quando provider = google, com client ID e ao menos um domínio aceito" }
             demo: { type: boolean, description: "Visitante com usuários fictícios (nunca em produção; sempre false quando demoUrl está configurado)" }
             demoUrl: { type: [string, 'null'], description: "Instância de demonstração separada (http/https): /demo desta instância redireciona para ela" }
             superadmin: { type: boolean, description: Habilitado e permitido para o IP desta requisição }
@@ -1234,8 +1242,25 @@ paths:
         '404': { description: Método desabilitado neste ambiente ou IP não permitido }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /auth/google/login:
+    post:
+      security: []
+      summary: "Login Google Workspace (ADR-0033): troca única do ID token do Google Identity Services por uma sessão opaca do BPM (cookie HttpOnly bpm_local_session + bpm_local_csrf). O ID token não é guardado nem aceito como bearer. Recusa quem não tem conta (403 google_account_not_provisioned), e-mail de outra origem (403 google_email_in_use) e conta desativada (403 account_inactive). 401 google_token_invalid traz reason estável: token_expired, signature_invalid, issuer_mismatch, audience_mismatch, domain_not_allowed, not_workspace_account, email_not_verified, no_user_identity, unknown_signing_key, jwks_unavailable, not_configured, token_malformed"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [credential], properties: { credential: { type: string, maxLength: 4096, description: "ID token (JWT) devolvido pelo Google Identity Services" } } } } } }
+      responses:
+        '200': { description: "Sessão criada; o token vai só no cookie", content: { application/json: { schema: { type: object, properties: { expiresAt: { type: string, format: date-time }, idleMinutes: { type: integer }, user: { type: object, properties: { name: { type: string }, email: { type: [string, 'null'] } } } } } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: "Login Google desligado nesta instância (provider != google)" }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /auth/google/logout:
+    post:
+      security: []
+      summary: "Saída pelo cookie (revoga a sessão Google e limpa os cookies); idempotente"
+      responses: { '204': { description: Sem conteúdo } }
   /auth/logout:
-    post: { summary: "Saída auditada; revoga a sessão SuperAdmin atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Saída auditada; revoga a sessão SuperAdmin, local ou Google atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
     get: { summary: "Grupos (seletores, sem arquivados), archivedGroups {key, name} dos grupos arquivados com name = nome NA HORA do arquivamento (estável; nunca aparece a mesma chave nas duas listas), categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
   /definitions/{key}/versions/{version}/migration-check:

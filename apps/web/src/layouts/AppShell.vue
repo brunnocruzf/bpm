@@ -37,7 +37,7 @@ const year = new Date().getFullYear()
 const footerLogo = computed(() => brand.branding.assets.main || brand.branding.assets.compact)
 const version = releaseVersion()
 const method = auth.method()
-const methodLabel = { entra: 'Login: Microsoft Entra ID', demo: 'Visitante — ambiente de demonstração', superadmin: 'SuperAdmin — acesso de emergência', local: 'Login: conta local' }[method ?? 'entra']
+const methodLabel = { entra: 'Login: Microsoft Entra ID', google: 'Login: Google Workspace', demo: 'Visitante — ambiente de demonstração', superadmin: 'SuperAdmin — acesso de emergência', local: 'Login: conta local' }[method ?? 'entra']
 // sessão SuperAdmin: aviso permanente com a expiração absoluta (o servidor também expira por inatividade)
 const superAdmin = auth.superAdminSession()
 const superAdminUntil = superAdmin ? new Date(superAdmin.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null

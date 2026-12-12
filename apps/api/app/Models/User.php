@@ -64,6 +64,8 @@ class User extends Model implements AuthenticatableContract
 
     public const SOURCE_LOCAL = 'local';
 
+    public const SOURCE_GOOGLE = 'google';
+
     /** Classificação administrativa da conta (não concede papéis nem grupos); distinta do userType do Entra. */
     public const CATEGORY_SUPPLIER = 'supplier';
 
@@ -74,7 +76,7 @@ class User extends Model implements AuthenticatableContract
     public const CATEGORIES = [self::CATEGORY_SUPPLIER, self::CATEGORY_CUSTOMER, self::CATEGORY_INTERNAL];
 
     protected $fillable = [
-        'entra_oid', 'entra_tid', 'manager_entra_oid', 'manager_user_id', 'username', 'name', 'email', 'upn', 'area', 'department', 'registration_number', 'user_type', 'user_category', 'account_enabled',
+        'entra_oid', 'entra_tid', 'idp_subject', 'idp_tenant', 'manager_entra_oid', 'manager_user_id', 'username', 'name', 'email', 'upn', 'area', 'department', 'registration_number', 'user_type', 'user_category', 'account_enabled',
         'roles', 'groups', 'manual_groups', 'excluded_groups', 'manual_roles', 'token_roles', 'token_groups', 'directory_roles', 'directory_groups', 'directory_synced_at',
         'is_active', 'disabled_reason', 'disabled_at', 'last_seen_at', 'auth_source',
     ];

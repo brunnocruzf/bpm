@@ -7,15 +7,21 @@ import { reactive } from 'vue'
  * SuperAdmin têm endereço próprio, fora da tela (ADR-0022).
  *  - entra:      MSAL Browser (Authorization Code + PKCE). Access token do scope da API; nunca o ID token.
  *                Nenhum client secret no frontend.
+ *  - google:     Google Workspace (ADR-0033): o ID token do Google Identity Services é trocado UMA vez por uma sessão
+ *                opaca do BPM em cookie HttpOnly (como a conta local); o SPA nunca guarda nem reenvia o ID token.
+ *                Entra e Google nunca coexistem: quem decide é o servidor (provider em /public/auth-config).
  *  - demo:       visitante com usuários fictícios ("Bearer dev:<username>") em /demo. Só existe em builds de
  *                desenvolvimento/demonstração; numa base oficial /demo abre a instância de demonstração separada.
  *  - superadmin: usuário e senha (em /superadmin) enviados uma única vez a POST /auth/superadmin/login; guarda
  *                apenas o token opaco devolvido (expira). A senha nunca é armazenada.
  * O frontend nunca é fonte de verdade de papéis: a API valida o token e devolve permissões em /me.
  */
-export type AuthMethod = 'entra' | 'demo' | 'superadmin' | 'local'
+export type AuthMethod = 'entra' | 'google' | 'demo' | 'superadmin' | 'local'
 
-export interface AuthMethods { entra: boolean; demo: boolean; demoUrl: string | null; superadmin: boolean; local: boolean }
+/** Provedor corporativo ÚNICO da instância (BPM_IDENTITY_PROVIDER; ADR-0033). */
+export type IdentityProvider = 'entra' | 'google' | 'none'
+
+export interface AuthMethods { entra: boolean; google: boolean; demo: boolean; demoUrl: string | null; superadmin: boolean; local: boolean }
 
 export interface SuperAdminSession { token: string; expiresAt: string; name: string }
 
@@ -23,6 +29,7 @@ const METHOD_KEY = 'bpm.auth.method'
 const DEV_KEY = 'bpm.devUser'
 const SA_KEY = 'bpm.superadmin'
 const LOCAL_KEY = 'bpm.local'
+const GOOGLE_KEY = 'bpm.google'
 
 /** Visitante embutido somente em builds de desenvolvimento/demonstração (VITE_AUTH_MODE=dev). */
 export const demoBuild = import.meta.env.VITE_AUTH_MODE === 'dev'
@@ -41,7 +48,11 @@ async function loadMsal(): Promise<MsalModule> {
 
 /** Estado público (reativo) para a tela de login. */
 export const authState = reactive({
-  methods: { entra: false, demo: false, demoUrl: null, superadmin: false, local: false } as AuthMethods,
+  methods: { entra: false, google: false, demo: false, demoUrl: null, superadmin: false, local: false } as AuthMethods,
+  /** Provedor corporativo único da instância; o SPA desenha um botão corporativo só. */
+  provider: 'entra' as IdentityProvider,
+  /** Parâmetros públicos do Google Identity Services (null quando o provedor não é o Google). */
+  google: null as import('./google').GoogleSpaConfig | null,
   /** Instância dedicada à demonstração: quem está sem sessão entra por /demo (e não por /login). */
   demoInstance: false,
   /** MSAL inicializado (botão Microsoft utilizável) */
@@ -53,7 +64,7 @@ export const authState = reactive({
 /** Tela de entrada de cada situação: /login (Entra e conta local), /demo (visitante) ou /superadmin (emergência). */
 export type EntryRoute = 'login' | 'demo' | 'superadmin'
 
-interface PublicAuthConfig { entra: import('./msal').SpaAuthConfig | null; demoInstance?: boolean; methods?: Partial<AuthMethods> }
+interface PublicAuthConfig { provider?: IdentityProvider; entra: import('./msal').SpaAuthConfig | null; google?: import('./google').GoogleSpaConfig | null; demoInstance?: boolean; methods?: Partial<AuthMethods> }
 
 async function publicConfig(): Promise<PublicAuthConfig | null> {
   try {
@@ -73,7 +84,7 @@ function hasEntraConfig(runtime: import('./msal').SpaAuthConfig | null): boolean
 
 function currentMethod(): AuthMethod | null {
   const m = sessionStorage.getItem(METHOD_KEY)
-  return m === 'entra' || m === 'superadmin' || m === 'local' || (m === 'demo' && demoBuild) ? m : null
+  return m === 'entra' || m === 'google' || m === 'superadmin' || m === 'local' || (m === 'demo' && demoBuild) ? m : null
 }
 
 function readSuperAdmin(): SuperAdminSession | null {
@@ -87,22 +98,30 @@ function readSuperAdmin(): SuperAdminSession | null {
 
 /** Remove as sessões locais de todos os métodos (a conta Entra é tratada à parte). */
 function clearLocal(): void {
-  for (const k of [METHOD_KEY, DEV_KEY, SA_KEY, LOCAL_KEY]) sessionStorage.removeItem(k)
+  for (const k of [METHOD_KEY, DEV_KEY, SA_KEY, LOCAL_KEY, GOOGLE_KEY]) sessionStorage.removeItem(k)
+}
+
+/** Métodos cuja sessão é um cookie HttpOnly emitido pela API (e revogado no servidor ao sair). */
+function cookieLogoutPath(method: AuthMethod | null): string | null {
+  return method === 'local' ? '/auth/local/logout' : method === 'google' ? '/auth/google/logout' : null
 }
 
 async function switchTo(method: AuthMethod): Promise<void> {
-  if (currentMethod() === 'local' && method !== 'local') await clearLocalCookieSession()
+  const previous = currentMethod()
+  if (previous !== method) await clearCookieSession(previous)
   clearLocal()
   // ao entrar por outro método, esquece a conta Entra desta aba (sem sair da Microsoft)
   if (method !== 'entra' && msal) await msal.clearLocalAccount().catch(() => undefined)
   sessionStorage.setItem(METHOD_KEY, method)
 }
 
-async function clearLocalCookieSession(): Promise<void> {
+async function clearCookieSession(method: AuthMethod | null): Promise<void> {
+  const path = cookieLogoutPath(method)
+  if (!path) return
   const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('bpm_local_csrf='))?.slice('bpm_local_csrf='.length)
   try {
     const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
-    await fetch(`${base}/auth/local/logout`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', ...(csrf ? { 'X-BPM-CSRF': decodeURIComponent(csrf) } : {}) } })
+    await fetch(`${base}${path}`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', ...(csrf ? { 'X-BPM-CSRF': decodeURIComponent(csrf) } : {}) } })
   } catch { /* o servidor também expira/revoga sessões por tempo */ }
 }
 
@@ -110,8 +129,11 @@ export const auth = {
   async init(): Promise<void> {
     const cfg = await publicConfig()
     const m = cfg?.methods ?? {}
+    authState.provider = cfg?.provider ?? 'entra'
+    authState.google = authState.provider === 'google' && cfg?.google?.clientId ? cfg.google : null
     authState.methods = {
       entra: m.entra ?? false,
+      google: authState.google !== null && (m.google ?? false),
       demo: demoBuild && (m.demo ?? false),
       demoUrl: typeof m.demoUrl === 'string' && /^https?:\/\//i.test(m.demoUrl) ? m.demoUrl : null,
       superadmin: m.superadmin ?? false,
@@ -119,6 +141,11 @@ export const auth = {
     }
     authState.demoInstance = cfg?.demoInstance === true && authState.methods.demo
     authState.configLoaded = cfg !== null
+    // Google (ou nenhum provedor): o MSAL nem é carregado; o botão do Google é desenhado pela tela de login
+    if (authState.provider !== 'entra') {
+      authState.entraError = authState.provider === 'google' && !authState.google ? 'Login Google ainda não configurado neste ambiente.' : null
+      return
+    }
     const runtime = cfg?.entra ?? null
     if (!hasEntraConfig(runtime)) {
       authState.entraError = authState.methods.entra
@@ -169,6 +196,7 @@ export const auth = {
       case 'demo': return !!sessionStorage.getItem(DEV_KEY)
       case 'superadmin': return readSuperAdmin() !== null
       case 'local': return sessionStorage.getItem(LOCAL_KEY) === 'active'
+      case 'google': return sessionStorage.getItem(GOOGLE_KEY) === 'active'
       case 'entra': return msal?.hasAccount() ?? false
       default: return false
     }
@@ -182,6 +210,7 @@ export const auth = {
       }
       case 'superadmin': return readSuperAdmin()?.token ?? null
       case 'local': return null // sessão de servidor transmitida em cookie HttpOnly
+      case 'google': return null // idem: o ID token do Google é trocado por sessão no login e descartado
       case 'entra': return (await loadMsal()).acquireApiToken()
       default: return null
     }
@@ -209,6 +238,11 @@ export const auth = {
     await switchTo('local')
     sessionStorage.setItem(LOCAL_KEY, 'active')
   },
+  /** Marca a aba como autenticada pelo Google após POST /auth/google/login (a sessão real é o cookie HttpOnly). */
+  async startGoogle(): Promise<void> {
+    await switchTo('google')
+    sessionStorage.setItem(GOOGLE_KEY, 'active')
+  },
 
   superAdminSession(): Omit<SuperAdminSession, 'token'> | null {
     const s = this.method() === 'superadmin' ? readSuperAdmin() : null
@@ -218,12 +252,12 @@ export const auth = {
   /** 401 da API: sessões locais (visitante/SuperAdmin) deixam de valer; o Entra renova pelo MSAL. */
   expireLocal(): void {
     const m = currentMethod()
-    if (m === 'demo' || m === 'superadmin' || m === 'local') clearLocal()
+    if (m === 'demo' || m === 'superadmin' || m === 'local' || m === 'google') clearLocal()
   },
 
   /** Limpa a sessão local sem redirecionar (antes de um novo login). */
   async reset(): Promise<void> {
-    if (currentMethod() === 'local') await clearLocalCookieSession()
+    await clearCookieSession(currentMethod())
     clearLocal()
   },
 
@@ -236,5 +270,7 @@ export const auth = {
     const m = this.method()
     clearLocal()
     if (m === 'entra') await (await loadMsal()).logoutRedirect()
+    // a revogação no servidor acontece em POST /auth/logout (cookie HttpOnly); aqui só evita reentrada automática do Google
+    if (m === 'google') (await import('./google')).disableGoogleAutoSelect()
   },
 }

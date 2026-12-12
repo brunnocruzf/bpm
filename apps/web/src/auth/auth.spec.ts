@@ -26,7 +26,7 @@ describe('auth (métodos simultâneos)', () => {
     mockConfig({ entra: false, demo: true, demoUrl: 'javascript:alert(1)', superadmin: true })
     let m = await load(false)
     await m.auth.init()
-    expect(m.authState.methods).toEqual({ entra: false, demo: false, demoUrl: null, superadmin: true, local: false })
+    expect(m.authState.methods).toEqual({ entra: false, google: false, demo: false, demoUrl: null, superadmin: true, local: false })
     expect(m.authState.entraReady).toBe(false)
     expect(m.authState.entraError).toMatch(/não configurado/)
     await expect(m.auth.loginDemo('admin')).rejects.toThrow()
@@ -41,6 +41,43 @@ describe('auth (métodos simultâneos)', () => {
     m = await load(false)
     await m.auth.init()
     expect(m.authState.methods.local).toBe(true)
+  })
+
+  it('com o provedor Google (ADR-0033), não carrega o MSAL e guarda só a marca de sessão — nunca o ID token', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/auth/google/logout')
+      ? new Response(null, { status: 204 })
+      : new Response(JSON.stringify({ provider: 'google', entra: null, google: { clientId: 'cid.apps.googleusercontent.com', hostedDomain: 'tmsa.example' }, methods: { entra: false, google: true, local: true } }), { status: 200 }))))
+    const m = await load(false)
+    await m.auth.init()
+    expect(m.authState.provider).toBe('google')
+    expect(m.authState.google).toEqual({ clientId: 'cid.apps.googleusercontent.com', hostedDomain: 'tmsa.example' })
+    expect(m.authState.methods).toMatchObject({ google: true, entra: false, local: true })
+    expect(m.authState.entraReady).toBe(false)
+    expect(m.authState.entraError).toBeNull()
+    expect(m.auth.isAuthenticated()).toBe(false)
+
+    await m.auth.startGoogle()
+    expect(m.auth.method()).toBe('google')
+    expect(m.auth.isAuthenticated()).toBe(true)
+    expect(await m.auth.getToken()).toBeNull() // a sessão é um cookie HttpOnly: não há bearer no JS
+    expect(m.auth.loginRoute()).toBe('login')
+    const stored = Object.keys(sessionStorage).map((k) => sessionStorage.getItem(k)).join('|')
+    expect(stored).not.toMatch(/eyJ|credential|token/i)
+
+    // trocar de método revoga a sessão do Google no servidor
+    await m.auth.startLocal()
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith('/auth/google/logout'))).toBe(true)
+    expect(m.auth.method()).toBe('local')
+  })
+
+  it('provedor Google sem client ID informa que não está configurado', async () => {
+    mockConfig({ entra: false, google: false, local: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ provider: 'google', entra: null, google: null, methods: { google: false, local: true } }), { status: 200 })))
+    const m = await load(false)
+    await m.auth.init()
+    expect(m.authState.google).toBeNull()
+    expect(m.authState.methods.google).toBe(false)
+    expect(m.authState.entraError).toMatch(/Google ainda não configurado/)
   })
 
   it('visitante usa token dev:<usuário> e sai sem resíduos', async () => {
