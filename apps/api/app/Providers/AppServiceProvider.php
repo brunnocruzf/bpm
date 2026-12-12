@@ -13,6 +13,8 @@ use App\Policies\AuditEventPolicy;
 use App\Policies\ReportJobPolicy;
 use App\Storage\Azure\AzureBlobAdapter;
 use App\Storage\Azure\AzureBlobClient;
+use App\Tenancy\TenancyBoot;
+use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
@@ -32,12 +34,17 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(EntraAppTokenProvider::class);
         // rotas do servidor (redes da stack) lidas uma vez por processo
         $this->app->singleton(HostResolver::class);
+        // contexto de tenant imutável por requisição/job (roadmap multi-tenant)
+        $this->app->scoped(TenantContext::class);
     }
 
     public function boot(): void
     {
         // Falha cedo se o stub de autenticação estiver ativo em produção.
         TokenUserResolver::assertSafeConfiguration();
+
+        // Multiempresa: parse estrito da chave e guardas de boot (recusa iniciar em configuração insegura).
+        TenancyBoot::run();
 
         // Guard "bpm-token": Entra ID (JWT/JWKS) ou stub dev, conforme BPM_AUTH_DRIVER.
         Auth::viaRequest('bpm-token', fn (Request $request) => app(TokenUserResolver::class)($request));

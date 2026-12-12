@@ -70,6 +70,8 @@ final class AuditCatalog
         'draft.edit_released' => ['definition', 'Edição do rascunho liberada'],
         'draft.edit_taken_over' => ['definition', 'Edição do rascunho assumida de outra pessoa'],
         'draft.edit_expired' => ['definition', 'Edição do rascunho expirada por inatividade'],
+        'tenant.created' => ['settings', 'Tenant cadastrado'],
+        'tenant.domain_added' => ['settings', 'Domínio de tenant cadastrado'],
         'tour.example_created' => ['definition', 'Exemplo do tour criado'],
         'tour.example_removed' => ['definition', 'Exemplo do tour removido'],
         'ai.requested' => ['definition', 'Pedido ao agente de BPMN'],
