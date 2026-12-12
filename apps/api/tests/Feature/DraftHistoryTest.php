@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Flow\History\DraftHistory;
 use App\Flow\History\DraftSnapshot;
 use App\Forms\FormioBuilder as F;
 use App\Models\AuditEvent;
@@ -9,6 +10,7 @@ use App\Models\DefinitionVersionEvent;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\FakeFlowable;
 use Tests\TestCase;
 
@@ -29,6 +31,28 @@ class DraftHistoryTest extends TestCase
         $this->seedIdentity();
         $res = $this->as('designer')->postJson('/api/v1/flows', ['name' => 'Solicitação de compra', 'category' => 'Compras'])->assertCreated();
         $this->takeEdit($res->json('flow.key'), 1);
+    }
+
+    /**
+     * O lock da versão vem antes do retrato "antes": duas capture() sobre a mesma versão não intercalam o par
+     * antes/depois. O SQLite do teste ignora FOR UPDATE, então aqui se prova a ordem das consultas; a exclusão
+     * real entre processos só se exercita com PostgreSQL/MySQL.
+     */
+    public function test_capture_locks_the_version_before_taking_the_before_snapshot(): void
+    {
+        $version = $this->version();
+        $user = $this->dev('designer');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(DraftHistory::class)->capture($version, $user, 'etapas', 'noop', fn () => null);
+        $queries = collect(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $first = $queries->first();
+        $this->assertNotNull($first);
+        $this->assertStringContainsString('"process_definition_version"', $first['query']);
+        $this->assertSame([$version->id], $first['bindings']);
     }
 
     private function version(): ProcessDefinitionVersion
