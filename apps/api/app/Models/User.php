@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * associações manuais internas, armazenadas separadamente das memberships Entra.
  *
  * @property string $id
+ * @property string $tenant_id tenant INTERNO do BPM (isolamento); não é o tid do Entra (entra_tid)
  * @property string $name
  * @property string|null $username
  * @property string|null $email

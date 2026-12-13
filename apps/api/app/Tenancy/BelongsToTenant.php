@@ -19,15 +19,15 @@ trait BelongsToTenant
         static::addGlobalScope(new TenantScope);
 
         static::creating(function (Model $model): void {
-            if (! TenancyConfig::fromConfig()->enabled) {
-                return;
-            }
-            $tenantId = app(TenantContext::class)->id();
+            // ligada: o tenant do contexto (e outro tenant é recusado); desligada: o tenant legado, sem depender do DEFAULT do banco
+            $tenantId = app(TenantStamp::class)->id();
             $given = $model->getAttribute('tenant_id');
-            if ($given !== null && (string) $given !== $tenantId) {
+            if (TenancyConfig::fromConfig()->enabled && $given !== null && (string) $given !== $tenantId) {
                 throw new LogicException('Tentativa de gravar registro em outro tenant.');
             }
-            $model->setAttribute('tenant_id', $tenantId);
+            if ($given === null && $tenantId !== null) {
+                $model->setAttribute('tenant_id', $tenantId);
+            }
         });
     }
 }

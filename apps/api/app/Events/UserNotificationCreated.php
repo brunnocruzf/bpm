@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\UserNotification;
+use App\Tenancy\TenantChannel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
@@ -31,7 +32,7 @@ class UserNotificationCreated implements ShouldBroadcast, ShouldDispatchAfterCom
     /** @return list<PrivateChannel> */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('users.'.$this->userId)];
+        return [new PrivateChannel(TenantChannel::user($this->userId))];
     }
 
     public function broadcastAs(): string

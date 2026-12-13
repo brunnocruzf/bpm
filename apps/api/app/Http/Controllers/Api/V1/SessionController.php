@@ -14,6 +14,7 @@ use App\Models\TaskProjection;
 use App\Models\User;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\CategoriesSettings;
+use App\Tenancy\TenantChannel;
 use Illuminate\Http\JsonResponse;
 
 class SessionController extends ApiController
@@ -52,7 +53,7 @@ class SessionController extends ApiController
             'auth' => request()->attributes->get('bpm.auth', ['method' => AuthMethods::ENTRA]),
             // tempo real (ADR-0028): chave pública e prefixo do WebSocket; null = desligado, a tela só consulta de tempos em tempos
             'realtime' => config('bpm.realtime.enabled') && config('broadcasting.default') !== 'null'
-                ? ['key' => (string) config('broadcasting.connections.reverb.key'), 'path' => (string) config('bpm.realtime.path')]
+                ? ['key' => (string) config('broadcasting.connections.reverb.key'), 'path' => (string) config('bpm.realtime.path'), 'channel' => TenantChannel::user((string) $user->id)]
                 : null,
         ]);
     }

@@ -5,6 +5,9 @@ namespace App\Settings;
 use App\Models\SecretEntry;
 use App\Models\User;
 use App\Support\ApiProblem;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantContext;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Log;
@@ -127,6 +130,10 @@ class SecretStore
         if (preg_match(self::FILE_NAME, $name) !== 1) {
             return null;
         }
+        // Segredo montado (file:) é da plataforma: outro tenant só lê arquivos com o próprio prefixo, nunca os do tenant legado.
+        if (TenancyConfig::fromConfig()->enabled && ! LegacyTenant::isCurrent() && ! str_starts_with($name, 'tenant-'.app(TenantContext::class)->id().'--')) {
+            return null;
+        }
         $dir = realpath((string) config('bpm.secrets.files_dir', '/run/secrets'));
         $path = $dir ? realpath($dir.DIRECTORY_SEPARATOR.$name) : false;
         if (! $dir || ! $path || ! str_starts_with($path, $dir.DIRECTORY_SEPARATOR) || ! is_file($path) || ! is_readable($path)) {
@@ -152,7 +159,23 @@ class SecretStore
             }
         }
 
-        return $raw ? $this->decodeKey((string) $raw) : $this->fallbackKey();
+        $master = $raw ? $this->decodeKey((string) $raw) : $this->fallbackKey();
+
+        return $master === null ? null : $this->forTenant($master);
+    }
+
+    /**
+     * Chave derivada por tenant (HMAC da mestra com o id do tenant): quem comprometer o contexto de A não abre os segredos de B, e o
+     * key_id de cada tenant é diferente. O tenant legado (e a multiempresa desligada) seguem com a chave mestra, para os segredos
+     * já gravados continuarem legíveis.
+     */
+    private function forTenant(string $master): string
+    {
+        if (! TenancyConfig::fromConfig()->enabled || LegacyTenant::isCurrent()) {
+            return $master;
+        }
+
+        return hash_hmac('sha256', 'bpm-tenant-secret:'.app(TenantContext::class)->id(), $master, true);
     }
 
     /** Sem chave dedicada configurada, deriva uma chave da APP_KEY (os segredos continuam criptografados). */
@@ -171,7 +194,7 @@ class SecretStore
             $keys[] = $current;
         }
         foreach ((array) config('bpm.secrets.previous_keys', []) as $prev) {
-            $keys[] = $this->decodeKey((string) $prev);
+            $keys[] = $this->forTenant($this->decodeKey((string) $prev));
         }
         // Mantém legíveis os segredos gravados com a chave derivada antes de configurar BPM_SECRETS_KEY.
         if (($fallback = $this->fallbackKey()) && ! in_array($fallback, $keys, true)) {

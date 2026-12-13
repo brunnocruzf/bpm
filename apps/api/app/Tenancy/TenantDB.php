@@ -28,11 +28,11 @@ final class TenantDB
      */
     public static function stamp(array $row): array
     {
-        if (TenancyConfig::fromConfig()->enabled) {
-            $tenantId = app(TenantContext::class)->id();
-            if (isset($row['tenant_id']) && (string) $row['tenant_id'] !== $tenantId) {
-                throw new \LogicException('Tentativa de gravar registro em outro tenant.');
-            }
+        $tenantId = app(TenantStamp::class)->id();
+        if (TenancyConfig::fromConfig()->enabled && isset($row['tenant_id']) && (string) $row['tenant_id'] !== $tenantId) {
+            throw new \LogicException('Tentativa de gravar registro em outro tenant.');
+        }
+        if (! isset($row['tenant_id']) && $tenantId !== null) {
             $row['tenant_id'] = $tenantId;
         }
 
