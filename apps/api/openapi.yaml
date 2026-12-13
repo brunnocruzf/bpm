@@ -2551,7 +2551,7 @@ paths:
       - name: slug
         in: path
         required: true
-        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages, teams] }
+        schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, identity/provider, google/auth, google/directory, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages, teams] }
         description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. teams (N08): PUT { enabled: boolean, connectionId: uuid|null }; ligar exige uma conexão habilitada do catálogo com OAuth2 client credentials (422). value = { enabled, connectionId, connection, eligibleConnections, preview }; desligado por padrão; os mesmos avisos do e-mail vão também ao Teams, aos mesmos destinatários; falha no Teams nunca impede o e-mail nem o sino. form-packages: O padrão, enquanto nada for gravado: todos ativos na TMSA e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
     get: { summary: "Lê a configuração (segredos substituídos por metadados)", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Setting' } } } } } }
     put:
@@ -2579,6 +2579,42 @@ paths:
     post: { summary: "Ativa a configuração validada (exige descoberta + teste de token na versão atual)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/settings/entra/auth/deactivate:
     post: { summary: "Volta a usar a configuração do ambiente", responses: { '200': { description: OK } } }
+  /admin/settings/identity/provider:
+    put:
+      summary: "Escolhe o provedor de identidade da organização (ADR-0039): entra, google ou none. Só aceita provedor validado e ativado (409 provider_not_ready). Quem está logado pelo provedor que sai: para o Google o e-mail precisa estar nos domínios permitidos e a conta Google dele é cadastrada com os mesmos papéis (409 actor_would_lose_access); para entra/none exige acknowledgeLockout=true (409 lockout_confirmation_required). GET devolve effective, chosen, environment e ready por provedor"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [provider], properties: { provider: { type: string, enum: [entra, google, none] }, acknowledgeLockout: { type: boolean } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/settings/google/auth/validate:
+    post: { summary: "Descoberta OIDC real do Google (emissor, JWKS) e conferência do client ID e dos domínios", responses: { '200': { description: "Configuração com lastValidation (discovery_ok/discovery_failed)" }, '422': { $ref: '#/components/responses/Problem' } } }
+  /admin/settings/google/auth/token-test:
+    post:
+      summary: "Valida um ID token obtido pelo botão do Google com a configuração candidata (não armazenado). lastValidation.code: token_ok ou o motivo da recusa (audience_mismatch, domain_not_allowed, token_expired...)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [credential], properties: { credential: { type: string, maxLength: 4096 } } } } } }
+      responses: { '200': { description: "Configuração com lastValidation" }, '422': { $ref: '#/components/responses/Problem' } }
+  /admin/settings/google/auth/activate:
+    post: { summary: "Ativa a configuração validada (exige descoberta e teste de login nesta versão)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
+  /admin/settings/google/auth/deactivate:
+    post: { summary: "Volta a valer a configuração do ambiente; recusa enquanto o Google é o provedor em uso (409 provider_in_use)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
+  /admin/settings/google/directory/test:
+    post: { summary: "Teste real da importação do Google (ADR-0040): troca a credencial da conta de serviço, confirma a delegação em todo o domínio e faz uma leitura por escopo (users, groups, members). lastValidation.code: connection_ok, delegation_missing, admin_invalid, credential_invalid, scope_missing, not_authorized, api_disabled. A chave JSON (serviceAccountJson no PUT de google/directory) é somente escrita", responses: { '200': { description: "Configuração com lastValidation" }, '422': { $ref: '#/components/responses/Problem' } } }
+  /admin/google/sync/preview:
+    post: { summary: "Prévia da importação do Google (nada é gravado); executa no worker. Só existe com o Google como provedor (404 antes disso)", responses: { '202': { description: Execução solicitada }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
+  /admin/google/sync/run:
+    post: { summary: "Importa usuários, grupos e vínculos do Google por enumeração completa (o Google não tem delta). Lê tudo antes de gravar, grava numa transação e aplica a trava de remoção (BPM_DIRECTORY_MAX_REMOVAL_RATIO) em toda rodada; um diretório vazio bloqueia. 409 sync_disabled com a importação desabilitada", responses: { '202': { description: Execução solicitada }, '409': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
+  /admin/google/sync/runs:
+    get: { summary: "Histórico de execuções da importação do Google e resumo (última concluída, próxima, alertas, contagens)", responses: { '200': { description: OK } } }
+  /admin/google/sync/runs/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { summary: "Detalhe: log por etapa, totais, mudanças planejadas (prévia), erros por registro e explicação do erro", responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } } }
+  /admin/google/groups:
+    get: { summary: "Grupos do Google já importados (para o mapeamento)", responses: { '200': { description: OK } } }
+  /admin/google/mappings:
+    get: { summary: "Mapeamentos grupo Google → raia/papéis (negar por padrão); a lista só traz os do Google", responses: { '200': { description: OK } } }
+    post: { summary: "Cria mapeamento (entraGroupId = ID do grupo no Google); papel privilegiado exige marca e justificativa", responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } } }
+  /admin/google/mappings/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch: { summary: "Altera ou (des)ativa o mapeamento; recalcula papéis", responses: { '200': { description: OK } } }
+    delete: { summary: "Remove o mapeamento; recalcula papéis", responses: { '204': { description: Sem conteúdo } } }
   /admin/settings/entra/directory-sync/test:
     post: { summary: "Teste real de credencial app-only, permissões no token e leituras mínimas no Graph", responses: { '200': { description: OK } } }
   /admin/settings/email/test-connection:

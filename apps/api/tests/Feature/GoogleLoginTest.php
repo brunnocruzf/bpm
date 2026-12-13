@@ -224,7 +224,7 @@ class GoogleLoginTest extends TestCase
         $this->assertSame(0, User::whereNotNull('entra_oid')->count());
     }
 
-    public function test_entra_settings_routes_do_not_exist_when_provider_is_google(): void
+    public function test_entra_operation_is_closed_but_settings_stay_open_when_provider_is_google(): void
     {
         $admin = User::create(['name' => 'Adm', 'email' => 'adm@'.self::DOMAIN, 'auth_source' => 'google', 'is_active' => true, 'manual_roles' => ['Bpm.Admin'], 'token_roles' => [], 'directory_roles' => [], 'token_groups' => [], 'directory_groups' => []]);
         $admin->recomputeEffectiveAccess();
@@ -233,9 +233,10 @@ class GoogleLoginTest extends TestCase
         $token = AuthSession::firstOrFail();
         $response = $this->login($this->idToken(['email' => 'adm@'.self::DOMAIN, 'sub' => 's-adm']))->assertOk();
         $cookie = $this->sessionToken($response);
-        foreach (['entra/auth', 'entra/directory-sync', 'logs/entra'] as $path) {
+        // as telas de Configurações → Autenticação dos dois provedores seguem abertas (ADR-0039): é delas que se volta ao Entra
+        foreach (['entra/auth', 'entra/directory-sync', 'google/auth', 'identity/provider'] as $path) {
             $this->app['auth']->forgetGuards();
-            $this->withHeader('Authorization', 'Bearer '.$cookie)->getJson('/api/v1/admin/settings/'.$path)->assertNotFound();
+            $this->withHeader('Authorization', 'Bearer '.$cookie)->getJson('/api/v1/admin/settings/'.$path)->assertOk();
         }
         $this->app['auth']->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$cookie)->getJson('/api/v1/admin/entra/groups')->assertNotFound();

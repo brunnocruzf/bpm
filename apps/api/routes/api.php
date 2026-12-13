@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\V1\Admin\AiAgentSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AuditController;
+use App\Http\Controllers\Api\V1\Admin\AuthProviderController;
 use App\Http\Controllers\Api\V1\Admin\BackupController;
 use App\Http\Controllers\Api\V1\Admin\CatalogAreaController;
 use App\Http\Controllers\Api\V1\Admin\DecisionTableController;
 use App\Http\Controllers\Api\V1\Admin\DirectoryController;
+use App\Http\Controllers\Api\V1\Admin\GoogleDirectoryController;
 use App\Http\Controllers\Api\V1\Admin\GroupMembershipController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationCatalogController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationLogController;
@@ -351,8 +353,15 @@ Route::prefix('v1')->group(function () {
         Route::patch('admin/catalog/areas/{area}', [CatalogAreaController::class, 'update']);
 
         // Configurações (settings.manage). Segredos são somente escrita.
-        Route::prefix('admin/settings')->middleware(RequireIdentityProvider::class)->group(function () {
-            $slug = 'branding|entra/auth|entra/directory-sync|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
+        Route::prefix('admin/settings')->group(function () {
+            $slug = 'branding|entra/auth|entra/directory-sync|identity/provider|google/auth|google/directory|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
+            // Autenticação (ADR-0039): escolha do provedor (só aceita provedor validado e ativado) e login Google
+            Route::put('identity/provider', [AuthProviderController::class, 'updateProvider'])->middleware('throttle:10,1');
+            Route::post('google/auth/validate', [AuthProviderController::class, 'validateGoogle'])->middleware('throttle:10,1');
+            Route::post('google/auth/token-test', [AuthProviderController::class, 'googleTokenTest'])->middleware('throttle:10,1');
+            Route::post('google/auth/activate', [AuthProviderController::class, 'activateGoogle']);
+            Route::post('google/auth/deactivate', [AuthProviderController::class, 'deactivateGoogle']);
+            Route::post('google/directory/test', [GoogleDirectoryController::class, 'testConnection'])->middleware('throttle:10,1');
             Route::get('/', [SettingsController::class, 'index']);
             Route::post('branding/assets', [SettingsController::class, 'uploadAsset'])->middleware('throttle:20,1');
             Route::get('branding/assets/{id}', [SettingsController::class, 'previewAsset'])->whereUuid('id');
@@ -403,6 +412,19 @@ Route::prefix('v1')->group(function () {
             Route::post('{id}/restore-test', [BackupController::class, 'restoreTest'])->where('id', $backup)->middleware('throttle:10,1');
             Route::post('{id}/copy-to-azure', [BackupController::class, 'copyToAzure'])->where('id', $backup)->middleware('throttle:10,1');
             Route::delete('{id}', [BackupController::class, 'destroy'])->where('id', $backup)->middleware('throttle:10,1');
+        });
+
+        // Importação do diretório Google Workspace (ADR-0040; execução no worker, nunca no browser): só com o Google como provedor
+        Route::prefix('admin/google')->middleware(RequireIdentityProvider::class.':google')->group(function () {
+            Route::post('sync/preview', [GoogleDirectoryController::class, 'preview'])->middleware('throttle:10,1');
+            Route::post('sync/run', [GoogleDirectoryController::class, 'run'])->middleware('throttle:10,1');
+            Route::get('sync/runs', [GoogleDirectoryController::class, 'runs']);
+            Route::get('sync/runs/{id}', [GoogleDirectoryController::class, 'showRun'])->whereUuid('id');
+            Route::get('groups', [GoogleDirectoryController::class, 'groups']);
+            Route::get('mappings', [GoogleDirectoryController::class, 'mappings']);
+            Route::post('mappings', [GoogleDirectoryController::class, 'storeMapping']);
+            Route::patch('mappings/{id}', [GoogleDirectoryController::class, 'updateMapping'])->whereUuid('id');
+            Route::delete('mappings/{id}', [GoogleDirectoryController::class, 'deleteMapping'])->whereUuid('id');
         });
 
         // Sincronização do diretório Entra (execução no worker, nunca no browser)

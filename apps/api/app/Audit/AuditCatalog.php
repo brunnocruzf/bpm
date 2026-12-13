@@ -178,6 +178,7 @@ final class AuditCatalog
         'identity.user_category_changed' => ['identity', 'Tipo de usuário alterado'],
         'identity.local_user_activated' => ['identity', 'Conta local ativada'],
         'identity.google_user_created' => ['identity', 'Conta Google Workspace cadastrada'],
+        'identity.provider_changed' => ['identity', 'Provedor de identidade da organização alterado'],
         'identity.local_user_disabled' => ['identity', 'Conta local desativada'],
         'identity.local_invitation_issued' => ['identity', 'Convite de conta local emitido'],
         'identity.local_password_reset_requested' => ['identity', 'Recuperação de senha local solicitada'],

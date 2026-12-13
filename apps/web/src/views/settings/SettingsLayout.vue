@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { authState } from '@/auth'
+import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/http'
 import type { SettingView } from '@/api/types'
 import SettingStatus from '@/components/settings/SettingStatus.vue'
 import { agentApi, settingsState, STATE_PILL } from '@/composables/aiAgent'
 import { useBranding } from '@/stores/branding'
-import { visibleSettingsSections } from './sections'
+import { SETTINGS_SECTIONS } from './sections'
 
 const route = useRoute()
 const brand = useBranding()
 const statuses = ref<Record<string, string>>({})
 
-const sections = computed(() => visibleSettingsSections(authState.provider))
+const sections = SETTINGS_SECTIONS
 // o agente de IA tem configuração própria (ADR-0030): o selo vem dela, não da lista de configurações
 const agentPill = ref<{ label: string; tone: string } | null>(null)
 

@@ -124,7 +124,7 @@ final class GoogleUserAuth
             } elseif ($byEmail->isNotEmpty()) {
                 // o e-mail pertence a uma conta de outra origem (ou já vinculada a outro sub): nunca fundir por e-mail
                 return [null, ['status' => 403, 'title' => 'Acesso negado', 'detail' => 'Este e-mail já pertence a outra conta. Fale com o administrador.', 'code' => 'google_email_in_use', 'reason' => 'email_in_use']];
-            } elseif ((bool) config('bpm.auth.google.auto_provision', false)) {
+            } elseif (GoogleAuthConfig::effective()['auto_provision']) {
                 $user = new User(['auth_source' => User::SOURCE_GOOGLE, 'is_active' => true, 'token_roles' => [], 'token_groups' => [], 'directory_roles' => [], 'directory_groups' => [], 'manual_roles' => User::defaultManualRoles()]);
             } else {
                 return [null, ['status' => 403, 'title' => 'Conta não cadastrada', 'detail' => 'Sua conta Google foi reconhecida, mas ainda não foi cadastrada nesta plataforma. Peça ao administrador para liberar seu acesso.', 'code' => 'google_account_not_provisioned', 'reason' => 'not_provisioned']];

@@ -30,6 +30,9 @@ use App\Settings\Types\DirectorySyncSettings;
 use App\Settings\Types\EmailSettings;
 use App\Settings\Types\EntraAuthSettings;
 use App\Settings\Types\FormPackagesSettings;
+use App\Settings\Types\GoogleAuthSettings;
+use App\Settings\Types\GoogleDirectorySettings;
+use App\Settings\Types\IdentityProviderSettings;
 use App\Settings\Types\PublishingSettings;
 use App\Settings\Types\ReportSettings;
 use App\Settings\Types\TeamsSettings;
@@ -54,6 +57,9 @@ class SettingsController extends ApiController
         'branding' => BrandingSettings::class,
         'entra/auth' => EntraAuthSettings::class,
         'entra/directory-sync' => DirectorySyncSettings::class,
+        'identity/provider' => IdentityProviderSettings::class,
+        'google/auth' => GoogleAuthSettings::class,
+        'google/directory' => GoogleDirectorySettings::class,
         'email' => EmailSettings::class,
         'audit-retention' => AuditRetentionSettings::class,
         'reports' => ReportSettings::class,
@@ -115,7 +121,7 @@ class SettingsController extends ApiController
             throw ApiProblem::validation(['body' => ['Payload inválido.']]);
         }
         $this->settings->update($type, $input, $this->user());
-        if (array_filter([$input['clientSecret'] ?? null, $input['certificatePem'] ?? null, $input['smtp']['password'] ?? null, $input['m365']['clientSecret'] ?? null, $input['m365']['certificatePem'] ?? null, $input['azure']['accountKey'] ?? null])) {
+        if (array_filter([$input['serviceAccountJson'] ?? null, $input['clientSecret'] ?? null, $input['certificatePem'] ?? null, $input['smtp']['password'] ?? null, $input['m365']['clientSecret'] ?? null, $input['m365']['certificatePem'] ?? null, $input['azure']['accountKey'] ?? null])) {
             AuditLogger::record('settings.secret_updated', 'app_setting', $type->key(), ['setting' => $type->key()], null, $this->user(), context: ['object_name' => $type->label()]);
         }
 
