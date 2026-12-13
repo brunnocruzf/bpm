@@ -13,6 +13,7 @@ vi.mock('@/auth/google', () => ({ renderGoogleButton: vi.fn().mockResolvedValue(
 // os formulários de cada provedor têm testes próprios; aqui só interessa qual deles a página mostra
 vi.mock('./EntraAuthSettings.vue', () => ({ default: { template: '<div data-testid="entra-form">Formulário Entra</div>' } }))
 vi.mock('./DirectorySettings.vue', () => ({ default: { template: '<div data-testid="entra-directory">Importação Entra</div>' } }))
+vi.mock('./GoogleDirectorySettings.vue', () => ({ default: { template: '<div data-testid="google-directory">Importação Google</div>' } }))
 vi.mock('./GoogleAuthSettings.vue', () => ({ default: { template: '<div data-testid="google-form">Formulário Google</div>' } }))
 
 interface Provider { provider: string; effective: string; chosen: boolean; environment: string; ready: Record<string, boolean> }
@@ -121,15 +122,17 @@ describe('Configurações → Autenticação', () => {
     expect(puts.at(-1)!.body).toEqual({ provider: 'entra', acknowledgeLockout: true })
   })
 
-  it('usuários e grupos: o Entra mostra a importação; o Google explica que ainda não há importação', async () => {
+  it('usuários e grupos: cada provedor mostra a própria importação (Entra pelo Graph, Google pelo Admin SDK)', async () => {
     const w = await render(AuthDirectorySettings)
     expect(w.text()).toContain('Autenticação — usuários e grupos')
     expect(w.text()).toContain('Escolha um provedor acima')
     await w.findAll('input[type="radio"]')[0].setValue(true)
     expect(w.find('[data-testid="entra-directory"]').exists()).toBe(true)
+    expect(w.find('[data-testid="google-directory"]').exists()).toBe(false)
     await w.findAll('input[type="radio"]')[1].setValue(true)
     expect(w.find('[data-testid="entra-directory"]').exists()).toBe(false)
-    expect(w.text()).toContain('ainda não está disponível')
-    expect(w.text()).toContain('bpm:google-user')
+    expect(w.find('[data-testid="google-directory"]').exists()).toBe(true)
+    await w.findAll('input[type="radio"]')[2].setValue(true)
+    expect(w.text()).toContain('Sem provedor corporativo não há importação')
   })
 })

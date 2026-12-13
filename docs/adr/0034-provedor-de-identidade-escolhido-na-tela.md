@@ -43,8 +43,8 @@ plataforma, e as telas "Entra ID — login" e "Entra ID — usuários e grupos" 
 - `AuthMethods::identityProvider()` lê a escolha gravada (cache de 30 s por tenant, invalidado ao salvar) e cai no
   ambiente se o banco estiver indisponível. A checagem de boot (Google sem domínios) olha só o ambiente.
 - `google.auth` ativado vale no lugar de `BPM_GOOGLE_*`; sem ativação valem as variáveis do ambiente.
-- A importação de usuários e grupos do Google continua fora (ADR-0033): na tela de "usuários e grupos" o Google
-  mostra que o acesso é por cadastro.
+- A importação de usuários e grupos do Google é a ADR-0035: na tela de "usuários e grupos" cada provedor mostra a
+  própria importação (Entra pelo Graph, Google pelo Admin SDK).
 
 ## Alternativas descartadas
 

@@ -52,6 +52,7 @@ A API **não inicia** com `BPM_IDENTITY_PROVIDER=google` e client ID sem `BPM_GO
 ## 3. Cadastrar quem pode entrar
 
 O Google não entrega papéis nem grupos. Quem não tem conta é recusado com a mensagem *"ainda não foi cadastrada"*.
+Há dois caminhos: **importar do Google** (seção 7, recomendado) ou cadastrar à mão, como abaixo.
 
 ```bash
 docker compose exec api php artisan bpm:google-user ana@empresa.com.br --name="Ana Souza"
@@ -94,7 +95,43 @@ exige reconciliação revisada por um administrador; não há casamento automát
 - Sessão expira em `BPM_GOOGLE_SESSION_MINUTES` ou após `BPM_GOOGLE_IDLE_MINUTES` sem uso; no máximo 3 sessões por pessoa.
 - O CSP do nginx libera do Google só `accounts.google.com/gsi/…`.
 
-## 7. Ainda não existe
+## 7. Importar usuários e grupos (Admin SDK)
 
-Importação de usuários/grupos do Google, foto/gestor/matrícula e alertas de credencial estão no roadmap (ADR-0033,
-"Fora desta entrega"). Em **Autenticação — usuários e grupos** o Google mostra que o acesso é por cadastro.
+Opcional, e recomendado: em vez de cadastrar pessoa por pessoa, o BPM lê o diretório do Google. Decisão: ADR-0035. Tela:
+**Configurações → Autenticação — usuários e grupos** (marque Google Workspace).
+
+**No Google Cloud e no Admin Console (uma vez):**
+1. No projeto do login, ative a **Admin SDK API** (APIs e serviços → Biblioteca).
+2. Crie uma **conta de serviço** (IAM e administrador → Contas de serviço) e gere uma **chave JSON** (aba Chaves →
+   Adicionar chave → JSON). Guarde o arquivo: o BPM o recebe uma vez e **nunca** o mostra de novo.
+3. No **Admin Console** (admin.google.com): Segurança → Controles de API → **Delegação em todo o domínio** → Adicionar novo.
+   Informe o **ID do cliente** da conta de serviço (a tela do BPM o mostra depois de salvar a chave) e os **três escopos
+   somente leitura**, que a tela também lista:
+   `https://www.googleapis.com/auth/admin.directory.user.readonly`,
+   `https://www.googleapis.com/auth/admin.directory.group.readonly` e
+   `https://www.googleapis.com/auth/admin.directory.group.member.readonly`.
+4. Escolha o **administrador a impersonar**: super administrador (ou administrador com leitura de usuários e grupos), ativo.
+
+**No BPM:**
+1. Informe o administrador, envie a chave JSON, escolha **quem importar** (grupos informados por e-mail, ou todo o domínio,
+   com confirmação), a periodicidade e salve.
+2. **Testar conexão e permissões**: confirma a delegação e faz uma leitura por escopo. Os erros vêm com o que fazer
+   (`delegation_missing`, `admin_invalid`, `credential_invalid`, `api_disabled`...).
+3. Com o Google em uso: **Executar prévia** (lê e mostra o que mudaria, sem gravar) e depois **Importar agora**.
+4. Em **Mapeamentos**, ligue cada grupo importado a uma raia e/ou papéis. **Sem mapeamento o grupo não concede nada**; papel
+   privilegiado exige marca e justificativa.
+
+**Como funciona (e por que é seguro):**
+- O Google **não tem delta**: cada rodada lê o domínio inteiro, só grava depois de ler tudo e grava numa transação.
+- **Trava de remoção** em toda rodada: se desativaria mais de 30 % das contas importadas (ou o Google devolver um diretório
+  vazio), a rodada fica **Bloqueada** e nada é desativado; o administrador é avisado.
+- A chave estável é o **ID do usuário no Google**. Uma conta cadastrada à mão é ativada pelo e-mail; um e-mail que já
+  pertence a conta local ou do Entra **nunca** é fundido (erro por registro).
+- Suspender ou excluir no Google **desativa** o login no BPM e preserva histórico; voltar reativa.
+- Departamento, gestor (campo "gerente") e matrícula (ID externo do tipo "organização") são importados.
+- Para testar sem credenciais reais (fora de produção): botão **Usar diretório fictício** (domínio `mock.example`).
+
+## 8. Ainda não existe
+
+Foto de perfil do Google, alerta de expiração da chave da conta de serviço e a renomeação das colunas `entra_*` estão no
+roadmap (ADR-0033 e ADR-0035, "Fora desta entrega").

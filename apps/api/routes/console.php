@@ -14,6 +14,7 @@ use App\Engine\ProjectionSync;
 use App\Flow\DraftEditLocks;
 use App\Flow\DraftTestService;
 use App\Identity\DirectorySyncService;
+use App\Identity\Google\GoogleDirectorySyncService;
 use App\Identity\UserPhotoService;
 use App\Integrations\Rest\OpenApiImporter;
 use App\Migration\InstanceMigrations;
@@ -119,6 +120,27 @@ Artisan::command('bpm:sla-watch', function (SlaWatch $watch) {
 })->purpose('Enfileira lembretes, avisos de vencimento e escalonamentos das tarefas (N02/N03)');
 
 Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delta)} {--full}', function (DirectorySyncService $sync) {
+    // Google Workspace (ADR-0035): não há delta, toda rodada é a enumeração completa; --now e --full são o mesmo pedido
+    if (AuthMethods::identityProvider() === AuthMethods::GOOGLE) {
+        $google = app(GoogleDirectorySyncService::class);
+        if ($this->option('now') || $this->option('full')) {
+            $run = $google->request('full', 'manual', null);
+            $this->info("Execução {$run->id} ({$run->status}).");
+
+            return;
+        }
+        if ($run = $google->runIfDue()) {
+            $this->info("Importação agendada solicitada: {$run->id}");
+        }
+        foreach ($google->overview()['alerts'] as $alert) {
+            if (Cache::add('bpm:google-directory-alert:'.$alert['code'], 1, 86400)) {
+                app(Notifier::class)->adminAlert('google-directory:'.$alert['code'].':'.now()->format('Ymd'), '[BPM TMSA] Diretório Google: '.$alert['code'], $alert['message']."\n\nConfigurações → Autenticação — usuários e grupos.");
+                $this->warn($alert['message']);
+            }
+        }
+
+        return;
+    }
     if ($this->option('now') || $this->option('full')) {
         $run = $sync->request($this->option('full') ? 'full' : 'delta', 'manual', null);
         $this->info("Execução {$run->id} ({$run->status}).");
