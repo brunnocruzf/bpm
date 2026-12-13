@@ -1,4 +1,4 @@
-# ADR-0034 — Provedor de identidade escolhido em Configurações → Autenticação
+# ADR-0039 — Provedor de identidade escolhido em Configurações → Autenticação
 
 - **Status:** aceito. **Atualiza a ADR-0033**: o provedor deixa de ser decisão só do `.env` e passa a ser escolha da
   organização, feita na tela. O `.env` vira o padrão enquanto nada foi escolhido.
@@ -43,7 +43,7 @@ plataforma, e as telas "Entra ID — login" e "Entra ID — usuários e grupos" 
 - `AuthMethods::identityProvider()` lê a escolha gravada (cache de 30 s por tenant, invalidado ao salvar) e cai no
   ambiente se o banco estiver indisponível. A checagem de boot (Google sem domínios) olha só o ambiente.
 - `google.auth` ativado vale no lugar de `BPM_GOOGLE_*`; sem ativação valem as variáveis do ambiente.
-- A importação de usuários e grupos do Google é a ADR-0035: na tela de "usuários e grupos" cada provedor mostra a
+- A importação de usuários e grupos do Google é a ADR-0040: na tela de "usuários e grupos" cada provedor mostra a
   própria importação (Entra pelo Graph, Google pelo Admin SDK).
 
 ## Alternativas descartadas

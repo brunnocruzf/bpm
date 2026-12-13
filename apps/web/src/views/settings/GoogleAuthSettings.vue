@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Login Google Workspace (ADR-0034): só parâmetros públicos (client ID e domínios do Workspace). A ativação segue o
+ * Login Google Workspace (ADR-0039): só parâmetros públicos (client ID e domínios do Workspace). A ativação segue o
  * mesmo rito do Entra: descoberta OIDC real + teste de login real nesta versão da configuração.
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'

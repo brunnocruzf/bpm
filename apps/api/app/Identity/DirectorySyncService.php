@@ -982,7 +982,7 @@ class DirectorySyncService
     /** Chamado pelo agendador: dispara se a periodicidade venceu. */
     public function runIfDue(): ?DirectorySyncRun
     {
-        // a importação do Entra só roda enquanto o Entra é o provedor da organização (ADR-0034)
+        // a importação do Entra só roda enquanto o Entra é o provedor da organização (ADR-0039)
         if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
             return null;
         }

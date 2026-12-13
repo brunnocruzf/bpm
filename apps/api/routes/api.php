@@ -355,7 +355,7 @@ Route::prefix('v1')->group(function () {
         // Configurações (settings.manage). Segredos são somente escrita.
         Route::prefix('admin/settings')->group(function () {
             $slug = 'branding|entra/auth|entra/directory-sync|identity/provider|google/auth|google/directory|email|audit-retention|reports|attachments-storage|categories|backups|publishing|form-packages|teams';
-            // Autenticação (ADR-0034): escolha do provedor (só aceita provedor validado e ativado) e login Google
+            // Autenticação (ADR-0039): escolha do provedor (só aceita provedor validado e ativado) e login Google
             Route::put('identity/provider', [AuthProviderController::class, 'updateProvider'])->middleware('throttle:10,1');
             Route::post('google/auth/validate', [AuthProviderController::class, 'validateGoogle'])->middleware('throttle:10,1');
             Route::post('google/auth/token-test', [AuthProviderController::class, 'googleTokenTest'])->middleware('throttle:10,1');
@@ -414,7 +414,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('{id}', [BackupController::class, 'destroy'])->where('id', $backup)->middleware('throttle:10,1');
         });
 
-        // Importação do diretório Google Workspace (ADR-0035; execução no worker, nunca no browser): só com o Google como provedor
+        // Importação do diretório Google Workspace (ADR-0040; execução no worker, nunca no browser): só com o Google como provedor
         Route::prefix('admin/google')->middleware(RequireIdentityProvider::class.':google')->group(function () {
             Route::post('sync/preview', [GoogleDirectoryController::class, 'preview'])->middleware('throttle:10,1');
             Route::post('sync/run', [GoogleDirectoryController::class, 'run'])->middleware('throttle:10,1');

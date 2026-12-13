@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-/** Importação de usuários e grupos do Google Workspace (Admin SDK; ADR-0035): enumeração completa, trava e mapeamentos. */
+/** Importação de usuários e grupos do Google Workspace (Admin SDK; ADR-0040): enumeração completa, trava e mapeamentos. */
 class GoogleDirectorySyncTest extends TestCase
 {
     use RefreshDatabase;

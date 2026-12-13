@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Escolha do provedor de identidade da organização (ADR-0034). Nada vem pré-selecionado com o nome de um provedor:
+ * Escolha do provedor de identidade da organização (ADR-0039). Nada vem pré-selecionado com o nome de um provedor:
  * a pessoa escolhe entre Microsoft Entra ID, Google Workspace ou nenhum. Escolher mostra a configuração daquele
  * provedor; "Usar este provedor" só funciona quando o servidor diz que ele está validado e ativado.
  */

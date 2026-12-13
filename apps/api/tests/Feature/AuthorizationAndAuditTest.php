@@ -44,7 +44,7 @@ class AuthorizationAndAuditTest extends TestCase
             $this->as($user)->getJson('/api/v1/admin/backups')->assertForbidden();
             $this->as($user)->postJson('/api/v1/admin/backups', ['scope' => 'database'])->assertForbidden();
         }
-        $this->as('admin')->getJson('/api/v1/admin/settings')->assertOk()->assertJsonCount(15, 'data'); // 12 + identity/provider, google/auth (ADR-0034) e google/directory (ADR-0035)
+        $this->as('admin')->getJson('/api/v1/admin/settings')->assertOk()->assertJsonCount(15, 'data'); // 12 + identity/provider, google/auth (ADR-0039) e google/directory (ADR-0040)
         $this->as('admin')->getJson('/api/v1/me')->assertJsonPath('permissions.settingsManage', true);
         $this->as('cq')->getJson('/api/v1/me')->assertJsonPath('permissions.settingsManage', false)->assertJsonPath('permissions.reportsInstance', true);
     }

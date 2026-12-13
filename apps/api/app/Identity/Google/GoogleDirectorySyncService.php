@@ -19,6 +19,7 @@ use App\Settings\Types\GoogleDirectorySettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0035).
+ * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0040).
  *
  * O Google NÃO tem delta: toda rodada é uma enumeração completa. Por isso:
  *  - a rodada só começa a gravar depois de ler TUDO (usuários, grupos e membros); falha na leitura = nada é gravado;
@@ -169,7 +170,7 @@ class GoogleDirectorySyncService
         if (! $run || $run->status !== DirectorySyncRun::QUEUED) {
             return;
         }
-        $lock = Cache::lock(self::LOCK, 3600);
+        $lock = Cache::lock(TenantCache::prefix().self::LOCK, 3600);
         if (! $lock->get()) {
             $run->update(['status' => DirectorySyncRun::FAILED, 'error_code' => 'concurrent_run', 'error_message' => 'Outra importação está em andamento.', 'finished_at' => now()]);
 

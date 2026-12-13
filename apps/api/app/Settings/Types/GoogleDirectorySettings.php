@@ -11,7 +11,7 @@ use App\Settings\SettingType;
 use App\Support\ApiProblem;
 
 /**
- * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0035). Conta de
+ * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0040). Conta de
  * serviço com delegação em todo o domínio, impersonando um administrador. A chave privada da conta de serviço é
  * SOMENTE ESCRITA: vai para o SecretStore e nunca volta pela API; o valor guarda só metadados (e-mail, ID, projeto).
  */

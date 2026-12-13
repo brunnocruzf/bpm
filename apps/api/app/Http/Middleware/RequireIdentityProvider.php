@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Fecha no SERVIDOR as rotas OPERACIONAIS de um provedor que não é o da organização (ADR-0033/0034): a importação de
+ * Fecha no SERVIDOR as rotas OPERACIONAIS de um provedor que não é o da organização (ADR-0033/0039): a importação de
  * usuários e grupos do Entra, por exemplo, não existe enquanto o provedor é o Google. Responde 404.
  *
  * Só vale para rotas operacionais. As telas de Configurações → Autenticação dos DOIS provedores ficam sempre abertas

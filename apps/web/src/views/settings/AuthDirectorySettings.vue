@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Configurações → Autenticação — usuários e grupos (ADR-0034/0035). Mesmo seletor da página de login; a importação
+ * Configurações → Autenticação — usuários e grupos (ADR-0039/0035). Mesmo seletor da página de login; a importação
  * existe para o Microsoft Entra ID (Graph, com delta) e para o Google Workspace (Admin SDK, enumeração completa).
  */
 import { configuringProvider } from '@/composables/authProvider'

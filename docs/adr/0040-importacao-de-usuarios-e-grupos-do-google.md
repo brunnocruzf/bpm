@@ -1,7 +1,7 @@
-# ADR-0035 — Importação de usuários e grupos do Google Workspace
+# ADR-0040 — Importação de usuários e grupos do Google Workspace
 
 - **Status:** aceito
-- **Relaciona:** ADR-0013 (importação Entra: delta, trava, mapeamento), ADR-0033 e ADR-0034 (provedor único escolhido na tela)
+- **Relaciona:** ADR-0013 (importação Entra: delta, trava, mapeamento), ADR-0033 e ADR-0039 (provedor único escolhido na tela)
 - **Guia operacional:** `docs/acesso/google-workspace.md`
 
 ## Contexto

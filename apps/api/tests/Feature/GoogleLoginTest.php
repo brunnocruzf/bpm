@@ -233,7 +233,7 @@ class GoogleLoginTest extends TestCase
         $token = AuthSession::firstOrFail();
         $response = $this->login($this->idToken(['email' => 'adm@'.self::DOMAIN, 'sub' => 's-adm']))->assertOk();
         $cookie = $this->sessionToken($response);
-        // as telas de Configurações → Autenticação dos dois provedores seguem abertas (ADR-0034): é delas que se volta ao Entra
+        // as telas de Configurações → Autenticação dos dois provedores seguem abertas (ADR-0039): é delas que se volta ao Entra
         foreach (['entra/auth', 'entra/directory-sync', 'google/auth', 'identity/provider'] as $path) {
             $this->app['auth']->forgetGuards();
             $this->withHeader('Authorization', 'Bearer '.$cookie)->getJson('/api/v1/admin/settings/'.$path)->assertOk();

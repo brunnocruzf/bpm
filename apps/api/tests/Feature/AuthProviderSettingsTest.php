@@ -12,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-/** Configurações → Autenticação (ADR-0034): a organização escolhe Entra ID, Google Workspace ou nenhum, pela tela. */
+/** Configurações → Autenticação (ADR-0039): a organização escolhe Entra ID, Google Workspace ou nenhum, pela tela. */
 class AuthProviderSettingsTest extends TestCase
 {
     use RefreshDatabase;

@@ -120,7 +120,7 @@ Artisan::command('bpm:sla-watch', function (SlaWatch $watch) {
 })->purpose('Enfileira lembretes, avisos de vencimento e escalonamentos das tarefas (N02/N03)');
 
 Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delta)} {--full}', function (DirectorySyncService $sync) {
-    // Google Workspace (ADR-0035): não há delta, toda rodada é a enumeração completa; --now e --full são o mesmo pedido
+    // Google Workspace (ADR-0040): não há delta, toda rodada é a enumeração completa; --now e --full são o mesmo pedido
     if (AuthMethods::identityProvider() === AuthMethods::GOOGLE) {
         $google = app(GoogleDirectorySyncService::class);
         if ($this->option('now') || $this->option('full')) {

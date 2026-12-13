@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Configurações → Autenticação (ADR-0034): escolha do provedor de identidade da organização (Entra ID, Google Workspace
+ * Configurações → Autenticação (ADR-0039): escolha do provedor de identidade da organização (Entra ID, Google Workspace
  * ou nenhum) e validação/ativação do login Google. Toda rota exige settings.manage. A escolha só é aceita quando o
  * provedor já foi validado e ativado, e nunca deixa quem a faz sem acesso sem aviso.
  */
