@@ -108,6 +108,17 @@ describe('tela de acesso', () => {
       expect(wrapper.text()).not.toContain('Entrar com Microsoft')
       expect(renderGoogleButton).not.toHaveBeenCalled()
     })
+
+    it('padrão do ambiente (Entra) sem nada configurado: não mostra o nome de nenhum provedor e explica onde configurar', async () => {
+      const wrapper = await render('entra', { entra: false, google: false }, 'entra')
+      expect(wrapper.text()).not.toContain('Entrar com Microsoft')
+      expect(wrapper.text()).not.toContain('validada pela Microsoft')
+      expect(wrapper.text()).not.toContain('validada pelo Google')
+      expect(wrapper.text()).toContain('login corporativo ainda não foi configurado')
+      expect(wrapper.text()).toContain('Configurações → Autenticação')
+      expect(wrapper.text()).toContain('Entrar com usuário local')
+      expect(renderGoogleButton).not.toHaveBeenCalled()
+    })
   })
 
   it('/demo na instância de demonstração lista os perfis fictícios', async () => {
