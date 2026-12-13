@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Tenancy\TenantDB;
 use App\Tenancy\TenantTables;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -86,8 +87,8 @@ class TenantUniqueKeysTest extends TestCase
     public function test_the_default_tenant_keeps_the_old_uniqueness_for_insert_or_ignore(): void
     {
         // código antigo (sem tenant_id) cai no tenant legado: o ON CONFLICT DO NOTHING continua deduplicando
-        DB::table('sequence_counter')->insertOrIgnore(['sequence_key' => 'x', 'year' => 2026, 'value' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('sequence_counter')->insertOrIgnore(['sequence_key' => 'x', 'year' => 2026, 'value' => 9, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sequence_counter')->insertOrIgnore(TenantDB::stamp(['sequence_key' => 'x', 'year' => 2026, 'value' => 1, 'created_at' => now(), 'updated_at' => now()]));
+        DB::table('sequence_counter')->insertOrIgnore(TenantDB::stamp(['sequence_key' => 'x', 'year' => 2026, 'value' => 9, 'created_at' => now(), 'updated_at' => now()]));
 
         $this->assertSame(1, DB::table('sequence_counter')->where('sequence_key', 'x')->count());
         $this->assertSame(1, (int) DB::table('sequence_counter')->where('sequence_key', 'x')->value('value'));

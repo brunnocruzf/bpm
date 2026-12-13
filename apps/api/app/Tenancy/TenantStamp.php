@@ -13,8 +13,6 @@ use Throwable;
  */
 final class TenantStamp
 {
-    private bool $resolved = false;
-
     private ?string $legacyId = null;
 
     public function id(): ?string
@@ -22,18 +20,29 @@ final class TenantStamp
         if (TenancyConfig::fromConfig()->enabled) {
             return app(TenantContext::class)->id();
         }
-        if (! $this->resolved) {
-            $this->resolved = true;
-            try {
-                $slug = strtolower(trim((string) config('bpm.organization.key')));
-                $this->legacyId = $slug !== '' && Schema::hasTable('tenant')
-                    ? Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->value('id')
-                    : null;
-            } catch (Throwable) {
-                $this->legacyId = null;
-            }
+        if ($this->legacyId === null) {
+            $this->legacyId = $this->lookup();
         }
 
         return $this->legacyId;
+    }
+
+    /**
+     * Desligada a multiempresa há um tenant só: o da chave da organização ou, se a chave não bate com nenhum (organização renomeada,
+     * banco restaurado), o tenant ativo mais antigo. Resultado nulo não é guardado: a próxima gravação tenta de novo.
+     */
+    private function lookup(): ?string
+    {
+        try {
+            if (! Schema::hasTable('tenant')) {
+                return null;
+            }
+            $slug = strtolower(trim((string) config('bpm.organization.key')));
+            $id = $slug !== '' ? Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->value('id') : null;
+
+            return $id ?? Tenant::query()->where('status', '!=', Tenant::STATUS_ARCHIVED)->orderBy('created_at')->orderBy('id')->value('id');
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

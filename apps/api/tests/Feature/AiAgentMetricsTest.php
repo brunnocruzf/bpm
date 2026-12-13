@@ -10,6 +10,7 @@ use App\Models\AiConversation;
 use App\Models\DefinitionVersionEvent;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
+use App\Tenancy\TenantDB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -287,8 +288,8 @@ class AiAgentMetricsTest extends TestCase
     public function test_the_accumulation_is_kept_for_400_days_and_then_pruned(): void
     {
         DB::table('ai_usage_daily')->insert([
-            ['day' => now()->subDays(401)->toDateString(), 'provider' => 'mock', 'model' => 'mock', 'prompt_version' => 'x', 'requests' => 3],
-            ['day' => now()->subDays(399)->toDateString(), 'provider' => 'mock', 'model' => 'mock', 'prompt_version' => 'x', 'requests' => 2],
+            TenantDB::stamp(['day' => now()->subDays(401)->toDateString(), 'provider' => 'mock', 'model' => 'mock', 'prompt_version' => 'x', 'requests' => 3]),
+            TenantDB::stamp(['day' => now()->subDays(399)->toDateString(), 'provider' => 'mock', 'model' => 'mock', 'prompt_version' => 'x', 'requests' => 2]),
         ]);
         app(AiAgentService::class)->purge();
         $this->assertSame([2], DB::table('ai_usage_daily')->pluck('requests')->map(fn ($n) => (int) $n)->all());
