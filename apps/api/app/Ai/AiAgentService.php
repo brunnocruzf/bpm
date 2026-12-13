@@ -21,6 +21,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\AiAgentSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantCache;
 use App\Tenancy\TenantDB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -754,7 +755,7 @@ class AiAgentService
         $provider = $this->providers->make($config, $reserve);
         $fellBack = false;
         if ((string) config('bpm.ai.tool_mode', 'auto') === 'auto' && $provider->supportsTools($prompt)) {
-            $remembered = 'bpm:ai:tools-off:'.md5((string) ($config['provider'] ?? '').'|'.(string) ($config['model'] ?? ''));
+            $remembered = TenantCache::prefix().'bpm:ai:tools-off:'.md5((string) ($config['provider'] ?? '').'|'.(string) ($config['model'] ?? ''));
             if (Cache::has($remembered)) {
                 $fellBack = true;
             } else {

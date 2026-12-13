@@ -5,6 +5,7 @@ namespace App\Storage;
 use App\Models\StorageTarget;
 use App\Settings\SecretStore;
 use App\Storage\Azure\AzureBlobException;
+use App\Tenancy\TenantCache;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -25,13 +26,13 @@ class AttachmentStorage
 
     public static function forget(): void
     {
-        Cache::forget(self::CACHE_KEY);
+        Cache::forget(TenantCache::prefix().self::CACHE_KEY);
     }
 
     /** Disco para novos anexos. */
     public function currentDisk(): string
     {
-        $active = Cache::remember(self::CACHE_KEY, 30, fn () => (string) StorageTarget::where('status', StorageTarget::ACTIVE)->value('disk'));
+        $active = Cache::remember(TenantCache::prefix().self::CACHE_KEY, 30, fn () => (string) StorageTarget::where('status', StorageTarget::ACTIVE)->value('disk'));
 
         return $active !== '' ? $active : (string) config('bpm.attachments.disk');
     }

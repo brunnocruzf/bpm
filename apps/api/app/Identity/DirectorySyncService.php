@@ -22,6 +22,7 @@ use App\Settings\Types\DirectorySyncSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -205,7 +206,7 @@ class DirectorySyncService
         if (! $run || $run->status !== DirectorySyncRun::QUEUED) {
             return;
         }
-        $lock = Cache::lock(self::LOCK, 3600);
+        $lock = Cache::lock(TenantCache::prefix().self::LOCK, 3600);
         if (! $lock->get()) {
             $run->update(['status' => DirectorySyncRun::FAILED, 'error_code' => 'concurrent_run', 'error_message' => 'Outra sincronização está em andamento.', 'finished_at' => now()]);
 

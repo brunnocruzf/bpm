@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Runtime\VirusScanner;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -73,7 +74,7 @@ class DocAssetService
         $isPng = $info[2] === IMAGETYPE_PNG;
         $bytes = $this->reencode((string) file_get_contents($path), $isPng);
         $disk = (string) config('bpm.attachments.disk');
-        $key = 'docs/assets/'.Str::uuid().($isPng ? '.png' : '.jpg');
+        $key = TenantStorage::prefix().'docs/assets/'.Str::uuid().($isPng ? '.png' : '.jpg');
         Storage::disk($disk)->put($key, $bytes);
 
         return DocAsset::create([
@@ -103,6 +104,6 @@ class DocAssetService
 
     public function contents(DocAsset $asset): ?string
     {
-        return Storage::disk($asset->disk)->get($asset->object_key);
+        return Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key));
     }
 }
