@@ -2,7 +2,7 @@ import Pusher from 'pusher-js'
 import { api } from '@/api/http'
 
 /** Como o servidor manda o navegador abrir o WebSocket (campo `realtime` de GET /me). */
-export interface RealtimeConfig { key: string; path: string }
+export interface RealtimeConfig { key: string; path: string; channel?: string }
 
 export type RealtimeState = 'connecting' | 'connected' | 'disconnected'
 
@@ -51,7 +51,7 @@ export function connectUserChannel(config: RealtimeConfig, userId: string, handl
   // depois de close() nada mais chega a quem usa (o disconnect() também dispara um state_change)
   let closed = false
   pusher.connection.bind('state_change', ({ current }: { current: string }) => { if (!closed) handlers.onState(STATES[current] ?? 'disconnected') })
-  const channel = pusher.subscribe(`private-users.${userId}`)
+  const channel = pusher.subscribe(`private-${config.channel ?? `users.${userId}`}`)
   for (const event of USER_EVENTS) channel.bind(event, (data: { id?: string }) => { if (!closed) handlers.onEvent(event, data ?? {}) })
   handlers.onState(STATES[pusher.connection.state] ?? 'disconnected')
 

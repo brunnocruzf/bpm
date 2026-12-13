@@ -8,6 +8,7 @@ use App\Flow\PublishService;
 use App\Forms\FormioBuilder as F;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion as S;
+use App\Models\Tenant;
 use App\Models\UserNotification;
 use App\Realtime\Credentials;
 use Illuminate\Broadcasting\BroadcastEvent;
@@ -121,13 +122,30 @@ class RealtimeNotificationTest extends TestCase
         $this->postJson('/api/v1/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-users.'.$this->dev('sup')->id])->assertUnauthorized();
     }
 
+    public function test_with_multi_tenancy_the_channel_carries_the_tenant_and_the_old_name_stops_working(): void
+    {
+        $this->enableRealtime();
+        $tenant = Tenant::query()->whereRaw('lower(slug) = ?', [strtolower((string) config('bpm.organization.key'))])->firstOrFail();
+        $tenant->domains()->create(['hostname' => 'localhost', 'status' => 'active', 'is_primary' => true]);
+        $other = Tenant::create(['slug' => 'outro', 'name' => 'Outro', 'status' => 'active']);
+        $id = $this->dev('sup')->id;
+        config(['bpm.tenancy.enabled' => 'true']);
+        $auth = fn (string $channel) => $this->as('sup')->postJson('/api/v1/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel]);
+
+        $this->assertSame("tenants.{$tenant->id}.users.{$id}", $this->as('sup')->getJson('/api/v1/me')->assertOk()->json('realtime.channel'));
+        $auth("private-tenants.{$tenant->id}.users.{$id}")->assertOk();
+        $auth("private-users.{$id}")->assertForbidden();
+        $auth("private-tenants.{$other->id}.users.{$id}")->assertForbidden();
+    }
+
     public function test_me_tells_the_browser_where_to_connect_only_when_realtime_is_on(): void
     {
         $this->as('sup')->getJson('/api/v1/me')->assertOk()->assertJsonPath('realtime', null);
 
         $this->enableRealtime();
         $me = $this->as('sup')->getJson('/api/v1/me')->assertOk();
-        $this->assertSame(['key' => config('broadcasting.connections.reverb.key'), 'path' => '/ws'], $me->json('realtime'));
+        // channel: nome do canal privado a assinar (users.{id} com a multiempresa desligada)
+        $this->assertSame(['key' => config('broadcasting.connections.reverb.key'), 'path' => '/ws', 'channel' => 'users.'.$me->json('id')], $me->json('realtime'));
         $this->assertStringNotContainsString((string) config('broadcasting.connections.reverb.secret'), json_encode($me->json()), 'o segredo nunca vai ao navegador');
     }
 
