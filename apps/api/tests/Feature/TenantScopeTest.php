@@ -80,9 +80,12 @@ class TenantScopeTest extends TestCase
         $forged->save();
     }
 
-    public function test_stamp_adds_the_tenant_only_when_enabled_and_never_accepts_another_one(): void
+    public function test_stamp_always_writes_the_tenant_and_never_accepts_another_one_when_enabled(): void
     {
-        $this->assertSame(['k' => 1], TenantDB::stamp(['k' => 1]));
+        // desligada: o tenant legado da instância (o código não depende mais do DEFAULT do banco)
+        $legacy = Tenant::query()->whereRaw('lower(slug) = ?', [strtolower((string) config('bpm.organization.key'))])->firstOrFail();
+        $this->assertSame(['k' => 1, 'tenant_id' => $legacy->id], TenantDB::stamp(['k' => 1]));
+        $this->assertSame(['k' => 1, 'tenant_id' => 'ja-definido'], TenantDB::stamp(['k' => 1, 'tenant_id' => 'ja-definido']));
 
         $this->enable($this->a);
         $this->assertSame(['k' => 1, 'tenant_id' => $this->a->id], TenantDB::stamp(['k' => 1]));

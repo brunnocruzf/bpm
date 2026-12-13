@@ -16,6 +16,7 @@ use App\Storage\Azure\AzureBlobClient;
 use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyQueue;
 use App\Tenancy\TenantContext;
+use App\Tenancy\TenantStamp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(HostResolver::class);
         // contexto de tenant imutável por requisição/job (roadmap multi-tenant)
         $this->app->scoped(TenantContext::class);
+        $this->app->scoped(TenantStamp::class);
     }
 
     public function boot(): void

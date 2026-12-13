@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Schema;
 class TenancyCommand extends Command
 {
     protected $signature = 'bpm:tenancy
-        {action=status : status | bootstrap | reconcile | flowable-redeploy}
+        {action=status : status | bootstrap | reconcile | flowable-redeploy | verify-fks}
         {--host= : Domínio primário do tenant legado (bootstrap)}
         {--apply : flowable-redeploy: executa de verdade (sem isto só mostra o plano)}';
 
@@ -38,6 +38,7 @@ class TenancyCommand extends Command
             'status' => $this->status(),
             'bootstrap' => AuditContext::as(self::ACTOR, fn () => $this->bootstrap()),
             'reconcile' => $this->reconcile(),
+            'verify-fks' => $this->verifyForeignKeys(),
             'flowable-redeploy' => AuditContext::as(self::ACTOR, fn () => $this->flowableRedeploy()),
             default => $this->invalidAction(),
         };
@@ -162,6 +163,35 @@ class TenancyCommand extends Command
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
 
+    /** Guarda estrutural (PostgreSQL): toda FK simples entre tabelas de tenant precisa de uma FK composta (tenant_id, coluna) gêmea. */
+    private function verifyForeignKeys(): int
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->line('Verificação das FKs compostas só no PostgreSQL (o SQLite não adiciona FK por ALTER).');
+
+            return self::SUCCESS;
+        }
+        $global = "'".implode("','", TenantTables::GLOBAL)."'";
+        $missing = DB::select("
+            select c.conrelid::regclass::text as child, ca.attname as col, c.confrelid::regclass::text as parent
+            from pg_constraint c
+            join pg_attribute ca on ca.attrelid = c.conrelid and ca.attnum = c.conkey[1]
+            join pg_attribute pa on pa.attrelid = c.confrelid and pa.attnum = c.confkey[1]
+            where c.contype = 'f' and array_length(c.conkey, 1) = 1 and pa.attname = 'id' and c.connamespace = current_schema()::regnamespace
+              and c.conrelid::regclass::text not in ({$global}) and c.confrelid::regclass::text not in ({$global})
+              and not exists (
+                select 1 from pg_constraint t where t.contype = 'f' and t.conrelid = c.conrelid and t.confrelid = c.confrelid
+                  and array_length(t.conkey, 1) = 2 and t.conkey[2] = c.conkey[1]
+              )
+        ");
+        foreach ($missing as $row) {
+            $this->warn("{$row->child}.{$row->col} → {$row->parent}: sem FK composta (tenant_id, {$row->col})");
+        }
+        $this->line(count($missing).' relação(ões) sem FK composta.');
+
+        return $missing === [] ? self::SUCCESS : self::FAILURE;
+    }
+
     private function yesNo(bool $value, string $yes, string $no): string
     {
         return $value ? $yes : $no;
@@ -169,7 +199,7 @@ class TenancyCommand extends Command
 
     private function invalidAction(): int
     {
-        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy.');
+        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy | verify-fks.');
 
         return self::INVALID;
     }
