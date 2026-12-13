@@ -2,6 +2,7 @@
 
 namespace App\Tenancy;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
@@ -29,5 +30,18 @@ trait BelongsToTenant
                 $model->setAttribute('tenant_id', $tenantId);
             }
         });
+    }
+
+    /**
+     * Rede de segurança que não depende de eventos do Eloquent (Event::fake(), Model::withoutEvents): o tenant é gravado aqui também.
+     * Ligada a multiempresa sem contexto falha, e desligada grava o tenant legado.
+     */
+    protected function performInsert(Builder $query)
+    {
+        if ($this->getAttribute('tenant_id') === null && ($tenantId = app(TenantStamp::class)->id()) !== null) {
+            $this->setAttribute('tenant_id', $tenantId);
+        }
+
+        return parent::performInsert($query);
     }
 }

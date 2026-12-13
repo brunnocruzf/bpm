@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Tenancy\TenantDB;
 use App\Tenancy\TenantTables;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class TenantTablesTest extends TestCase
     {
         $legacy = Tenant::query()->whereRaw('lower(slug) = ?', [strtolower((string) config('bpm.organization.key'))])->firstOrFail();
 
-        DB::table('sequence_counter')->insert(['sequence_key' => 'teste.tenant', 'year' => 2026, 'value' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sequence_counter')->insert(TenantDB::stamp(['sequence_key' => 'teste.tenant', 'year' => 2026, 'value' => 1, 'created_at' => now(), 'updated_at' => now()]));
 
         $this->assertSame($legacy->id, DB::table('sequence_counter')->where('sequence_key', 'teste.tenant')->value('tenant_id'));
         $this->artisan('bpm:tenancy', ['action' => 'reconcile'])->assertSuccessful();

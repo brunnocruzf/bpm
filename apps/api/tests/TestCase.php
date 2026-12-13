@@ -16,6 +16,7 @@ use App\Models\ReportJob;
 use App\Models\User;
 use App\Notifications\NotificationSender;
 use App\Reports\ReportService;
+use App\Tenancy\TenantDB;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DevUserSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -28,7 +29,7 @@ abstract class TestCase extends BaseTestCase
     protected function seedIdentity(): void
     {
         foreach (DatabaseSeeder::GROUPS as $key => [$name, $description]) {
-            DB::table('bpm_groups')->insert(['id' => (string) Str::uuid(), 'key' => $key, 'name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('bpm_groups')->insert(TenantDB::stamp(['id' => (string) Str::uuid(), 'key' => $key, 'name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local', 'created_at' => now(), 'updated_at' => now()]));
         }
         $this->seed(DevUserSeeder::class);
     }
