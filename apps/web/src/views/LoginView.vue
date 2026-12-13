@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Tela de acesso (protótipo .github/copilot/references/login). Em /login só há o login corporativo Microsoft Entra ID
- * e a conta local. O visitante (ambiente de demonstração, usuários fictícios) fica em /demo e o SuperAdmin (usuário e
+ * Tela de acesso (protótipo .github/copilot/references/login). Em /login só há o login corporativo do provedor da
+ * organização (Microsoft Entra ID ou Google Workspace, escolhido em Configurações → Autenticação; ADR-0039) e a conta
+ * local. Sem provedor configurado a tela não mostra o nome de nenhum: explica e deixa a conta local. O visitante (ambiente de demonstração, usuários fictícios) fica em /demo e o SuperAdmin (usuário e
  * senha, emergência) em /superadmin: endereços próprios, sem link nesta tela (ADR-0022). Quais métodos funcionam é
  * decisão do servidor (/public/auth-config); cores, logo e links vêm da identidade visual configurada.
  */
@@ -282,7 +283,7 @@ onMounted(async () => {
                 <span>{{ googleError || authState.entraError || 'Login Google indisponível.' }}</span>
               </p>
             </template>
-            <template v-else-if="authState.provider === 'entra'">
+            <template v-else-if="authState.provider === 'entra' && methods.entra">
               <button class="lg-ms-btn" type="button" :disabled="loading || !authState.entraReady" aria-describedby="lg-secure" @click="enterEntra">
                 <span class="lg-ms-mark" aria-hidden="true"><span /><span /><span /><span /></span>
                 <span>{{ loading ? 'Redirecionando para a Microsoft…' : 'Entrar com Microsoft' }}</span>
@@ -292,11 +293,16 @@ onMounted(async () => {
                 <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}</span>
               </p>
             </template>
-            <p v-else class="lg-unavailable" role="note">
+            <!-- nenhum provedor corporativo configurado e ativado: não mostra o nome de nenhum -->
+            <p v-else-if="authState.provider === 'none'" class="lg-unavailable" role="note">
               <i class="pi pi-info-circle" aria-hidden="true" />
               <span>Nenhum provedor corporativo está ativo neste ambiente. Use uma conta local.</span>
             </p>
-            <p id="lg-secure" class="lg-secure">
+            <p v-else class="lg-unavailable" role="note">
+              <i class="pi pi-info-circle" aria-hidden="true" />
+              <span>O login corporativo ainda não foi configurado neste ambiente. O administrador escolhe e ativa o provedor (Microsoft Entra ID ou Google Workspace) em Configurações → Autenticação. Enquanto isso, use uma conta local.</span>
+            </p>
+            <p v-if="authState.provider === 'google' || (authState.provider === 'entra' && methods.entra)" id="lg-secure" class="lg-secure">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M7 10V7a5 5 0 0 1 10 0v3M6.5 10h11A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M12 14v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
@@ -341,7 +347,7 @@ onMounted(async () => {
                 </ul>
               </div>
               <p v-if="!demoUsers.length && !error" class="lg-intro">Carregando perfis…</p>
-              <p class="lg-help">Tem uma conta neste ambiente? <RouterLink :to="{ name: 'login', query: keepQuery }">Entrar com Microsoft ou usuário local</RouterLink></p>
+              <p class="lg-help">Tem uma conta neste ambiente? <RouterLink :to="{ name: 'login', query: keepQuery }">Entrar com o login corporativo ou usuário local</RouterLink></p>
             </template>
             <!-- base oficial: a demonstração é outra instância (banco e anexos próprios); /demo leva até ela -->
             <template v-else-if="methods.demoUrl">

@@ -150,7 +150,7 @@ export const auth = {
     if (!hasEntraConfig(runtime)) {
       authState.entraError = authState.methods.entra
         ? 'Login Microsoft sem parâmetros do aplicativo (client ID/tenant). Ative a configuração em Configurações → Autenticação.'
-        : 'Login Microsoft ainda não configurado neste ambiente.'
+        : 'Login corporativo ainda não configurado neste ambiente.'
       return
     }
     try {
