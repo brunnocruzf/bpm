@@ -10,6 +10,7 @@ use App\Runtime\AttachmentService;
 use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
 use App\Support\Masker;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -74,7 +75,7 @@ class AttachmentController extends ApiController
         $this->assertScanAvailable($attachment);
         try {
             $disk = app(AttachmentStorage::class)->disk($attachment->disk);
-            $exists = $disk->exists($attachment->object_key);
+            $exists = $disk->exists(TenantStorage::guard($attachment->object_key));
         } catch (Throwable $e) {
             Log::warning('Anexo: armazenamento indisponível no download', ['disk' => $attachment->disk, 'reason' => Masker::error($e)]);
             abort(503, 'Armazenamento indisponível.');
@@ -85,7 +86,7 @@ class AttachmentController extends ApiController
             ? 'inline'
             : 'attachment';
 
-        return $disk->response($attachment->object_key, $attachment->original_name, [
+        return $disk->response(TenantStorage::guard($attachment->object_key), $attachment->original_name, [
             'Content-Type' => $attachment->content_type,
             'Content-Length' => (string) $attachment->size,
             'X-Content-Type-Options' => 'nosniff',

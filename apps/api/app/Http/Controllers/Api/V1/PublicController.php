@@ -10,6 +10,7 @@ use App\Models\BrandingAsset;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\BrandingSettings;
 use App\Support\ApiProblem;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -55,7 +56,7 @@ class PublicController extends Controller
         if (config('bpm.attachments.scan_policy', 'optional') !== 'optional' && $asset->av_status !== 'clean') {
             throw new ApiProblem(409, 'Anexo em verificação', 'O anexo está em verificação pelo antivírus. Tente novamente mais tarde.', 'attachment_scan_pending');
         }
-        $bytes = Storage::disk($asset->disk)->get($asset->object_key) ?? throw ApiProblem::notFound();
+        $bytes = Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key)) ?? throw ApiProblem::notFound();
 
         return response($bytes, 200, [
             'Content-Type' => $asset->content_type,

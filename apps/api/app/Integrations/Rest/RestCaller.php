@@ -6,6 +6,7 @@ use App\Integrations\IntegrationUnavailable;
 use App\Models\IntegrationConnection;
 use App\Models\IntegrationEndpoint;
 use App\Settings\SecretStore;
+use App\Tenancy\TenantCache;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -372,6 +373,6 @@ class RestCaller
 
     private function tokenKey(IntegrationConnection $c): string
     {
-        return 'bpm:integration-token:'.$c->id.':'.substr(sha1((string) $c->secret_ref.'|'.json_encode($c->auth_config).'|'.$c->base_url), 0, 16);
+        return TenantCache::prefix().'bpm:integration-token:'.$c->id.':'.substr(sha1((string) $c->secret_ref.'|'.json_encode($c->auth_config).'|'.$c->base_url), 0, 16);
     }
 }

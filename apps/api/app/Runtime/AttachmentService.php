@@ -10,6 +10,7 @@ use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Masker;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
@@ -72,7 +73,7 @@ class AttachmentService
 
         $storage = app(AttachmentStorage::class);
         $disk = $storage->currentDisk();
-        $objectKey = 'attachments/'.now()->format('Y/m').'/'.Str::uuid()->toString();
+        $objectKey = TenantStorage::prefix().'attachments/'.now()->format('Y/m').'/'.Str::uuid()->toString();
         try {
             if ($storage->disk($disk)->putFileAs(dirname($objectKey), $file, basename($objectKey)) === false) {
                 throw new \RuntimeException('putFileAs devolveu false');

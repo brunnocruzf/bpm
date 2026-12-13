@@ -5,6 +5,8 @@ namespace App\Auth;
 use App\Models\AppSetting;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\EntraAuthSettings;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -24,7 +26,12 @@ class EntraAuthConfig
     {
         $setting = $this->activeSetting();
 
-        return $setting ? self::fromSetting($setting->value, $setting->last_validation) : self::fromEnv();
+        if ($setting) {
+            return self::fromSetting($setting->value, $setting->last_validation);
+        }
+
+        // Sem configuração própria: só o tenant legado usa a do ambiente. Outro tenant fica sem Entra (login recusado), nunca no Entra da TMSA.
+        return LegacyTenant::isCurrent() ? self::fromEnv() : [...self::fromEnv(), 'tenant_id' => null, 'audiences' => [], 'allowed_tenants' => []];
     }
 
     public function source(): string
@@ -81,7 +88,7 @@ class EntraAuthConfig
     private function activeSetting(): ?AppSetting
     {
         try {
-            $data = Cache::remember(self::CACHE_KEY, 30, function () {
+            $data = Cache::remember(TenantCache::prefix().self::CACHE_KEY, 30, function () {
                 $setting = $this->settings->get(EntraAuthSettings::KEY);
 
                 return $setting->exists && $setting->activated_at && $setting->status === AppSetting::CONFIGURED
@@ -97,6 +104,6 @@ class EntraAuthConfig
 
     public static function forget(): void
     {
-        Cache::forget(self::CACHE_KEY);
+        Cache::forget(TenantCache::prefix().self::CACHE_KEY);
     }
 }

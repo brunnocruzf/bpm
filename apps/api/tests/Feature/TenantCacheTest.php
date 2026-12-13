@@ -50,6 +50,14 @@ class TenantCacheTest extends TestCase
                     }
                 }
             }
+            // chave não literal (constante, variável, método): ou leva o prefixo na própria chamada ou o arquivo monta a chave com ele
+            if (preg_match_all('/Cache::(?:remember|rememberForever|put|get|forget|has|add|lock|increment|decrement)\(\s*([^\'\s][^,)]*)/', $code, $m)) {
+                foreach ($m[1] as $arg) {
+                    if (! str_contains($arg, 'TenantCache::prefix()') && ! str_contains($code, 'TenantCache::prefix()')) {
+                        $offenders[] = basename($file->getPathname()).': '.trim($arg);
+                    }
+                }
+            }
         }
 
         $this->assertSame([], $offenders, 'Chave de cache sem TenantCache::prefix(): prefixe ou documente como chave da plataforma.');

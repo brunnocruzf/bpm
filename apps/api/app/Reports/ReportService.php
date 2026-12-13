@@ -19,6 +19,7 @@ use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -145,7 +146,7 @@ class ReportService
                 throw new ReportRenderException('render_timeout', 'Tempo máximo de geração excedido.', true);
             }
             $disk = (string) config('bpm.reports.disk');
-            $key = 'reports/'.now()->format('Y/m').'/'.$job->id.'.'.$artifact->extension;
+            $key = TenantStorage::prefix().'reports/'.now()->format('Y/m').'/'.$job->id.'.'.$artifact->extension;
             Storage::disk($disk)->put($key, $artifact->bytes);
             $hours = ! empty($job->parameters['scheduledReport'])
                 ? (int) config('bpm.reports.scheduled_artifact_hours', 7 * 24)
@@ -206,7 +207,7 @@ class ReportService
         $logo = null;
         if ($id = $b['logos']['main'] ?? null) {
             $asset = BrandingAsset::find($id);
-            $logo = $asset ? Storage::disk($asset->disk)->get($asset->object_key) : null;
+            $logo = $asset ? Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key)) : null;
         }
         $tz = (string) config('bpm.sequences.timezone');
 

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserPhoto;
 use App\Support\Masker;
 use App\Tenancy\TenantCache;
+use App\Tenancy\TenantStorage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -220,7 +221,7 @@ class UserPhotoService
             return null;
         }
         try {
-            $bytes = Storage::disk($photo->disk)->get($photo->object_key);
+            $bytes = Storage::disk($photo->disk)->get(TenantStorage::guard($photo->object_key));
         } catch (Throwable $e) {
             // disco S3 configurado com "throw" => true: falta do objeto vira exceção, não null; trata como "sem foto"
             Log::notice('Foto: objeto ausente/ilegível no storage', ['reason' => Masker::error($e)]);
@@ -251,7 +252,7 @@ class UserPhotoService
     {
         if ($row->disk && $row->object_key) {
             try {
-                Storage::disk($row->disk)->delete($row->object_key);
+                Storage::disk($row->disk)->delete(TenantStorage::guard($row->object_key));
             } catch (Throwable $e) {
                 Log::notice('Foto: não foi possível apagar o objeto antigo', ['reason' => Masker::error($e)]);
             }
@@ -261,7 +262,7 @@ class UserPhotoService
     private function store(UserPhoto $row, User $user, string $webp, string $etag): void
     {
         $disk = (string) (config('bpm.directory.photos.disk') ?: config('bpm.attachments.disk'));
-        $key = 'user-photos/'.$user->id.'/'.Str::uuid().'.webp';
+        $key = TenantStorage::prefix().'user-photos/'.$user->id.'/'.Str::uuid().'.webp';
         Storage::disk($disk)->put($key, $webp);
         $size = (int) config('bpm.directory.photos.size', 128);
         $old = $row->replicate();

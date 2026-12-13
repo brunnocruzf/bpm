@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Runtime\VirusScanner;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -84,7 +85,7 @@ class BrandingAssetService
         $bytes = $this->reencode((string) file_get_contents($file->getRealPath()), $info[2]);
         $type = $info[2] === IMAGETYPE_WEBP && function_exists('imagewebp') ? 'image/webp' : 'image/png';
         $disk = (string) config('bpm.attachments.disk');
-        $key = 'branding/'.$kind.'/'.Str::uuid().($type === 'image/webp' ? '.webp' : '.png');
+        $key = TenantStorage::prefix().'branding/'.$kind.'/'.Str::uuid().($type === 'image/webp' ? '.webp' : '.png');
         Storage::disk($disk)->put($key, $bytes);
 
         $asset = BrandingAsset::create([
@@ -132,7 +133,7 @@ class BrandingAssetService
             imagedestroy($f['image']);
         }
         $disk = (string) config('bpm.attachments.disk');
-        $key = 'branding/favicon/'.Str::uuid().'.ico';
+        $key = TenantStorage::prefix().'branding/favicon/'.Str::uuid().'.ico';
         Storage::disk($disk)->put($key, $bytes);
         $asset = BrandingAsset::create([
             'kind' => 'favicon', 'disk' => $disk, 'object_key' => $key, 'content_type' => 'image/x-icon', 'size' => strlen($bytes),
@@ -145,7 +146,7 @@ class BrandingAssetService
 
     public function contents(BrandingAsset $asset): ?string
     {
-        return Storage::disk($asset->disk)->get($asset->object_key);
+        return Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key));
     }
 
     private function reencode(string $bytes, int $type): string

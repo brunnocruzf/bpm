@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Branding\Contrast;
 use App\Models\BrandingAsset;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -157,7 +158,7 @@ final class EmailLayoutRenderer
         $type = strtolower((string) $asset->content_type);
         if ($embed && in_array($type, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
             try {
-                $bytes = Storage::disk($asset->disk)->get($asset->object_key);
+                $bytes = Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key));
             } catch (Throwable) {
                 $bytes = null;
             }
