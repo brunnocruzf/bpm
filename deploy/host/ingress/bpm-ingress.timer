@@ -1,0 +1,10 @@
+[Unit]
+Description=BPM ingress: procura pedidos de vhost/certificado a cada 20 s
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=20s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

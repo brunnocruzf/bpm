@@ -98,7 +98,7 @@ final class TenantAdmin
         $slug = $this->validSlug($data['slug']);
         $hostname = isset($data['hostname']) && trim((string) $data['hostname']) !== '' ? $this->validHostname((string) $data['hostname'], $slug) : null;
 
-        return DB::transaction(function () use ($name, $slug, $hostname) {
+        $created = DB::transaction(function () use ($name, $slug, $hostname) {
             $tenant = Tenant::create(['slug' => $slug, 'name' => $name, 'status' => Tenant::STATUS_PROVISIONING, 'strategy' => 'shared']);
             AuditLogger::record('tenant.created', 'tenant', $tenant->id, ['slug' => $slug, 'status' => $tenant->status], context: ['object_name' => $name]);
             if ($hostname !== null) {
@@ -107,6 +107,40 @@ final class TenantAdmin
 
             return $tenant->load('domains');
         });
+        if ($hostname !== null) {
+            $this->requestIngress($created, $hostname);
+        }
+
+        return $created;
+    }
+
+    /** Pede ao agente do servidor o vhost e o certificado do endereço; nunca derruba o cadastro se o pedido falhar. */
+    private function requestIngress(Tenant $tenant, string $hostname): void
+    {
+        try {
+            if (app(IngressProvisioner::class)->request($hostname)) {
+                AuditLogger::record('tenant.domain_changed', 'tenant', $tenant->id, ['hostname' => $hostname, 'change' => 'ingress_requested']);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Refaz o pedido (por exemplo depois de um erro do agente) e devolve o estado atual do endereço. */
+    public function provisionIngress(TenantDomain $domain): array
+    {
+        if (! app(IngressProvisioner::class)->enabled()) {
+            throw new ApiProblem(409, 'Ingress automático desligado', 'BPM_INGRESS_AUTO está desligado neste ambiente: crie o vhost e o certificado manualmente.', 'ingress_disabled');
+        }
+        if ($domain->status === TenantDomain::STATUS_RELEASED) {
+            throw new ApiProblem(409, 'Endereço liberado', 'Um endereço liberado não recebe vhost nem certificado.', 'domain_invalid_transition');
+        }
+        if (! app(IngressProvisioner::class)->request($domain->hostname)) {
+            throw new ApiProblem(409, 'Pedido não enviado', 'O endereço precisa ficar um nível abaixo do domínio base e a pasta de pedidos do servidor precisa estar montada.', 'ingress_unavailable');
+        }
+        $this->auditDomain($domain, 'ingress_requested');
+
+        return $this->dnsCheck($domain);
     }
 
     public function rename(Tenant $tenant, string $name): Tenant
@@ -159,7 +193,10 @@ final class TenantAdmin
         }
         $hostname = $this->validHostname($hostname, $tenant->slug);
 
-        return DB::transaction(fn () => $this->attachDomain($tenant, $hostname));
+        $domain = DB::transaction(fn () => $this->attachDomain($tenant, $hostname));
+        $this->requestIngress($tenant, $domain->hostname);
+
+        return $domain;
     }
 
     public function activateDomain(TenantDomain $domain, bool $force): TenantDomain
@@ -171,8 +208,14 @@ final class TenantAdmin
         if ($records === [] && ! $force) {
             throw new ApiProblem(422, 'O endereço ainda não resolve no DNS', 'Crie o registro no DNS e o certificado antes de ativar, ou confirme a ativação mesmo assim.', 'dns_not_resolving');
         }
+        $ingress = app(IngressProvisioner::class);
+        $httpsReady = ! $ingress->enabled() || $ingress->certificate($domain->hostname)['valid'];
+        if (! $httpsReady && ! $force) {
+            $ingress->request($domain->hostname);
+            throw new ApiProblem(422, 'O endereço ainda não tem HTTPS', 'O vhost e o certificado deste endereço ainda não estão prontos (o pedido foi enviado ao servidor). Aguarde e use Verificar DNS, ou confirme a ativação mesmo assim.', 'ingress_not_ready');
+        }
         $domain->update(['status' => TenantDomain::STATUS_ACTIVE, 'verified_at' => now()]);
-        $this->auditDomain($domain, 'activated', ['dnsRecords' => $records, 'forced' => $force && $records === []]);
+        $this->auditDomain($domain, 'activated', ['dnsRecords' => $records, 'forced' => $force && ($records === [] || ! $httpsReady)]);
 
         return $domain->refresh();
     }
@@ -219,12 +262,13 @@ final class TenantAdmin
         return $domain->refresh();
     }
 
-    /** @return array{hostname: string, records: list<string>, resolves: bool} */
+    /** @return array{hostname: string, records: list<string>, resolves: bool, ingress: array<string, mixed>} */
     public function dnsCheck(TenantDomain $domain): array
     {
         $records = $this->dnsRecords($domain->hostname);
 
-        return ['hostname' => $domain->hostname, 'records' => $records, 'resolves' => $records !== []];
+        // validar o endereço também confere o HTTPS: sem certificado válido o vhost/certificado é pedido ao agente do servidor
+        return ['hostname' => $domain->hostname, 'records' => $records, 'resolves' => $records !== [], 'ingress' => app(IngressProvisioner::class)->inspect($domain->hostname)];
     }
 
     // ---- provedores de identidade (tenants do Entra) ----

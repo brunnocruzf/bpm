@@ -2512,7 +2512,7 @@ paths:
   /platform/tenants/{id}/domains/{domainId}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
     patch:
-      summary: "activate (aguardando/suspenso→ativo; 422 dns_not_resolving se o nome não resolve, salvo force=true), suspend (ativo→suspenso) ou make_primary (só ativo) (platform.tenants.manage)"
+      summary: "activate (aguardando/suspenso→ativo; 422 dns_not_resolving se o nome não resolve e 422 ingress_not_ready se o HTTPS ainda não é válido (com BPM_INGRESS_AUTO), salvo force=true), suspend (ativo→suspenso) ou make_primary (só ativo) (platform.tenants.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [activate, suspend, make_primary] }, force: { type: boolean } } } } } }
       responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /platform/tenants/{id}/domains/{domainId}/release:
@@ -2520,7 +2520,10 @@ paths:
     post: { summary: "Libera o endereço (a linha não é apagada; quarentena de 30 dias). 409 domain_last_active: um tenant ativo não perde o último endereço ativo (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /platform/tenants/{id}/domains/{domainId}/dns:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
-    get: { summary: "Verifica o DNS do endereço: {hostname, records[], resolves}. Só consulta DNS; não altera nada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    get: { summary: "Verifica o DNS e o HTTPS do endereço: {hostname, records[], resolves, ingress{enabled,state none|queued|working|ok|error,message,certificate{valid,expiresAt,error}}}. Com BPM_INGRESS_AUTO, se não há HTTPS válido nem pedido, já pede o vhost e o certificado ao agente do servidor (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/domains/{domainId}/ingress:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Refaz o pedido de vhost do Apache + certificado para o endereço (o agente do servidor cria; ver deploy/host/ingress) e devolve o estado como em /dns. 409: ingress_disabled (BPM_INGRESS_AUTO desligado), ingress_unavailable (nome fora do padrão <cliente>.<domínio base> ou pasta de pedidos não montada) (platform.tenants.manage)", responses: { '202': { description: Accepted }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /platform/tenants/{id}/usage:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get: { summary: "Painel de uso do tenant: usuários, fluxos, solicitações, anexos (bytes), relatórios 24 h e última atividade auditada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }

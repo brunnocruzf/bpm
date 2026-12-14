@@ -1,0 +1,8 @@
+[Unit]
+Description=BPM ingress: vhost e certificado dos clientes novos
+After=apache2.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bpm-ingress-agent.sh
+Nice=10

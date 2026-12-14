@@ -17,7 +17,8 @@ interface Usage { users: number; activeUsers: number; flows: number; instances: 
 interface SupportItem { id: string; tenantId: string; tenantName: string | null; tenantSlug: string | null; justification: string; minutes: number; status: string; decidedByName: string | null; startsAt: string | null; expiresAt: string | null; uses: number; createdAt: string | null }
 interface ExportItem { id: string; profile: string; status: string; bytes: number | null; rows: number | null; blobs: number | null; sha256: string | null; verifiedAt: string | null; error: string | null; requestedByName: string | null; createdAt: string | null; finishedAt: string | null }
 interface PurgeItem { id: string; status: string; requestedByName: string | null; approvedByName: string | null; approvedAt: string | null; executedAt: string | null; rowsDeleted: number | null; createdAt: string | null }
-interface DnsCheck { hostname: string; records: string[]; resolves: boolean }
+interface Ingress { enabled: boolean; state?: 'none' | 'queued' | 'working' | 'ok' | 'error'; message?: string | null; certificate?: { valid: boolean; expiresAt: string | null; error: string | null } }
+interface DnsCheck { hostname: string; records: string[]; resolves: boolean; ingress?: Ingress }
 
 const notify = useNotify()
 const tenants = ref<Tenant[]>([])
@@ -158,6 +159,20 @@ const addDomain = () => run('Domínio cadastrado. Ele fica aguardando até ser a
 })
 const domainAction = (d: Domain, action: 'suspend' | 'make_primary', label: string) =>
   run(label, () => api(`/platform/tenants/${managing.value!.id}/domains/${d.id}`, { method: 'PATCH', body: { action } }))
+async function provisionIngress(d: Domain) {
+  busy.value = true
+  try {
+    const res = await api<{ data: DnsCheck }>(`/platform/tenants/${managing.value!.id}/domains/${d.id}/ingress`, { method: 'POST' })
+    dns.value = { ...dns.value, [d.id]: res.data }
+    notify.success('Pedido enviado ao servidor. O vhost e o certificado ficam prontos em instantes.')
+    setTimeout(() => { if (managing.value) void checkDns(d, 1) }, 5000)
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    busy.value = false
+  }
+}
+const INGRESS_LABEL: Record<string, string> = { none: 'HTTPS ainda não verificado', queued: 'Pedido na fila do servidor…', working: 'Criando o vhost e o certificado…', ok: 'HTTPS válido', error: 'Falha ao criar o HTTPS' }
 async function activateDomain(d: Domain, force = false) {
   busy.value = true
   try {
@@ -165,7 +180,9 @@ async function activateDomain(d: Domain, force = false) {
     notify.success('Endereço ativado.')
     await load()
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'dns_not_resolving') {
+    if (e instanceof ApiError && e.code === 'ingress_not_ready') {
+      ask('O endereço ainda não tem HTTPS', `O vhost e o certificado de “${d.hostname}” ainda não estão prontos (o pedido já foi enviado ao servidor; costuma levar menos de um minuto). Use “Verificar DNS e HTTPS” e ative quando aparecer pronto. Ativar agora só faz sentido se o HTTPS é resolvido por outro meio.`, () => activateDomain(d, true))
+    } else if (e instanceof ApiError && e.code === 'dns_not_resolving') {
       ask('O endereço ainda não resolve no DNS', `“${d.hostname}” não tem registro no DNS. Ativar mesmo assim só faz sentido se o nome é resolvido de outra forma (rede interna, arquivo hosts). Crie o registro e o certificado antes de usar o endereço.`, () => activateDomain(d, true))
     } else {
       notify.error(e)
@@ -177,11 +194,14 @@ async function activateDomain(d: Domain, force = false) {
 const releaseDomain = (d: Domain) => run('Domínio liberado.', () => api(`/platform/tenants/${managing.value!.id}/domains/${d.id}/release`, { method: 'POST' }))
 const setStatus = (status: TenantStatus, label: string) => run(label, () => api(`/platform/tenants/${managing.value!.id}/status`, { method: 'POST', body: { status } }))
 
-async function checkDns(d: Domain) {
+async function checkDns(d: Domain, polls = 0) {
   dns.value = { ...dns.value, [d.id]: 'checking' }
   try {
     const res = await api<{ data: DnsCheck }>(`/platform/tenants/${managing.value!.id}/domains/${d.id}/dns`)
     dns.value = { ...dns.value, [d.id]: res.data }
+    // enquanto o agente do servidor cria o vhost e o certificado, volta a conferir sozinho (até ~2 min)
+    const st = res.data.ingress?.state
+    if (polls < 24 && (st === 'queued' || st === 'working') && managing.value) setTimeout(() => { if (managing.value) void checkDns(d, polls + 1) }, 5000)
   } catch (e) {
     const { [d.id]: _gone, ...rest } = dns.value
     dns.value = rest
@@ -435,10 +455,14 @@ const hasActiveDomain = (t: Tenant) => t.domains.some((d) => d.status === 'activ
               <td class="tm-strong"><code>{{ d.hostname }}</code><span v-if="d.isPrimary" class="tm-pill brand" style="margin-left:6px">Principal</span><div v-if="d.verifiedAt" class="tm-flow-sub">Ativado em {{ fmtDateTime(d.verifiedAt) }}</div></td>
               <td><span class="tm-pill" :class="DOMAIN_STATUS[d.status].tone">{{ DOMAIN_STATUS[d.status].label }}</span></td>
               <td>
-                <button class="tm-btn" :disabled="busy || dns[d.id] === 'checking'" @click="checkDns(d)">{{ dns[d.id] === 'checking' ? 'Verificando…' : 'Verificar DNS' }}</button>
+                <button class="tm-btn" :disabled="busy || dns[d.id] === 'checking'" @click="checkDns(d)">{{ dns[d.id] === 'checking' ? 'Verificando…' : 'Verificar DNS e HTTPS' }}</button>
                 <div v-if="dns[d.id] && dns[d.id] !== 'checking'" class="tm-flow-sub" role="status">
                   <template v-if="(dns[d.id] as DnsCheck).resolves">Resolve para: {{ (dns[d.id] as DnsCheck).records.join(', ') }}</template>
                   <template v-else>Não resolve ainda. Crie o registro no DNS.</template>
+                </div>
+                <div v-if="dns[d.id] && dns[d.id] !== 'checking' && (dns[d.id] as DnsCheck).ingress?.enabled" class="tm-flow-sub" role="status" data-ingress>
+                  {{ INGRESS_LABEL[(dns[d.id] as DnsCheck).ingress!.state ?? 'none'] }}<template v-if="(dns[d.id] as DnsCheck).ingress!.certificate?.expiresAt"> · vence em {{ fmtDateTime((dns[d.id] as DnsCheck).ingress!.certificate!.expiresAt!) }}</template><template v-if="(dns[d.id] as DnsCheck).ingress!.state === 'error' && (dns[d.id] as DnsCheck).ingress!.message"> — {{ (dns[d.id] as DnsCheck).ingress!.message }}</template>
+                  <button v-if="(dns[d.id] as DnsCheck).ingress!.state !== 'ok' && (dns[d.id] as DnsCheck).ingress!.state !== 'queued' && (dns[d.id] as DnsCheck).ingress!.state !== 'working'" class="tm-btn" data-provision-ingress :disabled="busy" @click="provisionIngress(d)">Criar vhost e certificado</button>
                 </div>
               </td>
               <td class="tm-actions" style="justify-content:flex-end">
