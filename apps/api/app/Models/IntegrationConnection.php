@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -40,6 +41,7 @@ use Illuminate\Support\Carbon;
  */
 class IntegrationConnection extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     public const AUTH_TYPES = ['none', 'bearer_token', 'basic', 'api_key_header', 'login', 'oauth2_client_credentials'];

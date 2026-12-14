@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,11 +27,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $engine_created_at
  * @property Carbon|null $claimed_at
  * @property Carbon|null $completed_at
+ * @property Carbon|null $reminded_at
+ * @property Carbon|null $overdue_notified_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 class TaskProjection extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     public const OPEN = 'open';
@@ -43,6 +47,9 @@ class TaskProjection extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Devolvida a uma etapa anterior (M09): saiu do engine pelo MOVE, sem submissão. */
+    public const RETURNED = 'returned';
+
     public const ACTIVE = [self::OPEN, self::CLAIMED, self::COMPLETING];
 
     protected $table = 'task_projection';
@@ -50,6 +57,7 @@ class TaskProjection extends Model
     protected $fillable = [
         'process_instance_id', 'engine_task_id', 'stage_version_id', 'stage_key', 'name', 'candidate_group', 'assignee_id',
         'status', 'due_at', 'engine_created_at', 'claimed_at', 'completed_at', 'completed_by', 'row_version',
+        'approval_round_id', 'approval_position',
     ];
 
     protected function casts(): array
@@ -59,6 +67,8 @@ class TaskProjection extends Model
             'engine_created_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',
+            'reminded_at' => 'datetime',
+            'overdue_notified_at' => 'datetime',
             'row_version' => 'integer',
         ];
     }

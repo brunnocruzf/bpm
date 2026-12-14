@@ -20,6 +20,9 @@ class FakeGraph
     /** @var array<string, array<string,mixed>> */
     public array $users = [];
 
+    /** Entra object ID do manager por usuário. */
+    public array $managerAssignments = [];
+
     /** @var array<string, list<string>> membros por grupo */
     public array $members = [];
 
@@ -30,6 +33,9 @@ class FakeGraph
 
     /** @var array<string, list<array{status:int, body?:array, headers?:array}>> falhas por padrão de URL (FIFO) */
     public array $failures = [];
+
+    /** @var array<string, array{bytes:string, type?:string, etag:string, width?:int}> fotos por object ID */
+    public array $photos = [];
 
     /** @var list<string> */
     public array $requests = [];
@@ -106,7 +112,14 @@ class FakeGraph
 
                 return Http::response(['value' => $changes, '@odata.deltaLink' => $this->link('users', ['$deltatoken' => 'u-'.(++$this->round)])]);
             }
-            $all = array_values($this->users);
+            $all = array_map(function (array $user) {
+                $managerId = $this->managerAssignments[$user['id']] ?? null;
+                if ($managerId) {
+                    $user['manager@delta'] = [['@odata.type' => '#microsoft.graph.user', 'id' => $managerId]];
+                }
+
+                return $user;
+            }, array_values($this->users));
             $page = (int) ($q['$skiptoken'] ?? 0);
             $slice = array_slice($all, $page * 3, 3);
             if (($page + 1) * 3 < count($all)) {
@@ -115,8 +128,27 @@ class FakeGraph
 
             return Http::response(['value' => $slice, '@odata.deltaLink' => $this->link('users', ['$deltatoken' => 'u-'.$this->round])]);
         }
+        if (preg_match('#/users/([0-9a-f\-]{36})/photo(/\$value)?$#', $path, $mm)) {
+            $photo = $this->photos[$mm[1]] ?? null;
+            if (! $photo) {
+                return Http::response(['error' => ['code' => 'ImageNotFound']], 404);
+            }
+            if (! empty($mm[2])) {
+                return Http::response($photo['bytes'], 200, ['Content-Type' => $photo['type'] ?? 'image/jpeg']);
+            }
+
+            return Http::response(['@odata.mediaContentType' => $photo['type'] ?? 'image/jpeg', '@odata.mediaEtag' => $photo['etag'], 'id' => '240x240', 'width' => $photo['width'] ?? 240, 'height' => 240]);
+        }
         if (preg_match('#/users/([0-9a-f\-]{36})$#', $path, $mm)) {
-            return isset($this->users[$mm[1]]) ? Http::response($this->users[$mm[1]]) : Http::response(['error' => ['code' => 'Request_ResourceNotFound']], 404);
+            if (! isset($this->users[$mm[1]])) {
+                return Http::response(['error' => ['code' => 'Request_ResourceNotFound']], 404);
+            }
+            $user = $this->users[$mm[1]];
+            if ($managerId = ($this->managerAssignments[$mm[1]] ?? null)) {
+                $user['manager'] = ['id' => $managerId];
+            }
+
+            return Http::response($user);
         }
         if (preg_match('#/groups/([0-9a-f\-]{36})$#', $path, $mm)) {
             return Http::response(['id' => $mm[1], 'displayName' => 'Grupo']);

@@ -1,0 +1,163 @@
+{
+  "id": "remover-etapa-destino-do-prazo-recusado",
+  "title": "Remover a etapa que é destino da ação ao vencer o prazo quebra o fluxo",
+  "draft": {
+    "flow": {
+      "name": "Fluxo de remoção (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "pedido",
+        "name": "Pedido",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "descricao",
+            "label": "Descrição",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "config": {
+          "sla": {
+            "value": 2,
+            "unit": "days"
+          },
+          "reminders": null,
+          "operation": null,
+          "timer": null,
+          "onDue": "route",
+          "dueTargetKey": "escalada"
+        },
+        "deletable": true
+      },
+      {
+        "key": "revisao",
+        "name": "Revisão",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "escalada",
+        "name": "Escalada",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "motivo",
+            "label": "Motivo",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "pedido",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "pedido",
+        "to": "revisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "revisao",
+        "to": "escalada",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "escalada",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Tire a etapa Escalada.",
+  "cannedAnswer": {
+    "text": "Removo a Escalada.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "remove_stage",
+        "stage": "escalada"
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

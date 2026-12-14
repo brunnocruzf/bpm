@@ -15,6 +15,7 @@ const emit = defineEmits<{ changed: [] }>()
 const notify = useNotify()
 const items = ref<Connection[]>([])
 const allowedHosts = ref<string[]>([])
+const connectionHosts = ref(true)
 const editing = ref<Connection | null>(null)
 const creating = ref(false)
 const saving = ref(false)
@@ -34,9 +35,10 @@ const form = reactive(blank())
 
 async function load() {
   try {
-    const res = await api<{ data: Connection[]; allowedHosts: string[] }>('/admin/integrations/connections')
+    const res = await api<{ data: Connection[]; allowedHosts: string[]; connectionHosts: boolean }>('/admin/integrations/connections')
     items.value = res.data
     allowedHosts.value = res.allowedHosts
+    connectionHosts.value = res.connectionHosts
   } catch (e) {
     notify.error(e)
   }
@@ -118,6 +120,10 @@ const headerPreview = computed(() => {
     default: return '—'
   }
 })
+const POLICY_OK: Record<string, string> = {
+  platform: 'host declarado pela plataforma', connection: 'permitido (rede interna, liberada pela própria conexão)', public: 'permitido',
+}
+const policyText = (c: Connection) => (c.policy.ok ? POLICY_OK[c.policy.via ?? (c.hostDeclared ? 'platform' : 'public')] : c.policy.message)
 const testState = (c: Connection) => (!c.lastTest ? null : !c.lastTest.ok ? 'err' : c.lastTest.verified === false ? 'warn' : 'ok')
 onMounted(load)
 defineExpose({ load })
@@ -143,7 +149,7 @@ defineExpose({ load })
           <dl class="tm-kv">
             <dt>URL base</dt><dd><code>{{ c.baseUrl }}</code></dd>
             <dt>Autenticação</dt><dd>{{ AUTH_LABEL[c.authType] }}<template v-if="c.authType !== 'none'"> · credencial {{ c.credential.configured ? 'definida' : 'não definida' }}</template></dd>
-            <dt>Política de rede</dt><dd :class="c.policy.ok ? 'ok' : 'bad'">{{ c.policy.ok ? (c.hostDeclared ? 'host declarado pela plataforma' : 'permitido') : c.policy.message }}</dd>
+            <dt>Política de rede</dt><dd :class="c.policy.ok ? 'ok' : 'bad'">{{ policyText(c) }}</dd>
             <dt>OpenAPI</dt><dd>{{ c.openapiTitle ? `${c.openapiTitle} ${c.openapiVersion ?? ''}` : '—' }}<template v-if="c.openapiImportedAt"> · importado {{ fmtDateTime(c.openapiImportedAt) }}</template></dd>
             <dt>Endpoints</dt><dd>{{ c.enabledEndpointsCount }} habilitado(s) de {{ c.endpointsCount }}<span v-if="c.changedEndpoints" class="tm-pill amber" style="margin-left:6px">{{ c.changedEndpoints }} com contrato alterado</span></dd>
             <dt>Escritas</dt><dd>{{ c.allowWrites ? `liberadas (${c.writesApproval})` : 'bloqueadas (somente leitura)' }}</dd>
@@ -163,8 +169,14 @@ defineExpose({ load })
         </article>
       </div>
       <p class="tm-hint" style="margin-top:10px">
+        <template v-if="connectionHosts">
+          O host das URLs de cada conexão (base, OpenAPI e token) é liberado pela própria conexão, inclusive na rede interna (como <code>apidax.tmsa.ind.br</code>), se usar https e o nome completo.
+          Só com <code>BPM_INTEGRATION_ALLOWED_HOSTS</code>: http, IP digitado, nome sem domínio, <code>.internal</code>/<code>.local</code> e a rede do próprio servidor do BPM.
+        </template>
+        <template v-else>
+          Nesta instância o acesso de visitante está ligado (qualquer pessoa entra como administrador): a conexão não libera hosts da rede interna, que precisam estar em <code>BPM_INTEGRATION_ALLOWED_HOSTS</code>.
+        </template>
         Hosts declarados pela plataforma: <code>{{ allowedHosts.length ? allowedHosts.join(', ') : 'nenhum' }}</code>.
-        Hosts que resolvem para a rede interna (como <code>apidax.tmsa.ind.br</code>) e, em produção, todos os hosts precisam estar em <code>BPM_INTEGRATION_ALLOWED_HOSTS</code>.
       </p>
     </div>
   </section>

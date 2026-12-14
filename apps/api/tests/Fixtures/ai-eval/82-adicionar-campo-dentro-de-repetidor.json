@@ -1,0 +1,128 @@
+{
+  "id": "adicionar-campo-dentro-de-repetidor",
+  "title": "Acrescenta uma coluna a um repetidor existente",
+  "draft": {
+    "flow": {
+      "name": "Fluxo de remoção (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "pedido",
+        "name": "Pedido",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "itens",
+            "label": "Itens",
+            "type": "datagrid",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "item",
+            "label": "Item",
+            "type": "textfield",
+            "required": false,
+            "description": "",
+            "placeholder": "",
+            "parent": "itens"
+          },
+          {
+            "key": "qtd",
+            "label": "Quantidade",
+            "type": "number",
+            "required": false,
+            "description": "",
+            "placeholder": "",
+            "parent": "itens"
+          }
+        ],
+        "deletable": true
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "pedido",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "pedido",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Acrescente a coluna Preço unitário em reais na tabela de itens.",
+  "cannedAnswer": {
+    "text": "Acrescento a coluna Preço unitário.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "add_form_field",
+        "stage": "pedido",
+        "parent": "itens",
+        "field": {
+          "key": "preco_unitario",
+          "label": "Preço unitário",
+          "type": "currency",
+          "required": true
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "add_form_field",
+        "parent": "itens",
+        "min": 1
+      }
+    ]
+  }
+}

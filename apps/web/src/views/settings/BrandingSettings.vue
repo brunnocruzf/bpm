@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
-import { api, apiBlob, errorMessage } from '@/api/http'
+import { api, apiBlob, ApiError, errorMessage } from '@/api/http'
 import { checkBrandColors, isHex } from '@/composables/contrast'
 import { useNotify } from '@/composables/notify'
 import { useSetting } from '@/composables/useSetting'
@@ -21,6 +21,7 @@ const LABEL: Record<Slot, string> = { main: 'Logo principal', compact: 'Logo com
 
 const form = reactive({ appName: '', orgName: '', tagline: '', colors: { primary: '#086b77', secondary: '#075762', accent: '#2b6cb0' }, logos: { main: null as string | null, compact: null as string | null, favicon: null as string | null }, links: { support: '', privacy: '', help: '' } })
 const previews = reactive<Record<Slot, string | null>>({ main: null, compact: null, favicon: null })
+const assetStatus = reactive<Record<Slot, string | null>>({ main: null, compact: null, favicon: null })
 const uploading = ref<Slot | null>(null)
 const uploadError = ref('')
 
@@ -36,8 +37,14 @@ async function loadPreview(slot: Slot, id: string | null) {
   try {
     const { blob } = await apiBlob(`/admin/settings/branding/assets/${id}`)
     previews[slot] = URL.createObjectURL(blob)
-  } catch {
+    assetStatus[slot] = null
+  } catch (e) {
     previews[slot] = null
+    if (e instanceof ApiError && e.status === 409) {
+      assetStatus[slot] = 'pending'
+      return
+    }
+    uploadError.value = errorMessage(e)
   }
 }
 
@@ -67,10 +74,13 @@ async function upload(slot: Slot, ev: Event) {
     const fd = new FormData()
     fd.append('kind', KIND[slot])
     fd.append('file', file)
-    const res = await api<{ id: string }>('/admin/settings/branding/assets', { body: fd })
+    const res = await api<{ id: string; avStatus?: string }>('/admin/settings/branding/assets', { body: fd })
     form.logos[slot] = res.id
+    assetStatus[slot] = res.avStatus ?? null
     await loadPreview(slot, res.id)
-    notify.info('Imagem validada e recodificada. Clique em "Aplicar" para publicar.')
+    notify.info(assetStatus[slot] === 'pending'
+      ? 'Imagem recebida e em verificação pelo antivírus. A prévia ficará disponível após a verificação.'
+      : 'Imagem validada e recodificada. Clique em "Aplicar" para publicar.')
   } catch (e) {
     uploadError.value = errorMessage(e)
   } finally {
@@ -80,6 +90,7 @@ async function upload(slot: Slot, ev: Event) {
 
 function removeLogo(slot: Slot) {
   form.logos[slot] = null
+  assetStatus[slot] = null
   loadPreview(slot, null)
 }
 
@@ -93,7 +104,7 @@ async function apply() {
 function reset() {
   confirm.require({
     header: 'Restaurar tema padrão?',
-    message: 'Nome, cores e logos voltam ao padrão do BPM TMSA. A alteração é auditada.',
+    message: 'Nome, cores e logos voltam ao padrão. A alteração é auditada.',
     acceptLabel: 'Restaurar',
     rejectLabel: 'Cancelar',
     accept: async () => {
@@ -147,12 +158,13 @@ function reset() {
         <div class="logos">
           <div v-for="slot in (['main', 'compact', 'favicon'] as const)" :key="slot" class="logo-box">
             <div class="tm-strong" style="font-size:12px">{{ LABEL[slot] }}</div>
-            <div class="logo-preview"><img v-if="previews[slot]" :src="previews[slot]!" :alt="LABEL[slot]" /><span v-else class="tm-muted">Sem imagem</span></div>
+            <div class="logo-preview"><img v-if="previews[slot]" :src="previews[slot]!" :alt="LABEL[slot]" /><span v-else-if="assetStatus[slot] === 'pending'" class="tm-muted">Em verificação</span><span v-else class="tm-muted">Sem imagem</span></div>
             <div class="tm-actions">
               <label class="tm-btn small" :for="`up-${slot}`"><i class="pi pi-upload" aria-hidden="true" /> {{ uploading === slot ? 'Enviando...' : 'Enviar' }}</label>
               <input :id="`up-${slot}`" type="file" :accept="slot === 'favicon' ? 'image/png,image/webp,.ico,image/x-icon,image/vnd.microsoft.icon' : 'image/png,image/webp'" class="tm-sr-only" @change="(e) => upload(slot, e)" />
               <button v-if="form.logos[slot]" class="tm-btn small ghost" @click="removeLogo(slot)">Remover</button>
             </div>
+            <div v-if="assetStatus[slot] === 'pending'" class="tm-hint">O antivírus ainda não liberou a prévia.</div>
             <div class="tm-hint" v-if="setting?.value?.limits">Até {{ setting.value.limits[KIND[slot]].max_kb }} KB · {{ setting.value.limits[KIND[slot]].min_w }}–{{ setting.value.limits[KIND[slot]].max_w }} px</div>
           </div>
         </div>

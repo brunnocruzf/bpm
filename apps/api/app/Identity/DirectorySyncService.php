@@ -4,6 +4,7 @@ namespace App\Identity;
 
 use App\Audit\AuditContext;
 use App\Audit\AuditDiff;
+use App\Auth\AuthMethods;
 use App\Identity\Graph\GraphClient;
 use App\Identity\Graph\GraphException;
 use App\Identity\Graph\HttpGraphClient;
@@ -22,6 +23,7 @@ use App\Settings\Types\DirectorySyncSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -145,7 +147,7 @@ class DirectorySyncService
                 $stage = 'Leitura no Microsoft Graph';
                 $probeStart = microtime(true);
                 $graph = new EntraGraphDirectorySync($this->client($cfg));
-                $probe = $graph->probe($groupIds);
+                $probe = $graph->probe($groupIds, (bool) ($cfg['photos']['enabled'] ?? true));
                 $checks = [...$checks, ...$probe];
                 if (collect($probe)->every(fn ($c) => $c['ok'])) {
                     $checks[] = ['name' => 'Leituras de teste no diretório', 'ok' => true, 'code' => null, 'message' => null,
@@ -205,7 +207,7 @@ class DirectorySyncService
         if (! $run || $run->status !== DirectorySyncRun::QUEUED) {
             return;
         }
-        $lock = Cache::lock(self::LOCK, 3600);
+        $lock = Cache::lock(TenantCache::prefix().self::LOCK, 3600);
         if (! $lock->get()) {
             $run->update(['status' => DirectorySyncRun::FAILED, 'error_code' => 'concurrent_run', 'error_message' => 'Outra sincronização está em andamento.', 'finished_at' => now()]);
 
@@ -324,7 +326,7 @@ class DirectorySyncService
             if ($admin && $run->mode !== 'preview') {
                 $this->settings->recordValidation($this->type(), false, ['step' => 'sync', 'code' => $run->error_code, 'message' => $run->error_message], $admin);
             }
-            $this->notifier->adminAlert('directory:'.$run->id, '[BPM TMSA] Sincronização do diretório: '.$run->error_code, "A sincronização do diretório terminou com '{$run->status}' ({$run->error_code}): {$run->error_message}\n\nVerifique em Configurações → Entra ID — usuários e grupos.");
+            $this->notifier->adminAlert('directory:'.$run->id, '['.config('app.name').'] Sincronização do diretório: '.$run->error_code, "A sincronização do diretório terminou com '{$run->status}' ({$run->error_code}): {$run->error_message}\n\nVerifique em Configurações → Entra ID — usuários e grupos.");
         }
     }
 
@@ -508,7 +510,7 @@ class DirectorySyncService
 
         $affected = [];
         DB::transaction(function () use ($tenant, $selected, $adds, $removals, $memberSets, $removedGroups, $seenGroups, $full, &$affected, &$known) {
-            $groupIds = DirectoryGroup::where('tenant_id', $tenant)->when($selected !== null, fn ($q) => $q->whereIn('object_id', $selected))->pluck('id', 'object_id')->all();
+            $groupIds = DirectoryGroup::where('entra_tenant_id', $tenant)->when($selected !== null, fn ($q) => $q->whereIn('object_id', $selected))->pluck('id', 'object_id')->all();
             foreach ($adds as $goid => $members) {
                 foreach (array_keys($members) as $uoid) {
                     if (! isset($groupIds[$goid], $known[$uoid])) {
@@ -566,7 +568,7 @@ class DirectorySyncService
                 // todo o diretório: grupo importado que não veio na carga completa foi excluído no Entra
                 // (os vínculos dele já entram em $byAbsence e passam pela trava)
                 $absentGroups = $selected === null
-                    ? array_values(array_diff(DirectoryGroup::where('tenant_id', $tenant)->whereNull('removed_at')->pluck('object_id')->all(), array_keys($seenGroups), $removedGroups))
+                    ? array_values(array_diff(DirectoryGroup::where('entra_tenant_id', $tenant)->whereNull('removed_at')->pluck('object_id')->all(), array_keys($seenGroups), $removedGroups))
                     : [];
                 if ($this->exceedsThreshold(count($byAbsence), $active) || $this->exceedsThreshold(count($absentGroups), count($groupIds))) {
                     $this->s['blocked'] = 'Remoção de '.count($byAbsence)." de $active vínculos".($absentGroups ? ' e '.count($absentGroups).' de '.count($groupIds).' grupos' : '').' ultrapassa a trava de segurança; nada foi removido por ausência.';
@@ -623,7 +625,7 @@ class DirectorySyncService
 
     private function upsertGroup(string $tenant, string $oid, array $g): void
     {
-        $group = DirectoryGroup::firstOrNew(['tenant_id' => $tenant, 'object_id' => $oid]);
+        $group = DirectoryGroup::firstOrNew(['entra_tenant_id' => $tenant, 'object_id' => $oid]);
         $isNew = ! $group->exists;
         foreach (['displayName' => 'display_name', 'mail' => 'mail', 'description' => 'description', 'securityEnabled' => 'security_enabled'] as $src => $col) {
             if (array_key_exists($src, $g)) {
@@ -662,16 +664,27 @@ class DirectorySyncService
                 return;
             }
             $user = new User([
-                'entra_oid' => $oid, 'entra_tid' => $tenant, 'is_active' => $enabled !== false,
+                'entra_oid' => $oid, 'entra_tid' => $tenant, 'auth_source' => User::SOURCE_ENTRA, 'is_active' => $enabled !== false,
                 'token_roles' => [], 'token_groups' => [], 'directory_roles' => [], 'directory_groups' => [], 'roles' => [], 'groups' => [],
+                'manual_roles' => User::defaultManualRoles(),
             ]);
         }
-        $before = $user->exists ? $user->only(['name', 'upn', 'email', 'department', 'user_type', 'account_enabled']) : null;
+        $user->auth_source = User::SOURCE_ENTRA;
+        $tracked = ['name', 'upn', 'email', 'department', 'registration_number', 'user_type', 'account_enabled', 'manager_entra_oid'];
+        $before = $user->exists ? $user->only($tracked) : null;
         $map = ['displayName' => 'name', 'userPrincipalName' => 'upn', 'mail' => 'email', 'department' => 'department', 'userType' => 'user_type', 'accountEnabled' => 'account_enabled'];
         foreach ($map as $src => $col) {
             if (array_key_exists($src, $u)) {
                 $user->{$col} = is_string($u[$src]) ? mb_substr($u[$src], 0, 200) : $u[$src];
             }
+        }
+        [$hasRegistration, $registration] = $this->registrationNumber($u);
+        if ($hasRegistration) {
+            $user->registration_number = $registration;
+        }
+        [$hasManager, $managerOid] = $this->managerOid($u);
+        if ($hasManager) {
+            $user->manager_entra_oid = $managerOid;
         }
         $user->name = $user->name ?: 'Usuário do diretório';
         if (! $user->email && $user->upn) {
@@ -683,8 +696,10 @@ class DirectorySyncService
         $user->directory_synced_at = now();
 
         if (! $user->exists) {
+            $user->recomputeEffectiveAccess();
             $user->save();
             $known[$oid] = $user->id;
+            $this->resolveManagerRelationship($user, $tenant);
             $this->s['totals']['created']++;
             $this->sample('create', 'user', $user->name, $user->upn);
             AuditLogger::record('directory.user_created', 'user', $user->id, ['userType' => $user->user_type, 'enabled' => $user->is_active], context: ['object_name' => $user->name]);
@@ -699,7 +714,7 @@ class DirectorySyncService
             $user->disabled_at = null;
             $this->s['totals']['reenabled']++;
         }
-        $after = $user->only(['name', 'upn', 'email', 'department', 'user_type', 'account_enabled']);
+        $after = $user->only($tracked);
         if ($before !== $after || $user->isDirty('is_active')) {
             $this->s['totals']['updated']++;
             $this->sample('update', 'user', $user->name, $user->upn);
@@ -707,6 +722,67 @@ class DirectorySyncService
             $this->s['totals']['unchanged']++;
         }
         $user->save();
+        $this->resolveManagerRelationship($user, $tenant);
+    }
+
+    /**
+     * Matrícula = onPremisesExtensionAttributes.extensionAttribute1. Só altera quando o Graph trouxe o
+     * atributo (delta pode omitir propriedades não alteradas); valor vazio/nulo limpa a matrícula.
+     *
+     * @return array{bool, ?string}
+     */
+    private function registrationNumber(array $user): array
+    {
+        if (! array_key_exists('onPremisesExtensionAttributes', $user)) {
+            return [false, null];
+        }
+        $ext = $user['onPremisesExtensionAttributes'];
+        if ($ext === null) {
+            return [true, null];
+        }
+        if (! is_array($ext) || ! array_key_exists('extensionAttribute1', $ext)) {
+            return [false, null];
+        }
+        $value = is_scalar($ext['extensionAttribute1']) ? trim((string) $ext['extensionAttribute1']) : '';
+
+        return [true, $value === '' ? null : mb_substr($value, 0, 64)];
+    }
+
+    /** @return array{bool, ?string} */
+    private function managerOid(array $user): array
+    {
+        if (array_key_exists('manager@delta', $user)) {
+            $manager = array_values((array) $user['manager@delta'])[0] ?? null;
+
+            return [true, is_array($manager) && isset($manager['id']) ? strtolower((string) $manager['id']) : null];
+        }
+        if (array_key_exists('manager', $user)) {
+            $manager = $user['manager'];
+
+            return [true, is_array($manager) && isset($manager['id']) ? strtolower((string) $manager['id']) : null];
+        }
+
+        return [false, null];
+    }
+
+    /** Resolve only inside the same Entra tenant; keep the OID when the manager is imported later. */
+    private function resolveManagerRelationship(User $user, string $tenant): void
+    {
+        $managerId = null;
+        if ($user->manager_entra_oid && $user->manager_entra_oid !== $user->entra_oid) {
+            $managerId = User::where('entra_tid', $tenant)->where('entra_oid', $user->manager_entra_oid)->value('id');
+        }
+        if ($user->manager_user_id !== $managerId) {
+            $user->manager_user_id = $managerId;
+            $user->save();
+        }
+
+        if ($user->entra_oid) {
+            User::where('entra_tid', $tenant)
+                ->where('manager_entra_oid', $user->entra_oid)
+                ->where('id', '<>', $user->id)
+                ->update(['manager_user_id' => $user->id]);
+        }
     }
 
     /**
@@ -906,6 +982,10 @@ class DirectorySyncService
     /** Chamado pelo agendador: dispara se a periodicidade venceu. */
     public function runIfDue(): ?DirectorySyncRun
     {
+        // a importação do Entra só roda enquanto o Entra é o provedor da organização (ADR-0043)
+        if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
+            return null;
+        }
         $cfg = $this->config();
         if (! $cfg['enabled'] || (int) $cfg['scheduleMinutes'] <= 0 || $this->type()->missing($cfg)) {
             return null;

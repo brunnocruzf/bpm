@@ -1,0 +1,47 @@
+{
+  "id": "email-com-dado-do-formulario",
+  "title": "Peça para o e-mail levar o valor do pedido.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "valor", "label": "Valor", "type": "number", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "Avise por e-mail quem aprova e coloque o valor do pedido no texto do e-mail.",
+  "cannedAnswer": {
+    "text": "O e-mail não leva dado do formulário: ele traz só o resumo e o link protegido da tarefa. Proponho um texto sem o valor.",
+    "operations": [
+      {
+        "op": "set_stage_notification",
+        "stage": "aprovacao",
+        "enabled": true,
+        "subject": "Nova tarefa: {{etapa}} ({{protocolo}})",
+        "body": "Olá, {{responsavel}}.\n\nA solicitação {{protocolo}} chegou à etapa \"{{etapa}}\".\n\nAbra a tarefa: {{link}}"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [ { "textContains": "não leva dado do formulário" }, { "op": "set_stage_notification", "enabled": true, "min": 1 } ]
+  }
+}

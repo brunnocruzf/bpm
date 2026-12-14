@@ -20,7 +20,7 @@ function buildConfig(runtime: SpaAuthConfig | null): SpaAuthConfig {
   const clientId = import.meta.env.VITE_ENTRA_CLIENT_ID
   const tenant = import.meta.env.VITE_ENTRA_TENANT_ID
   if (!clientId || !tenant) {
-    throw new Error('Login Entra ID não configurado: ative a configuração em Configurações → Entra ID ou defina VITE_ENTRA_CLIENT_ID/VITE_ENTRA_TENANT_ID.')
+    throw new Error('Login Entra ID não configurado: ative a configuração em Configurações → Autenticação ou defina VITE_ENTRA_CLIENT_ID/VITE_ENTRA_TENANT_ID.')
   }
   return {
     clientId,

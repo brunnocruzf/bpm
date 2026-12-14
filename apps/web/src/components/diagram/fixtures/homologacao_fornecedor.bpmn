@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:flowable="http://flowable.org/bpmn" xmlns:tmsa="https://tmsa.com.br/bpm/schema/1.0" id="Definitions_homologacao_fornecedor" targetNamespace="https://tmsa.com.br/bpm/homologacao_fornecedor" exporter="BPM TMSA" exporterVersion="4">
+  <collaboration id="Collaboration_homologacao_fornecedor">
+    <participant id="Participant_homologacao_fornecedor" name="Homologação de fornecedor" processRef="homologacao_fornecedor"/>
+  </collaboration>
+  <process id="homologacao_fornecedor" name="Homologação de fornecedor" isExecutable="true">
+    <documentation>Avaliação documental e aprovação de novo fornecedor.</documentation>
+    <laneSet id="LaneSet_homologacao_fornecedor">
+      <lane id="Lane_SUP" name="Suprimentos">
+        <flowNodeRef>inicio</flowNodeRef>
+        <flowNodeRef>solicitar</flowNodeRef>
+      </lane>
+      <lane id="Lane_QUALIDADE" name="Qualidade">
+        <flowNodeRef>avaliar</flowNodeRef>
+        <flowNodeRef>g_aprovado</flowNodeRef>
+        <flowNodeRef>fim_homologado</flowNodeRef>
+        <flowNodeRef>fim_reprovado</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="inicio" name="Início" flowable:initiator="initiator"/>
+    <userTask id="solicitar" name="Solicitar homologação" flowable:candidateGroups="SUP" flowable:formKey="f_solicitar">
+      <extensionElements>
+        <tmsa:stage stageKey="solicitar" formKey="f_solicitar" formSchemaVersionId="01a159d6-614e-725b-961a-abcbe544eef0"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="avaliar" name="Avaliar documentação" flowable:candidateGroups="QUALIDADE" flowable:formKey="f_avaliar" flowable:dueDate="P5D">
+      <extensionElements>
+        <tmsa:stage stageKey="avaliar" formKey="f_avaliar" formSchemaVersionId="01a159d6-6151-7134-93dc-c6ccb334d5da"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="g_aprovado" name="Aprovado?" default="flow_g_aprovado__fim_reprovado"/>
+    <endEvent id="fim_homologado" name="Homologado">
+      <extensionElements>
+        <tmsa:end result="concluido" notify="SUP"/>
+      </extensionElements>
+    </endEvent>
+    <endEvent id="fim_reprovado" name="Não homologado">
+      <extensionElements>
+        <tmsa:end result="encerrado_sem_acao" notify="SUP"/>
+      </extensionElements>
+    </endEvent>
+    <sequenceFlow id="flow_inicio__solicitar" sourceRef="inicio" targetRef="solicitar"/>
+    <sequenceFlow id="flow_solicitar__avaliar" sourceRef="solicitar" targetRef="avaliar"/>
+    <sequenceFlow id="flow_avaliar__g_aprovado" sourceRef="avaliar" targetRef="g_aprovado"/>
+    <sequenceFlow id="flow_g_aprovado__fim_homologado" name="Sim" sourceRef="g_aprovado" targetRef="fim_homologado">
+      <extensionElements>
+        <tmsa:condition><![CDATA[{"match":"all","rules":[{"field":"aprovado","value":"sim","operator":"eq"}]}]]></tmsa:condition>
+      </extensionElements>
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${vars:equals(aprovado, 'sim')}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_g_aprovado__fim_reprovado" name="Não" sourceRef="g_aprovado" targetRef="fim_reprovado"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram_homologacao_fornecedor">
+    <bpmndi:BPMNPlane id="Plane_homologacao_fornecedor" bpmnElement="Collaboration_homologacao_fornecedor">
+      <bpmndi:BPMNShape id="Participant_homologacao_fornecedor_di" bpmnElement="Participant_homologacao_fornecedor" isHorizontal="true">
+        <dc:Bounds x="120" y="80" width="980" height="370"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SUP_di" bpmnElement="Lane_SUP" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="950" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_QUALIDADE_di" bpmnElement="Lane_QUALIDADE" isHorizontal="true">
+        <dc:Bounds x="150" y="210" width="950" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inicio_di" bpmnElement="inicio">
+        <dc:Bounds x="242" y="127" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="solicitar_di" bpmnElement="solicitar">
+        <dc:Bounds x="380" y="105" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="avaliar_di" bpmnElement="avaliar">
+        <dc:Bounds x="550" y="235" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_aprovado_di" bpmnElement="g_aprovado" isMarkerVisible="true">
+        <dc:Bounds x="745" y="250" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_homologado_di" bpmnElement="fim_homologado">
+        <dc:Bounds x="922" y="257" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fim_reprovado_di" bpmnElement="fim_reprovado">
+        <dc:Bounds x="922" y="367" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inicio__solicitar_di" bpmnElement="flow_inicio__solicitar">
+        <di:waypoint x="278" y="145"/>
+        <di:waypoint x="380" y="145"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_solicitar__avaliar_di" bpmnElement="flow_solicitar__avaliar">
+        <di:waypoint x="480" y="145"/>
+        <di:waypoint x="505" y="145"/>
+        <di:waypoint x="505" y="275"/>
+        <di:waypoint x="550" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_avaliar__g_aprovado_di" bpmnElement="flow_avaliar__g_aprovado">
+        <di:waypoint x="650" y="275"/>
+        <di:waypoint x="745" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_aprovado__fim_homologado_di" bpmnElement="flow_g_aprovado__fim_homologado">
+        <di:waypoint x="795" y="275"/>
+        <di:waypoint x="922" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_g_aprovado__fim_reprovado_di" bpmnElement="flow_g_aprovado__fim_reprovado">
+        <di:waypoint x="770" y="300"/>
+        <di:waypoint x="770" y="385"/>
+        <di:waypoint x="922" y="385"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

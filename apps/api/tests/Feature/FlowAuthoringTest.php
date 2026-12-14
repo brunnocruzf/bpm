@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Flow\BpmnGenerator;
+use App\Flow\FlowGraph;
 use App\Forms\FormioBuilder as F;
 use App\Models\AuditEvent;
 use App\Models\EngineCommand;
@@ -27,8 +29,11 @@ class FlowAuthoringTest extends TestCase
 
     private function createFlow(string $name = 'Solicitação de compra'): array
     {
-        return $this->as('designer')->postJson('/api/v1/flows', ['name' => $name, 'category' => 'Compras', 'description' => 'Teste'])
+        $res = $this->as('designer')->postJson('/api/v1/flows', ['name' => $name, 'category' => 'Compras', 'description' => 'Teste'])
             ->assertCreated()->json();
+        $this->takeEdit($res['flow']['key'], 1);
+
+        return $res;
     }
 
     public function test_new_flow_creates_draft_first_human_stage_linked_form_and_initial_path_atomically(): void
@@ -109,11 +114,12 @@ class FlowAuthoringTest extends TestCase
         // publicado: nunca é excluído; o rascunho da v2 pode ser descartado e a v1 continua
         $this->configureValidFlow();
         FakeFlowable::install();
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson('/api/v1/definitions/solicitacao_de_compra/versions/1/publish')->assertStatus(202);
         $this->drainOutbox();
         $this->as('designer')->deleteJson('/api/v1/flows/solicitacao_de_compra?confirm=solicitacao_de_compra')->assertStatus(409)->assertJsonPath('code', 'flow_published');
         $this->as('designer')->deleteJson('/api/v1/definitions/solicitacao_de_compra/versions/1')->assertStatus(409)->assertJsonPath('code', 'not_draft');
-        $this->as('designer')->postJson('/api/v1/definitions/solicitacao_de_compra/versions')->assertCreated();
+        $this->as('designer')->postJson('/api/v1/definitions/solicitacao_de_compra/versions', ['sessionId' => self::EDIT_SESSION])->assertCreated();
         $this->as('designer')->deleteJson('/api/v1/definitions/solicitacao_de_compra/versions/2')->assertNoContent();
         $this->assertSame([1], ProcessCatalog::where('key', 'solicitacao_de_compra')->firstOrFail()->versions()->pluck('version')->all());
         $this->assertTrue(AuditEvent::where('action', 'version.draft_discarded')->exists());
@@ -128,6 +134,7 @@ class FlowAuthoringTest extends TestCase
         $this->assertCount(2, $saved['components']);
 
         FakeFlowable::install();
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson("$base/publish")->assertStatus(202)->assertJsonPath('status', 'published');
         $this->assertSame(1, EngineCommand::where('command', 'DEPLOY')->count());
         $this->drainOutbox();
@@ -154,6 +161,7 @@ class FlowAuthoringTest extends TestCase
         $this->assertTrue($codes->contains('form_empty'));
         $this->assertSame('etapa_1', $problems->firstWhere('code', 'form_empty')['stageKey']);
 
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
         $this->as('publisher')->postJson("$base/publish")->assertStatus(422)->assertJsonPath('code', 'validation_failed');
         $this->as('designer')->postJson("$base/publish")->assertForbidden();
     }
@@ -208,6 +216,90 @@ class FlowAuthoringTest extends TestCase
         $free = str_replace('<sequenceFlow id="flow_etapa_1_fim"', '<sequenceFlow id="flow_etapa_1_fim"><conditionExpression>${true}</conditionExpression></sequenceFlow><sequenceFlow id="x2"', $xml);
         $this->as('designer')->postJson("$base/bpmn/import", ['xml' => $free])->assertStatus(422);
         $this->as('designer')->postJson("$base/bpmn/import", ['xml' => '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>'])->assertStatus(422);
+    }
+
+    public function test_display_conditions_on_keys_outside_the_form_are_warnings(): void
+    {
+        $this->configureValidFlow();
+        $base = '/api/v1/definitions/solicitacao_de_compra/versions/1';
+        $v = $this->as('designer')->postJson("$base/stages", ['type' => 'user_task', 'after' => 'etapa_1'])->assertCreated()->json('version');
+        $second = collect($v['stages'])->where('type', 'user_task')->firstWhere('key', '!=', 'etapa_1');
+        $this->as('designer')->putJson("$base/forms/{$second['form']['formKey']}", ['schema' => ['components' => [
+            F::text('observacao', 'Observação', ['when' => ['aprovado' => 'sim']]), // só existe na etapa 1
+            F::text('motivo', 'Motivo', ['when' => ['inexistente' => 'x']]),
+            F::yesNo('conferido', 'Conferido?'),
+            F::text('detalhe', 'Detalhe', ['when' => ['data.conferido' => 'sim']]),
+            F::datagrid('acoes', 'Ações', [F::yesNo('feita', 'Feita?'), F::text('quando', 'Quando', ['when' => ['acoes.feita' => 'sim']])]),
+            F::text('extra', 'Extra', ['when' => ['acoes.inexistente' => 'x']]), // o repetidor é daqui, o filho não existe
+        ]]])->assertOk();
+
+        $warnings = collect($this->as('designer')->postJson("$base/validate")->json('problems'))->where('code', 'form_condition_field')->values();
+
+        $this->assertSame(['warning', 'warning', 'warning'], $warnings->pluck('severity')->all());
+        $this->assertSame(array_fill(0, 3, $second['key']), $warnings->pluck('stageKey')->all());
+        $this->assertStringEndsWith('a condição do campo "Observação" usa "Aprovado?" (aprovado), que só existe na etapa "Etapa 1". Neste formulário esse campo é lido como vazio, então a condição dá sempre o mesmo resultado. Inclua o campo aqui, como somente leitura, ou escolha outro na aba Condicional.', $warnings[0]['message']);
+        $this->assertStringEndsWith('a condição do campo "Motivo" usa "inexistente", que não existe em nenhum formulário deste fluxo. Ela dá sempre o mesmo resultado, porque o campo é lido como vazio. Escolha outro campo na aba Condicional.', $warnings[1]['message']);
+        $this->assertStringContainsString('a condição do campo "Extra" usa "acoes.inexistente", que não existe em nenhum formulário deste fluxo', $warnings[2]['message']);
+    }
+
+    public function test_publish_blocks_a_single_gateway_exit_with_condition(): void
+    {
+        $this->configureValidFlow();
+        $base = '/api/v1/definitions/solicitacao_de_compra/versions/1';
+        $key = $this->as('designer')->postJson("$base/stages", [
+            'type' => 'exclusive_gateway', 'after' => 'etapa_1',
+        ])->assertCreated()->json('stage.key');
+        $stage = ProcessStageVersion::where('stage_key', $key)->firstOrFail();
+        $transition = ProcessTransitionVersion::where('source_stage_id', $stage->id)->firstOrFail();
+        $transition->update([
+            'condition' => ['rules' => [['field' => 'aprovado', 'operator' => 'eq', 'value' => 'sim']]],
+            'is_default' => false,
+        ]);
+        $version = ProcessDefinitionVersion::findOrFail($stage->definition_version_id);
+        $this->assertStringContainsString('<conditionExpression', app(BpmnGenerator::class)->generate(FlowGraph::load($version)));
+
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
+        $response = $this->as('publisher')->postJson("$base/publish")->assertUnprocessable()
+            ->assertJsonPath('code', 'validation_failed');
+        $problem = collect($response->json('problems'))->firstWhere('code', 'gateway_single_condition');
+        $this->assertSame('error', $problem['severity'] ?? null);
+        $this->assertSame(ProcessDefinitionVersion::STATUS_DRAFT, $version->fresh()->status);
+        $this->assertSame(0, EngineCommand::where('command', EngineCommand::DEPLOY)->count());
+
+        $transition->update(['condition' => null]);
+        $this->as('publisher')->postJson("$base/publish")->assertAccepted();
+    }
+
+    public function test_version_endpoints_report_only_the_latest_deploy_and_a_safe_error(): void
+    {
+        $this->configureValidFlow();
+        $base = '/api/v1/definitions/solicitacao_de_compra/versions';
+        $this->as('designer')->getJson("$base/1")->assertOk()->assertJsonPath('deployState', null)
+            ->assertJsonPath('deployError', null);
+        $this->takeEdit('solicitacao_de_compra', 1, 'publisher', handOver: true);
+        $this->as('publisher')->postJson("$base/1/publish")->assertAccepted();
+        $older = EngineCommand::where('command', EngineCommand::DEPLOY)->firstOrFail();
+        $older->update(['state' => EngineCommand::CONFIRMED]);
+        $current = EngineCommand::create([
+            'command' => EngineCommand::DEPLOY, 'idempotency_key' => 'test-deploy-newer',
+            'definition_version_id' => $older->definition_version_id, 'payload' => [],
+            'state' => EngineCommand::FAILED,
+            'last_error' => "Flowable deploy HTTP 500: flowable-exclusive-gateway-condition-not-allowed-on-single-seq-flow\nstack/payload",
+        ]);
+        $current->forceFill(['created_at' => $older->created_at->copy()->addMinute()])->save();
+        $error = 'Uma decisão com um único caminho de saída contém uma condição.';
+        foreach ([
+            ["$base/1", ''],
+            [$base, 'data.0.'],
+            ['/api/v1/flows/solicitacao_de_compra', 'versions.0.'],
+        ] as [$uri, $prefix]) {
+            $this->as('designer')->getJson($uri)->assertOk()
+                ->assertJsonPath($prefix.'deployState', EngineCommand::FAILED)
+                ->assertJsonPath($prefix.'deployError', $error);
+        }
+        $current->update(['state' => EngineCommand::CONFIRMED]);
+        $this->as('designer')->getJson("$base/1")->assertOk()
+            ->assertJsonPath('deployState', EngineCommand::CONFIRMED)->assertJsonPath('deployError', null);
     }
 
     private function configureValidFlow(): void

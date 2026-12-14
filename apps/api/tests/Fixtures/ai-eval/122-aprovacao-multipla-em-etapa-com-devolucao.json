@@ -1,0 +1,47 @@
+{
+  "id": "aprovacao-multipla-em-etapa-com-devolucao",
+  "title": "Aprovação por várias pessoas numa etapa que permite devolver.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "parecer", "label": "Parecer", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true, "config": { "allowReturn": true } },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" },
+      { "key": "EV_DIRETORIA", "name": "Diretoria (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "A aprovação fica com a diretoria.",
+  "cannedAnswer": {
+    "text": "A aprovação passa a precisar de todos os membros da Diretoria.",
+    "operations": [
+      {
+        "op": "set_multi_approval",
+        "stage": "aprovacao",
+        "approvers": { "source": "group", "group": "EV_DIRETORIA" },
+        "mode": "parallel",
+        "rule": { "type": "all" }
+      }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

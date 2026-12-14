@@ -2,6 +2,7 @@
 
 namespace App\Flow;
 
+use App\Flow\History\DraftHistory;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
@@ -31,49 +32,56 @@ class VersionService
                 'updated_by' => $user->id,
             ]);
 
-            $map = [];
-            foreach ($source->stages()->with('form')->get() as $stage) {
-                $copy = ProcessStageVersion::create([
-                    'definition_version_id' => $draft->id,
-                    'stage_key' => $stage->stage_key,
-                    'element_id' => $stage->element_id,
-                    'name' => $stage->name,
-                    'stage_type' => $stage->stage_type,
-                    'lane' => $stage->lane,
-                    'position' => $stage->position,
-                    'description' => $stage->description,
-                    'config' => $stage->config,
-                ]);
-                $map[$stage->id] = $copy->id;
-                if ($stage->form) {
-                    // mesma formKey (estável), novo schema independente em rascunho
-                    $form = FormSchemaVersion::create([
-                        'definition_version_id' => $draft->id,
-                        'stage_version_id' => $copy->id,
-                        'form_key' => $stage->form->form_key,
-                        'title' => $stage->form->title,
-                        'schema' => $stage->form->schema,
-                        'hash' => $stage->form->hash,
-                        'status' => 'draft',
-                    ]);
-                    $copy->update(['form_schema_version_id' => $form->id]);
-                }
-            }
-            foreach ($source->transitions()->get() as $t) {
-                ProcessTransitionVersion::create([
-                    'definition_version_id' => $draft->id,
-                    'element_id' => $t->element_id,
-                    'source_stage_id' => $map[$t->source_stage_id],
-                    'target_stage_id' => $map[$t->target_stage_id],
-                    'label' => $t->label,
-                    'condition' => $t->condition,
-                    'is_default' => $t->is_default,
-                    'position' => $t->position,
-                ]);
-            }
+            $this->copyContents($source, $draft);
             AuditLogger::record('version.draft_created', 'process_definition_version', $draft->id, ['from' => $source->version, 'version' => $draft->version]);
+            app(DraftHistory::class)->note($draft, $user, 'draft_created', 'Criou o rascunho v'.$draft->version.' a partir da v'.$source->version.' publicada.');
 
             return $draft;
         });
+    }
+
+    /** Copia etapas, formulários (schema independente, mesma formKey) e rotas de uma versão para outra vazia. */
+    public function copyContents(ProcessDefinitionVersion $source, ProcessDefinitionVersion $target, string $formStatus = 'draft'): void
+    {
+        $map = [];
+        foreach ($source->stages()->with('form')->get() as $stage) {
+            $copy = ProcessStageVersion::create([
+                'definition_version_id' => $target->id,
+                'stage_key' => $stage->stage_key,
+                'element_id' => $stage->element_id,
+                'name' => $stage->name,
+                'stage_type' => $stage->stage_type,
+                'lane' => $stage->lane,
+                'position' => $stage->position,
+                'description' => $stage->description,
+                'config' => $stage->config,
+            ]);
+            $map[$stage->id] = $copy->id;
+            if ($stage->form) {
+                // mesma formKey (estável), novo schema independente
+                $form = FormSchemaVersion::create([
+                    'definition_version_id' => $target->id,
+                    'stage_version_id' => $copy->id,
+                    'form_key' => $stage->form->form_key,
+                    'title' => $stage->form->title,
+                    'schema' => $stage->form->schema,
+                    'hash' => $stage->form->hash,
+                    'status' => $formStatus,
+                ]);
+                $copy->update(['form_schema_version_id' => $form->id]);
+            }
+        }
+        foreach ($source->transitions()->get() as $t) {
+            ProcessTransitionVersion::create([
+                'definition_version_id' => $target->id,
+                'element_id' => $t->element_id,
+                'source_stage_id' => $map[$t->source_stage_id],
+                'target_stage_id' => $map[$t->target_stage_id],
+                'label' => $t->label,
+                'condition' => $t->condition,
+                'is_default' => $t->is_default,
+                'position' => $t->position,
+            ]);
+        }
     }
 }

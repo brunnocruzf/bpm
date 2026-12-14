@@ -2,6 +2,8 @@
 
 namespace App\Flow;
 
+use App\Approval\MultiApproval;
+use App\CallFlow\CallFlowConfig;
 use App\Models\BpmGroup;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
@@ -257,21 +259,26 @@ class BpmnImporter
                     }
                     $due = $el->getAttributeNS(BpmnGenerator::NS_FLOWABLE, 'dueDate');
                     $tm = $xp->query('b:extensionElements/tmsa:stage', $el)->item(0);
+                    $assignment = $xp->query('b:extensionElements/tmsa:assignment', $el)->item(0);
                     $node['config'] = array_filter([
                         'slaDays' => preg_match('/^P(\d{1,3})D$/', $due, $m) ? (int) $m[1] : null,
                         'actionPlan' => $tm instanceof DOMElement && in_array($tm->getAttribute('actionPlan'), ['capture', 'execute'], true) ? ['mode' => $tm->getAttribute('actionPlan'), 'field' => 'acoes'] : null,
                         'notifyOnComplete' => $tm instanceof DOMElement && $tm->getAttribute('notifyOnComplete') !== '' ? explode(',', $tm->getAttribute('notifyOnComplete')) : null,
                         'notifyAssignee' => $tm instanceof DOMElement && $tm->getAttribute('notifyAssignee') === 'true' ? $this->notifyConfig($xp, $tm, $id, $name) : null,
+                        'assignment' => $assignment ? $this->assignmentConfig($assignment->textContent, $id, $name) : null,
+                        'multiApproval' => ($approval = $xp->query('b:extensionElements/tmsa:multiApproval', $el)->item(0)) ? MultiApproval::normalize(json_decode(trim($approval->textContent), true)) : null, // N11
                     ], fn ($v) => $v !== null);
                     break;
                 case 'serviceTask':
                     $node['type'] = Stage::SERVICE_TASK;
                     $integration = $xp->query('b:extensionElements/tmsa:integration', $el)->item(0);
                     $op = $integration instanceof DOMElement ? $integration->getAttribute('operation') : '';
-                    if ($el->getAttributeNS(BpmnGenerator::NS_FLOWABLE, 'type') !== 'external-worker' || ! array_key_exists($op, StageCatalog::SERVICE_OPERATIONS)) {
-                        $this->err($id, "Integração \"$name\": selecione uma operação do catálogo de integrações TMSA.");
+                    $callNode = $xp->query('b:extensionElements/tmsa:callFlow', $el)->item(0);
+                    $callFlow = $callNode ? CallFlowConfig::normalize(json_decode(trim($callNode->textContent), true)) : null; // N12
+                    if ($el->getAttributeNS(BpmnGenerator::NS_FLOWABLE, 'type') !== 'external-worker' || (! $callFlow && ! array_key_exists($op, StageCatalog::serviceOperations()))) {
+                        $this->err($id, "Integração \"$name\": selecione uma operação do catálogo de integrações.");
                     }
-                    $node['config'] = ['operation' => $op ?: null];
+                    $node['config'] = ['operation' => $op ?: null] + ($callFlow ? ['callFlow' => $callFlow] : []);
                     break;
                 case 'intermediateCatchEvent':
                     $node['type'] = Stage::TIMER;
@@ -344,7 +351,7 @@ class BpmnImporter
             try {
                 $condition = ConditionCompiler::normalize(json_decode(trim($tm->textContent), true, 8, JSON_THROW_ON_ERROR));
             } catch (InvalidArgumentException|\JsonException $e) {
-                $this->err($id, 'Condição TMSA inválida: '.$e->getMessage());
+                $this->err($id, 'Condição inválida: '.$e->getMessage());
             }
         } elseif ($expr && trim($expr->textContent) !== '') {
             $this->err($id, 'Condições em expressão livre não são permitidas. Configure a condição no editor de roteamento.');
@@ -392,6 +399,23 @@ class BpmnImporter
     private function err(string $key, string $message): void
     {
         $this->errors[$key][] = $message;
+    }
+
+    /** @return array<string,mixed>|null regra de atribuição da etapa */
+    private function assignmentConfig(string $json, string $id, string $name): ?array
+    {
+        try {
+            $rule = json_decode(trim($json), true, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            $rule = false;
+        }
+        if (! is_array($rule) || ! AssignmentRule::isValidMode($rule)) {
+            $this->err($id, "\"$name\": regra de atribuição inválida.");
+
+            return null;
+        }
+
+        return AssignmentRule::normalize($rule);
     }
 
     /** @return array<string,mixed>|null configuração de notificação da etapa (template validado) */

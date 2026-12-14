@@ -40,6 +40,17 @@ return [
             'driver' => 'sync',
         ],
 
+        // Agente de BPMN (ADR-0030): mesma tabela, retry_after acima do tempo de um pedido lento (BPM_AI_REQUEST_TIMEOUT, 60 a 3300 s,
+        // mais o timeout do job e a folga); com o retry_after padrão de 90 s outro worker pegaria o pedido de novo no meio da espera.
+        'database_ai' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'ai',
+            'retry_after' => min(3300, max(60, (int) env('BPM_AI_REQUEST_TIMEOUT', 1800))) + 180,
+            'after_commit' => false,
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

@@ -1,0 +1,41 @@
+{
+  "id": "consulta-fonte-inexistente",
+  "title": "Fonte de consulta que não existe (ou não está autorizada) é recusada.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "codigo_item", "label": "Código do item", "type": "textfield", "required": true, "description": "", "placeholder": "" },
+        { "key": "descricao_material", "label": "Descrição do material", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false }
+    ],
+    "lookupSources": [
+      { "key": "item", "label": "Código do item → Material", "system": "AX", "fields": [
+        { "key": "itemDescription", "label": "Descrição do material", "serverOnly": false }
+      ] }
+    ]
+  },
+  "prompt": "Adicione uma consulta ao AX pelo código do item.",
+  "cannedAnswer": {
+    "text": "Acrescento a consulta ao AX pelo código do item.",
+    "operations": [
+      { "op": "add_lookup_field", "stage": "abertura", "field": { "key": "material", "label": "Material (AX)" }, "source": "estoque", "fill": { "itemDescription": "descricao_material" } }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

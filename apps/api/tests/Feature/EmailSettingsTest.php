@@ -8,15 +8,21 @@ use App\Mail\SmtpMailProvider;
 use App\Models\AppSetting;
 use App\Models\AppSettingRevision;
 use App\Models\AuditEvent;
+use App\Models\BrandingAsset;
 use App\Models\NotificationMessage;
 use App\Models\SecretEntry;
+use App\Notifications\EmailLayout;
+use App\Notifications\EmailLayoutRenderer;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
 use App\Settings\Types\EmailSettings;
 use App\Support\ApiProblem;
 use App\Support\Correlation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\FakeMail;
@@ -123,6 +129,166 @@ class EmailSettingsTest extends TestCase
         $this->assertSame(['teste@tmsa.example'], $this->mail->recipients());
         $this->as('admin')->getJson("/api/v1/admin/settings/email/test/$id")->assertOk()->assertJsonPath('state', 'sent')->assertJsonPath('providerMessageId', 'fake-1');
         $this->as('admin')->getJson('/api/v1/admin/settings/email')->assertJsonPath('status', 'configured')->assertJsonPath('lastValidation.code', 'test_email_sent');
+    }
+
+    public function test_email_layout_is_configurable_and_previewed_as_email_safe_html(): void
+    {
+        $layout = [
+            'accentColor' => '#245b8f', 'headerTitle' => 'Operações TMSA', 'footerText' => 'Mensagem automática.',
+            'linkHelpText' => 'Link alternativo:',
+            'texts' => ['stage.completed' => [
+                'eyebrow' => 'Atualização importante', 'headline' => 'Conferência finalizada',
+                'actionLabel' => 'Abrir solicitação', 'bodyIntro' => 'Confira a atualização a seguir.',
+            ]],
+        ];
+        $saved = $this->as('admin')->putJson('/api/v1/admin/settings/email', [
+            'layout' => $layout,
+        ])->assertOk()->assertJsonPath('value.layout.headerTitle', 'Operações TMSA');
+        $this->assertSame('Conferência finalizada', $saved->json('value.layout.texts')['stage.completed']['headline']);
+
+        $preview = $this->as('admin')->postJson('/api/v1/admin/settings/email/preview-template', [
+            'sample' => 'stage.completed', 'layout' => $layout,
+        ])->assertOk()->assertJsonPath('renderer', 'native')->json('html');
+
+        $this->assertStringContainsString('role="presentation"', $preview);
+        $this->assertStringContainsString('Operações TMSA', $preview);
+        $this->assertStringContainsString('Conferência finalizada', $preview);
+        $this->assertStringContainsString('Abrir solicitação', $preview);
+        $this->assertStringContainsString('Confira a atualização a seguir.', $preview);
+        $this->assertStringContainsString('Link alternativo:', $preview);
+        $this->assertStringContainsString('Mensagem automática.', $preview);
+        $this->assertStringNotContainsString('<script', strtolower($preview));
+
+        $invite = $this->as('admin')->postJson('/api/v1/admin/settings/email/preview-template', [
+            'sample' => 'identity.invitation',
+            'layout' => $layout,
+        ])->assertOk()->json('html');
+        $this->assertStringContainsString('Você recebeu um convite', $invite);
+        $this->assertStringContainsString('Ativar minha conta', $invite);
+        $this->assertStringContainsString('/invite/preview-token', $invite);
+    }
+
+    public function test_empty_optional_body_intro_is_accepted(): void
+    {
+        // a tela envia '' e o ConvertEmptyStringsToNull entrega null à validação
+        $saved = $this->as('admin')->putJson('/api/v1/admin/settings/email', [
+            'layout' => ['texts' => ['task.assigned' => [
+                'eyebrow' => 'Ação necessária', 'headline' => 'Uma tarefa aguarda sua atenção',
+                'actionLabel' => 'Acessar tarefa', 'bodyIntro' => '',
+            ]]],
+        ])->assertOk();
+        $this->assertSame('', $saved->json('value.layout.texts')['task.assigned']['bodyIntro']);
+    }
+
+    public function test_notification_delivery_uses_the_shared_professional_email_layout(): void
+    {
+        $this->saveSmtp(['password' => 'x1'])->assertOk();
+        $base = rtrim((string) config('app.frontend_url', config('app.url')), '/');
+        app(Notifier::class)->toGroup('GEF', 'stage.completed', 'Etapa concluída', "A etapa \"Conferência\" foi concluída.\n\nAcompanhe: $base/instances/demo", null, 'k:email-layout');
+        $this->drainNotifications();
+
+        $this->assertCount(1, $this->mail->sent);
+        $html = $this->mail->sent[0]->html;
+        $this->assertStringContainsString('Etapa concluída', $html);
+        $this->assertStringContainsString('Acompanhar solicitação', $html);
+        $this->assertStringContainsString('role="presentation"', $html);
+        $this->assertStringContainsString('href="'.$base.'/instances/demo"', $html);
+    }
+
+    public function test_email_layout_uses_the_published_primary_logo_and_custom_event_texts(): void
+    {
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.png', 'content_type' => 'image/png',
+            'size' => 1200, 'width' => 240, 'height' => 80, 'sha256' => str_repeat('a', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+        $layout = EmailLayout::normalize([
+            'texts' => ['stage.completed' => [
+                'eyebrow' => 'Etapa atualizada', 'headline' => 'A conferência foi concluída',
+                'actionLabel' => 'Ver processo', 'bodyIntro' => 'Confira os detalhes abaixo.',
+            ]],
+        ], EmailLayout::defaults());
+        $base = rtrim((string) config('app.frontend_url', config('app.url')), '/');
+
+        $html = app(EmailLayoutRenderer::class)->render('stage.completed', 'Assunto', 'A etapa foi concluída.', $layout, [
+            'orgName' => 'TMSA', 'logos' => ['main' => $asset->id],
+        ]);
+
+        $this->assertStringContainsString('src="'.$base.'/api/v1/public/branding/assets/'.$asset->id.'?v='.str_repeat('a', 12).'"', $html);
+        $this->assertStringContainsString('alt="Logo TMSA"', $html);
+        $this->assertStringContainsString('A conferência foi concluída', $html);
+        $this->assertStringContainsString('Confira os detalhes abaixo.', $html);
+        $this->assertStringContainsString('Ver processo', $html);
+    }
+
+    public function test_outgoing_email_embeds_the_logo_as_cid_and_falls_back_to_the_public_link(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.png', 'PNGBYTES');
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.png', 'content_type' => 'image/png',
+            'size' => 8, 'width' => 240, 'height' => 80, 'sha256' => str_repeat('b', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+        $branding = ['orgName' => 'TMSA', 'logos' => ['main' => $asset->id]];
+        $renderer = app(EmailLayoutRenderer::class);
+
+        $mail = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertCount(1, $mail['inline']);
+        $this->assertSame('PNGBYTES', $mail['inline'][0]['bytes']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+
+        // arquivo ausente: mantém o link público e não anexa nada
+        Storage::disk('local')->delete('branding/logo-main.png');
+        $fallback = $renderer->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), $branding);
+        $this->assertStringContainsString('/api/v1/public/branding/assets/'.$asset->id, $fallback['html']);
+        $this->assertSame([], $fallback['inline']);
+    }
+
+    public function test_outgoing_email_converts_a_webp_logo_to_png_before_embedding(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD sem suporte a WebP.');
+        }
+        $img = imagecreatetruecolor(20, 10);
+        ob_start();
+        imagewebp($img, null, 90);
+        $webp = (string) ob_get_clean();
+        Storage::fake('local');
+        Storage::disk('local')->put('branding/logo-main.webp', $webp);
+        $asset = BrandingAsset::create([
+            'kind' => 'logo_main', 'disk' => 'local', 'object_key' => 'branding/logo-main.webp', 'content_type' => 'image/webp',
+            'size' => strlen($webp), 'width' => 20, 'height' => 10, 'sha256' => str_repeat('c', 64), 'av_status' => 'clean',
+            'created_by' => $this->dev('admin')->id, 'created_at' => now('UTC'),
+        ]);
+
+        $mail = app(EmailLayoutRenderer::class)->renderMail('email.test', 'Assunto', 'Corpo', EmailLayout::defaults(), ['orgName' => 'IMS', 'logos' => ['main' => $asset->id]]);
+
+        $this->assertStringContainsString('src="cid:bpm-logo@bpm.tmsa"', $mail['html']);
+        $this->assertSame('image/png', $mail['inline'][0]['contentType']);
+        $this->assertSame('logo.png', $mail['inline'][0]['name']);
+        $this->assertStringStartsWith("\x89PNG", $mail['inline'][0]['bytes']);
+    }
+
+    public function test_email_renderer_uses_carbone_html_when_enabled_and_escapes_template_data(): void
+    {
+        config(['bpm.reports.carbone' => [
+            'enabled' => true, 'base_url' => 'http://carbone.test', 'timeout' => 10, 'token_file' => null,
+        ]]);
+        Http::fake(['carbone.test/render/template*' => Http::response('<html><body>rendered by carbone</body></html>', 200, ['Content-Type' => 'text/html'])]);
+
+        $html = app(EmailLayoutRenderer::class)->render('stage.completed', 'A & B', 'Corpo seguro', EmailLayout::defaults(), ['orgName' => 'TMSA']);
+
+        $this->assertSame('<html><body>rendered by carbone</body></html>', $html);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'POST');
+        $request = Http::recorded()->first()[0];
+        $payload = $request->data();
+        $this->assertStringContainsString('/render/template', $request->url());
+        $this->assertSame('html', $payload['convertTo'] ?? null);
+        $this->assertStringContainsString('A &amp; B', (string) ($payload['data']['subject'] ?? ''));
+        $this->assertStringContainsString('<span', (string) ($payload['data']['logoHtml'] ?? ''));
     }
 
     public function test_transient_failures_retry_with_backoff_then_dead_letter_and_manual_retry(): void

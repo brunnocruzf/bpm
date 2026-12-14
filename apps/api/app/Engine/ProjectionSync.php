@@ -2,7 +2,12 @@
 
 namespace App\Engine;
 
+use App\Approval\ApprovalRounds;
+use App\Approval\MultiApproval;
 use App\Audit\AuditContext;
+use App\Decision\DecisionRuntime;
+use App\Flow\AssignmentRule;
+use App\Models\BusinessCalendar;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessInstance;
@@ -10,6 +15,9 @@ use App\Models\ProcessStageVersion;
 use App\Models\ProcessTransitionVersion;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
+use App\Runtime\AssignmentResolver;
+use App\Runtime\BusinessTimeCalculator;
+use App\Runtime\TaskReturn;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use Carbon\CarbonImmutable;
@@ -26,6 +34,7 @@ class ProjectionSync
         private readonly FlowableRestClient $engine,
         private readonly EngineCommandDispatcher $dispatcher,
         private readonly Notifier $notifier,
+        private readonly AssignmentResolver $assignments,
     ) {}
 
     public function syncInstance(ProcessInstance $instance): void
@@ -48,22 +57,60 @@ class ProjectionSync
                 if (! $stage) {
                     continue;
                 }
+                $assignment = $this->assignments->forTask($stage, $instance);
+                // N11: a tarefa é de um aprovador da rodada; sem aprovador definido vai ao grupo da etapa
+                if ($activation = app(ApprovalRounds::class)->activate($stage, $instance)) {
+                    $assignment = [
+                        'mode' => 'multi_approval', 'assigneeId' => $activation['assigneeId'], 'group' => $activation['assigneeId'] ? null : ($stage->lane ?? MultiApproval::of($stage)['approvers']['group'] ?? null), 'field' => null,
+                        'reason' => $activation['assigneeId'] ? null : 'no_candidate', 'approvalRoundId' => $activation['round']->id, 'approvalPosition' => $activation['position'],
+                    ];
+                }
+                // M09: etapa reaberta por devolução vai a quem a concluiu antes, se ainda ativo
+                $return = TaskReturn::pendingFor($instance, $stage);
+                if ($return) {
+                    $assignment = TaskReturn::assignment($return, $assignment);
+                }
+                $createdAt = ! empty($et['createTime']) ? CarbonImmutable::parse($et['createTime']) : CarbonImmutable::now('UTC');
+                $unit = (string) ($stage->config['slaUnit'] ?? 'days');
+                $value = (int) ($stage->config['slaValue'] ?? $stage->config['slaDays'] ?? 0);
+                $dueAt = ! empty($et['dueDate']) ? CarbonImmutable::parse($et['dueDate']) : null;
+                if ($value > 0 && in_array($unit, ['business_hours', 'business_days'], true)) {
+                    $calendar = $instance->catalog->calendar ?? BusinessCalendar::where('is_default', true)->first();
+                    if ($calendar) {
+                        $calendar->loadMissing('holidays');
+                        $dueAt = app(BusinessTimeCalculator::class)->dueAt($createdAt, $value, $unit, $calendar);
+                    }
+                }
                 $task = TaskProjection::create([
                     'process_instance_id' => $instance->id,
                     'engine_task_id' => (string) $et['id'],
                     'stage_version_id' => $stage->id,
                     'stage_key' => $stage->stage_key,
                     'name' => $stage->name,
-                    'candidate_group' => $stage->lane,
-                    'status' => TaskProjection::OPEN,
-                    'due_at' => ! empty($et['dueDate']) ? CarbonImmutable::parse($et['dueDate']) : null,
-                    'engine_created_at' => ! empty($et['createTime']) ? CarbonImmutable::parse($et['createTime']) : now(),
+                    'candidate_group' => $assignment['group'],
+                    'assignee_id' => $assignment['assigneeId'],
+                    'status' => $assignment['assigneeId'] ? TaskProjection::CLAIMED : TaskProjection::OPEN,
+                    'claimed_at' => $assignment['assigneeId'] ? now() : null,
+                    'due_at' => $dueAt,
+                    'engine_created_at' => $createdAt,
+                    'approval_round_id' => $assignment['approvalRoundId'] ?? null,
+                    'approval_position' => $assignment['approvalPosition'] ?? null,
                 ]);
                 $created[] = $task;
                 // Entrada na etapa: o engine já confirmou a tarefa (nunca antes da transição BPMN).
                 $event = AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('task.created', 'task_projection', $task->id, ['group' => $task->candidate_group, 'due' => $task->due_at?->toIso8601String()], $instance->id, context: ['object_name' => $task->name]));
+                if ($return) {
+                    AuditContext::as('engine/reconciliador', fn () => TaskReturn::reopened($task, $return, $event->id));
+
+                    continue; // reaberta: sem decisões a registrar e com aviso próprio
+                }
+                $this->recordAssignment($task, $assignment, $instance, $event->id);
                 foreach ($this->decisionsLeadingTo($stage, $stages) as $decision) {
                     AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('instance.branch_taken', 'process_stage_version', $decision['gatewayId'], ['gateway' => $decision['gateway'], 'path' => $decision['path'], 'target' => $stage->name, 'ambiguous' => $decision['ambiguous']], $instance->id, context: ['stage_key' => $stage->stage_key, 'task_id' => $task->id, 'causation_id' => $event->id]));
+                    // N13: a regra de decisão que escolheu o caminho aparece na linha do tempo
+                    if ($gateway = $stages->firstWhere('id', $decision['gatewayId'])) {
+                        AuditContext::as('engine/reconciliador', fn () => app(DecisionRuntime::class)->gatewayTraversed($instance, $gateway, $event->id));
+                    }
                 }
                 if (! $this->isOpeningTask($instance, $task)) {
                     // mesma transação da projeção: outbox de e-mail (idempotente por instância+tarefa+destinatário)
@@ -77,6 +124,9 @@ class ProjectionSync
                 ->whereNotIn('engine_task_id', $seen ?: ['-'])
                 ->get();
             foreach ($stale as $task) {
+                if ($task->approval_round_id && app(ApprovalRounds::class)->engineCancelled($task)) {
+                    continue; // N11: o motor encerrou as tarefas que sobraram depois da decisão
+                }
                 $historic = $this->engine->historicTask((string) $task->engine_task_id);
                 $completed = $historic && ! empty($historic['endTime']) && empty($historic['deleteReason']);
                 $task->update(['status' => $completed ? TaskProjection::COMPLETED : TaskProjection::CANCELLED, 'completed_at' => now(), 'row_version' => $task->row_version + 1]);
@@ -94,6 +144,26 @@ class ProjectionSync
             $this->checkEnded($instance, $stages);
         }
         $instance->forceFill(['synced_at' => now()])->saveQuietly();
+    }
+
+    /** @param array{mode:string, assigneeId:?string, group:?string, field:?string, reason:?string, separation?:array{from:string,to:string}} $assignment */
+    private function recordAssignment(TaskProjection $task, array $assignment, ProcessInstance $instance, string $causationId): void
+    {
+        if (! empty($assignment['separation'])) {
+            AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('task.requester_only_member', 'task_projection', $task->id, ['from' => $assignment['separation']['from'], 'group' => $assignment['separation']['to']], $instance->id, context: ['object_name' => $task->name, 'causation_id' => $causationId]));
+        }
+        if ($assignment['mode'] === AssignmentRule::GROUP) {
+            return;
+        }
+        if ($assignment['mode'] === AssignmentRule::DECISION_TABLE) {
+            AuditContext::as('engine/reconciliador', fn () => app(DecisionRuntime::class)->recordAssignment($task, $assignment, $instance, $causationId));
+
+            return;
+        }
+        $context = ['object_name' => $task->name, 'causation_id' => $causationId];
+        AuditContext::as('engine/reconciliador', fn () => $assignment['assigneeId']
+            ? AuditLogger::record('task.auto_assigned', 'task_projection', $task->id, ['mode' => $assignment['mode'], 'field' => $assignment['field'], 'to' => $assignment['assigneeId'], 'toName' => $task->assignee?->name], $instance->id, context: $context)
+            : AuditLogger::record('task.assignment_fallback', 'task_projection', $task->id, ['mode' => $assignment['mode'], 'field' => $assignment['field'], 'reason' => $assignment['reason'], 'group' => $assignment['group']], $instance->id, context: $context));
     }
 
     /**
@@ -190,10 +260,12 @@ class ProjectionSync
             return;
         }
         $endStage = $stages[$historic['endActivityId'] ?? ''] ?? null;
-        $result = $historic['deleteReason'] ? 'cancelado' : ($endStage?->configValue('result', 'concluido') ?? 'concluido');
+        // fim com terminate: o engine preenche deleteReason mesmo sendo um encerramento normal do fluxo
+        $terminated = $endStage?->stage_type === ProcessStageVersion::END && $endStage->configValue('terminate');
+        $result = $historic['deleteReason'] && ! $terminated ? 'cancelado' : ($endStage?->configValue('result', 'concluido') ?? 'concluido');
 
         $instance->update([
-            'status' => $historic['deleteReason'] ? ProcessInstance::CANCELLED : ProcessInstance::COMPLETED,
+            'status' => $result === 'cancelado' ? ProcessInstance::CANCELLED : ProcessInstance::COMPLETED,
             'result' => $result,
             'end_stage_key' => $endStage?->stage_key,
             'ended_at' => CarbonImmutable::parse($historic['endTime']),

@@ -82,15 +82,86 @@ class DirectorySyncTest extends TestCase
         $this->assertStringNotContainsString('deltatoken', json_encode(DirectorySyncCursor::all()->toArray()), 'cursor nunca é serializado');
         $this->assertStringNotContainsString('S3gredo-Do-App', json_encode(AuditEvent::all()->toArray()));
 
-        // grupo importado sem mapeamento não concede nada
+        // grupo importado sem mapeamento não concede nada além dos papéis padrão de conta nova
         $user = User::where('entra_oid', $ids['a'])->first();
-        $this->assertSame([], $user->roles);
+        $this->assertSame(['Bpm.Initiator', 'Bpm.TaskWorker'], $user->manual_roles, 'papéis padrão de conta importada');
         $this->assertSame(FakeGraph::TENANT, $user->entra_tid);
         $this->as('admin')->getJson('/api/v1/admin/entra/sync/runs')->assertOk()->assertJsonPath('overview.cursor.present', true)->assertJsonMissingPath('data.0.plan');
     }
 
+    public function test_extension_attribute1_is_imported_as_registration_number(): void
+    {
+        $ids = $this->seedDirectory();
+        $this->graph->users[$ids['a']]['onPremisesExtensionAttributes'] = ['extensionAttribute1' => ' 004521 ', 'extensionAttribute2' => 'outro'];
+        $this->graph->users[$ids['b']]['onPremisesExtensionAttributes'] = ['extensionAttribute1' => null];
+
+        $run = $this->sync();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
+        $a = User::where('entra_oid', $ids['a'])->firstOrFail();
+        $this->assertSame('004521', $a->registration_number, 'extensionAttribute1 vira a matrícula (sem espaços)');
+        $this->assertNull(User::where('entra_oid', $ids['b'])->firstOrFail()->registration_number);
+        $this->as('admin')->getJson('/api/v1/admin/managed-users?'.http_build_query(['q' => '004521']))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.registrationNumber', '004521');
+        $this->as('admin')->getJson('/api/v1/admin/managed-users/'.$a->id)
+            ->assertOk()->assertJsonPath('data.organization.registrationNumber', '004521');
+
+        // delta sem o atributo preserva a matrícula; alteração no Entra atualiza; vazio limpa
+        $this->graph->userChanges = [['id' => $ids['a'], 'displayName' => 'Usuário 1 renomeado']];
+        $this->sync();
+        $this->assertSame('004521', $a->fresh()->registration_number);
+        $this->graph->userChanges = [['id' => $ids['a'], 'onPremisesExtensionAttributes' => ['extensionAttribute1' => '009999']]];
+        $run = $this->sync();
+        $this->assertSame(1, $run->totals['updated']);
+        $this->assertSame('009999', $a->fresh()->registration_number);
+        $this->graph->userChanges = [['id' => $ids['a'], 'onPremisesExtensionAttributes' => ['extensionAttribute1' => '']]];
+        $this->sync();
+        $this->assertNull($a->fresh()->registration_number);
+    }
+
+    public function test_manager_relationship_is_tracked_and_resolved_when_manager_is_imported_later(): void
+    {
+        $ids = $this->seedDirectory();
+        $managerOid = $this->graph->user('7');
+        $this->graph->managerAssignments[$ids['a']] = $managerOid;
+
+        $run = $this->sync();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
+        $this->assertTrue($this->graph->calledWith('users/delta?$select=id,displayName,userPrincipalName,mail,department,accountEnabled,userType,onPremisesExtensionAttributes,manager'));
+        $report = User::where('entra_oid', $ids['a'])->firstOrFail();
+        $this->assertSame($managerOid, $report->manager_entra_oid);
+        $this->assertNull($report->manager_user_id, 'a referência fica pendente sem importar usuários fora do escopo');
+        $this->assertNull(User::where('entra_oid', $managerOid)->first());
+        $this->as('admin')->getJson('/api/v1/admin/managed-users?'.http_build_query(['q' => 'Usuário 1']))
+            ->assertOk()->assertJsonPath('data.0.managerPending', true)->assertJsonPath('data.0.manager', null);
+
+        // O manager entra no escopo depois; o vínculo pendente é resolvido por tenant + object ID.
+        $this->graph->members[FakeGraph::G1][] = $managerOid;
+        $this->graph->groupChanges = [['id' => FakeGraph::G1, 'members@delta' => [['@odata.type' => '#microsoft.graph.user', 'id' => $managerOid]]]];
+        $run = $this->sync();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
+        $manager = User::where('entra_oid', $managerOid)->firstOrFail();
+        $report->refresh();
+        $this->assertSame($manager->id, $report->manager_user_id);
+        $this->assertSame($manager->name, $report->manager->name);
+
+        $this->as('admin')->getJson('/api/v1/admin/managed-users?'.http_build_query(['q' => 'Usuário 1']))
+            ->assertOk()->assertJsonPath('data.0.manager.id', $manager->id)->assertJsonPath('data.0.manager.name', $manager->name);
+        $this->as('admin')->getJson('/api/v1/admin/managed-users/'.$manager->id)
+            ->assertOk()->assertJsonPath('data.identity.id', $manager->id);
+        $this->as('admin')->getJson('/api/v1/admin/managed-users/'.$report->id)
+            ->assertOk()->assertJsonPath('data.organization.manager', $manager->name);
+
+        // A remoção do vínculo também chega como manager@delta vazio.
+        $this->graph->userChanges = [['id' => $ids['a'], 'manager@delta' => []]];
+        $run = $this->sync();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
+        $this->assertNull($report->fresh()->manager_entra_oid);
+        $this->assertNull($report->fresh()->manager_user_id);
+    }
+
     public function test_all_directory_scope_needs_confirmation_and_imports_every_group_and_member_user(): void
     {
+        config(['bpm.default_roles' => []]); // isola a semântica dos mapeamentos
         $ids = $this->seedDirectory();
         $this->as('admin')->putJson('/api/v1/admin/settings/entra/directory-sync', ['scope' => 'all', 'groups' => []])
             ->assertStatus(422)->assertJsonPath('errors.scope.0', fn ($m) => str_contains($m, 'Confirme'));
@@ -127,6 +198,7 @@ class DirectorySyncTest extends TestCase
 
     public function test_role_mapping_is_explicit_and_privileged_roles_need_confirmation(): void
     {
+        config(['bpm.default_roles' => []]); // isola a semântica dos mapeamentos
         $ids = $this->seedDirectory();
         $this->sync();
         $this->as('admin')->postJson('/api/v1/admin/entra/mappings', ['entraGroupId' => FakeGraph::G1, 'tmsaRoles' => ['Bpm.Admin']])->assertStatus(422)->assertJsonValidationErrors('privileged');
@@ -144,6 +216,7 @@ class DirectorySyncTest extends TestCase
 
     public function test_delta_round_uses_delta_link_disables_removed_users_and_removes_memberships_without_deleting(): void
     {
+        config(['bpm.default_roles' => []]); // isola a semântica dos mapeamentos
         $ids = $this->seedDirectory();
         $this->sync();
         $this->as('admin')->postJson('/api/v1/admin/entra/mappings', ['entraGroupId' => FakeGraph::G1, 'tmsaGroupKey' => 'CQ', 'tmsaRoles' => ['Bpm.TaskWorker']])->assertCreated();
@@ -319,5 +392,62 @@ class DirectorySyncTest extends TestCase
         $this->assertSame('mock', $run->transport);
         $this->assertSame(4, $run->totals['created'], '6 fictícios: guest e desabilitado excluídos por padrão');
         $this->assertSame(MockGraphClient::TENANT, User::whereNotNull('directory_synced_at')->value('entra_tid'));
+    }
+
+    public function test_user_detail_exposes_entra_integration_groups_grants_and_sync_state_from_the_database(): void
+    {
+        $ids = $this->seedDirectory();
+        $this->as('admin')->postJson('/api/v1/admin/entra/mappings', ['entraGroupId' => FakeGraph::G1, 'entraGroupName' => 'BPM-CQ', 'tmsaGroupKey' => 'CQ', 'tmsaRoles' => ['Bpm.TaskWorker']])->assertCreated();
+        $run = $this->sync();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
+        $calls = count($this->graph->requests);
+
+        $user = User::where('entra_oid', $ids['a'])->firstOrFail();
+        $entra = $this->as('admin')->getJson('/api/v1/admin/managed-users/'.$user->id)->assertOk()
+            ->assertJsonPath('data.integration.source', 'entra')->assertJsonPath('data.integration.local', null)
+            ->assertJsonPath('data.integration.entra.oid', $ids['a'])->assertJsonPath('data.integration.entra.importedBySync', true)
+            ->assertJsonPath('data.integration.entra.groups.0.grants.0.groupKey', 'CQ')
+            ->assertJsonPath('data.integration.entra.groups.0.grants.0.roles.0', 'Bpm.TaskWorker')
+            ->json('data.integration.entra');
+        $this->assertNotNull($entra['sync']['lastSuccessAt']);
+        $this->assertSame([], $entra['sync']['alerts']);
+        $this->assertSame($calls, count($this->graph->requests), 'o painel lê somente o banco: nenhuma chamada ao Graph');
+
+        $this->as('admin')->getJson('/api/v1/admin/managed-users?attention=guest')->assertOk()->assertJsonCount(0, 'data');
+        $other = User::where('entra_oid', $ids['b'])->firstOrFail();
+        $other->forceFill(['user_type' => 'Guest'])->save();
+        $this->as('admin')->getJson('/api/v1/admin/managed-users?attention=guest')->assertOk()->assertJsonPath('data.0.id', $other->id)->assertJsonPath('data.0.userType', 'Guest');
+    }
+
+    public function test_a_locally_blocked_group_membership_survives_full_and_delta_syncs_and_does_not_touch_the_directory_source(): void
+    {
+        $ids = $this->seedDirectory();
+        $this->as('admin')->postJson('/api/v1/admin/entra/mappings', ['entraGroupId' => FakeGraph::G1, 'entraGroupName' => 'BPM-CQ', 'tmsaGroupKey' => 'CQ', 'tmsaRoles' => ['Bpm.TaskWorker']])->assertCreated();
+        $this->assertSame(DirectorySyncRun::COMPLETED, $this->sync()->status);
+        $a = User::where('entra_oid', $ids['a'])->firstOrFail();
+        $b = User::where('entra_oid', $ids['b'])->firstOrFail();
+        $this->assertContains('CQ', $a->groups);
+
+        $this->as('admin')->putJson("/api/v1/admin/groups/CQ/exclusions/{$a->id}")->assertNoContent();
+        $this->assertNotContains('CQ', $a->fresh()->groups);
+        $calls = count($this->graph->requests);
+
+        $this->assertSame(DirectorySyncRun::COMPLETED, $this->sync('full')->status);
+        // o usuário ganha uma segunda raia no Entra: o recálculo do acesso roda de verdade e o bloqueio continua valendo
+        $this->as('admin')->postJson('/api/v1/admin/entra/mappings', ['entraGroupId' => FakeGraph::G2, 'entraGroupName' => 'BPM-GEF', 'tmsaGroupKey' => 'GEF', 'tmsaRoles' => ['Bpm.TaskWorker']])->assertCreated();
+        $this->graph->members[FakeGraph::G2][] = $ids['a'];
+        $this->graph->groupChanges = [['id' => FakeGraph::G2, 'members@delta' => [['@odata.type' => '#microsoft.graph.user', 'id' => $ids['a']]]]];
+        $this->assertSame(DirectorySyncRun::COMPLETED, $this->sync()->status);
+
+        $a = $a->fresh();
+        $this->assertContains('GEF', $a->groups, 'o recálculo aplicou a nova raia');
+        $this->assertNotContains('CQ', $a->groups, 'o bloqueio local vale após a sincronização');
+        $this->assertContains('CQ', $a->directory_groups, 'a origem (diretório) continua concedendo: nada foi alterado no Entra/importação');
+        $this->assertContains('CQ', $b->fresh()->groups, 'quem não foi bloqueado segue com o vínculo');
+        $this->assertGreaterThan($calls, count($this->graph->requests));
+        $this->assertSame([], array_filter($this->graph->requests, fn ($r) => ! str_starts_with($r, 'GET ') && ! str_contains($r, '/oauth2/')), 'o bloqueio não escreve no Entra');
+
+        $this->as('admin')->deleteJson("/api/v1/admin/groups/CQ/exclusions/{$a->id}")->assertNoContent();
+        $this->assertContains('CQ', $a->fresh()->groups);
     }
 }

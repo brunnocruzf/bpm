@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Tela de acesso (protótipo .claude/login): login corporativo Microsoft Entra ID e dois acessos
- * alternativos — visitante (ambiente de demonstração, usuários fictícios) e SuperAdmin (usuário e senha,
- * emergência). Quais métodos aparecem é decisão do servidor (/public/auth-config); cores, logo e links
- * vêm da identidade visual configurada.
+ * Tela de acesso (protótipo .github/copilot/references/login). Em /login só há o login corporativo do provedor da
+ * organização (Microsoft Entra ID ou Google Workspace, escolhido em Configurações → Autenticação; ADR-0043) e a conta
+ * local. Sem provedor configurado a tela não mostra o nome de nenhum: explica e deixa a conta local. O visitante (ambiente de demonstração, usuários fictícios) fica em /demo e o SuperAdmin (usuário e
+ * senha, emergência) em /superadmin: endereços próprios, sem link nesta tela (ADR-0022). Quais métodos funcionam é
+ * decisão do servidor (/public/auth-config); cores, logo e links vêm da identidade visual configurada.
  */
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
@@ -18,7 +19,7 @@ import { contrastRatio, lighten } from '@/composables/contrast'
 interface DevUser { username: string; name: string; area: string | null; roles: string[]; groups: string[] }
 interface SuperAdminLoginResponse { token: string; expiresAt: string; idleMinutes: number; user: { name: string; username: string } }
 
-const props = defineProps<{ mode: 'entra' | 'demo' | 'superadmin' | 'local' }>()
+const props = defineProps<{ mode: 'entra' | 'demo' | 'superadmin' | 'local' | 'activate' | 'reset' }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -29,16 +30,15 @@ const error = ref('')
 const loading = ref(false)
 const year = new Date().getFullYear()
 
-// somente caminhos internos (evita redirecionamento aberto)
+// somente caminhos internos (evita redirecionamento aberto) e nunca de volta a uma tela de entrada
+const ENTRY_PATH = /^\/(login|demo|superadmin)(\/|\?|#|$)/
 const redirect = computed(() => {
   const r = route.query.redirect
-  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/login') ? r : '/'
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !ENTRY_PATH.test(r) ? r : '/'
 })
 const keepQuery = computed(() => (redirect.value !== '/' ? { redirect: redirect.value } : {}))
 
 const methods = computed(() => authState.methods)
-const showDemo = computed(() => methods.value.demo || !!methods.value.demoUrl)
-const hasAlternatives = computed(() => showDemo.value || methods.value.superadmin)
 const links = computed(() => brand.branding.links ?? { support: null, privacy: null, help: null })
 
 /** Destaque do título sobre a foto: tom claro da marca com contraste garantido (fallback: pêssego do protótipo). */
@@ -69,7 +69,42 @@ async function enterEntra() {
   }
 }
 
-// ---------------------------------------------------------------- Visitante (demonstração)
+// ---------------------------------------------------------------- Google Workspace (provedor corporativo único; ADR-0042)
+const googleHost = ref<HTMLElement>()
+const googleError = ref('')
+
+async function enterGoogle(credential: string) {
+  error.value = ''
+  loading.value = true
+  try {
+    // o ID token vai uma única vez ao servidor, que o troca por uma sessão em cookie HttpOnly; nada fica no navegador
+    await api('/auth/google/login', { method: 'POST', body: { credential } })
+    await auth.startGoogle()
+    await finish()
+  } catch (e) {
+    error.value = errorMessage(e)
+    await auth.reset()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function mountGoogleButton() {
+  const cfg = authState.google
+  if (props.mode !== 'entra' || !cfg) return
+  await nextTick()
+  if (!googleHost.value) return
+  googleError.value = ''
+  try {
+    const { renderGoogleButton } = await import('@/auth/google')
+    await renderGoogleButton(googleHost.value, cfg, (credential) => { void enterGoogle(credential) })
+  } catch (e) {
+    googleError.value = String((e as Error)?.message ?? e)
+  }
+}
+watch(() => authState.google, () => { void mountGoogleButton() }, { immediate: true })
+
+// ---------------------------------------------------------------- Visitante (demonstração, em /demo)
 const demoUsers = ref<DevUser[]>([])
 const demoGroups = computed(() => [
   { title: 'Administração e gestão', users: demoUsers.value.filter((u) => !u.groups.length) },
@@ -86,6 +121,12 @@ async function loadDemoUsers() {
   }
 }
 
+/** Esta instância é a demonstração (lista os perfis) ou aponta para a instância separada, de dados isolados. */
+async function prepareDemo() {
+  if (methods.value.demo) await loadDemoUsers()
+  else auth.openDemo()
+}
+
 async function enterDemo(username: string) {
   error.value = ''
   loading.value = true
@@ -100,7 +141,7 @@ async function enterDemo(username: string) {
   }
 }
 
-// ---------------------------------------------------------------- SuperAdmin (emergência)
+// ---------------------------------------------------------------- SuperAdmin (emergência, em /superadmin)
 const saUser = ref('')
 const saPassword = ref('')
 const showPassword = ref(false)
@@ -138,17 +179,39 @@ async function enterSuperAdmin() {
 
 const localUser = ref('')
 const localPassword = ref('')
+const localPasswordConfirm = ref('')
+const localMessage = ref('')
+const forgotLocal = ref(false)
 async function enterLocal() {
   error.value = ''; loading.value = true
   try {
-    const res = await api<{ token: string }>('/auth/local/login', { method: 'POST', body: { username: localUser.value.trim(), password: localPassword.value } })
-    localPassword.value = ''; await auth.startLocal(res); await finish()
+    await api('/auth/local/login', { method: 'POST', body: { username: localUser.value.trim(), password: localPassword.value } })
+    localPassword.value = ''; await auth.startLocal(); await finish()
+  } catch (e) { error.value = errorMessage(e) } finally { loading.value = false }
+}
+async function requestLocalReset() {
+  error.value = ''; localMessage.value = ''; loading.value = true
+  try {
+    const res = await api<{ message: string }>('/auth/local/forgot-password', { method: 'POST', body: { username: localUser.value.trim() } })
+    localMessage.value = res.message
+  } catch (e) { error.value = errorMessage(e) } finally { loading.value = false }
+}
+async function submitLocalCredentialLink() {
+  error.value = ''; localMessage.value = ''
+  if (localPassword.value !== localPasswordConfirm.value) { error.value = 'As senhas não coincidem.'; return }
+  loading.value = true
+  try {
+    const token = typeof route.query.token === 'string' ? route.query.token : ''
+    const path = props.mode === 'activate' ? '/auth/local/activate' : '/auth/local/reset-password'
+    const res = await api<{ message: string }>(path, { method: 'POST', body: { token, password: localPassword.value } })
+    localPassword.value = ''; localPasswordConfirm.value = ''; localMessage.value = res.message
+    await router.replace({ name: 'login-local', query: keepQuery.value })
   } catch (e) { error.value = errorMessage(e) } finally { loading.value = false }
 }
 
 watch(() => props.mode, async (mode) => {
   error.value = ''
-  if (mode === 'demo') await loadDemoUsers()
+  if (mode === 'demo') await prepareDemo()
   if (mode === 'superadmin') {
     await nextTick()
     userInput.value?.focus()
@@ -165,7 +228,7 @@ onMounted(async () => {
       await auth.reset()
     }
   }
-  if (props.mode === 'demo') await loadDemoUsers()
+  if (props.mode === 'demo') await prepareDemo()
   if (props.mode === 'superadmin') userInput.value?.focus()
 })
 </script>
@@ -191,48 +254,69 @@ onMounted(async () => {
             <RouterLink class="lg-back" :to="{ name: 'login', query: keepQuery }"><i class="pi pi-arrow-left" aria-hidden="true" /> Voltar ao login corporativo</RouterLink>
             <p class="lg-eyebrow">Conta local</p><h1 id="lg-title">Entrar com usuário local</h1>
             <p class="lg-intro">Conta fornecida pelo administrador. Não há cadastro público.</p>
-            <form class="lg-form" @submit.prevent="enterLocal">
+            <form class="lg-form" @submit.prevent="forgotLocal ? requestLocalReset() : enterLocal()">
               <label for="local-user">Usuário ou e-mail</label><input id="local-user" v-model="localUser" class="lg-input" autocomplete="username" required />
-              <label for="local-password">Senha</label><input id="local-password" v-model="localPassword" class="lg-input" type="password" autocomplete="current-password" required />
-              <button class="lg-submit" type="submit" :disabled="loading">{{ loading ? 'Entrando…' : 'Entrar' }}</button>
+              <template v-if="!forgotLocal"><label for="local-password">Senha</label><div class="lg-pass"><input id="local-password" v-model="localPassword" class="lg-input" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="lg-pass-toggle" :aria-pressed="showPassword" :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'" @click="showPassword = !showPassword"><i :class="showPassword ? 'pi pi-eye-slash' : 'pi pi-eye'" aria-hidden="true" /></button></div></template>
+              <button class="lg-submit" type="submit" :disabled="loading">{{ loading ? 'Aguarde…' : forgotLocal ? 'Enviar instruções' : 'Entrar' }}</button>
             </form>
+            <p v-if="localMessage" class="lg-secure" role="status">{{ localMessage }}</p>
+            <button v-if="!forgotLocal" type="button" class="lg-link-button" @click="forgotLocal = true">Esqueci minha senha</button><button v-else type="button" class="lg-link-button" @click="forgotLocal = false">Voltar ao login local</button>
+          </template>
+          <template v-else-if="mode === 'activate' || mode === 'reset'">
+            <RouterLink class="lg-back" :to="{ name: 'login-local', query: keepQuery }"><i class="pi pi-arrow-left" aria-hidden="true" /> Voltar ao login local</RouterLink>
+            <p class="lg-eyebrow">{{ mode === 'activate' ? 'Ativação segura' : 'Recuperação de acesso' }}</p><h1 id="lg-title">{{ mode === 'activate' ? 'Defina sua senha' : 'Redefina sua senha' }}</h1>
+            <p class="lg-intro">Use uma senha forte com pelo menos 14 caracteres.</p>
+            <form class="lg-form" @submit.prevent="submitLocalCredentialLink"><label for="credential-password">Nova senha</label><input id="credential-password" v-model="localPassword" class="lg-input" type="password" autocomplete="new-password" minlength="14" required /><label for="credential-confirm">Confirme a senha</label><input id="credential-confirm" v-model="localPasswordConfirm" class="lg-input" type="password" autocomplete="new-password" minlength="14" required /><button class="lg-submit" type="submit" :disabled="loading">{{ loading ? 'Salvando…' : 'Salvar senha' }}</button></form>
+            <p v-if="localMessage" class="lg-secure" role="status">{{ localMessage }}</p>
           </template>
           <template v-else-if="mode === 'entra'">
             <p class="lg-eyebrow">Plataforma de processos</p>
             <h1 id="lg-title">Bem-vindo ao {{ brand.branding.appName }}</h1>
             <p class="lg-intro">Acesse seus fluxos, etapas e formulários em um só lugar.</p>
 
-            <button class="lg-ms-btn" type="button" :disabled="loading || !authState.entraReady" aria-describedby="lg-secure" @click="enterEntra">
-              <span class="lg-ms-mark" aria-hidden="true"><span /><span /><span /><span /></span>
-              <span>{{ loading ? 'Redirecionando para a Microsoft…' : 'Entrar com Microsoft' }}</span>
-            </button>
-            <p v-if="!authState.entraReady" class="lg-unavailable" role="note">
+            <!-- um único botão corporativo, conforme o provedor da instância (BPM_IDENTITY_PROVIDER) -->
+            <template v-if="authState.provider === 'google'">
+              <div v-if="authState.google" ref="googleHost" class="lg-google" :aria-busy="loading" aria-label="Entrar com Google" />
+              <p v-if="loading" class="lg-secure" role="status">Entrando…</p>
+              <p v-if="!authState.google || googleError" class="lg-unavailable" role="note">
+                <i class="pi pi-info-circle" aria-hidden="true" />
+                <span>{{ googleError || authState.entraError || 'Login Google indisponível.' }}</span>
+              </p>
+            </template>
+            <template v-else-if="authState.provider === 'entra' && methods.entra">
+              <button class="lg-ms-btn" type="button" :disabled="loading || !authState.entraReady" aria-describedby="lg-secure" @click="enterEntra">
+                <span class="lg-ms-mark" aria-hidden="true"><span /><span /><span /><span /></span>
+                <span>{{ loading ? 'Redirecionando para a Microsoft…' : 'Entrar com Microsoft' }}</span>
+              </button>
+              <p v-if="!authState.entraReady" class="lg-unavailable" role="note">
+                <i class="pi pi-info-circle" aria-hidden="true" />
+                <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}</span>
+              </p>
+            </template>
+            <!-- nenhum provedor corporativo configurado e ativado: não mostra o nome de nenhum -->
+            <p v-else-if="authState.provider === 'none'" class="lg-unavailable" role="note">
               <i class="pi pi-info-circle" aria-hidden="true" />
-              <span>{{ authState.entraError || 'Login Microsoft indisponível.' }}<template v-if="methods.superadmin"> Um administrador pode configurá-lo pelo acesso SuperAdmin.</template></span>
+              <span>Nenhum provedor corporativo está ativo neste ambiente. Use uma conta local.</span>
             </p>
-            <p id="lg-secure" class="lg-secure">
+            <p v-else class="lg-unavailable" role="note">
+              <i class="pi pi-info-circle" aria-hidden="true" />
+              <span>O login corporativo ainda não foi configurado neste ambiente. O administrador escolhe e ativa o provedor (Microsoft Entra ID ou Google Workspace) em Configurações → Autenticação. Enquanto isso, use uma conta local.</span>
+            </p>
+            <p v-if="authState.provider === 'google' || (authState.provider === 'entra' && methods.entra)" id="lg-secure" class="lg-secure">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M7 10V7a5 5 0 0 1 10 0v3M6.5 10h11A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M12 14v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
               </svg>
-              <span>Acesso protegido pela conta corporativa da sua organização. Sua senha é validada pela Microsoft.</span>
+              <span v-if="authState.provider === 'google'">Acesso protegido pela conta Google Workspace da sua organização. Sua senha é validada pelo Google.</span>
+              <span v-else>Acesso protegido pela conta corporativa da sua organização. Sua senha é validada pela Microsoft.</span>
             </p>
 
-            <nav v-if="hasAlternatives" class="lg-alt" aria-label="Outras formas de acesso">
-              <div class="lg-divider"><span>Outras formas de acesso</span></div>
-              <RouterLink v-if="methods.demo" class="lg-alt-link" :to="{ name: 'login-demo', query: keepQuery }">
-                <i class="pi pi-users" aria-hidden="true" />
-                <span><strong>Acessar como visitante</strong><small>Ambiente de demonstração com usuários e dados fictícios</small></span>
-                <i class="pi pi-angle-right lg-alt-go" aria-hidden="true" />
-              </RouterLink>
-              <a v-else-if="methods.demoUrl" class="lg-alt-link" :href="methods.demoUrl" rel="noopener">
-                <i class="pi pi-users" aria-hidden="true" />
-                <span><strong>Acessar como visitante</strong><small>Abre o ambiente de demonstração (dados fictícios)</small></span>
-                <i class="pi pi-external-link lg-alt-go" aria-hidden="true" />
-              </a>
-              <RouterLink v-if="methods.superadmin" class="lg-alt-link" :to="{ name: 'login-superadmin', query: keepQuery }">
-                <i class="pi pi-key" aria-hidden="true" />
-                <span><strong>Acesso SuperAdmin</strong><small>Usuário e senha — somente para emergências</small></span>
+            <!-- somente conta Microsoft ou usuário local: demonstração (/demo) e SuperAdmin (/superadmin) não têm link aqui -->
+            <nav v-if="methods.local" class="lg-alt" aria-label="Outra forma de acesso">
+              <div class="lg-divider"><span>ou</span></div>
+              <RouterLink class="lg-alt-link" :to="{ name: 'login-local', query: keepQuery }">
+                <i class="pi pi-user" aria-hidden="true" />
+                <span><strong>Entrar com usuário local</strong><small>Use uma conta fornecida pelo administrador</small></span>
                 <i class="pi pi-angle-right lg-alt-go" aria-hidden="true" />
               </RouterLink>
             </nav>
@@ -240,14 +324,13 @@ onMounted(async () => {
             <p v-if="links.support" class="lg-help">Não consegue entrar? <a :href="links.support" rel="noopener" target="_blank">Fale com o suporte</a></p>
           </template>
 
-          <!-- ======================== Visitante (ambiente de demonstração) ======================== -->
+          <!-- ======================== Visitante (ambiente de demonstração, /demo) ======================== -->
           <template v-else-if="mode === 'demo'">
-            <RouterLink class="lg-back" :to="{ name: 'login', query: keepQuery }"><i class="pi pi-arrow-left" aria-hidden="true" /> Voltar ao login</RouterLink>
             <p class="lg-eyebrow">Ambiente de demonstração</p>
             <h1 id="lg-title">Acesso de visitante</h1>
             <template v-if="methods.demo">
               <p class="lg-intro">Escolha um perfil fictício. Cada raia do PO 159 tem um usuário próprio para executar as etapas do fluxo.</p>
-              <p class="lg-warn" role="note"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><strong>Usuários e dados fictícios.</strong> Não insira informações reais. Em produção o acesso é exclusivamente pelo Microsoft Entra ID.</span></p>
+              <p class="lg-warn" role="note"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><strong>Usuários e dados fictícios.</strong> Não insira informações reais.</span></p>
               <div v-for="g in demoGroups" :key="g.title" class="lg-demo-group">
                 <h2>{{ g.title }}</h2>
                 <ul class="lg-demo-list">
@@ -264,10 +347,16 @@ onMounted(async () => {
                 </ul>
               </div>
               <p v-if="!demoUsers.length && !error" class="lg-intro">Carregando perfis…</p>
+              <p class="lg-help">Tem uma conta neste ambiente? <RouterLink :to="{ name: 'login', query: keepQuery }">Entrar com o login corporativo ou usuário local</RouterLink></p>
+            </template>
+            <!-- base oficial: a demonstração é outra instância (banco e anexos próprios); /demo leva até ela -->
+            <template v-else-if="methods.demoUrl">
+              <p class="lg-intro" role="status">Abrindo o ambiente de demonstração, separado da base oficial…</p>
+              <a class="lg-ms-btn" :href="methods.demoUrl" rel="noopener"><i class="pi pi-external-link" aria-hidden="true" /> Abrir o ambiente de demonstração</a>
             </template>
             <template v-else>
-              <p class="lg-intro">O acesso de visitante não está habilitado neste ambiente.</p>
-              <a v-if="methods.demoUrl" class="lg-ms-btn" :href="methods.demoUrl" rel="noopener"><i class="pi pi-external-link" aria-hidden="true" /> Abrir o ambiente de demonstração</a>
+              <p class="lg-intro">O ambiente de demonstração não está disponível neste endereço.</p>
+              <RouterLink class="lg-back" :to="{ name: 'login' }"><i class="pi pi-arrow-left" aria-hidden="true" /> Ir para o login</RouterLink>
             </template>
           </template>
 
@@ -396,6 +485,9 @@ onMounted(async () => {
 .lg-content h1 { margin: 0; font-family: var(--lg-display); font-size: clamp(30px, 3vw, 38px); font-weight: 700; letter-spacing: -0.045em; line-height: 1.15; }
 .lg-intro { margin: 15px 0 28px; color: var(--lg-muted); font-size: 15px; line-height: 1.7; }
 
+/* botão oficial do Google (iframe do Google Identity Services), centralizado na coluna */
+.lg-google { display: flex; justify-content: center; min-height: 44px; width: 100%; }
+
 .lg-ms-btn {
   display: flex; width: 100%; min-height: 56px; align-items: center; justify-content: center; gap: 12px; padding: 0 18px;
   border: 1px solid #d9dbde; border-radius: 10px; background: #fff; color: #202124; cursor: pointer;
@@ -434,6 +526,8 @@ onMounted(async () => {
 
 .lg-help { margin: 26px 0 0; color: var(--lg-muted); font-size: 13px; line-height: 1.6; }
 .lg-help a { color: var(--brand-text); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-text) 35%, transparent); text-underline-offset: 3px; }
+.lg-link-button { display: block; width: fit-content; margin: 14px auto 0; padding: 4px; border: 0; background: none; color: var(--brand-text); cursor: pointer; font: 600 13px var(--lg-body); text-decoration: underline; text-underline-offset: 3px; }
+.lg-link-button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 
 .lg-back { display: flex; width: fit-content; align-items: center; gap: 6px; margin-bottom: 26px; color: var(--lg-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
 .lg-back:hover { color: var(--brand-text); }

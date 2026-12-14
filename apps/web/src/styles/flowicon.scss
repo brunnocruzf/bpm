@@ -1,0 +1,40 @@
+// Ícones dos fluxos: campo "Ícone" e seletor inline. Valores do protótipo (canvas icones-dos-fluxos, assets/icons.css),
+// com os tokens do SPA no lugar das cores literais.
+.tm-flow-icon .lu { display: block; flex: none; width: 18px; height: 18px; }
+
+.if-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.if-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--brand-line); border-radius: 10px; background: var(--brand-softer); color: var(--brand-text); }
+.if-tile .lu { display: block; width: 22px; height: 22px; }
+.if-name { min-width: 0; line-height: 1.3; }
+.if-name b { display: block; color: #253648; font-size: 12px; font-weight: 700; }
+.if-name span { color: var(--muted); font-size: 11px; }
+.if-row .grow { flex: 1; }
+.if-row .tm-btn[aria-expanded="true"] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-text); }
+.if-row .tm-btn[disabled] { opacity: .55; cursor: not-allowed; }
+
+// painel que abre abaixo do campo, sem flutuar (não é cortado pelo diálogo)
+.ip { margin-top: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-soft); overflow: hidden; }
+.ip-search { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; }
+.ip-search .sw { position: relative; flex: 1; min-width: 0; }
+.ip-search i { position: absolute; left: 10px; top: 50%; margin-top: -6px; color: var(--muted-2); font-size: 12px; pointer-events: none; }
+.tm-field .ip-search .ip-group { width: 168px; flex: none; }
+.tm-field .ip-search input:not([type='checkbox']):not([type='radio']) { padding-left: 30px; }
+// telas estreitas: o filtro de grupo passa para a linha de baixo
+@media (max-width: 480px) { .ip-search { flex-wrap: wrap; } .tm-field .ip-search .ip-group { width: 100%; flex: 1 1 100%; } }
+.ip-scroll { max-height: 236px; overflow: auto; padding: 2px 10px 10px; }
+.ip-scroll section + section { margin-top: 10px; }
+.ip-scroll h4 { margin: 0 0 6px; color: #5b6b7b; font-size: 11px; font-weight: 750; letter-spacing: .02em; }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 6px; }
+.ip-grid button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: var(--surface); color: #3d4f61; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.ip-grid button .lu { display: block; width: 18px; height: 18px; }
+.ip-grid button:hover { background: var(--brand-soft); color: var(--brand-text); }
+.ip-grid button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ip-grid button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-softer); color: var(--brand-text); box-shadow: 0 0 0 2px var(--brand-line); }
+// selo de check: o estado selecionado não depende só de cor
+.ip-grid button[aria-checked="true"]::after { content: ''; position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--brand-text) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 9px no-repeat; }
+.ip-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--surface); font-size: 11px; color: var(--muted); }
+.ip-foot b { color: #253648; }
+.ip-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 12px 30px; color: var(--muted); font-size: 12px; text-align: center; }
+.ip-empty b { color: #253648; }
+.ip-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ip-live { color: var(--muted); font-size: 11px; padding: 0 12px 6px; }

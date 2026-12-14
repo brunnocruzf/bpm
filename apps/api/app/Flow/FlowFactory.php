@@ -2,6 +2,7 @@
 
 namespace App\Flow;
 
+use App\Flow\History\DraftHistory;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class FlowFactory
 {
-    /** @param array{name:string,key?:?string,category:string,description?:?string,instancePrefix?:?string} $input */
+    /** @param array{name:string,key?:?string,category:string,description?:?string,icon?:?string,instancePrefix?:?string} $input */
     public function create(array $input, User $user): ProcessCatalog
     {
         $key = $input['key'] ?? null;
@@ -43,11 +44,15 @@ class FlowFactory
         }
 
         return DB::transaction(function () use ($input, $user, $key) {
+            $areas = app(CatalogAreas::class);
+            $areas->lock();
+            $areas->validate($input['category']);
             $catalog = ProcessCatalog::create([
                 'key' => $key,
                 'name' => $input['name'],
                 'category' => $input['category'],
                 'description' => $input['description'] ?? null,
+                'icon' => $input['icon'] ?? null,
                 'status' => 'active',
                 'instance_prefix' => strtoupper($input['instancePrefix'] ?? '') ?: Keys::instancePrefix($input['name']),
                 'created_by' => $user->id,
@@ -89,6 +94,7 @@ class FlowFactory
             ProcessTransitionVersion::create(['definition_version_id' => $version->id, 'element_id' => 'flow_etapa_1_fim', 'source_stage_id' => $stage->id, 'target_stage_id' => $end->id, 'position' => 0]);
 
             AuditLogger::record('flow.created', 'process_catalog', $catalog->id, ['key' => $key, 'version' => 1], null, $user);
+            app(DraftHistory::class)->note($version, $user, 'draft_created', 'Criou o fluxo e o rascunho v1.');
 
             return $catalog;
         });

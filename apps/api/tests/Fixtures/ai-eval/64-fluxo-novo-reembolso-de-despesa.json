@@ -1,0 +1,247 @@
+{
+  "id": "fluxo-novo-reembolso-de-despesa",
+  "title": "Fluxo novo: reembolso de despesa com anexo e valor",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": "Reembolso de despesas de viagem e representação.",
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Monte o fluxo de reembolso de despesa: a pessoa informa o tipo, o valor e anexa o comprovante, o gestor aprova e o financeiro paga.",
+  "cannedAnswer": {
+    "text": "Reaproveitei a etapa 1 como o pedido. A descrição do fluxo já existe, então não a alterei; sugeri só o ícone.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_1",
+        "name": "Pedido de reembolso",
+        "description": "Quem gastou informa o tipo, o valor e anexa o comprovante."
+      },
+      {
+        "op": "set_assignee",
+        "stage": "etapa_1",
+        "mode": "group",
+        "group": "EV_FINANCEIRO"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "tipo_despesa",
+          "label": "Tipo de despesa",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "label": "Passagem"
+            },
+            {
+              "label": "Hospedagem"
+            },
+            {
+              "label": "Alimentação"
+            },
+            {
+              "label": "Outro"
+            }
+          ]
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "valor_despesa",
+          "label": "Valor da despesa",
+          "type": "currency",
+          "required": true,
+          "min": 0
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "comprovante",
+          "label": "Comprovante",
+          "type": "file",
+          "required": true
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "etapa_1",
+        "field": {
+          "key": "justificativa",
+          "label": "Justificativa",
+          "type": "textarea",
+          "visible": {
+            "show": true,
+            "conjunction": "all",
+            "conditions": [
+              {
+                "field": "tipo_despesa",
+                "operator": "isEqual",
+                "value": "Outro"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Aprovação do gestor",
+        "type": "user_task",
+        "after": "etapa_1",
+        "assignment": {
+          "mode": "requester_manager",
+          "fallbackGroup": "EV_GESTORES"
+        }
+      },
+      {
+        "op": "add_stage",
+        "ref": "new:2",
+        "name": "Pagamento pelo financeiro",
+        "type": "user_task",
+        "after": "new:1",
+        "assignment": {
+          "mode": "group",
+          "group": "EV_FINANCEIRO"
+        }
+      },
+      {
+        "op": "set_flow_info",
+        "icon": "send"
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:1",
+        "field": {
+          "key": "parecer_new_1",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      },
+      {
+        "op": "add_form_field",
+        "stage": "new:2",
+        "field": {
+          "key": "parecer_new_2",
+          "label": "Parecer",
+          "type": "textarea"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "add_form_field",
+        "field.type": "file",
+        "min": 1
+      },
+      {
+        "op": "add_form_field",
+        "field.type": "currency",
+        "min": 1
+      },
+      {
+        "op": "set_flow_info",
+        "icon": "send",
+        "min": 1
+      }
+    ]
+  }
+}

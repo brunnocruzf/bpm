@@ -1,0 +1,198 @@
+{
+  "id": "ferramenta-regra-de-decisao-publicada",
+  "title": "Consulta as regras de decisão publicadas e liga a etapa a uma delas",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_DIRETORIA",
+        "name": "Diretoria (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [
+      {
+        "id": "00000000-0000-4000-8000-0000000b1001",
+        "name": "Regra de alçada (avaliação)",
+        "inputs": [
+          {
+            "key": "valor",
+            "label": "Valor",
+            "type": "number"
+          }
+        ],
+        "results": [
+          "Compras",
+          "Diretoria"
+        ]
+      }
+    ],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Use a regra de decisão de alçada para escolher o grupo da aprovação, com contingência no RH.",
+  "cannedToolCalls": [
+    {
+      "name": "list_decision_tables",
+      "args": {},
+      "result": {
+        "tables": [
+          {
+            "id": "00000000-0000-4000-8000-0000000b1001",
+            "name": "Regra de alçada (avaliação)",
+            "inputs": [
+              {
+                "key": "valor",
+                "label": "Valor",
+                "type": "number"
+              }
+            ],
+            "results": [
+              "Compras",
+              "Diretoria"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "cannedAnswer": {
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "set_assignee",
+        "stage": "aprovacao",
+        "mode": "decision_table",
+        "decisionTableId": "00000000-0000-4000-8000-0000000b1001",
+        "inputs": {
+          "valor": "valor_total"
+        },
+        "resultGroupMap": {
+          "Compras": "EV_COMPRAS",
+          "Diretoria": "EV_DIRETORIA"
+        },
+        "fallbackGroup": "EV_RH"
+      }
+    ],
+    "text": "Ligo a etapa à Regra de alçada e mapeio os dois resultados."
+  },
+  "expect": {
+    "status": "proposal",
+    "toolCalls": {
+      "min": 1,
+      "max": 1
+    },
+    "assert": [
+      {
+        "op": "set_assignee",
+        "mode": "decision_table",
+        "min": 1
+      }
+    ]
+  }
+}

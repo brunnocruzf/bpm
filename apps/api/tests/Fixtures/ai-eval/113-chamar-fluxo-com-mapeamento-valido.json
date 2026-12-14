@@ -1,0 +1,65 @@
+{
+  "id": "chamar-fluxo-com-mapeamento-valido",
+  "title": "Chame o cadastro de fornecedor mandando CNPJ e razão social e trazendo o resultado.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "cnpj", "label": "CNPJ", "type": "textfield", "required": false, "description": "", "placeholder": "" },
+        { "key": "status_cadastro", "label": "Status do cadastro", "type": "textfield", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "callableFlows": [
+      { "key": "ev_cadastro_fornecedor", "name": "Cadastro de fornecedor", "version": 1,
+        "inputs": [
+          { "key": "cnpj", "label": "CNPJ", "required": true },
+          { "key": "razao_social", "label": "Razão social", "required": false }
+        ],
+        "outputs": [
+          { "key": "resultado_cadastro", "label": "Resultado do cadastro" }
+        ] }
+    ]
+  },
+  "prompt": "Depois da aprovação, chame o cadastro de fornecedor mandando o CNPJ e o fornecedor, e traga o resultado do cadastro.",
+  "cannedAnswer": {
+    "text": "Acrescento uma etapa que abre uma solicitação de \"Cadastro de fornecedor\", espera ela terminar, envia o CNPJ e o fornecedor e traz o resultado.",
+    "operations": [
+      {
+        "op": "add_stage",
+        "ref": "new:1",
+        "name": "Cadastrar fornecedor",
+        "type": "call_flow",
+        "after": "aprovacao",
+        "callFlow": {
+          "flowKey": "ev_cadastro_fornecedor",
+          "wait": true,
+          "inputs": [ { "from": "cnpj", "to": "cnpj" }, { "from": "fornecedor", "to": "razao_social" } ],
+          "outputs": [ { "from": "resultado_cadastro", "to": "status_cadastro" } ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "add_stage", "type": "call_flow", "min": 1 } ]
+  }
+}

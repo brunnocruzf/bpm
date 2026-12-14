@@ -9,6 +9,9 @@ use App\Models\ProcessCatalog;
 use App\Models\User;
 use App\Reports\ReportTemplateService;
 use Database\Seeders\Blueprints\DemoFlows;
+use Database\Seeders\Blueprints\For023;
+use Database\Seeders\Blueprints\For1264;
+use Database\Seeders\Blueprints\For784;
 use Database\Seeders\Blueprints\Po159;
 use Illuminate\Database\Seeder;
 
@@ -30,14 +33,25 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::GROUPS as $key => [$name, $description]) {
-            BpmGroup::updateOrCreate(['key' => $key], ['name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local']);
+        // Raias, PO 159 e fluxos de demonstração são da TMSA e da instância de demonstração ("demo", só dados
+        // fictícios; ADR-0022); outra organização começa vazia (ADR-0019).
+        $org = (string) config('bpm.organization.key');
+        $tmsa = in_array($org, ['tmsa', 'demo'], true);
+        // FOR-784 (Ocorrência de Ponto), FOR-023 (Banco de Horas) e FOR-1264 (Adiantamento de fornecedores) rodam na TMSA, no IMS e na demonstração.
+        $for784 = in_array($org, ['tmsa', 'ims', 'demo'], true);
+        if ($tmsa) {
+            foreach (self::GROUPS as $key => [$name, $description]) {
+                BpmGroup::updateOrCreate(['key' => $key], ['name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local']);
+            }
         }
 
         if (! app()->environment('production')) {
             $this->call(DevUserSeeder::class);
         }
         app(ReportTemplateService::class)->ensureDefaults();
+        if (! $tmsa && ! $for784) {
+            return;
+        }
 
         $owner = User::where('username', 'designer')->first() ?? User::first();
         if (! $owner) {
@@ -47,17 +61,25 @@ class DatabaseSeeder extends Seeder
         }
         $publisher = User::where('username', 'publisher')->first() ?? $owner;
 
-        if (! ProcessCatalog::where('key', 'item_reprovado_recebimento')->exists()) {
-            FlowBlueprint::create(Po159::spec(), $owner, false);
-            app(PublishService::class)->publish(ProcessCatalog::where('key', 'item_reprovado_recebimento')->first()->latestVersion(), $publisher);
-            $this->command?->info('PO 159 criado e publicado (deploy agendado no outbox).');
+        if ($tmsa) {
+            if (! ProcessCatalog::where('key', 'item_reprovado_recebimento')->exists()) {
+                FlowBlueprint::create(Po159::spec(), $owner, false);
+                app(PublishService::class)->publish(ProcessCatalog::where('key', 'item_reprovado_recebimento')->first()->latestVersion(), $publisher);
+                $this->command?->info('PO 159 criado e publicado (deploy agendado no outbox).');
+            }
+            if (! ProcessCatalog::where('key', 'homologacao_fornecedor')->exists()) {
+                FlowBlueprint::create(DemoFlows::homologacaoFornecedor(), $owner, false);
+                app(PublishService::class)->publish(ProcessCatalog::where('key', 'homologacao_fornecedor')->first()->latestVersion(), $publisher);
+            }
+            if (! ProcessCatalog::where('key', 'aprovacao_frete_especial')->exists()) {
+                FlowBlueprint::create(DemoFlows::freteEspecial(), $owner, false);
+            }
         }
-        if (! ProcessCatalog::where('key', 'homologacao_fornecedor')->exists()) {
-            FlowBlueprint::create(DemoFlows::homologacaoFornecedor(), $owner, false);
-            app(PublishService::class)->publish(ProcessCatalog::where('key', 'homologacao_fornecedor')->first()->latestVersion(), $publisher);
-        }
-        if (! ProcessCatalog::where('key', 'aprovacao_frete_especial')->exists()) {
-            FlowBlueprint::create(DemoFlows::freteEspecial(), $owner, false);
+        // Instalação nova: a migration do FOR-784 rodou antes de existir usuário (idempotente).
+        if ($for784) {
+            For784::install();
+            For023::install();
+            For1264::install();
         }
     }
 }

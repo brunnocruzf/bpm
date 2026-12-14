@@ -1,0 +1,138 @@
+/* Interações do diagrama (barra, minimapa, destaque, painel de detalhes, raias fixas, paleta, tela cheia).
+   Referência: boards 2 a 8 do protótipo (editor.css, classes dg-* e ins-*). */
+
+/* ---------- barra de ferramentas ---------- */
+.dg-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #edf1f4; background: #fff; flex-wrap: wrap; }
+.dg-search { position: relative; width: 240px; max-width: 40vw; }
+.dg-search .p-autocomplete { width: 100%; }
+.dg-search .p-autocomplete-input { width: 100%; height: 30px; font-size: 12px; padding: 0 10px 0 30px; border-radius: 7px; }
+.dg-search > .pi-search { position: absolute; left: 10px; top: 50%; margin-top: -6px; z-index: 1; font-size: 12px; color: #6b7a8a; pointer-events: none; }
+.dg-search .p-autocomplete-input:focus-visible, .dg-search .p-autocomplete-input:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.dg-search .p-autocomplete-overlay { min-width: 340px; }
+.dg-suggest { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; }
+.dg-suggest .k { margin-left: auto; flex: 0 0 auto; white-space: nowrap; color: #6b7a8a; font-size: 10px; }
+.dg-toolbar .dg-search-btn { display: none; }
+.dg-sep { width: 1px; height: 22px; background: #e3eaf0; margin: 0 2px; }
+.dg-zoom { display: inline-flex; align-items: center; border: 1px solid #c4d1dc; border-radius: 7px; overflow: hidden; height: 30px; }
+.dg-zoom button { width: 30px; height: 28px; border: 0; background: #fff; color: #4d5f71; cursor: pointer; font-family: inherit; }
+.dg-zoom button:disabled { opacity: .45; cursor: default; }
+.dg-zoom span { min-width: 44px; text-align: center; font-size: 11px; font-weight: 700; color: #3a4c5e; border-left: 1px solid #e3eaf0; border-right: 1px solid #e3eaf0; line-height: 28px; }
+.dg-toggle { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid #c4d1dc; border-radius: 7px; background: #fff; color: #4d5f71; font-size: 11px; font-weight: 650; font-family: inherit; cursor: pointer; }
+.dg-toggle[aria-pressed="true"] { border-color: #b9c7d3; background: #eef3f6; color: #22313f; }
+.dg-toolbar button:focus-visible, .dg-modes button:focus-visible, .dg-palette button:focus-visible, .dg-inspector button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* controle "Visualizar | Editar" */
+.dg-modes { display: inline-flex; padding: 3px; border: 1px solid #c4d1dc; border-radius: 9px; background: #f6f8fa; }
+.dg-modes button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: #4d5f71; font-size: 12px; font-weight: 650; font-family: inherit; cursor: pointer; }
+.dg-modes button[aria-pressed="true"] { background: #fff; color: #22313f; box-shadow: 0 1px 3px rgba(25, 46, 68, .14); }
+
+/* ---------- moldura: o canvas termina onde o painel começa ---------- */
+.dg-frame { position: relative; display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; }
+.dg-stage-wrap { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.dg-canvas { position: relative; height: 62vh; min-height: 420px; background-color: #fbfcfd; background-image: radial-gradient(#dfe6eb .75px, transparent .75px); background-size: 16px 16px; overflow: hidden; }
+.dg-canvas:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.dg-fs-name { display: none; }
+
+/* tela cheia: cabeçalho, barra, canvas ocupando o resto e legenda */
+.dg-root:fullscreen, .dg-root.dg-fullwin { display: flex; flex-direction: column; width: 100vw; height: 100vh; background: #fff; border-radius: 0; margin: 0; overflow: hidden; }
+.dg-root.dg-fullwin { position: fixed; inset: 0; z-index: 1060; }
+.dg-root:fullscreen .dg-fs-name, .dg-root.dg-fullwin .dg-fs-name { display: inline; }
+.dg-root:fullscreen .dg-canvas, .dg-root.dg-fullwin .dg-canvas { position: absolute; inset: 0; height: auto !important; min-height: 0; }
+
+/* ---------- raias fixas ---------- */
+.dg-lanepins { position: absolute; left: 0; top: 0; width: 26px; z-index: 50; pointer-events: none; }
+.dg-lanepin { position: absolute; left: 0; width: 26px; display: grid; place-items: center; background: rgba(237, 242, 246, .94); border-right: 1px solid #d6e0e8; border-bottom: 1px solid #d6e0e8; overflow: hidden; }
+.dg-lanepin span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; color: #344659; white-space: nowrap; max-height: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- minimapa: canto inferior direito da área visível, acima da marca d'água do bpmn.io ---------- */
+.dg-canvas .djs-minimap { --minimap-viewport-border-color: var(--blue, #2b6cb0); --minimap-overlay-background-color: transparent; position: absolute; top: auto !important; right: 12px !important; bottom: 48px !important; width: 232px; padding: 6px 6px 4px !important; background: rgba(255, 255, 255, .96) !important; border: 1px solid #c4d1dc !important; border-radius: 9px !important; box-shadow: 0 6px 18px rgba(25, 46, 68, .1) !important; }
+.dg-canvas .djs-minimap .toggle { display: none !important; }
+.dg-canvas .djs-minimap .map { width: 220px !important; height: auto !important; }
+.dg-canvas .djs-minimap .viewport-dom { background: rgba(43, 108, 176, .06); border-radius: 3px; }
+.dg-canvas .djs-minimap svg { display: block; width: 100%; height: auto; }
+.dg-canvas .djs-minimap .mm-cap { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 10px; color: #6b7a8a; padding: 3px 2px 0; background: #fff; }
+.dg-canvas.dg-minimap-off .djs-minimap { display: none !important; }
+.dg-canvas.dg-numbers-off .tm-diagram-number { display: none !important; }
+
+/* ---------- destaque de caminhos: formas, caminhos e rótulos externos; raias e pool ficam de fora ---------- */
+.dg-canvas.tm-focus .djs-element:not(.on):not(:has(> .djs-visual.tm-bpmn-lane)):not(:has(> .djs-visual.tm-bpmn-lane-alt)):not(:has(> .djs-visual.tm-bpmn-pool)) { opacity: .22; }
+.dg-canvas .djs-element { transition: opacity .12s; }
+@media (prefers-reduced-motion: reduce) { .dg-canvas .djs-element { transition: none !important; } }
+
+/* ---------- painel de detalhes, ao lado do canvas ---------- */
+.dg-inspector { flex: 0 0 352px; width: 352px; box-sizing: border-box; background: #fff; border-left: 1px solid #e3eaf0; box-shadow: -10px 0 28px rgba(25, 46, 68, .09); display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 2; contain: size; }
+.ins-head { padding: 14px 16px 12px; border-bottom: 1px solid #edf1f4; }
+.ins-kind { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ins-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #1f4f82; background: #eaf3ff; }
+.ins-chip .chip-lane { display: none; }
+.ins-close { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #6b7a8a; cursor: pointer; }
+.ins-close:hover { background: #eef3f6; color: #22313f; }
+.ins-title { margin: 10px 0 2px; font-size: 16px; font-weight: 750; letter-spacing: -.01em; color: #1f2d3b; line-height: 1.3; }
+.ins-title:focus { outline: none; }
+/* o anel só aparece quando a abertura veio do teclado (classe kbd), não depois de um clique */
+.ins-title.kbd:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+.ins-sub { color: #6b7a8a; font-size: 11px; }
+.ins-sub strong { color: #44566a; font-weight: 700; }
+.ins-body { padding: 12px 16px; overflow: auto; display: grid; gap: 14px; align-content: start; flex: 1; min-height: 0; }
+.ins-sec h4 { margin: 0 0 7px; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: #5d6d7e; font-weight: 750; }
+.ins-kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; font-size: 12px; margin: 0; }
+.ins-kv dt { color: #6b7a8a; }
+.ins-kv dd { margin: 0; color: #2d4153; font-weight: 400; }
+.ins-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ins-list li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 12px; color: #2d4153; }
+.ins-list .ic { width: 22px; height: 18px; display: grid; place-items: center; }
+.ins-list small { display: block; color: #6b7a8a; font-size: 11px; font-weight: 500; margin-top: 2px; }
+.ins-paths { border: 1px solid #e4eaf0; border-radius: 8px; padding: 8px 10px; display: grid; gap: 9px; }
+.ins-path { display: grid; grid-template-columns: 10px 1fr; gap: 8px; font-size: 12px; color: #2d4153; }
+.ins-path .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 3px; background: #7d8d9c; }
+.ins-path .dot.neg { background: #b54545; }
+.ins-path .dot.pos { background: #1b6b47; }
+.ins-path .dot.ret { background: #a86513; }
+.ins-path b { font-weight: 700; }
+.ins-path small { display: block; color: #6b7a8a; font-size: 11px; margin-top: 1px; }
+.ins-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #edf1f4; }
+.ins-foot .tm-btn { flex: 1; justify-content: center; height: 34px; }
+.dg-glyph { width: 22px; height: 18px; flex: 0 0 auto; overflow: visible; }
+
+/* ---------- selo de erro e dica ---------- */
+.dg-err-badge { width: 20px; height: 20px; border-radius: 50%; background: #b54545; border: 1.5px solid #fff; color: #fff; font: 800 11px/17px Inter, sans-serif; text-align: center; cursor: default; box-sizing: border-box; }
+.dg-err-badge:focus { outline: none; }
+.dg-err-badge:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dg-err-tip { position: absolute; z-index: 200; max-width: 300px; padding: 9px 11px; border-radius: 8px; background: #2c3e50; color: #fff; font-size: 11px; line-height: 1.45; box-shadow: 0 8px 22px rgba(25, 46, 68, .22); pointer-events: none; }
+.dg-err-tip strong { color: #ffd5d2; }
+
+/* ---------- modo Editar ---------- */
+.dg-canvas.dg-stock-palette-off .djs-palette { display: none !important; }
+.dg-editbar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--amber-soft); border-bottom: 1px solid #f1d8a6; color: #6b4512; font-size: 12px; flex-wrap: wrap; }
+.dg-editbar > i { flex: 0 0 auto; }
+.dg-editbar > span { flex: 1 1 200px; min-width: 0; }
+.dg-editbar strong { color: #5a3a0f; }
+.dg-editbar .tm-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.dg-palette { position: absolute; left: 12px; top: 12px; width: 176px; padding: 6px; background: #fff; border: 1px solid #c4d1dc; border-radius: 10px; box-shadow: 0 6px 18px rgba(25, 46, 68, .1); display: grid; gap: 1px; z-index: 56; transition: left .12s; }
+.dg-stage-wrap.has-pins .dg-palette { left: 38px; } /* depois da faixa de raias fixas */
+.dg-palette .pg { padding: 6px 8px 3px; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: #5d6d7e; font-weight: 750; }
+.dg-palette button { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #2d4153; font-size: 12px; font-weight: 400; font-family: inherit; text-align: left; cursor: grab; }
+.dg-palette button:hover, .dg-palette button[aria-pressed="true"] { background: #eef3f6; }
+.dg-palette button .dg-glyph { width: 24px; height: 18px; }
+.dg-palette button i { flex: 0 0 24px; width: 24px; text-align: center; font-size: 15px; color: #44566a; }
+@media (prefers-reduced-motion: reduce) { .dg-palette { transition: none; } }
+
+/* ---------- tela estreita, abaixo de 760 px ---------- */
+.tm-note.dg-narrow-note { display: none; align-items: flex-start; }
+@media (max-width: 759px) {
+  .dg-search { display: none; width: auto; max-width: none; }
+  .dg-search.open { display: block; flex: 1 1 100%; order: -1; }
+  .dg-toolbar .dg-search-btn { display: inline-flex; }
+  .dg-toggle .lbl, .dg-export .lbl { display: none; }
+  .dg-toggle, .dg-export { padding: 0; width: 30px; justify-content: center; }
+  .dg-canvas .djs-minimap, .dg-minimap-btn, .dg-sep.sep-view { display: none !important; }
+  .dg-frame { flex-direction: column; }
+  .dg-inspector { flex: 0 0 auto; width: auto; contain: none; border-left: 0; border-top: 1px solid #e3eaf0; box-shadow: none; }
+  .ins-head { padding: 12px 14px 8px; }
+  .ins-chip .chip-lane { display: inline; }
+  .sub-lane { display: none; }
+  .ins-body { padding: 10px 14px; overflow: visible; }
+  .ins-foot { padding: 10px 14px 12px; border-top: 0; }
+  .tm-note.dg-narrow-note { display: flex; }
+  .dg-editbar .tm-actions { flex: 1 1 100%; margin-left: 0; }
+}

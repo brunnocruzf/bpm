@@ -1,0 +1,113 @@
+{
+  "id": "fluxo-novo-pedido-vago",
+  "title": "Fluxo novo: pedido vago pede mais informações",
+  "draft": {
+    "isNewFlow": true,
+    "flow": {
+      "name": "Fluxo novo (avaliação)",
+      "category": "Outros",
+      "description": null,
+      "icon": null
+    },
+    "iconIds": [
+      "workflow",
+      "file-text",
+      "clipboard-list",
+      "clipboard-check",
+      "inbox",
+      "send",
+      "mail"
+    ],
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "etapa_1",
+        "name": "Etapa 1",
+        "description": "",
+        "type": "user_task",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "etapa_1",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "etapa_1",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_GESTORES",
+        "name": "Gestores (avaliação)"
+      },
+      {
+        "key": "EV_FINANCEIRO",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      },
+      {
+        "key": "EV_TI",
+        "name": "TI (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Faça tudo para mim.",
+  "cannedAnswer": {
+    "text": "Preciso de mais informações para montar o fluxo: qual é o processo (compra, admissão, reembolso…)? Quem pede, quem aprova e quem executa? Há alguma regra por valor ou por área?",
+    "unsupported": false,
+    "operations": []
+  },
+  "expect": {
+    "status": "text_only",
+    "assert": [
+      {
+        "textContains": "quem"
+      }
+    ]
+  }
+}

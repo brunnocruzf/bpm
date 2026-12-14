@@ -1,0 +1,38 @@
+{
+  "id": "atribuicao-grupo-inexistente-recusada",
+  "title": "Atribuição com grupo de contingência inexistente é recusada",
+  "draft": {
+    "flow": { "name": "Solicitação de compra (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [] },
+      { "key": "solicitacao", "name": "Solicitação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "valor_total", "label": "Valor total", "type": "number", "required": true, "description": "", "placeholder": "" }
+      ] },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [] },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [] }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "solicitacao", "label": null, "condition": null, "default": false },
+      { "from": "solicitacao", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "A aprovação vai para o gestor de quem abriu com contingência na Auditoria.",
+  "cannedAnswer": {
+    "text": "Configuro a contingência no grupo Auditoria.",
+    "unsupported": false,
+    "operations": [
+      { "op": "set_assignee", "stage": "aprovacao", "mode": "requester_manager", "fallbackGroup": "EV_AUDITORIA" }
+    ]
+  },
+  "expect": {
+    "status": "invalid"
+  }
+}

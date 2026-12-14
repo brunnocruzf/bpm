@@ -26,7 +26,7 @@ final class OpenApiImporter
     /** @return array{doc: array<string,mixed>, hash: string, bytes: int} */
     public function fetch(string $url): array
     {
-        TargetPolicy::assertAllowed($url);
+        TargetPolicy::assertAllowed($url, connection: true);
         try {
             $res = Http::accept('application/json')->timeout(20)->connectTimeout(5)->withOptions(['allow_redirects' => false])->get($url);
         } catch (ConnectionException) {

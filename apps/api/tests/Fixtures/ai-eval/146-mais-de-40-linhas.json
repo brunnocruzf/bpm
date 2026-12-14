@@ -1,0 +1,356 @@
+{
+    "id": "mais-de-40-linhas",
+    "title": "Regra com mais de 40 linhas é recusada.",
+    "draft": {
+        "flow": {
+            "name": "Pedido (avaliação)"
+        },
+        "stages": [
+            {
+                "key": "inicio",
+                "name": "Início",
+                "description": "",
+                "type": "start",
+                "group": null,
+                "assignment": {
+                    "mode": "group"
+                },
+                "fields": [],
+                "deletable": false
+            },
+            {
+                "key": "abertura",
+                "name": "Abertura",
+                "description": "",
+                "type": "user_task",
+                "group": "EV_COMPRAS",
+                "assignment": {
+                    "mode": "group"
+                },
+                "fields": [
+                    {
+                        "key": "valor_pedido",
+                        "label": "Valor do pedido",
+                        "type": "currency",
+                        "required": true,
+                        "description": "",
+                        "placeholder": ""
+                    }
+                ],
+                "deletable": false
+            },
+            {
+                "key": "fim",
+                "name": "Fim",
+                "description": "",
+                "type": "end",
+                "group": null,
+                "assignment": {
+                    "mode": "group"
+                },
+                "fields": [],
+                "deletable": false
+            }
+        ],
+        "routes": [
+            {
+                "from": "inicio",
+                "to": "abertura",
+                "label": null,
+                "condition": null,
+                "default": false
+            },
+            {
+                "from": "abertura",
+                "to": "fim",
+                "label": null,
+                "condition": null,
+                "default": false
+            }
+        ],
+        "groups": [
+            {
+                "key": "EV_COMPRAS",
+                "name": "Compras (avaliação)"
+            }
+        ],
+        "userRefs": [],
+        "decisionTables": [],
+        "operations": [],
+        "businessCalendar": false,
+        "validation": {
+            "valid": true,
+            "problems": []
+        }
+    },
+    "prompt": "Crie a regra de faixas de valor.",
+    "cannedAnswer": {
+        "text": "Crio a regra de faixas.",
+        "operations": [
+            {
+                "op": "create_decision_table",
+                "ref": "table:1",
+                "name": "Faixas de valor",
+                "inputs": [
+                    {
+                        "key": "valor",
+                        "label": "Valor",
+                        "type": "currency"
+                    }
+                ],
+                "rows": [
+                    {
+                        "conditions": {
+                            "valor": "<= 1000,00"
+                        },
+                        "result": "Nível 1"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 2000,00"
+                        },
+                        "result": "Nível 2"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 3000,00"
+                        },
+                        "result": "Nível 3"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 4000,00"
+                        },
+                        "result": "Nível 4"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 5000,00"
+                        },
+                        "result": "Nível 5"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 6000,00"
+                        },
+                        "result": "Nível 6"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 7000,00"
+                        },
+                        "result": "Nível 7"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 8000,00"
+                        },
+                        "result": "Nível 8"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 9000,00"
+                        },
+                        "result": "Nível 9"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 10000,00"
+                        },
+                        "result": "Nível 10"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 11000,00"
+                        },
+                        "result": "Nível 11"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 12000,00"
+                        },
+                        "result": "Nível 12"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 13000,00"
+                        },
+                        "result": "Nível 13"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 14000,00"
+                        },
+                        "result": "Nível 14"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 15000,00"
+                        },
+                        "result": "Nível 15"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 16000,00"
+                        },
+                        "result": "Nível 16"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 17000,00"
+                        },
+                        "result": "Nível 17"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 18000,00"
+                        },
+                        "result": "Nível 18"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 19000,00"
+                        },
+                        "result": "Nível 19"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 20000,00"
+                        },
+                        "result": "Nível 20"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 21000,00"
+                        },
+                        "result": "Nível 21"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 22000,00"
+                        },
+                        "result": "Nível 22"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 23000,00"
+                        },
+                        "result": "Nível 23"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 24000,00"
+                        },
+                        "result": "Nível 24"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 25000,00"
+                        },
+                        "result": "Nível 25"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 26000,00"
+                        },
+                        "result": "Nível 26"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 27000,00"
+                        },
+                        "result": "Nível 27"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 28000,00"
+                        },
+                        "result": "Nível 28"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 29000,00"
+                        },
+                        "result": "Nível 29"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 30000,00"
+                        },
+                        "result": "Nível 30"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 31000,00"
+                        },
+                        "result": "Nível 31"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 32000,00"
+                        },
+                        "result": "Nível 32"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 33000,00"
+                        },
+                        "result": "Nível 33"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 34000,00"
+                        },
+                        "result": "Nível 34"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 35000,00"
+                        },
+                        "result": "Nível 35"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 36000,00"
+                        },
+                        "result": "Nível 36"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 37000,00"
+                        },
+                        "result": "Nível 37"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 38000,00"
+                        },
+                        "result": "Nível 38"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 39000,00"
+                        },
+                        "result": "Nível 39"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 40000,00"
+                        },
+                        "result": "Nível 40"
+                    },
+                    {
+                        "conditions": {
+                            "valor": "<= 41000,00"
+                        },
+                        "result": "Nível 41"
+                    }
+                ],
+                "defaultResult": "Comitê"
+            }
+        ]
+    },
+    "expect": {
+        "status": "invalid"
+    }
+}

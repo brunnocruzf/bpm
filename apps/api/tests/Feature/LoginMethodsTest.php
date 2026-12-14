@@ -75,6 +75,38 @@ class LoginMethodsTest extends TestCase
         $this->getJson('/api/v1/dev/users')->assertNotFound();
     }
 
+    public function test_instance_pointing_to_the_demo_never_accepts_visitors(): void
+    {
+        // ADR-0022: a base oficial aponta para a instância de demonstração; o visitante deixa de valer aqui,
+        // mesmo com o driver legado "dev" esquecido no .env
+        config(['bpm.auth.driver' => 'dev', 'bpm.auth.demo.url' => 'https://bpm.tmsa.example:8088/demo']);
+        $this->getJson('/api/v1/public/auth-config')->assertJsonPath('methods.demo', false)
+            ->assertJsonPath('methods.demoUrl', 'https://bpm.tmsa.example:8088/demo')->assertJsonPath('demoInstance', false);
+        $this->getJson('/api/v1/dev/users')->assertNotFound();
+        $this->as('admin')->getJson('/api/v1/me')->assertUnauthorized();
+
+        // valor inválido também desliga (falha fechada) e não vira link
+        config(['bpm.auth.demo.url' => 'javascript:alert(1)']);
+        $this->getJson('/api/v1/public/auth-config')->assertJsonPath('methods.demo', false)->assertJsonPath('methods.demoUrl', null);
+        $this->as('admin')->getJson('/api/v1/me')->assertUnauthorized();
+
+        config(['bpm.auth.demo.url' => '']);
+        $this->as('admin')->getJson('/api/v1/me')->assertOk()->assertJsonPath('auth.method', 'demo');
+    }
+
+    public function test_only_the_dedicated_demo_instance_opens_on_the_visitor_page(): void
+    {
+        // visitante habilitado numa instância comum (desenvolvimento): /login continua sendo a entrada
+        $this->getJson('/api/v1/public/auth-config')->assertJsonPath('methods.demo', true)->assertJsonPath('demoInstance', false);
+
+        config(['bpm.organization.key' => 'demo']);
+        $this->getJson('/api/v1/public/auth-config')->assertJsonPath('methods.demo', true)->assertJsonPath('demoInstance', true);
+
+        // instância "demo" sem visitante (configuração incompleta) não manda ninguém para /demo
+        config(['bpm.auth.driver' => 'entra', 'bpm.auth.demo.enabled' => false]);
+        $this->getJson('/api/v1/public/auth-config')->assertJsonPath('demoInstance', false);
+    }
+
     public function test_superadmin_login_session_and_logout_are_audited_without_secrets(): void
     {
         $this->assertSame(0, $this->createSuperAdmin());

@@ -27,6 +27,16 @@ export interface RequestOptions {
 let onUnauthorized: (() => void) | null = null
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn }
 
+let onMaintenance: (() => void) | null = null
+/** Restauração em andamento (503 maintenance) ou aguardando revisão (503 safe_mode). */
+export function setMaintenanceHandler(fn: () => void) { onMaintenance = fn }
+
+let editSession: string | null = null
+/** Aba com a edição exclusiva de um rascunho: vai em `X-Edit-Session` nas mutações (quem decide é o servidor). */
+export function setEditSession(id: string | null) { editSession = id }
+
+let lastToken: string | null = null
+
 export function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
@@ -39,6 +49,10 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Correlation-Id': newId() }
   const token = await auth.getToken()
   if (token) headers.Authorization = `Bearer ${token}`
+  lastToken = token
+  const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('bpm_local_csrf='))?.slice('bpm_local_csrf='.length)
+  if (csrf) headers['X-BPM-CSRF'] = decodeURIComponent(csrf)
+  if (editSession && (opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')) !== 'GET') headers['X-Edit-Session'] = editSession
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey
   if (opts.ifMatch !== undefined) headers['If-Match'] = String(opts.ifMatch)
 
@@ -52,7 +66,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
 
   let response: Response
   try {
-    response = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body })
+    response = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'same-origin' })
   } catch {
     throw new ApiError({ title: 'Sem conexão', status: 0, detail: 'Não foi possível contactar o servidor. Verifique sua conexão.', code: 'network_error' })
   }
@@ -68,6 +82,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
       problem = { title: 'Erro', status: response.status, detail: response.statusText }
     }
     problem.status ??= response.status
+    if (response.status === 503 && (problem.code === 'maintenance' || problem.code === 'safe_mode')) onMaintenance?.()
     throw new ApiError(problem)
   }
   if (response.status === 204) return null as T
@@ -76,10 +91,24 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
 }
 
 /**
+ * Envio que sobrevive ao fechamento da aba (liberar a edição). O `sendBeacon` não leva o cabeçalho de
+ * autorização, então usa `fetch` com `keepalive` e o último token já obtido.
+ */
+export function apiKeepalive(path: string, body: unknown) {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Correlation-Id': newId() }
+  if (lastToken) headers.Authorization = `Bearer ${lastToken}`
+  const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('bpm_local_csrf='))?.slice('bpm_local_csrf='.length)
+  if (csrf) headers['X-BPM-CSRF'] = decodeURIComponent(csrf)
+  try {
+    void fetch(new URL(BASE + path, window.location.origin), { method: 'POST', headers, body: JSON.stringify(body), keepalive: true, credentials: 'same-origin' }).catch(() => undefined)
+  } catch { /* a aba já está fechando */ }
+}
+
+/**
  * Download autenticado (relatórios, auditoria, imagens de rascunho): o arquivo nunca tem URL pública;
  * o Laravel revalida a autorização e audita. Retorna Blob para pré-visualização/impressão local.
  */
-export async function apiBlob(path: string, query: RequestOptions['query'] = {}): Promise<{ blob: Blob; fileName: string | null }> {
+export async function apiBlob(path: string, query: RequestOptions['query'] = {}): Promise<{ blob: Blob; fileName: string | null; headers?: Headers }> {
   const url = new URL(BASE + path, window.location.origin)
   for (const [k, v] of Object.entries(query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
@@ -101,7 +130,7 @@ export async function apiBlob(path: string, query: RequestOptions['query'] = {})
   }
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
-  return { blob: await response.blob(), fileName: match ? decodeURIComponent(match[1]) : null }
+  return { blob: await response.blob(), fileName: match ? decodeURIComponent(match[1]) : null, headers: response.headers }
 }
 
 /** Salva um Blob como arquivo (download local). */
@@ -119,8 +148,11 @@ export function saveBlob(blob: Blob, fileName: string) {
 /** Mensagem amigável a partir de qualquer erro. */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
-    const first = Object.values(e.errors)[0]?.[0]
-    return first && e.status === 422 && Object.keys(e.errors).length === 1 ? first : (e.problem.detail || e.problem.title)
+    // validação: as três primeiras mensagens do servidor (e quantas faltam), no lugar do resumo genérico
+    const messages = e.status === 422 ? Object.values(e.errors).flat().filter((m) => typeof m === 'string' && m) : []
+    if (!messages.length) return e.problem.detail || e.problem.title
+    const rest = messages.length - 3
+    return `${messages.slice(0, 3).join(' ')}${rest > 0 ? ` E mais ${rest} ${rest === 1 ? 'erro' : 'erros'}.` : ''}`
   }
   return e instanceof Error ? e.message : 'Erro inesperado.'
 }

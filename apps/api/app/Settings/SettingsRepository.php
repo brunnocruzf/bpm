@@ -3,17 +3,28 @@
 namespace App\Settings;
 
 use App\Audit\AuditDiff;
+use App\Auth\AuthMethods;
 use App\Auth\EntraAuthConfig;
+use App\Auth\GoogleAuthConfig;
+use App\Flow\CatalogAreas;
 use App\Models\AppSetting;
 use App\Models\AppSettingRevision;
 use App\Models\SettingValidation;
 use App\Models\User;
+use App\Settings\Types\CategoriesSettings;
 use App\Settings\Types\EntraAuthSettings;
+use App\Settings\Types\GoogleAuthSettings;
+use App\Settings\Types\IdentityProviderSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantCache;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Persistência versionada das configurações: cada gravação incrementa a versão, guarda uma
@@ -21,21 +32,78 @@ use Illuminate\Support\Facades\DB;
  */
 class SettingsRepository
 {
-    public function get(string $key): AppSetting
+    private function getRaw(string $key): AppSetting
     {
         return AppSetting::firstOrNew(['key' => $key]);
     }
 
-    /** @return array<string,mixed> valor efetivo (padrões + gravado) */
+    public function get(string $key): AppSetting
+    {
+        return $this->scoped($key, fn () => $this->getRaw($key));
+    }
+
     public function value(SettingType $type): array
     {
-        return Cache::remember('bpm:setting:'.$type->key(), 30, fn () => array_replace_recursive($type->defaults(), $this->get($type->key())->value ?? []));
+        return $this->scoped($type->key(), fn () => $this->valueRaw($type));
+    }
+
+    public function update(SettingType $type, array $input, User $by): AppSetting
+    {
+        return $this->scoped($type->key(), fn () => $this->updateRaw($type, $input, $by));
+    }
+
+    public function recordValidation(SettingType $type, bool $ok, array $result, User $by, ?int $expectedVersion = null): AppSetting
+    {
+        return $this->scoped($type->key(), fn () => $this->recordValidationRaw($type, $ok, $result, $by, $expectedVersion));
+    }
+
+    public function activate(SettingType $type, User $by): AppSetting
+    {
+        return $this->scoped($type->key(), fn () => $this->activateRaw($type, $by));
+    }
+
+    public function deactivate(SettingType $type, User $by): AppSetting
+    {
+        return $this->scoped($type->key(), fn () => $this->deactivateRaw($type, $by));
+    }
+
+    public function forget(SettingType $type): void
+    {
+        $this->scoped($type->key(), fn () => $this->forgetRaw($type));
+    }
+
+    /**
+     * Configuração da PLATAFORMA (SettingScope) é lida e gravada no tenant da instância, para quem roda sem contexto de tenant (agente de
+     * backup, agendador). As do cliente seguem o contexto da requisição ou do job. Desligada a multiempresa nada muda.
+     */
+    private function scoped(string $key, callable $callback): mixed
+    {
+        if (! TenancyConfig::fromConfig()->enabled || ! SettingScope::isPlatform($key)) {
+            return $callback();
+        }
+        $platform = LegacyTenant::model() ?? throw new RuntimeException('Tenant da plataforma não cadastrado: rode bpm:tenancy bootstrap.');
+
+        return app(TenantContext::class)->runAs($platform, $callback);
+    }
+
+    /** @return array<string,mixed> valor efetivo (padrões + gravado) */
+    private function valueRaw(SettingType $type): array
+    {
+        if ($type instanceof CategoriesSettings) {
+            // O editor e o menu precisam observar exclusões assim que a transação confirmar.
+            return array_replace($type->defaults(), $this->get($type->key())->value ?? []);
+        }
+
+        return Cache::remember(TenantCache::prefix().'bpm:setting:'.$type->key(), 30, fn () => array_replace_recursive($type->defaults(), $this->get($type->key())->value ?? []));
     }
 
     /** @param array<string,mixed> $input */
-    public function update(SettingType $type, array $input, User $by): AppSetting
+    private function updateRaw(SettingType $type, array $input, User $by): AppSetting
     {
         return DB::transaction(function () use ($type, $input, $by) {
+            if ($type instanceof CategoriesSettings) {
+                app(CatalogAreas::class)->lock();
+            }
             $setting = AppSetting::where('key', $type->key())->lockForUpdate()->first() ?? new AppSetting(['key' => $type->key()]);
             $before = array_replace_recursive($type->defaults(), $setting->value ?? []);
             $after = $type->normalize($input, $before, $by);
@@ -76,7 +144,7 @@ class SettingsRepository
      *
      * @param  array<string,mixed>  $result
      */
-    public function recordValidation(SettingType $type, bool $ok, array $result, User $by, ?int $expectedVersion = null): AppSetting
+    private function recordValidationRaw(SettingType $type, bool $ok, array $result, User $by, ?int $expectedVersion = null): AppSetting
     {
         return DB::transaction(function () use ($type, $ok, $result, $by, $expectedVersion) {
             $setting = AppSetting::where('key', $type->key())->lockForUpdate()->first();
@@ -117,7 +185,7 @@ class SettingsRepository
         });
     }
 
-    public function activate(SettingType $type, User $by): AppSetting
+    private function activateRaw(SettingType $type, User $by): AppSetting
     {
         return DB::transaction(function () use ($type, $by) {
             $setting = AppSetting::where('key', $type->key())->lockForUpdate()->firstOrFail();
@@ -129,7 +197,7 @@ class SettingsRepository
         });
     }
 
-    public function deactivate(SettingType $type, User $by): AppSetting
+    private function deactivateRaw(SettingType $type, User $by): AppSetting
     {
         return DB::transaction(function () use ($type, $by) {
             $setting = AppSetting::where('key', $type->key())->lockForUpdate()->firstOrFail();
@@ -141,11 +209,17 @@ class SettingsRepository
         });
     }
 
-    public function forget(SettingType $type): void
+    private function forgetRaw(SettingType $type): void
     {
-        Cache::forget('bpm:setting:'.$type->key());
+        Cache::forget(TenantCache::prefix().'bpm:setting:'.$type->key());
         if ($type instanceof EntraAuthSettings) {
             EntraAuthConfig::forget();
+        }
+        if ($type instanceof GoogleAuthSettings) {
+            GoogleAuthConfig::forget();
+        }
+        if ($type instanceof IdentityProviderSettings) {
+            AuthMethods::forgetProvider();
         }
     }
 }

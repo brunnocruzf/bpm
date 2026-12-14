@@ -2,8 +2,11 @@
 
 namespace App\Engine;
 
+use App\Models\Tenant;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -15,13 +18,25 @@ use Illuminate\Support\Facades\Http;
  */
 class FlowableRestClient
 {
+    /** Tenant fixado explicitamente (redeploy do legado, operações administrativas); null = segue o contexto. */
+    private ?string $forcedTenant = null;
+
+    /** Cópia do cliente que fala SEMPRE com este tenant, independente da chave e do contexto. */
+    public function asTenant(string $tenantId): self
+    {
+        $clone = clone $this;
+        $clone->forcedTenant = $tenantId;
+
+        return $clone;
+    }
+
     /** @return array{deploymentId:string,definitionId:string} */
     public function deploy(string $deploymentName, string $fileName, string $xml): array
     {
         // deploymentName precisa ir na query string (campo multipart é ignorado pelo Flowable 7.2);
         // é a chave usada na reconciliação do deploy.
         $response = $this->send(fn () => $this->http()
-            ->withQueryParameters(['deploymentName' => $deploymentName])
+            ->withQueryParameters($this->withTenant(['deploymentName' => $deploymentName]))
             ->attach('file', $xml, $fileName, ['Content-Type' => 'text/xml'])
             ->post('service/repository/deployments'));
         $this->assertOk($response, 'deploy');
@@ -33,7 +48,7 @@ class FlowableRestClient
     /** @return array{deploymentId:string,definitionId:string}|null */
     public function findDeploymentByName(string $deploymentName): ?array
     {
-        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', ['name' => $deploymentName]));
+        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', $this->withTenant(['name' => $deploymentName])));
         $this->assertOk($response, 'deployments');
         $id = $response->json('data.0.id');
 
@@ -54,15 +69,35 @@ class FlowableRestClient
         return (string) $response->json('id');
     }
 
+    /** Encerra uma instância em andamento pela REST do Flowable (usado só pelo "Testar rascunho"). Já encerrada: ok. */
+    public function deleteProcessInstance(string $processInstanceId, string $reason): void
+    {
+        $response = $this->send(fn () => $this->http()->delete('service/runtime/process-instances/'.rawurlencode($processInstanceId).'?deleteReason='.rawurlencode($reason)));
+        if ($response->status() === 404) {
+            return;
+        }
+        $this->assertOk($response, 'delete-process-instance');
+    }
+
+    /** Remove uma implantação de teste ("Testar rascunho"), com suas instâncias encerradas. Já removida: ok. */
+    public function deleteDeployment(string $deploymentId): void
+    {
+        $response = $this->send(fn () => $this->http()->delete('service/repository/deployments/'.rawurlencode($deploymentId).'?cascade=true'));
+        if ($response->status() === 404) {
+            return;
+        }
+        $this->assertOk($response, 'delete-deployment');
+    }
+
     /** @return array{id:string,ended:bool}|null */
     public function findProcessByBusinessKey(string $businessKey): ?array
     {
-        $runtime = $this->send(fn () => $this->http()->get('service/runtime/process-instances', ['businessKey' => $businessKey]));
+        $runtime = $this->send(fn () => $this->http()->get('service/runtime/process-instances', $this->withTenant(['businessKey' => $businessKey])));
         $this->assertOk($runtime, 'process-instances');
         if ($id = $runtime->json('data.0.id')) {
             return ['id' => (string) $id, 'ended' => false];
         }
-        $history = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', ['businessKey' => $businessKey]));
+        $history = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', $this->withTenant(['businessKey' => $businessKey])));
         $this->assertOk($history, 'historic-process-instances');
         if ($id = $history->json('data.0.id')) {
             return ['id' => (string) $id, 'ended' => $history->json('data.0.endTime') !== null];
@@ -74,10 +109,36 @@ class FlowableRestClient
     /** @return list<array<string,mixed>> */
     public function activeTasks(string $processInstanceId): array
     {
-        $response = $this->send(fn () => $this->http()->get('service/runtime/tasks', ['processInstanceId' => $processInstanceId, 'size' => 500]));
+        $response = $this->send(fn () => $this->http()->get('service/runtime/tasks', $this->withTenant(['processInstanceId' => $processInstanceId, 'size' => 500])));
         $this->assertOk($response, 'tasks');
 
         return array_values((array) $response->json('data', []));
+    }
+
+    /**
+     * Deployments do tenant (resumo para exportação).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listDeployments(): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', $this->withTenant(['size' => 500])));
+        $this->assertOk($response, 'deployments');
+
+        return array_values(array_map(fn ($d) => ['id' => $d['id'] ?? null, 'name' => $d['name'] ?? null, 'deploymentTime' => $d['deploymentTime'] ?? null, 'tenantId' => $d['tenantId'] ?? null], (array) $response->json('data', [])));
+    }
+
+    /**
+     * Instâncias históricas do tenant (total e uma página), para o resumo da exportação.
+     *
+     * @return array{total: int, sample: list<array<string, mixed>>}
+     */
+    public function historicInstances(int $start, int $size): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', $this->withTenant(['start' => $start, 'size' => $size])));
+        $this->assertOk($response, 'historic-process-instances');
+
+        return ['total' => (int) $response->json('total', 0), 'sample' => array_values(array_map(fn ($i) => ['id' => $i['id'] ?? null, 'businessKey' => $i['businessKey'] ?? null, 'processDefinitionId' => $i['processDefinitionId'] ?? null, 'startTime' => $i['startTime'] ?? null, 'endTime' => $i['endTime'] ?? null], (array) $response->json('data', [])))];
     }
 
     /** @return array<string,mixed>|null */
@@ -89,7 +150,7 @@ class FlowableRestClient
         }
         $this->assertOk($response, 'task');
 
-        return $response->json();
+        return $this->ownedByTenant($response->json());
     }
 
     /** @return array<string,mixed>|null */
@@ -101,7 +162,7 @@ class FlowableRestClient
         }
         $this->assertOk($response, 'historic-task');
 
-        return $response->json();
+        return $this->ownedByTenant($response->json());
     }
 
     public function assignTask(string $taskId, string $assignee): bool
@@ -130,6 +191,51 @@ class FlowableRestClient
         return true;
     }
 
+    /**
+     * M09: move a instância de uma atividade para outra (changeState). 404 = instância não existe mais.
+     *
+     * @param  list<string>  $cancelActivityIds
+     * @param  list<string>  $startActivityIds
+     */
+    public function changeState(string $processInstanceId, array $cancelActivityIds, array $startActivityIds): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/change-state', [
+            'cancelActivityIds' => $cancelActivityIds,
+            'startActivityIds' => $startActivityIds,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'change-state');
+
+        return true;
+    }
+
+    /** N14: a definição ainda existe no motor? */
+    public function definitionExists(string $processDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->get('service/repository/process-definitions/'.rawurlencode($processDefinitionId)));
+
+        return $response->successful();
+    }
+
+    /**
+     * N14: migra a instância em andamento para outra definição do mesmo processo (as etapas mantêm o id do elemento).
+     * false = instância não encontrada.
+     */
+    public function migrateInstance(string $processInstanceId, string $toProcessDefinitionId): bool
+    {
+        $response = $this->send(fn () => $this->http()->post('service/runtime/process-instances/'.rawurlencode($processInstanceId).'/migrate', [
+            'toProcessDefinitionId' => $toProcessDefinitionId,
+        ]));
+        if ($response->status() === 404) {
+            return false;
+        }
+        $this->assertOk($response, 'migrate-instance');
+
+        return true;
+    }
+
     /** @return array<string,mixed>|null */
     public function historicProcess(string $processInstanceId): ?array
     {
@@ -147,7 +253,7 @@ class FlowableRestClient
     {
         $response = $this->send(fn () => $this->http()->post('external-job-api/acquire/jobs', [
             'topic' => $topic, 'lockDuration' => $lockDuration, 'numberOfTasks' => $count, 'workerId' => $workerId,
-        ]));
+        ] + ($this->tenantId() !== null ? ['tenantId' => $this->tenantId()] : [])));
         $this->assertOk($response, 'acquire-jobs');
 
         return array_values((array) $response->json());
@@ -170,12 +276,63 @@ class FlowableRestClient
         $this->assertOk($response, 'fail-job');
     }
 
+    /** @return list<array<string,mixed>> timers pendentes de uma instância ("Testar rascunho": Avançar o tempo) */
+    public function timerJobs(string $processInstanceId): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/management/timer-jobs', ['processInstanceId' => $processInstanceId]));
+        $this->assertOk($response, 'timer-jobs');
+
+        return array_values((array) $response->json('data', []));
+    }
+
+    /**
+     * Dispara um timer agora: move para executável e executa os jobs da instância (sem depender do executor
+     * assíncrono do motor). Job que o motor já executou (404) é ignorado.
+     */
+    public function fireTimer(string $timerJobId, string $processInstanceId): void
+    {
+        $moved = $this->send(fn () => $this->http()->post('service/management/timer-jobs/'.rawurlencode($timerJobId), ['action' => 'move']));
+        $this->assertOk($moved, 'move-timer');
+        $jobs = $this->send(fn () => $this->http()->get('service/management/jobs', ['processInstanceId' => $processInstanceId]));
+        $this->assertOk($jobs, 'jobs');
+        foreach ((array) $jobs->json('data', []) as $job) {
+            $run = $this->send(fn () => $this->http()->post('service/management/jobs/'.rawurlencode((string) $job['id']), ['action' => 'execute']));
+            if ($run->status() !== 404) {
+                $this->assertOk($run, 'execute-job');
+            }
+        }
+    }
+
     public function health(): bool
     {
         try {
             return $this->http()->timeout(3)->get('actuator/health')->json('status') === 'UP';
         } catch (\Throwable) {
             return false;
+        }
+    }
+
+    /**
+     * Service tasks à espera do worker, sem adquirir nada; vazio quando o engine não responde.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function externalJobs(string $topic): array
+    {
+        try {
+            return array_values((array) $this->http()->get('external-job-api/jobs', $this->withTenant(['topic' => $topic, 'size' => 200]))->json('data', []));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /** Versão do engine para o manifesto dos backups; null quando ele não responde. */
+    public function version(): ?string
+    {
+        try {
+            return $this->http()->timeout(3)->get('service/management/engine')->json('version');
+        } catch (\Throwable) {
+            return null;
         }
     }
 
@@ -197,6 +354,53 @@ class FlowableRestClient
         }
 
         return $out;
+    }
+
+    /**
+     * Tenant do contexto quando a multiempresa está ligada (null desligada: comportamento de sempre). Sem contexto falha: nenhuma
+     * chamada ao engine sai sem tenant. O tenantId do Flowable é só um atributo de dado, não uma fronteira: por isso todo filtro
+     * leva o tenant e o REST nunca é exposto ao navegador (roadmap, seção 9).
+     */
+    private function tenantId(): ?string
+    {
+        return $this->forcedTenant ?? (TenancyConfig::fromConfig()->enabled ? app(TenantContext::class)->id() : null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function withTenant(array $params): array
+    {
+        $tenant = $this->tenantId();
+
+        return $tenant === null ? $params : $params + ['tenantId' => $tenant];
+    }
+
+    /**
+     * Tarefa de outro tenant (ou sem tenant) é tratada como inexistente.
+     *
+     * @param  array<string, mixed>|null  $payload
+     * @return array<string, mixed>|null
+     */
+    private function ownedByTenant(?array $payload): ?array
+    {
+        $tenant = $this->tenantId();
+
+        if ($tenant === null || $payload === null) {
+            return $payload;
+        }
+        $owner = $payload['tenantId'] ?? null;
+
+        // Dados que já existiam no engine antes da multiempresa não têm tenantId e a REST não permite reescrevê-lo: pertencem ao tenant legado (D6).
+        return $owner === $tenant || ($owner === null && $tenant === $this->legacyTenantId()) ? $payload : null;
+    }
+
+    private function legacyTenantId(): ?string
+    {
+        $slug = TenancyConfig::fromConfig()->legacyKey;
+
+        return $slug === '' ? null : Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->value('id');
     }
 
     private function definitionForDeployment(string $deploymentId): string

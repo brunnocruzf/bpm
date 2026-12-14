@@ -3,44 +3,76 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Audit\AuditDiff;
+use App\Flow\CatalogAreas;
+use App\Flow\DraftEditLocks;
+use App\Flow\FlowCatalogService;
 use App\Flow\FlowDeletionService;
 use App\Flow\FlowFactory;
+use App\Flow\FlowIcons;
 use App\Flow\FlowPresenter;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
+use App\Models\StartDraft;
 use App\Runtime\Access;
+use App\Settings\Types\CategoriesSettings;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class FlowController extends ApiController
 {
     /** GET /catalog/processes — catálogo permitido ao usuário. */
-    public function catalog(Request $request): JsonResponse
+    public function catalog(Request $request, DraftEditLocks $locks): JsonResponse
     {
         $user = $this->user();
         $designer = $this->canReadDefinitions();
 
-        $query = ProcessCatalog::query()->with('publishedVersion')->orderBy('category')->orderBy('name');
+        $query = ProcessCatalog::query()->regular()->with('publishedVersion')->orderBy('category')->orderBy('name'); // o exemplo do tour não é listado (ADR-0031)
+        if (! ($user->hasRole('admin') && $request->boolean('includeArchived'))) {
+            $query->where('status', '!=', 'archived');
+        }
         if (! $designer) {
             $query->whereNotNull('current_published_version_id')->where('status', 'active');
         }
         if ($category = $request->query('category')) {
-            $query->where('category', $category);
+            if ($category === CategoriesSettings::FALLBACK) {
+                $query->whereNotIn('category', array_diff(app(CatalogAreas::class)->names(), [$category]));
+            } else {
+                $query->where('category', $category);
+            }
         }
         if ($q = trim((string) $request->query('q', ''))) {
             $query->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('description', 'like', "%$q%"));
         }
 
-        $totals = ProcessInstance::selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
-        $open = ProcessInstance::whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
-        $items = $query->get()->map(fn (ProcessCatalog $c) => [
+        $totals = ProcessInstance::real()->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
+        $open = ProcessInstance::real()->whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->selectRaw('catalog_id, count(*) as total')->groupBy('catalog_id')->pluck('total', 'catalog_id');
+        $catalogs = $query->get();
+        $editors = $designer ? $locks->draftEditors($catalogs->pluck('id')->all(), $user) : [];
+        $startDrafts = StartDraft::where('user_id', $user->id)->whereIn('catalog_id', $catalogs->pluck('id'))->where('expires_at', '>', now())->get()->keyBy('catalog_id');
+        $pins = TenantDB::table('user_pinned_flows')->where('user_id', $user->id)->pluck('catalog_id')->flip();
+        $items = $catalogs->map(fn (ProcessCatalog $c) => [
             ...FlowPresenter::catalog($c, (int) ($totals[$c->id] ?? 0), (int) ($open[$c->id] ?? 0)),
+            'pinned' => isset($pins[$c->id]),
             'canStart' => $c->publishedVersion?->isDeployed() && Access::canStart($user, $c),
+            'draftEditor' => $editors[$c->id] ?? null,
+            'startDraft' => Access::canStart($user, $c) && isset($startDrafts[$c->id]) ? ['savedAt' => $startDrafts[$c->id]->saved_at->toIso8601String()] : null,
         ]);
+
+        return response()->json(['data' => $items]);
+    }
+
+    public function instanceFlows(): JsonResponse
+    {
+        $ids = Access::visibleInstances($this->user())->select('catalog_id');
+        $items = ProcessCatalog::regular()->whereIn('id', $ids)->orderBy('category')->orderBy('name')->get()
+            ->map(fn (ProcessCatalog $catalog) => FlowPresenter::catalog($catalog));
 
         return response()->json(['data' => $items]);
     }
@@ -54,8 +86,9 @@ class FlowController extends ApiController
             'key' => ['nullable', 'string', 'max:64'],
             'category' => ['required', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:240'],
+            'icon' => ['nullable', 'string', Rule::in(FlowIcons::ALL)],
             'instancePrefix' => ['nullable', 'string', 'regex:/^[A-Za-z]{2,6}$/'],
-        ]);
+        ], $this->iconMessages());
         $catalog = $factory->create($data, $this->user());
         $version = $catalog->latestVersion();
 
@@ -65,7 +98,7 @@ class FlowController extends ApiController
         ], 201);
     }
 
-    public function show(string $key): JsonResponse
+    public function show(string $key, DraftEditLocks $locks): JsonResponse
     {
         $catalog = $this->findCatalog($key);
         if (! $this->canReadDefinitions() && ! $catalog->current_published_version_id) {
@@ -73,13 +106,17 @@ class FlowController extends ApiController
         }
 
         return response()->json([
-            'flow' => FlowPresenter::catalog($catalog),
-            'versions' => $catalog->versions()->get()->map(fn (ProcessDefinitionVersion $v) => [
+            'flow' => [
+                ...FlowPresenter::catalog($catalog, ProcessInstance::real()->where('catalog_id', $catalog->id)->count(), ProcessInstance::real()->where('catalog_id', $catalog->id)->whereIn('status', [ProcessInstance::STARTING, ProcessInstance::RUNNING])->count()),
+                'draftEditor' => $this->canReadDefinitions() ? ($locks->draftEditors([$catalog->id], $this->user())[$catalog->id] ?? null) : null,
+            ],
+            'versions' => $catalog->versions()->with('latestDeploy')->get()->map(fn (ProcessDefinitionVersion $v) => [
                 'version' => $v->version,
                 'status' => $v->status,
                 'hash' => $v->hash,
                 'publishedAt' => $v->published_at?->toIso8601String(),
                 'engineDeployed' => $v->engine_definition_id !== null,
+                ...FlowPresenter::deployment($v),
                 'createdAt' => $v->created_at?->toIso8601String(),
                 'updatedAt' => $v->updated_at?->toIso8601String(),
             ]),
@@ -95,6 +132,69 @@ class FlowController extends ApiController
         return response()->noContent();
     }
 
+    public function archive(string $key): JsonResponse
+    {
+        return $this->setArchived($key, true);
+    }
+
+    public function unarchive(string $key): JsonResponse
+    {
+        return $this->setArchived($key, false);
+    }
+
+    private function setArchived(string $key, bool $archived): JsonResponse
+    {
+        $this->requireRole('admin');
+        $catalog = DB::transaction(function () use ($key, $archived) {
+            $catalog = ProcessCatalog::where('key', $key)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+            if (($catalog->status === 'archived') !== $archived) {
+                $before = $catalog->only(['status', 'archived_at', 'archived_by', 'archived_by_name']);
+                $catalog->status = $archived ? 'archived' : 'active';
+                $catalog->archived_at = $archived ? now('UTC') : null;
+                $catalog->archived_by = $archived ? $this->user()->id : null;
+                $catalog->archived_by_name = $archived ? $this->user()->name : null;
+                $catalog->save();
+                AuditLogger::record($archived ? 'flow.archived' : 'flow.unarchived', 'process_catalog', $catalog->id, [], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
+            }
+
+            return $catalog;
+        });
+
+        return response()->json(['flow' => FlowPresenter::catalog($catalog)]);
+    }
+
+    public function pin(string $key): Response
+    {
+        $catalog = $this->pinnable($key);
+        TenantDB::table('user_pinned_flows')->insertOrIgnore(TenantDB::stamp(['user_id' => $this->user()->id, 'catalog_id' => $catalog->id, 'pinned_at' => now('UTC')]));
+
+        return response()->noContent();
+    }
+
+    public function unpin(string $key): Response
+    {
+        $catalog = $this->pinnable($key);
+        TenantDB::table('user_pinned_flows')->where('user_id', $this->user()->id)->where('catalog_id', $catalog->id)->delete();
+
+        return response()->noContent();
+    }
+
+    private function pinnable(string $key): ProcessCatalog
+    {
+        $catalog = $this->findCatalog($key);
+        if ($catalog->status === 'archived' || (! $this->canReadDefinitions() && (! $catalog->current_published_version_id || $catalog->status !== 'active'))) {
+            throw ApiProblem::notFound('Fluxo não encontrado.');
+        }
+
+        return $catalog;
+    }
+
+    /** @return array<string,string> */
+    private function iconMessages(): array
+    {
+        return ['icon.in' => FlowIcons::MESSAGE, 'icon.string' => FlowIcons::MESSAGE];
+    }
+
     public function update(Request $request, string $key): JsonResponse
     {
         $this->requireRole('designer', 'admin');
@@ -106,22 +206,12 @@ class FlowController extends ApiController
             'instancePrefix' => ['sometimes', 'string', 'regex:/^[A-Za-z]{2,6}$/'],
             'initiatorGroups' => ['sometimes', 'nullable', 'array'],
             'initiatorGroups.*' => ['string', 'exists:bpm_groups,key'],
-        ]);
-        $before = $catalog->only(['name', 'category', 'description', 'instance_prefix', 'initiator_groups']);
-        $catalog->fill(array_filter([
-            'name' => $data['name'] ?? null,
-            'category' => $data['category'] ?? null,
-            'instance_prefix' => isset($data['instancePrefix']) ? strtoupper($data['instancePrefix']) : null,
-        ], fn ($v) => $v !== null));
-        if (array_key_exists('description', $data)) {
-            $catalog->description = $data['description'];
-        }
-        if (array_key_exists('initiatorGroups', $data)) {
-            $catalog->initiator_groups = $data['initiatorGroups'] ?: null;
-        }
-        $catalog->save();
-        AuditLogger::record('flow.updated', 'process_catalog', $catalog->id, ['fields' => array_keys($data)], diff: AuditDiff::between($before, $catalog->only(array_keys($before))), context: ['object_name' => $catalog->name, 'flow_key' => $catalog->key]);
+            'requesterCanCancel' => ['sometimes', 'boolean'],
+            'blockPublishOnFailingScenarios' => ['sometimes', 'boolean'],
+            'calendarId' => ['sometimes', 'nullable', 'uuid', 'exists:business_calendar,id'],
+            'icon' => ['sometimes', 'nullable', 'string', Rule::in(FlowIcons::ALL)],
+        ], $this->iconMessages());
 
-        return response()->json(['flow' => FlowPresenter::catalog($catalog)]);
+        return response()->json(['flow' => FlowPresenter::catalog(app(FlowCatalogService::class)->update($catalog, $data))]);
     }
 }

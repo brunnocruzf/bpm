@@ -7,9 +7,12 @@ use App\Mail\HostPolicy;
 use App\Mail\MailException;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Notifications\EmailLayout;
 use App\Settings\SecretStore;
 use App\Settings\SettingType;
 use App\Support\ApiProblem;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenantIdentity;
 
 /**
  * Provedor de e-mail selecionável. Segredos (senha SMTP, credencial do app M365) ficam no
@@ -47,10 +50,12 @@ class EmailSettings extends SettingType
 
         return [
             'provider' => $local ? 'mailpit' : 'disabled',
-            'fromAddress' => (string) config('bpm.notifications.from', 'bpm@tmsa.local'),
-            'fromName' => 'BPM TMSA',
+            // o remetente da plataforma é só do tenant legado; outro tenant configura o dele (nunca sai como bpm@tmsa)
+            'fromAddress' => LegacyTenant::isCurrent() ? (string) config('bpm.notifications.from', 'bpm@tmsa.local') : '',
+            'fromName' => LegacyTenant::isCurrent() ? (string) config('app.name') : TenantIdentity::orgName(),
             'replyTo' => '',
             'timeout' => (int) config('bpm.mail.timeout', 15),
+            'layout' => EmailLayout::defaults(),
             'smtp' => ['host' => '', 'port' => 587, 'encryption' => 'starttls', 'auth' => true, 'username' => '', 'passwordRef' => null],
             'm365' => [
                 'tenantId' => '', 'clientId' => '', 'authorityHost' => 'login.microsoftonline.com', 'credentialType' => 'certificate',
@@ -87,6 +92,9 @@ class EmailSettings extends SettingType
         }
         if (array_key_exists('timeout', $input)) {
             $v['timeout'] = max(5, min(60, (int) $input['timeout']));
+        }
+        if (isset($input['layout']) && is_array($input['layout'])) {
+            $v['layout'] = EmailLayout::normalize($input['layout'], (array) ($v['layout'] ?? EmailLayout::defaults()));
         }
 
         $smtp = (array) ($input['smtp'] ?? []);

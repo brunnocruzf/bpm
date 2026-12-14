@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Models\TenantIdentityProvider;
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -40,6 +41,8 @@ class EntraTokenValidator
         if (! in_array($tid, (array) ($cfg['allowed_tenants'] ?? []), true)) {
             throw new RuntimeException('Tenant não autorizado.');
         }
+        // segunda trava: com a multiempresa ligada o tid precisa estar cadastrado para o tenant do host
+        TenantIdentityProvider::assertAllowed($tid);
 
         $issuers = ["https://$host/$tid/v2.0", "https://sts.windows.net/$tid/"];
         if (! in_array($claims['iss'] ?? null, $issuers, true)) {

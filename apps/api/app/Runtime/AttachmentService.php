@@ -6,12 +6,18 @@ use App\Models\Attachment;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\User;
+use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Support\Masker;
+use App\Tenancy\TenantQuota;
+use App\Tenancy\TenantStorage;
+use App\Tenancy\TenantUrls;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Anexos: metadados e permissões no SQL; binário no storage S3-compatível.
@@ -22,12 +28,16 @@ class AttachmentService
 {
     public function __construct(private readonly VirusScanner $scanner) {}
 
-    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null): Attachment
+    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null): Attachment
     {
+        TenantQuota::attempt('uploads', 3600);
         if ($task && ! Access::canWork($user, $task)) {
             throw ApiProblem::forbidden('Você não pode anexar arquivos nesta tarefa.');
         }
-        if (! $task && ! $user->hasRole('initiator')) {
+        if (! $task && ! $instance && ! $user->hasRole('initiator')) {
+            throw ApiProblem::forbidden();
+        }
+        if ($instance && ! Access::canViewInstance($user, $instance)) {
             throw ApiProblem::forbidden();
         }
 
@@ -60,10 +70,22 @@ class AttachmentService
             AuditLogger::record('attachment.rejected_infected', 'attachment', null, ['name' => $file->getClientOriginalName()], $task?->process_instance_id);
             throw ApiProblem::validation(['file' => ['O arquivo foi bloqueado pelo antivírus.']]);
         }
+        if ($av === 'not_scanned' && config('bpm.attachments.scan_policy', 'optional') !== 'optional') {
+            $av = 'pending';
+        }
 
-        $disk = (string) $cfg['disk'];
-        $objectKey = 'attachments/'.now()->format('Y/m').'/'.Str::uuid()->toString();
-        Storage::disk($disk)->putFileAs(dirname($objectKey), $file, basename($objectKey));
+        $storage = app(AttachmentStorage::class);
+        $disk = $storage->currentDisk();
+        $objectKey = TenantStorage::prefix().'attachments/'.now()->format('Y/m').'/'.Str::uuid()->toString();
+        try {
+            if ($storage->disk($disk)->putFileAs(dirname($objectKey), $file, basename($objectKey)) === false) {
+                throw new \RuntimeException('putFileAs devolveu false');
+            }
+        } catch (Throwable $e) {
+            // sem fallback silencioso para outro destino: o administrador precisa ver e corrigir o armazenamento
+            Log::warning('Anexo: falha ao gravar no armazenamento', ['disk' => $disk, 'reason' => Masker::error($e)]);
+            throw new ApiProblem(503, 'Armazenamento indisponível', 'Não foi possível gravar o arquivo no armazenamento. Tente novamente em instantes.', 'storage_unavailable');
+        }
 
         $name = preg_replace('/[^\pL\pN ._()\-]/u', '_', $file->getClientOriginalName()) ?: 'arquivo';
 
@@ -75,7 +97,7 @@ class AttachmentService
             'size' => (int) $file->getSize(),
             'sha256' => hash_file('sha256', $file->getRealPath()),
             'uploader_id' => $user->id,
-            'process_instance_id' => $task?->process_instance_id,
+            'process_instance_id' => $task ? $task->process_instance_id : $instance?->id,
             'task_projection_id' => $task?->id,
             'supplier_action_id' => $supplierActionId,
             'field_key' => $fieldKey && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', $fieldKey) ? $fieldKey : null,
@@ -132,15 +154,29 @@ class AttachmentService
             return $a->uploader_id === $user->id;
         }
         $instance = ProcessInstance::find($a->process_instance_id);
+        if (! $instance || ! Access::canViewInstance($user, $instance)) {
+            return false;
+        }
+        if ($a->task_projection_id === null) {
+            return true;
+        }
+        // ADR-0029: o anexo de uma etapa restrita só baixa quem vê a etapa
+        $stageKey = TaskProjection::whereKey($a->task_projection_id)->value('stage_key');
 
-        return $instance && Access::canViewInstance($user, $instance);
+        return $stageKey === null || StageVisibility::isVisible($user, $instance, $stageKey);
     }
 
-    public function signedUrl(Attachment $a, User $user): string
+    public function signedUrl(Attachment $a, User $user, string $disposition = 'attachment'): string
     {
-        AuditLogger::record('attachment.download_url', 'attachment', $a->id, [], $a->process_instance_id, $user);
+        $disposition = $disposition === 'attachment' ? 'attachment' : 'inline';
+        AuditLogger::record('attachment.download_url', 'attachment', $a->id, ['disposition' => $disposition], $a->process_instance_id, $user);
 
-        return URL::temporarySignedRoute('attachments.download', now()->addMinutes((int) config('bpm.attachments.signed_url_minutes', 5)), ['attachment' => $a->id]);
+        return URL::temporarySignedRoute('attachments.download', now()->addMinutes((int) config('bpm.attachments.signed_url_minutes', 5)), ['attachment' => $a->id, 'disposition' => $disposition] + TenantUrls::signedParams());
+    }
+
+    public static function canPreviewInline(string $contentType): bool
+    {
+        return in_array($contentType, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif', 'application/pdf'], true);
     }
 
     /** @return array<string,mixed> */

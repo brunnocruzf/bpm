@@ -49,6 +49,12 @@ final class FormioBuilder
         ]);
     }
 
+    /** Hora (HTML5 input type="time"), gravada como HH:MM em 24 horas. */
+    public static function time(string $key, string $label, array $o = []): array
+    {
+        return self::input('time', $key, $label, $o) + ['inputType' => 'time', 'format' => 'HH:mm', 'dataFormat' => 'HH:mm'];
+    }
+
     /** @param array<string,string> $options value => label */
     public static function radio(string $key, string $label, array $options, array $o = []): array
     {
@@ -103,7 +109,12 @@ final class FormioBuilder
         };
         $base['disabled'] = true;
         $base['properties'] = ['tmsaAuto' => $source];
-        $base['description'] = $base['description'] ?? 'Preenchido automaticamente pelo sistema.';
+        // número da solicitação, sequências e comparações só existem depois do envio: a abertura mostra o campo vazio
+        $onSubmit = $source === 'instance.number' || str_starts_with($source, 'sequence:') || str_starts_with($source, FieldCatalog::REQUESTER_MATCHES);
+        if ($onSubmit) {
+            $base['placeholder'] ??= 'Gerado ao enviar';
+        }
+        $base['description'] ??= $onSubmit ? 'Gerado automaticamente pelo sistema ao enviar.' : 'Preenchido automaticamente pelo sistema.';
 
         return $base;
     }
@@ -117,8 +128,37 @@ final class FormioBuilder
         if ($component['type'] === 'axlookup') {
             $component['type'] = 'textfield';
         }
+        if ($component['type'] === 'datagrid') {
+            $component['components'] = self::copiedGridChildren((array) ($component['components'] ?? []));
+        }
 
         return $component;
+    }
+
+    /**
+     * Em uma grade copiada, os resultados da consulta jÃ¡ pertencem Ã  solicitaÃ§Ã£o e nÃ£o devem ser consultados de novo.
+     * SÃ³ converte componentes axlookup; os outros componentes e seus schemas permanecem iguais.
+     *
+     * @param  list<array<string,mixed>>  $components
+     * @return list<array<string,mixed>>
+     */
+    private static function copiedGridChildren(array $components): array
+    {
+        foreach ($components as &$child) {
+            if (($child['type'] ?? '') === 'axlookup') {
+                $child['type'] = 'textfield';
+                unset($child['lookupSource'], $child['fillMap']);
+            } elseif (($child['type'] ?? '') === 'columns') {
+                foreach ((array) ($child['columns'] ?? []) as $i => $column) {
+                    $child['columns'][$i]['components'] = self::copiedGridChildren((array) ($column['components'] ?? []));
+                }
+            } elseif (in_array(($child['type'] ?? ''), FormioSchema::LAYOUT, true)) {
+                $child['components'] = self::copiedGridChildren((array) ($child['components'] ?? []));
+            }
+        }
+        unset($child);
+
+        return $components;
     }
 
     /** @param list<array<string,mixed>> $components */

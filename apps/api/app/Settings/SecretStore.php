@@ -5,13 +5,18 @@ namespace App\Settings;
 use App\Models\SecretEntry;
 use App\Models\User;
 use App\Support\ApiProblem;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantContext;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
  * Abstração de segredos das integrações. O domínio guarda apenas uma referência:
- *  - db:<uuid>    valor criptografado (AES-256-GCM) com chave dedicada BPM_SECRETS_KEY(_FILE);
+ *  - db:<uuid>    valor criptografado (AES-256-GCM) com chave dedicada BPM_SECRETS_KEY(_FILE),
+ *                 ou, se ausente, com chave derivada da APP_KEY;
  *  - file:<nome>  arquivo montado em BPM_SECRETS_DIR (Docker secret / secret manager / Key Vault CSI).
  * Valores nunca são devolvidos pela API nem gravados em log/auditoria.
  */
@@ -125,6 +130,10 @@ class SecretStore
         if (preg_match(self::FILE_NAME, $name) !== 1) {
             return null;
         }
+        // Segredo montado (file:) é da plataforma: outro tenant só lê arquivos com o próprio prefixo, nunca os do tenant legado.
+        if (TenancyConfig::fromConfig()->enabled && ! LegacyTenant::isCurrent() && ! str_starts_with($name, 'tenant-'.app(TenantContext::class)->id().'--')) {
+            return null;
+        }
         $dir = realpath((string) config('bpm.secrets.files_dir', '/run/secrets'));
         $path = $dir ? realpath($dir.DIRECTORY_SEPARATOR.$name) : false;
         if (! $dir || ! $path || ! str_starts_with($path, $dir.DIRECTORY_SEPARATOR) || ! is_file($path) || ! is_readable($path)) {
@@ -139,11 +148,42 @@ class SecretStore
     {
         $raw = config('bpm.secrets.key');
         $file = config('bpm.secrets.key_file');
-        if (! $raw && $file && is_readable((string) $file)) {
-            $raw = trim((string) file_get_contents((string) $file));
+        if (! $raw && $file) {
+            if (is_readable((string) $file)) {
+                $raw = trim((string) file_get_contents((string) $file));
+            } else {
+                // Configurado mas ilegível (permissão/propriedade do arquivo montado em /run/secrets):
+                // sem este aviso, o cofre cai silenciosamente para a chave derivada da APP_KEY e
+                // qualquer segredo já salvo com a chave dedicada passa a falhar ("rotação incompleta").
+                Log::warning('SecretStore: BPM_SECRETS_KEY_FILE configurado mas ilegível pelo processo; usando chave derivada da APP_KEY.', ['file' => (string) $file]);
+            }
         }
 
-        return $raw ? $this->decodeKey((string) $raw) : null;
+        $master = $raw ? $this->decodeKey((string) $raw) : $this->fallbackKey();
+
+        return $master === null ? null : $this->forTenant($master);
+    }
+
+    /**
+     * Chave derivada por tenant (HMAC da mestra com o id do tenant): quem comprometer o contexto de A não abre os segredos de B, e o
+     * key_id de cada tenant é diferente. O tenant legado (e a multiempresa desligada) seguem com a chave mestra, para os segredos
+     * já gravados continuarem legíveis.
+     */
+    private function forTenant(string $master): string
+    {
+        if (! TenancyConfig::fromConfig()->enabled || LegacyTenant::isCurrent()) {
+            return $master;
+        }
+
+        return hash_hmac('sha256', 'bpm-tenant-secret:'.app(TenantContext::class)->id(), $master, true);
+    }
+
+    /** Sem chave dedicada configurada, deriva uma chave da APP_KEY (os segredos continuam criptografados). */
+    private function fallbackKey(): ?string
+    {
+        $appKey = (string) config('app.key');
+
+        return $appKey !== '' ? hash('sha256', 'bpm-secrets-fallback:'.$appKey, true) : null;
     }
 
     /** @return list<string> */
@@ -154,7 +194,11 @@ class SecretStore
             $keys[] = $current;
         }
         foreach ((array) config('bpm.secrets.previous_keys', []) as $prev) {
-            $keys[] = $this->decodeKey((string) $prev);
+            $keys[] = $this->forTenant($this->decodeKey((string) $prev));
+        }
+        // Mantém legíveis os segredos gravados com a chave derivada antes de configurar BPM_SECRETS_KEY.
+        if (($fallback = $this->fallbackKey()) && ! in_array($fallback, $keys, true)) {
+            $keys[] = $fallback;
         }
 
         return $keys;

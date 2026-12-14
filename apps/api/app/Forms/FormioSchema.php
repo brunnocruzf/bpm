@@ -16,10 +16,15 @@ final class FormioSchema
     /** Componentes que produzem dado. */
     public const INPUTS = [
         'textfield', 'textarea', 'number', 'currency', 'checkbox', 'selectboxes', 'select', 'radio',
-        'email', 'phoneNumber', 'datetime', 'file', 'datagrid', 'axlookup',
+        'email', 'phoneNumber', 'datetime', 'time', 'file', 'datagrid', 'axlookup',
+        // M06: componentes de uso geral
+        'cpf', 'cnpj', 'cep', 'person', 'consent',
     ];
 
-    public const SCALAR_INPUTS = ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'axlookup'];
+    public const SCALAR_INPUTS = ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'select', 'radio', 'email', 'phoneNumber', 'datetime', 'time', 'axlookup', 'cpf', 'cnpj', 'cep', 'person'];
+
+    /** Hora (HTML5 input type="time"): HH:MM ou HH:MM:SS, 24 horas. */
+    public const TIME_PATTERN = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
 
     public const RESERVED_KEYS = ['submit', 'initiator', 'data', 'state', 'metadata', 'id', 'row'];
 
@@ -73,6 +78,25 @@ final class FormioSchema
         }
 
         return $out;
+    }
+
+    /**
+     * O formulário tem um campo "axlookup" ligado à fonte (em qualquer nível, inclusive dentro de datagrid)?
+     *
+     * @param  list<array<string,mixed>>  $components
+     */
+    public static function usesLookupSource(array $components, string $source): bool
+    {
+        foreach ($components as $component) {
+            if (in_array($component['type'] ?? '', ['axlookup', 'cep'], true) && ($component['lookupSource'] ?? null) === $source) {
+                return true;
+            }
+            if (self::usesLookupSource(self::children($component), $source)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -137,6 +161,17 @@ final class FormioSchema
         }
 
         return $n;
+    }
+
+    /** Rótulo dentro de uma mensagem: texto puro, o substituto quando vazio e corte com "…" em 120 caracteres. */
+    public static function messageLabel(string $label, string $fallback = ''): string
+    {
+        $label = trim(strip_tags($label));
+        if ($label === '') {
+            return $fallback;
+        }
+
+        return mb_strlen($label) > 120 ? mb_substr($label, 0, 119).'…' : $label;
     }
 
     public static function hash(array $schema): string

@@ -1,7 +1,12 @@
 <?php
 
 use App\Http\Middleware\AssignCorrelationId;
+use App\Http\Middleware\HoldDuringRestore;
+use App\Http\Middleware\RejectForeignTenantInput;
+use App\Http\Middleware\ResolveTenant;
+use App\Http\Middleware\SafeModeGate;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\VerifyLocalCookieCsrf;
 use App\Support\ApiProblem;
 use App\Support\Correlation;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,10 +41,29 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Assinatura dos canais privados do tempo real (ADR-0028): POST /api/v1/broadcasting/auth, com o mesmo login da API.
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', [
+        'prefix' => 'api/v1',
+        'middleware' => ['api', 'auth:api', 'throttle:api', SafeModeGate::class],
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(HoldDuringRestore::class);
         $middleware->prepend(AssignCorrelationId::class);
-        $middleware->api(append: [SecurityHeaders::class]);
-        $middleware->trustProxies(at: '*');
+        $middleware->api(prepend: [VerifyLocalCookieCsrf::class], append: [SecurityHeaders::class]);
+        // Proxies confiáveis (roadmap multi-tenant, G7): "*" mantém o comportamento atual (padrão); em produção informe a
+        // faixa do ingress em BPM_TRUSTED_PROXIES (lista separada por vírgulas, IP ou CIDR). Com multiempresa ligada, "*" é recusado no boot.
+        $trustedProxies = trim((string) env('BPM_TRUSTED_PROXIES', '*'));
+        $middleware->trustProxies(at: in_array($trustedProxies, ['', '*', '**'], true)
+            ? '*'
+            : array_values(array_filter(array_map('trim', explode(',', $trustedProxies)))));
+        // Allowlist de Host (opcional): com BPM_TRUSTED_HOSTS preenchido, qualquer outro Host é recusado (400). Vazio = sem restrição.
+        $trustedHosts = array_values(array_filter(array_map('trim', explode(',', (string) env('BPM_TRUSTED_HOSTS', '')))));
+        if ($trustedHosts !== []) {
+            $middleware->trustHosts(at: array_map(fn (string $host) => '^'.preg_quote(strtolower($host), '/').'$', $trustedHosts), subdomains: false);
+        }
+        // Resolução de tenant por Host: inerte com BPM_MULTI_TENANT_ENABLED=false (padrão).
+        $middleware->append(ResolveTenant::class);
+        $middleware->append(RejectForeignTenantInput::class);
         // API não redireciona para tela de login: responde 401 (problem+json), mesmo sem Accept JSON.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');
     })

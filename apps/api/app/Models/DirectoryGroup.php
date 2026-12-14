@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,7 @@ use Illuminate\Support\Carbon;
  * Grupo do Entra importado (chave: tenant + object id).
  *
  * @property string $id
- * @property string $tenant_id
+ * @property string $entra_tenant_id tenant EXTERNO do Entra (`tid`); NÃO é o tenant interno do BPM
  * @property string $object_id
  * @property string|null $display_name
  * @property string|null $mail
@@ -22,11 +23,12 @@ use Illuminate\Support\Carbon;
  */
 class DirectoryGroup extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $table = 'directory_group';
 
-    protected $fillable = ['tenant_id', 'object_id', 'display_name', 'mail', 'description', 'security_enabled', 'removed_at', 'synced_at'];
+    protected $fillable = ['entra_tenant_id', 'object_id', 'display_name', 'mail', 'description', 'security_enabled', 'removed_at', 'synced_at'];
 
     protected function casts(): array
     {

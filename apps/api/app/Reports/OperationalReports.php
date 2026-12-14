@@ -111,7 +111,7 @@ class OperationalReports
     /** @return Builder<ProcessInstance> */
     private function instanceQuery(array $f): Builder
     {
-        $q = ProcessInstance::query()->with(['catalog:id,key,name', 'definitionVersion:id,version']);
+        $q = ProcessInstance::query()->real()->with(['catalog:id,key,name', 'definitionVersion:id,version']);
         if (isset($f['flowKey'])) {
             $q->whereIn('catalog_id', ProcessCatalog::where('key', $f['flowKey'])->select('id'));
         }
@@ -322,7 +322,7 @@ class OperationalReports
 
     private function groupName(?string $key): string
     {
-        return $key ? (BpmGroup::where('key', $key)->value('name') ?? $key) : '—';
+        return $key ? (BpmGroup::where('key', $key)->value('name') ?? $key) : 'Responsável direto';
     }
 
     private function filterSummary(array $f): string

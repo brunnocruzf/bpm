@@ -4,30 +4,35 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Audit\AuditDiff;
 use App\Authorization\Permissions;
-use App\Flow\StageCatalog;
 use App\Forms\FieldCatalog;
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Integrations\BpmOperations;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\OperationGateway;
 use App\Integrations\Rest\JsonPaths;
 use App\Integrations\Rest\OpenApiImporter;
 use App\Integrations\Rest\RestCaller;
 use App\Integrations\Rest\RestIntegration;
+use App\Integrations\Rest\RetryPolicy;
 use App\Integrations\Rest\TargetPolicy;
 use App\Models\FormSchemaVersion;
 use App\Models\IntegrationBinding;
 use App\Models\IntegrationConnection;
 use App\Models\IntegrationEndpoint;
 use App\Models\IntegrationExecution;
+use App\Models\ProcessStageVersion;
 use App\Settings\SecretStore;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\IntegrationErrors;
+use App\Tenancy\TenantCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Catálogo de integrações REST (Administração → Integrações e entregas; ADR-0016), no estilo das
@@ -50,7 +55,7 @@ class IntegrationCatalogController extends ApiController
 
         return response()->json(['data' => IntegrationConnection::withCount(['endpoints', 'endpoints as enabled_endpoints_count' => fn ($q) => $q->where('enabled', true)])
             ->orderBy('name')->get()->map(fn (IntegrationConnection $c) => $this->presentConnection($c))->all(),
-            'allowedHosts' => (array) config('bpm.integrations.allowed_hosts', [])]);
+            'allowedHosts' => (array) config('bpm.integrations.allowed_hosts', []), 'connectionHosts' => TargetPolicy::connectionHostsEnabled()]);
     }
 
     public function storeConnection(Request $request): JsonResponse
@@ -106,7 +111,7 @@ class IntegrationCatalogController extends ApiController
             throw new ApiProblem(422, 'Documento OpenAPI indisponível', $e->getMessage(), $e->reason, [], ['explain' => IntegrationErrors::explain($e->reason, 'rest')]);
         }
         $previewId = (string) Str::uuid();
-        Cache::put('bpm:openapi-preview:'.$previewId, base64_encode((string) gzcompress((string) json_encode(['doc' => $parsed['doc'], 'hash' => $parsed['hash'], 'connection' => $c->id]), 6)), now()->addMinutes(30));
+        Cache::put(TenantCache::prefix().'bpm:openapi-preview:'.$previewId, base64_encode((string) gzcompress((string) json_encode(['doc' => $parsed['doc'], 'hash' => $parsed['hash'], 'connection' => $c->id]), 6)), now()->addMinutes(30));
 
         return response()->json(['previewId' => $previewId, 'bytes' => $parsed['bytes'], 'sameAsImported' => $parsed['hash'] === $c->openapi_hash, ...$importer->preview($parsed['doc'], $c)]);
     }
@@ -116,13 +121,13 @@ class IntegrationCatalogController extends ApiController
         Gate::authorize(Permissions::SETTINGS_MANAGE);
         $c = $this->connection($id);
         $data = $request->validate(['previewId' => ['required', 'uuid'], 'operations' => ['array'], 'operations.*' => ['string', 'max:320'], 'keys' => ['array']]);
-        $raw = Cache::get('bpm:openapi-preview:'.$data['previewId']);
+        $raw = Cache::get(TenantCache::prefix().'bpm:openapi-preview:'.$data['previewId']);
         $cached = is_string($raw) ? json_decode((string) gzuncompress((string) base64_decode($raw)), true) : null;
         if (! is_array($cached) || ($cached['connection'] ?? null) !== $c->id) {
             throw ApiProblem::conflict('A prévia expirou (30 min). Gere a prévia novamente.', 'preview_expired');
         }
         $result = $importer->apply((array) $cached['doc'], (string) $cached['hash'], $c, array_values((array) ($data['operations'] ?? [])), array_map('strval', (array) ($data['keys'] ?? [])), $this->user());
-        Cache::forget('bpm:openapi-preview:'.$data['previewId']);
+        Cache::forget(TenantCache::prefix().'bpm:openapi-preview:'.$data['previewId']);
 
         return response()->json($result);
     }
@@ -153,7 +158,7 @@ class IntegrationCatalogController extends ApiController
         };
         if ($s = trim((string) $request->query('q', ''))) {
             $like = '%'.mb_strtolower($s).'%';
-            $q->where(fn ($w) => $w->whereRaw('lower(key) like ?', [$like])->orWhereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(path) like ?', [$like]));
+            $q->where(fn ($w) => $w->whereRaw('lower(key) like ?', [$like])->orWhereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(path) like ?', [$like])->orWhereRaw('lower(operation_id) like ?', [$like]));
         }
         $bound = IntegrationBinding::whereNotNull('endpoint_id')->pluck('operation', 'endpoint_id')->all();
 
@@ -246,56 +251,82 @@ class IntegrationCatalogController extends ApiController
 
     // ------------------------------------------------------------------ vínculos (operações do BPM → endpoints)
 
+    /** Operações do BPM (fixas do PO 159 + mapeamentos personalizados) e seus vínculos. */
     public function bindings(): JsonResponse
     {
         Gate::authorize(Permissions::SETTINGS_MANAGE);
         $rows = IntegrationBinding::with('endpoint.connection')->get()->keyBy('operation');
-        $ops = [];
-        foreach (FieldCatalog::LOOKUP_SOURCES as $key => $def) {
-            $ops[] = ['operation' => $def['operation'], 'label' => 'Consulta nos formulários: '.$def['label'], 'kind' => 'lookup', 'inputs' => ['value' => 'Valor digitado no formulário'], 'outputs' => $def['fields'], 'lookupSource' => $key];
-        }
-        foreach (StageCatalog::SERVICE_OPERATIONS as $key => $def) {
-            $ops[] = ['operation' => $def['axOperation'], 'label' => 'Tarefa de integração: '.$def['label'], 'kind' => 'write', 'inputs' => array_combine($def['inputs'], $def['inputs']), 'outputs' => array_combine($def['outputs'], $def['outputs']), 'serviceOperation' => $key];
-        }
 
-        return response()->json(['data' => array_map(function ($op) use ($rows) {
+        return response()->json(['data' => array_map(function (array $op) use ($rows) {
             $b = $rows->get($op['operation']);
 
-            return [...$op, 'configuredTransport' => (string) config('bpm.ax.transports.'.$op['operation'], 'MOCK'), 'binding' => $b ? [
-                'endpointId' => $b->endpoint_id, 'endpointKey' => $b->endpoint?->key, 'endpointName' => $b->endpoint?->name, 'connection' => $b->endpoint?->connection->name,
-                'enabled' => $b->enabled, 'inputMap' => (object) ($b->input_map ?? []), 'outputMap' => (object) ($b->output_map ?? []), 'updatedAt' => $b->updated_at?->toIso8601String(),
-                'usable' => $b->endpoint && $b->endpoint->enabled && $b->endpoint->connection->enabled,
-            ] : null];
-        }, $ops)]);
+            return [...$op, 'inputs' => (object) $op['inputs'], 'outputs' => (object) $op['outputs'],
+                'configuredTransport' => $op['custom'] ? null : OperationGateway::configuredTransport($op['operation']),
+                'usage' => $op['custom'] ? $this->customUsage($op['operation'], $op['kind']) : null,
+                'binding' => $b ? [
+                    'endpointId' => $b->endpoint_id, 'endpointKey' => $b->endpoint?->key, 'endpointName' => $b->endpoint?->name, 'connection' => $b->endpoint?->connection->name,
+                    'enabled' => $b->enabled, 'inputMap' => (object) ($b->input_map ?? []), 'outputMap' => (object) ($b->output_map ?? []), 'updatedAt' => $b->updated_at?->toIso8601String(),
+                    'usable' => $b->endpoint && $b->endpoint->enabled && $b->endpoint->connection->enabled,
+                ] : null];
+        }, BpmOperations::all(true))]);
+    }
+
+    /** Novo mapeamento: operação do BPM criada pelo administrador (consulta nos formulários ou etapa automática do fluxo). */
+    public function storeBinding(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::SETTINGS_MANAGE);
+        $data = $request->validate([
+            'key' => ['required', 'string', 'regex:'.IntegrationBinding::CUSTOM_KEY],
+            'kind' => ['required', Rule::in(IntegrationBinding::KINDS)],
+        ], [
+            'key.required' => 'Informe o identificador.',
+            'key.regex' => 'Identificador inválido: comece com uma letra e use de 3 a 41 letras, números ou _ (sem espaços ou acentos).',
+            'kind.required' => 'Escolha o tipo do mapeamento.',
+            'kind.in' => 'Escolha o tipo do mapeamento.',
+        ]);
+        $operation = IntegrationBinding::CUSTOM_PREFIX.$data['key'];
+        if (IntegrationBinding::whereRaw('lower(operation) = ?', [mb_strtolower($operation)])->exists()) {
+            throw ApiProblem::validation(['key' => ['Já existe um mapeamento com este identificador.']]);
+        }
+
+        return $this->saveCustom($request, new IntegrationBinding(['operation' => $operation, 'custom' => true, 'kind' => $data['kind'], 'enabled' => false]), 201);
+    }
+
+    /** Exclui um mapeamento personalizado que não esteja em uso (formulários ou etapas de fluxo). */
+    public function deleteBinding(string $operation): Response
+    {
+        Gate::authorize(Permissions::SETTINGS_MANAGE);
+        $b = IntegrationBinding::custom()->where('operation', $operation)->first()
+            ?? throw ApiProblem::notFound('Somente mapeamentos criados em "Novo mapeamento" podem ser excluídos.');
+        $usage = $this->customUsage($b->operation, (string) $b->kind);
+        if ($usage['forms'] > 0) {
+            throw ApiProblem::conflict("Consulta usada em {$usage['forms']} formulário(s): retire-a dos formulários antes de excluir.", 'binding_in_use');
+        }
+        if ($usage['stages'] > 0) {
+            throw ApiProblem::conflict("Integração usada em {$usage['stages']} etapa(s) de fluxo: troque a integração dessas etapas antes de excluir.", 'binding_in_use');
+        }
+        AuditLogger::record('integration.binding_deleted', 'integration_binding', $b->id, ['operation' => $b->operation, 'kind' => $b->kind], null, $this->user(), context: ['object_name' => (string) $b->label]);
+        $b->delete();
+
+        return response()->noContent();
     }
 
     public function saveBinding(Request $request, string $operation): JsonResponse
     {
         Gate::authorize(Permissions::SETTINGS_MANAGE);
-        $known = collect(json_decode((string) $this->bindings()->getContent(), true)['data'])->keyBy('operation');
-        $op = $known->get($operation) ?? throw ApiProblem::notFound('Operação desconhecida.');
+        $op = BpmOperations::find($operation) ?? throw ApiProblem::notFound('Operação desconhecida.');
+        if ($op['custom']) {
+            return $this->saveCustom($request, IntegrationBinding::where('operation', $operation)->firstOrFail());
+        }
         $data = $request->validate(['endpointId' => ['nullable', 'uuid'], 'enabled' => ['boolean'], 'inputMap' => ['array'], 'outputMap' => ['array']]);
         $endpoint = ! empty($data['endpointId']) ? $this->endpoint((string) $data['endpointId']) : null;
         $errors = [];
         if ($endpoint && $op['kind'] === 'lookup' && $endpoint->method !== 'GET') {
             $errors['endpointId'][] = 'Consultas precisam de endpoint de leitura (GET).';
         }
-        $paramNames = array_map(fn ($p) => (string) $p['name'], (array) ($endpoint ? $endpoint->params : []));
-        $inputMap = [];
-        foreach ((array) ($data['inputMap'] ?? []) as $target => $source) {
-            $target = (string) $target;
-            $source = (string) $source;
-            if ($source === '') {
-                continue;
-            }
-            $okTarget = in_array($target, $paramNames, true) || (str_starts_with($target, 'body:') && preg_match('/^body:[A-Za-z0-9_.\[\]\-]{1,200}$/', $target));
-            $okSource = (str_starts_with($source, 'input:') && array_key_exists(substr($source, 6), (array) $op['inputs'])) || (str_starts_with($source, 'const:') && mb_strlen($source) <= 206);
-            if (! $okTarget || ! $okSource || (str_starts_with($source, 'const:') && preg_match(self::AUTH_LIKE, $target))) {
-                $errors['inputMap'][] = "Entrada inválida: $target ⇐ $source.";
-
-                continue;
-            }
-            $inputMap[$target] = $source;
+        [$inputMap, $inputErrors] = $this->sanitizeInputMap((array) ($data['inputMap'] ?? []), $endpoint, fn (string $field) => array_key_exists($field, $op['inputs']));
+        if ($inputErrors) {
+            $errors['inputMap'] = $inputErrors;
         }
         $outputMap = [];
         foreach ((array) ($data['outputMap'] ?? []) as $field => $path) {
@@ -322,6 +353,139 @@ class IntegrationCatalogController extends ApiController
             diff: AuditDiff::between($before, $b->only(['endpoint_id', 'enabled', 'input_map', 'output_map'])), context: ['object_name' => $op['label']]);
 
         return $this->bindings();
+    }
+
+    /**
+     * Grava um mapeamento personalizado. A definição da operação sai do próprio de/para:
+     *  - entrada: consulta recebe só o valor digitado ("input:value"); etapa automática lê os dados do
+     *    processo citados ("input:<chave>");
+     *  - saída: cada item {key, label, path} vira um dado devolvido ao BPM (campo do Consulta AX ou dado do processo).
+     */
+    private function saveCustom(Request $request, IntegrationBinding $b, int $status = 200): JsonResponse
+    {
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:400'],
+            'endpointId' => ['required', 'uuid'],
+            'enabled' => ['boolean'],
+            'inputMap' => ['array'],
+            'outputs' => ['array', 'max:30'],
+            'outputs.*.key' => ['required', 'string', 'regex:'.IntegrationBinding::FIELD_KEY],
+            'outputs.*.label' => ['nullable', 'string', 'max:120'],
+            'outputs.*.path' => ['required', 'string', 'regex:/^[A-Za-z0-9_.\[\]\-$]{1,200}$/'],
+        ], [
+            'label.required' => 'Informe o nome do mapeamento.',
+            'endpointId.required' => 'Escolha o endpoint que o mapeamento vai chamar.',
+            'outputs.max' => 'No máximo 30 dados de saída.',
+            'outputs.*.key.required' => 'Informe a chave do dado no BPM.',
+            'outputs.*.key.regex' => 'Chave inválida: comece com uma letra e use apenas letras, números ou _.',
+            'outputs.*.path.required' => 'Informe o caminho na resposta.',
+            'outputs.*.path.regex' => 'Caminho inválido (ex.: nome ou contato.email).',
+        ]);
+        $endpoint = $this->endpoint((string) $data['endpointId']);
+        $lookup = $b->kind === 'lookup';
+        $errors = [];
+        if ($lookup && $endpoint->method !== 'GET') {
+            $errors['endpointId'][] = 'Consultas nos formulários precisam de um endpoint de leitura (GET).';
+        }
+        [$inputMap, $inputErrors] = $this->sanitizeInputMap((array) ($data['inputMap'] ?? []), $endpoint,
+            fn (string $field) => $lookup ? $field === 'value' : preg_match(IntegrationBinding::FIELD_KEY, $field) === 1);
+        if ($inputErrors) {
+            $errors['inputMap'] = $inputErrors;
+        }
+        $inputs = $lookup
+            ? [['key' => 'value', 'label' => BpmOperations::LOOKUP_INPUT['value']]]
+            : collect($inputMap)->filter(fn ($s) => str_starts_with($s, 'input:'))->map(fn ($s) => substr($s, 6))->unique()->values()->map(fn ($k) => ['key' => $k, 'label' => $k])->all();
+        $outputs = [];
+        $outputMap = [];
+        foreach (array_values((array) ($data['outputs'] ?? [])) as $i => $row) {
+            $key = (string) $row['key'];
+            if (array_key_exists($key, $outputMap)) {
+                $errors["outputs.$i.key"][] = "Chave repetida: $key.";
+
+                continue;
+            }
+            $label = trim((string) ($row['label'] ?? ''));
+            $outputs[] = ['key' => $key, 'label' => $label !== '' ? $label : $key];
+            $outputMap[$key] = (string) $row['path'];
+        }
+        $enabled = (bool) ($data['enabled'] ?? false);
+        if ($enabled) {
+            if ($outputMap === []) {
+                $errors['outputs'][] = 'Para ativar, escolha pelo menos um dado de saída.';
+            }
+            if ($lookup && ! in_array('input:value', $inputMap, true)) {
+                $errors['inputMap'][] = 'Para ativar, escolha qual parâmetro do endpoint recebe o valor digitado no formulário.';
+            }
+            if (! $lookup && $inputMap === []) {
+                $errors['inputMap'][] = 'Para ativar, informe pelo menos uma entrada do endpoint.';
+            }
+            foreach ((array) ($endpoint->params ?? []) as $p) {
+                if (! empty($p['required']) && ($p['mode'] ?? 'input') === 'input' && ! array_key_exists((string) $p['name'], $inputMap)) {
+                    $errors['inputMap'][] = "Para ativar, informe o parâmetro obrigatório \"{$p['name']}\".";
+                }
+            }
+        }
+        if ($errors) {
+            throw ApiProblem::validation($errors);
+        }
+        $fields = ['endpoint_id', 'enabled', 'label', 'description', 'input_map', 'output_map', 'outputs'];
+        $before = $b->exists ? $b->only($fields) : [];
+        $b->fill(['endpoint_id' => $endpoint->id, 'enabled' => $enabled, 'label' => trim((string) $data['label']), 'description' => trim((string) ($data['description'] ?? '')) ?: null,
+            'inputs' => $inputs, 'outputs' => $outputs, 'input_map' => $inputMap, 'output_map' => $outputMap, 'updated_by' => $this->user()->id])->save();
+        AuditLogger::record($status === 201 ? 'integration.binding_created' : 'integration.binding_saved', 'integration_binding', $b->id,
+            ['operation' => $b->operation, 'kind' => $b->kind, 'endpoint' => $endpoint->key, 'enabled' => $b->enabled], null, $this->user(),
+            diff: AuditDiff::between($before, $b->only($fields)), context: ['object_name' => (string) $b->label]);
+
+        return $this->bindings()->setStatusCode($status);
+    }
+
+    /**
+     * De/para da entrada: destino = parâmetro do endpoint ou "body:<caminho>"; origem = "input:<dado>" | "const:<valor>".
+     * Constante nunca vai para destino com cara de credencial (fica na conexão).
+     *
+     * @param  array<mixed>  $map
+     * @param  callable(string):bool  $validInput
+     * @return array{0: array<string,string>, 1: list<string>}
+     */
+    private function sanitizeInputMap(array $map, ?IntegrationEndpoint $endpoint, callable $validInput): array
+    {
+        $paramNames = array_map(fn ($p) => (string) $p['name'], (array) ($endpoint ? $endpoint->params : []));
+        $inputMap = [];
+        $errors = [];
+        foreach ($map as $target => $source) {
+            $target = (string) $target;
+            $source = (string) $source;
+            if ($source === '') {
+                continue;
+            }
+            $okTarget = in_array($target, $paramNames, true) || (str_starts_with($target, 'body:') && preg_match('/^body:[A-Za-z0-9_.\[\]\-]{1,200}$/', $target));
+            $okSource = (str_starts_with($source, 'input:') && $validInput(substr($source, 6))) || (str_starts_with($source, 'const:') && mb_strlen($source) <= 206);
+            if (! $okTarget || ! $okSource || (str_starts_with($source, 'const:') && preg_match(self::AUTH_LIKE, $target))) {
+                $errors[] = "Entrada inválida: $target ⇐ $source.";
+
+                continue;
+            }
+            $inputMap[$target] = $source;
+        }
+
+        return [$inputMap, $errors];
+    }
+
+    /**
+     * Uso de um mapeamento personalizado: consulta → formulários que a citam; etapa → etapas de fluxo.
+     *
+     * @return array{forms:int, stages:int}
+     */
+    private function customUsage(string $operation, string $kind): array
+    {
+        if ($kind === 'lookup') {
+            $like = '%"'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $operation).'"%';
+
+            return ['forms' => FormSchemaVersion::where('schema', 'like', $like)->count(), 'stages' => 0];
+        }
+
+        return ['forms' => 0, 'stages' => ProcessStageVersion::where('stage_type', ProcessStageVersion::SERVICE_TASK)->where('config->operation', $operation)->count()];
     }
 
     // ------------------------------------------------------------------ execuções
@@ -356,10 +520,39 @@ class IntegrationCatalogController extends ApiController
                 'id' => $x->id, 'at' => $x->created_at?->toIso8601String(), 'system' => $x->system, 'operation' => $x->operation, 'transport' => $x->transport, 'endpoint' => $x->endpoint_key,
                 'result' => $x->result, 'httpStatus' => $x->http_status, 'attempt' => $x->attempt, 'durationMs' => $x->duration_ms, 'correlationId' => $x->correlation_id,
                 'processInstanceId' => $x->process_instance_id, 'idempotencyKey' => $x->idempotency_key ? substr($x->idempotency_key, 0, 60) : null,
+                'idempotencyHeader' => $x->request_masked['idempotencyHeader'] ?? null,
                 'request' => $x->request_masked, 'response' => $x->response_masked, 'explain' => in_array($x->result, ['success', 'not_found'], true) ? null : IntegrationErrors::explain($x->result, str_starts_with($x->transport, 'REST:') ? 'rest' : null),
             ])->all(),
             'next' => $page->hasMorePages() ? $page->currentPage() + 1 : null,
             'stats' => IntegrationExecution::where('created_at', '>=', now()->subDay())->selectRaw('result, count(*) as total')->groupBy('result')->pluck('total', 'result'),
+        ]);
+    }
+
+    /**
+     * Detalhe de uma execução: todas as tentativas da mesma operação (mesma chave de idempotência do BPM) e o cabeçalho de
+     * idempotência enviado, que é o mesmo em todas elas (M18).
+     */
+    public function execution(string $id): JsonResponse
+    {
+        if (! Permissions::allows($this->user(), Permissions::SETTINGS_MANAGE) && ! Permissions::allows($this->user(), Permissions::PROCESSES_MANAGE) && ! Permissions::allows($this->user(), Permissions::AUDIT_READ)) {
+            throw ApiProblem::forbidden();
+        }
+        $x = IntegrationExecution::find($id) ?? throw ApiProblem::notFound();
+        $rows = $x->idempotency_key
+            ? IntegrationExecution::where('idempotency_key', $x->idempotency_key)->where('endpoint_key', $x->endpoint_key)->orderBy('attempt')->orderBy('created_at')->get()
+            : collect([$x]);
+        $header = $rows->map(fn (IntegrationExecution $r) => $r->request_masked['idempotencyHeader'] ?? null)->filter()->first();
+        $last = $rows->last();
+
+        return response()->json([
+            'id' => $x->id, 'endpoint' => $x->endpoint_key, 'operation' => $x->operation, 'system' => $x->system, 'transport' => $x->transport,
+            'processInstanceId' => $x->process_instance_id, 'correlationId' => $x->correlation_id,
+            'idempotencyHeader' => $header, 'result' => $last?->result, 'attemptCount' => $rows->count(),
+            'attempts' => $rows->values()->map(fn (IntegrationExecution $r, int $i) => [
+                'n' => $i + 1, 'id' => $r->id, 'at' => $r->created_at?->toIso8601String(), 'result' => $r->result, 'httpStatus' => $r->http_status, 'durationMs' => $r->duration_ms,
+                'message' => $r->response_masked['error'] ?? null, 'willRetry' => (bool) ($r->response_masked['willRetry'] ?? false),
+                'explain' => in_array($r->result, ['success', 'not_found'], true) ? null : IntegrationErrors::explain($r->result, str_starts_with($r->transport, 'REST:') ? 'rest' : null),
+            ])->all(),
         ]);
     }
 
@@ -613,6 +806,7 @@ class IntegrationCatalogController extends ApiController
             $t = $in['timeoutSeconds'] === null || $in['timeoutSeconds'] === '' ? null : (int) $in['timeoutSeconds'];
             $t === null || ($t >= 2 && $t <= 120) ? $e->timeout_seconds = $t : $errors['timeoutSeconds'][] = 'Entre 2 e 120 segundos.';
         }
+        $this->applyIdempotencyAndRetry($e, $in, $errors);
         if (array_key_exists('lookup', $in) && is_array($in['lookup'])) {
             $l = $in['lookup'];
             $expose = (bool) ($l['expose'] ?? false);
@@ -645,7 +839,7 @@ class IntegrationCatalogController extends ApiController
         if ($errors) {
             throw ApiProblem::validation($errors);
         }
-        $tracked = ['name', 'method', 'path', 'enabled', 'params', 'response_fields', 'result_path', 'lookup', 'timeout_seconds'];
+        $tracked = ['name', 'method', 'path', 'enabled', 'params', 'response_fields', 'result_path', 'lookup', 'timeout_seconds', 'idempotency_header', 'retry_policy'];
         $before = $e->exists ? $e->only($tracked) : [];
         $e->version = ($e->version ?? 0) + 1;
         if ($e->contract_status === 'changed' && ! $isNew && array_key_exists('acknowledgeContract', $in)) {
@@ -659,16 +853,65 @@ class IntegrationCatalogController extends ApiController
         return $this->presentEndpoint($e->load('connection'), true);
     }
 
+    /**
+     * M18: cabeçalho de idempotência (opcional, só em escrita) e política de repetição do endpoint.
+     *
+     * @param  array<string,mixed>  $in
+     * @param  array<string,list<string>>  $errors
+     */
+    private function applyIdempotencyAndRetry(IntegrationEndpoint $e, array $in, array &$errors): void
+    {
+        if (array_key_exists('idempotencyHeader', $in)) {
+            $h = trim((string) ($in['idempotencyHeader'] ?? ''));
+            $reserved = ['authorization', 'cookie', 'x-api-key', 'api-key', 'apikey', 'proxy-authorization', 'content-type', 'content-length', 'accept', 'host'];
+            $taken = array_map('strtolower', array_filter([...array_map(fn ($p) => ($p['in'] ?? '') === 'header' ? (string) $p['name'] : null, (array) ($e->params ?? [])), (string) ((IntegrationConnection::find($e->connection_id)->auth_config ?? [])['headerName'] ?? '')]));
+            if ($h === '') {
+                $e->idempotency_header = null;
+            } elseif (! preg_match('/^[A-Za-z][A-Za-z0-9-]{0,62}$/', $h)) {
+                $errors['idempotencyHeader'][] = 'Use só letras, números e hífen (ex.: Idempotency-Key).';
+            } elseif ($e->method === 'GET') {
+                $errors['idempotencyHeader'][] = 'Só endpoints de escrita usam chave de idempotência.';
+            } elseif (in_array(strtolower($h), $reserved, true) || in_array(strtolower($h), $taken, true)) {
+                $errors['idempotencyHeader'][] = 'Este cabeçalho já é usado pela autenticação ou por um parâmetro do endpoint. Escolha outro nome.';
+            } else {
+                $e->idempotency_header = $h;
+            }
+        }
+        $keys = ['retryAttempts', 'retryWaitSeconds', 'retryStatuses', 'retryOnNoResponse'];
+        if (array_intersect($keys, array_keys($in)) === []) {
+            return;
+        }
+        $policy = RetryPolicy::of($e)->toArray();
+        if (array_key_exists('retryAttempts', $in)) {
+            $n = filter_var($in['retryAttempts'], FILTER_VALIDATE_INT);
+            $n !== false && $n >= 0 && $n <= RetryPolicy::MAX_ATTEMPTS ? $policy['attempts'] = $n : $errors['retryAttempts'][] = 'Entre 0 e '.RetryPolicy::MAX_ATTEMPTS.' tentativas extras.';
+        }
+        if (array_key_exists('retryWaitSeconds', $in)) {
+            $n = filter_var($in['retryWaitSeconds'], FILTER_VALIDATE_INT);
+            $n !== false && $n >= 0 && $n <= RetryPolicy::MAX_WAIT_SECONDS ? $policy['waitSeconds'] = $n : $errors['retryWaitSeconds'][] = 'Entre 0 e '.RetryPolicy::MAX_WAIT_SECONDS.' segundos.';
+        }
+        if (array_key_exists('retryStatuses', $in)) {
+            $list = is_array($in['retryStatuses']) ? array_values(array_unique(array_map('intval', $in['retryStatuses']))) : null;
+            if ($list === null || array_diff($list, RetryPolicy::STATUSES) !== []) {
+                $errors['retryStatuses'][] = 'Escolha entre os códigos '.implode(', ', RetryPolicy::STATUSES).'.';
+            } else {
+                $policy['statuses'] = $list;
+            }
+        }
+        if (array_key_exists('retryOnNoResponse', $in)) {
+            $policy['onNoResponse'] = filter_var($in['retryOnNoResponse'], FILTER_VALIDATE_BOOLEAN);
+        }
+        $e->retry_policy = $policy;
+    }
+
     /** @return array<string,mixed> */
     private function presentConnection(IntegrationConnection $c): array
     {
-        $policy = Cache::remember('bpm:integration-policy:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
+        $policy = Cache::remember(TenantCache::prefix().'bpm:integration-policy:v2:'.$c->id.':'.md5($c->base_url), 60, function () use ($c) {
             try {
-                TargetPolicy::assertAllowed($c->base_url);
-
-                return ['ok' => true, 'message' => null];
+                return ['ok' => true, 'message' => null, 'via' => TargetPolicy::assertAllowed($c->base_url, connection: true)];
             } catch (IntegrationUnavailable $e) {
-                return ['ok' => false, 'message' => $e->getMessage()];
+                return ['ok' => false, 'message' => $e->getMessage(), 'via' => null];
             }
         });
 
@@ -693,21 +936,23 @@ class IntegrationCatalogController extends ApiController
     private function presentEndpoint(IntegrationEndpoint $e, bool $detail, array $bound = []): array
     {
         $base = [
-            'id' => $e->id, 'key' => $e->key, 'name' => $e->name, 'tag' => $e->tag, 'method' => $e->method, 'path' => $e->path, 'enabled' => $e->enabled,
+            'id' => $e->id, 'key' => $e->key, 'name' => $e->name, 'operationId' => $e->operation_id, 'tag' => $e->tag, 'method' => $e->method, 'path' => $e->path, 'enabled' => $e->enabled,
             'kind' => $e->isWrite() ? 'write' : 'read', 'source' => $e->source, 'contractStatus' => $e->contract_status, 'version' => $e->version,
             'connection' => ['id' => $e->connection->id, 'key' => $e->connection->key, 'name' => $e->connection->name, 'system' => $e->connection->system, 'enabled' => $e->connection->enabled, 'allowWrites' => $e->connection->allow_writes, 'environment' => $e->connection->environment],
             'lookupExposed' => ! empty($e->lookup['expose']), 'boundTo' => $bound[$e->id] ?? null,
             'hasResponseFields' => ! empty($e->response_fields), 'paramsCount' => count((array) ($e->params ?? [])), 'warningsCount' => count((array) ($e->warnings ?? [])),
             'updatedAt' => $e->updated_at?->toIso8601String(),
+            'idempotencyHeader' => $e->idempotency_header, 'retryMode' => RetryPolicy::of($e)->mode(),
         ];
         if (! $detail) {
             return $base;
         }
         $forms = FormSchemaVersion::where('schema', 'like', '%"'.FieldCatalog::API_PREFIX.$e->key.'"%')->count();
 
-        return [...$base, 'description' => $e->description, 'operationId' => $e->operation_id, 'params' => $e->params ?? [], 'bodyFields' => $e->body_fields ?? [],
+        return [...$base, 'description' => $e->description, 'params' => $e->params ?? [], 'bodyFields' => $e->body_fields ?? [],
             'responseFields' => $e->response_fields ?? [], 'responseSample' => $e->response_sample, 'responseIsList' => $e->response_is_list, 'resultPath' => $e->result_path,
-            'lookup' => $e->lookup ?? ['expose' => false], 'timeoutSeconds' => $e->timeout_seconds, 'warnings' => $e->warnings ?? [], 'usedInForms' => $forms,
+            'lookup' => $e->lookup ?? ['expose' => false], 'timeoutSeconds' => $e->timeout_seconds,
+            'retry' => RetryPolicy::of($e)->toArray(), 'retryDefaults' => RetryPolicy::DEFAULTS, 'retryStatusOptions' => RetryPolicy::STATUSES, 'warnings' => $e->warnings ?? [], 'usedInForms' => $forms,
             'lookupSourceKey' => FieldCatalog::API_PREFIX.$e->key, 'url' => rtrim($e->connection->base_url, '/').$e->path,
             'bindings' => IntegrationBinding::where('endpoint_id', $e->id)->get(['operation', 'enabled'])->toArray()];
     }

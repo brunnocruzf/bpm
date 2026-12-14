@@ -128,6 +128,25 @@ class RuntimeTest extends TestCase
         $this->assertSame($instance->id, $task->process_instance_id);
     }
 
+    public function test_instance_and_task_details_include_chronological_history(): void
+    {
+        $instance = $this->startAndReachAnalysis();
+        $task = TaskProjection::where('stage_key', 'analise')->firstOrFail();
+
+        $this->as('gef')->postJson("/api/v1/tasks/{$task->id}/complete", ['data' => ['ok' => 'sim']])->assertStatus(202);
+        $history = $this->as('auditor')->getJson("/api/v1/process-instances/{$instance->id}")
+            ->assertOk()->json('history');
+        $submissions = FormSubmission::where('process_instance_id', $instance->id)->orderBy('created_at')->get();
+
+        $this->assertCount(2, $history);
+        $this->assertSame(['form', 'form'], array_column($history, 'kind'));
+        $this->assertSame($submissions->pluck('id')->all(), array_column($history, 'id'));
+
+        $taskHistory = $this->as('gef')->getJson("/api/v1/tasks/{$task->id}")->assertOk()->json('history');
+        $this->assertCount(1, $taskHistory);
+        $this->assertSame('abertura', $taskHistory[0]['stageKey']);
+    }
+
     public function test_users_outside_the_group_cannot_view_or_complete_tasks_by_id(): void
     {
         $this->startAndReachAnalysis();
@@ -160,6 +179,59 @@ class RuntimeTest extends TestCase
         $this->assertTrue(AuditEvent::where('action', 'task.claimed')->exists());
     }
 
+    public function test_grids_filter_by_each_column(): void
+    {
+        $a = $this->startAndReachAnalysis();
+        $b = $this->startAndReachAnalysis();
+        $a->update(['requester_area' => 'Almoxarifado Central', 'started_at' => now()->subDays(40)]);
+        TaskProjection::where('process_instance_id', $a->id)->where('stage_key', 'analise')->update(['due_at' => now()->subDay(), 'engine_created_at' => now()->subDays(3)]);
+        $taskB = TaskProjection::where('process_instance_id', $b->id)->where('stage_key', 'analise')->first();
+        $taskB->update(['due_at' => null, 'engine_created_at' => now()->subHour()]);
+        $this->as('gef')->postJson("/api/v1/tasks/{$taskB->id}/claim")->assertOk();
+        $local = now(config('bpm.sequences.timezone'));
+
+        $instances = fn (array $f) => $this->as('auditor')->getJson('/api/v1/process-instances?'.http_build_query($f))->assertOk()->json('data.*.id');
+        $this->assertSame([$a->id], $instances(['number' => '000001']));
+        $this->assertCount(2, $instances(['number' => 'COMPRA']), 'Nome do fluxo, sem diferenciar maiúsculas');
+        $this->assertCount(2, $instances(['requester' => 'carla']));
+        $this->assertSame([$a->id], $instances(['area' => 'ALMOX']));
+        $this->assertSame([$a->id], $instances(['q' => 'almox']));
+        $this->assertSame([$b->id], $instances(['startedFrom' => $local->toDateString()]));
+        $this->assertSame([$a->id], $instances(['startedTo' => $local->copy()->subDays(30)->toDateString()]));
+        $this->assertCount(2, $instances(['stage' => 'ANÁLISE']));
+        $this->assertSame([], $instances(['stage' => 'abertura']), 'Somente etapas atuais');
+        $this->assertSame([$b->id], $instances(['assignee' => 'gabriel']));
+        $this->assertCount(2, $instances(['assignee' => 'gef']));
+        $this->assertSame([$a->id], $instances(['age' => '31-']));
+        $this->assertSame([$b->id], $instances(['age' => '0-7']));
+        $this->assertSame([$a->id], $instances(['due' => 'overdue']));
+        $this->assertSame([$b->id], $instances(['due' => 'none']));
+
+        $tasks = fn (array $f, string $user = 'gef') => $this->as($user)->getJson('/api/v1/tasks?'.http_build_query($f))->assertOk()->json('data.*.instance.id');
+        $this->assertCount(2, $tasks(['scope' => 'mine', 'flow' => 'compra', 'stage' => 'análise']));
+        $this->assertSame([$b->id], $tasks(['scope' => 'mine', 'number' => '000002']));
+        $this->assertSame([$a->id], $tasks(['scope' => 'mine', 'requester' => 'almox']));
+        $this->assertSame([$a->id], $tasks(['scope' => 'mine', 'q' => 'almox']));
+        $this->assertSame([$b->id], $tasks(['scope' => 'mine', 'assignee' => 'gabriel']));
+        $this->assertSame([$b->id], $tasks(['scope' => 'mine', 'status' => 'claimed']));
+        $this->assertSame([$a->id], $tasks(['scope' => 'mine', 'age' => '2-6']));
+        $this->assertSame([$b->id], $tasks(['scope' => 'mine', 'age' => '0-0']));
+        $this->assertSame([$a->id], $tasks(['scope' => 'mine', 'due' => 'overdue']));
+        $this->assertSame([$b->id], $tasks(['scope' => 'mine', 'due' => 'none']));
+        $this->assertCount(2, $tasks(['scope' => 'completed', 'completedFrom' => $local->toDateString()], 'cq'));
+        $this->assertSame([], $tasks(['scope' => 'completed', 'completedTo' => $local->copy()->subDay()->toDateString()], 'cq'));
+
+        $this->assertSame([$a->id, $b->id], $instances(['sort' => 'number', 'dir' => 'asc']));
+        $this->assertSame([$b->id, $a->id], $instances(['sort' => 'age', 'dir' => 'asc']), 'Idade crescente = mais nova primeiro');
+        $this->assertCount(2, $instances(['sort' => 'due', 'dir' => 'desc']));
+        $this->assertSame([$b->id, $a->id], $tasks(['scope' => 'mine', 'sort' => 'number', 'dir' => 'desc']));
+        $this->assertSame([$b->id, $a->id], $tasks(['scope' => 'mine', 'sort' => 'status', 'dir' => 'asc']), 'claimed antes de open');
+        $this->assertCount(2, $tasks(['scope' => 'mine', 'sort' => 'requester', 'dir' => 'asc']));
+        $this->as('gef')->getJson('/api/v1/tasks?sort=senha')->assertStatus(422);
+        $this->as('gef')->getJson('/api/v1/tasks?due=late')->assertStatus(422);
+        $this->as('auditor')->getJson('/api/v1/process-instances?startedFrom=22/10/2026')->assertStatus(422);
+    }
+
     public function test_attachments_validate_type_and_require_authorization_to_download(): void
     {
         $exe = UploadedFile::fake()->createWithContent('virus.exe', 'MZ'.str_repeat("\0", 100));
@@ -172,8 +244,24 @@ class RuntimeTest extends TestCase
 
         $this->start(null, ['item' => 'Com anexo', 'anexo' => [$up->json('file')]])->assertStatus(202);
         $url = $this->as('cq')->getJson("/api/v1/attachments/$id/url")->assertOk()->json('url');
-        $this->get($url)->assertOk();
+        $this->get($url)->assertOk()->assertHeader('Content-Disposition', 'attachment; filename=laudo.pdf');
         $this->get(preg_replace('/signature=[^&]+/', 'signature=forjada', $url))->assertForbidden();
+
+        $preview = $this->as('cq')->withHeader('X-Forwarded-Proto', 'https')
+            ->getJson("/api/v1/attachments/$id/url?disposition=inline")
+            ->assertOk()->assertJsonPath('type', 'application/pdf')->assertJsonPath('previewable', true)->json('url');
+        $this->assertStringStartsWith('https://', $preview);
+        $this->get($preview)->assertOk()->assertHeader('Content-Disposition', 'inline; filename=laudo.pdf');
+        $this->get(str_replace('disposition=inline', 'disposition=attachment', $preview))->assertForbidden();
+        $this->flushHeaders();
+        $this->as('cq')->getJson("/api/v1/attachments/$id/url?disposition=invalid")->assertUnprocessable();
+
+        $text = $this->as('cq')->post('/api/v1/attachments', [
+            'file' => UploadedFile::fake()->createWithContent('notas.txt', 'Sem visualizador.'),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('id');
+        $textUrl = $this->as('cq')->getJson("/api/v1/attachments/$text/url?disposition=inline")
+            ->assertOk()->assertJsonPath('previewable', false)->json('url');
+        $this->get($textUrl)->assertOk()->assertHeader('Content-Disposition', 'attachment; filename=notas.txt');
 
         // anexo de outro usuário não pode ser usado em submissão
         $other = $this->as('designer')->post('/api/v1/attachments', ['file' => UploadedFile::fake()->createWithContent('x.pdf', "%PDF-1.4\n%%EOF\n")], ['Accept' => 'application/json'])->assertCreated();

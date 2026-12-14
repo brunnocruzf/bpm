@@ -1,0 +1,148 @@
+{
+  "id": "ferramenta-sem-necessidade-de-consulta",
+  "title": "Pedido que o contexto já cobre: não consulta à toa",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_DIRETORIA",
+        "name": "Diretoria (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Renomeie a etapa Aprovação para Aprovação do gestor.",
+  "cannedToolCalls": [],
+  "cannedAnswer": {
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "aprovacao",
+        "name": "Aprovação do gestor"
+      }
+    ],
+    "text": "Renomeio a etapa."
+  },
+  "expect": {
+    "status": "proposal",
+    "toolCalls": {
+      "min": 0,
+      "max": 0
+    },
+    "assert": [
+      {
+        "op": "rename_stage",
+        "min": 1
+      }
+    ]
+  }
+}

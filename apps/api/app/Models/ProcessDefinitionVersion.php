@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property array<string,mixed>|null $validation_result
  * @property string|null $engine_deployment_id
  * @property string|null $engine_definition_id
+ * @property-read EngineCommand|null $latestDeploy
  * @property int $lock_version
  * @property string|null $updated_by
  * @property Carbon|null $published_at
@@ -27,6 +30,7 @@ use Illuminate\Support\Carbon;
  */
 class ProcessDefinitionVersion extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     public const STATUS_DRAFT = 'draft';
@@ -37,10 +41,13 @@ class ProcessDefinitionVersion extends Model
 
     public const STATUS_RETIRED = 'retired';
 
+    /** Cópia oculta do rascunho que o "Testar rascunho" executa (nunca listada como versão). */
+    public const STATUS_TEST = 'test';
+
     protected $table = 'process_definition_version';
 
     protected $fillable = [
-        'catalog_id', 'version', 'status', 'bpmn_xml', 'settings', 'hash', 'validation_result',
+        'catalog_id', 'version', 'status', 'test_of_version_id', 'bpmn_xml', 'settings', 'hash', 'validation_result',
         'engine_deployment_id', 'engine_definition_id', 'lock_version',
         'created_by', 'updated_by', 'published_by', 'published_at',
     ];
@@ -76,6 +83,16 @@ class ProcessDefinitionVersion extends Model
     public function forms(): HasMany
     {
         return $this->hasMany(FormSchemaVersion::class, 'definition_version_id');
+    }
+
+    /** @return HasOne<EngineCommand, $this> */
+    public function latestDeploy(): HasOne
+    {
+        return $this->hasOne(EngineCommand::class, 'definition_version_id')
+            ->select(['id', 'definition_version_id', 'state', 'last_error'])
+            ->where('command', EngineCommand::DEPLOY)
+            ->latest('created_at')
+            ->orderByDesc('id');
     }
 
     public function isDraft(): bool

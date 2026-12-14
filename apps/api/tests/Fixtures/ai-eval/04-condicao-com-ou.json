@@ -1,0 +1,191 @@
+{
+  "id": "condicao-com-ou",
+  "title": "Condição com OU (qualquer regra)",
+  "draft": {
+    "flow": {
+      "name": "Compra com decisão (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      },
+      {
+        "key": "solicitacao",
+        "name": "Solicitação",
+        "description": "",
+        "type": "user_task",
+        "group": "ev_compras",
+        "assignment": "group",
+        "fields": [
+          {
+            "key": "fornecedor",
+            "label": "Fornecedor",
+            "type": "textfield",
+            "required": true,
+            "description": "Nome do fornecedor",
+            "placeholder": "Ex.: Metalúrgica Alfa"
+          },
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "justificativa",
+            "label": "Justificativa",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "decisao",
+        "name": "Valor alto?",
+        "description": "",
+        "type": "exclusive_gateway",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      },
+      {
+        "key": "aprovacao_financeiro",
+        "name": "Aprovação do financeiro",
+        "description": "",
+        "type": "user_task",
+        "group": "ev_financeiro",
+        "assignment": "group",
+        "fields": [
+          {
+            "key": "parecer_fin",
+            "label": "Parecer do financeiro",
+            "type": "textarea",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "solicitacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "solicitacao",
+        "to": "decisao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "decisao",
+        "to": "aprovacao_financeiro",
+        "label": "Valor alto",
+        "condition": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "valor_total",
+              "operator": "gt",
+              "value": 5000
+            }
+          ]
+        },
+        "default": false
+      },
+      {
+        "from": "decisao",
+        "to": "fim",
+        "label": "Caso contrário",
+        "condition": null,
+        "default": true
+      },
+      {
+        "from": "aprovacao_financeiro",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "ev_compras",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "ev_financeiro",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "ev_gestores",
+        "name": "Gestores (avaliação)"
+      }
+    ],
+    "operations": [],
+    "businessCalendar": false
+  },
+  "prompt": "Na decisão, vá ao financeiro se o valor for maior que 5000 OU o fornecedor for \"Fornecedor Novo\".",
+  "cannedAnswer": {
+    "text": "A saída para o financeiro vale quando qualquer uma das condições for verdadeira.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "set_route",
+        "from": "decisao",
+        "to": "aprovacao_financeiro",
+        "label": "Valor alto ou fornecedor novo",
+        "condition": {
+          "match": "any",
+          "rules": [
+            {
+              "field": "valor_total",
+              "operator": "gt",
+              "value": 5000
+            },
+            {
+              "field": "fornecedor",
+              "operator": "eq",
+              "value": "Fornecedor Novo"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "assert": [
+      {
+        "op": "set_route",
+        "condition.match": "any",
+        "hasCondition": true,
+        "min": 1
+      }
+    ]
+  }
+}

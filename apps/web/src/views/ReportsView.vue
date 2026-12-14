@@ -33,7 +33,7 @@ async function loadJobs() {
 }
 onMounted(async () => {
   catalog.value = await api<Catalog>('/reports/catalog')
-  flows.value = (await api<{ data: CatalogItem[] }>('/catalog/processes').catch(() => ({ data: [] as CatalogItem[] }))).data
+  flows.value = (await api<{ data: CatalogItem[] }>('/catalog/instance-flows').catch(() => ({ data: [] as CatalogItem[] }))).data
   await loadJobs()
 })
 

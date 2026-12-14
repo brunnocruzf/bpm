@@ -1,0 +1,34 @@
+{
+  "collections": [
+    {
+      "slug": "integracoes",
+      "name": "Integrações",
+      "description": "Conexões com outros sistemas, mapeamentos, consultas nos formulários e etapa de integração.",
+      "icon": "pi-sitemap",
+      "pages": [
+        { "slug": "visao-geral", "title": "Visão geral", "group": "Primeiros passos", "file": "integracoes/README.md" },
+        { "slug": "criar-integracao", "title": "Criar uma integração", "group": "Guias", "file": "integracoes/guia-criar-integracao.md" },
+        { "slug": "mapeamentos-e-mock", "title": "Mapeamentos e modo simulado", "group": "Guias", "file": "integracoes/guia-mapeamentos-e-mock.md" },
+        { "slug": "consumir-formulario", "title": "Usar consultas nos formulários", "group": "Guias", "file": "integracoes/guia-consumir-formulario.md" },
+        { "slug": "etapa-integracao", "title": "Etapa do tipo Integração", "group": "Guias", "file": "integracoes/guia-etapa-integracao.md" },
+        { "slug": "operacao-e-suporte", "title": "Acompanhar e resolver problemas", "group": "Guias", "file": "integracoes/guia-operacao-e-suporte.md" },
+        { "slug": "backup-e-recuperacao", "title": "Backup e recuperação", "group": "Guias", "file": "integracoes/guia-backup-e-recuperacao.md" },
+        { "slug": "adr-0016-catalogo-de-integracoes-rest", "title": "ADR-0016 — Catálogo de integrações REST", "group": "Referência", "file": "adr/0016-catalogo-de-integracoes-rest.md" },
+        { "slug": "adr-0006-integracao-ax-2012-r3", "title": "ADR-0006 — Integração AX 2012 R3", "group": "Referência", "file": "adr/0006-integracao-ax-2012-r3.md" }
+      ]
+    },
+    {
+      "slug": "regras-de-decisao",
+      "name": "Regras de decisão",
+      "description": "Tabelas que respondem a uma pergunta do negócio, como a alçada de aprovação por valor.",
+      "icon": "pi-table",
+      "pages": [
+        { "slug": "visao-geral", "title": "Visão geral", "group": "Primeiros passos", "file": "regras-de-decisao/README.md" },
+        { "slug": "criar-regra", "title": "Criar, testar e publicar uma regra", "group": "Guias", "file": "regras-de-decisao/guia-criar-regra.md" },
+        { "slug": "usar-no-fluxo", "title": "Usar uma regra no fluxo", "group": "Guias", "file": "regras-de-decisao/guia-usar-no-fluxo.md" },
+        { "slug": "exemplo-alcada-de-aprovacao", "title": "Exemplo: alçada de aprovação por valor", "group": "Exemplos", "file": "regras-de-decisao/exemplo-alcada-de-aprovacao.md" }
+      ]
+    }
+  ],
+  "images": ["integracoes/imagens"]
+}

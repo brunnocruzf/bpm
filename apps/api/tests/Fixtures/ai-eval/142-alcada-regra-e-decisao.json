@@ -1,0 +1,54 @@
+{
+  "id": "alcada-regra-e-decisao",
+  "title": "Até 5 mil o gestor aprova; de 5 a 20 mil, o diretor; acima, o comitê — vira regra ligada à decisão.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "valor_pedido", "label": "Valor do pedido", "type": "currency", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "decisao", "name": "Alçada?", "description": "", "type": "exclusive_gateway", "group": null, "assignment": { "mode": "group" }, "fields": [], "config": { "decision": null }, "deletable": true },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "decisao", "label": null, "condition": null, "default": false },
+      { "from": "decisao", "to": "fim", "label": null, "condition": null, "default": true }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" },
+      { "key": "EV_DIRETORIA", "name": "Diretoria (avaliação)" },
+      { "key": "EV_COMITE", "name": "Comitê (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "Até 5 mil o gestor aprova; de 5 a 20 mil, o diretor; acima, o comitê.",
+  "cannedAnswer": {
+    "text": "Crio a regra de alçada como rascunho (até 5 mil: Gestor; de 5 a 20 mil: Diretor; acima: Comitê) e ligo a decisão a ela. A regra nasce em rascunho: publique-a em Regras de decisão para ela valer — até lá, o fluxo não publica com a decisão ligada.",
+    "operations": [
+      { "op": "create_decision_table", "ref": "table:1", "name": "Alçada de aprovação",
+        "inputs": [ { "key": "valor", "label": "Valor do pedido", "type": "currency" } ],
+        "rows": [
+          { "conditions": { "valor": "<= 5.000,00" }, "result": "Gestor" },
+          { "conditions": { "valor": "> 5.000,00 e <= 20.000,00" }, "result": "Diretor" },
+          { "conditions": { "valor": "> 20.000,00" }, "result": "Comitê" }
+        ],
+        "defaultResult": "Comitê" },
+      { "op": "set_gateway_decision", "stage": "decisao", "ref": "table:1", "inputs": { "valor": "valor_pedido" } }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "pending": ["Publique a regra"],
+    "assert": [
+      { "op": "create_decision_table", "ref": "table:1", "min": 1 },
+      { "op": "set_gateway_decision", "stage": "decisao", "min": 1 }
+    ],
+    "allowErrors": ["decision_table"]
+  }
+}

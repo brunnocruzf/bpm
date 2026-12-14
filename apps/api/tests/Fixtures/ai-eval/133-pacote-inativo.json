@@ -1,0 +1,36 @@
+{
+  "id": "pacote-inativo",
+  "title": "Pacote inativo não pode ser inserido.",
+  "draft": {
+    "flow": { "name": "Tratativa (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "descricao", "label": "Descrição do problema", "type": "textarea", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [ { "key": "EV_COMPRAS", "name": "Compras (avaliação)" } ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] },
+    "formPackages": [
+      { "key": "ax2012", "name": "AX 2012", "description": "Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012.", "ready": false }
+    ],
+    "lookupSources": []
+  },
+  "prompt": "Inclua o plano de ação no formulário.",
+  "cannedAnswer": {
+    "text": "Incluo o pacote Plano de ação no formulário.",
+    "operations": [
+      { "op": "use_form_package", "stage": "abertura", "package": "action-plan" }
+    ]
+  },
+  "expect": { "status": "invalid" }
+}

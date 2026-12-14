@@ -30,14 +30,20 @@ class ApiProblem extends RuntimeException
         return new self(404, 'Não encontrado', $detail, 'not_found');
     }
 
-    public static function forbidden(string $detail = 'Você não tem permissão para esta ação.'): self
+    public static function forbidden(string $detail = 'Você não tem permissão para esta ação.', string $code = 'forbidden'): self
     {
-        return new self(403, 'Acesso negado', $detail, 'forbidden');
+        return new self(403, 'Acesso negado', $detail, $code);
     }
 
     public static function conflict(string $detail, string $code = 'conflict', array $extra = []): self
     {
         return new self(409, 'Conflito', $detail, $code, [], $extra);
+    }
+
+    /** @param array<string, mixed> $extra */
+    public static function locked(string $detail, string $code, array $extra = []): self
+    {
+        return new self(423, 'Rascunho em edição', $detail, $code, [], $extra);
     }
 
     /** @param array<string, array<int,string>> $errors */
@@ -64,6 +70,6 @@ class ApiProblem extends RuntimeException
             'correlationId' => $correlationId,
             'errors' => $this->errors ?: null,
             ...$this->extra,
-        ], fn ($v) => $v !== null);
+        ], fn ($v, $key) => $v !== null || $key === 'currentCategory', ARRAY_FILTER_USE_BOTH);
     }
 }

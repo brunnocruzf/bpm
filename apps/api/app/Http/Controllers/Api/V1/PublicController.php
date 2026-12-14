@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Auth\AuthMethods;
 use App\Auth\EntraAuthConfig;
+use App\Auth\GoogleAuthConfig;
 use App\Branding\Contrast;
 use App\Http\Controllers\Controller;
 use App\Models\BrandingAsset;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\BrandingSettings;
 use App\Support\ApiProblem;
+use App\Tenancy\TenantStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -29,7 +31,8 @@ class PublicController extends Controller
         $assets = [];
         foreach ((array) $b['logos'] as $slot => $id) {
             $asset = $id ? BrandingAsset::find($id) : null;
-            $assets[$slot] = $asset ? '/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12) : null;
+            $usable = $asset && $asset->av_status !== 'infected' && (config('bpm.attachments.scan_policy', 'optional') === 'optional' || $asset->av_status === 'clean');
+            $assets[$slot] = $usable ? '/api/v1/public/branding/assets/'.$asset->id.'?v='.substr($asset->sha256, 0, 12) : null;
         }
         $setting = $this->settings->get(BrandingSettings::KEY);
 
@@ -48,7 +51,13 @@ class PublicController extends Controller
             throw ApiProblem::notFound();
         }
         $asset = BrandingAsset::find($id) ?? throw ApiProblem::notFound();
-        $bytes = Storage::disk($asset->disk)->get($asset->object_key) ?? throw ApiProblem::notFound();
+        if ($asset->av_status === 'infected') {
+            throw ApiProblem::notFound();
+        }
+        if (config('bpm.attachments.scan_policy', 'optional') !== 'optional' && $asset->av_status !== 'clean') {
+            throw new ApiProblem(409, 'Anexo em verificação', 'O anexo está em verificação pelo antivírus. Tente novamente mais tarde.', 'attachment_scan_pending');
+        }
+        $bytes = Storage::disk($asset->disk)->get(TenantStorage::guard($asset->object_key)) ?? throw ApiProblem::notFound();
 
         return response($bytes, 200, [
             'Content-Type' => $asset->content_type,
@@ -65,15 +74,26 @@ class PublicController extends Controller
      */
     public function authConfig(Request $request, EntraAuthConfig $config): JsonResponse
     {
+        $provider = AuthMethods::identityProvider();
+        $entra = $provider === AuthMethods::ENTRA;
+        $domains = AuthMethods::googleAllowedDomains();
+
         return response()->json([
             'driver' => config('bpm.auth.driver'),
-            'source' => $config->source(),
-            'entra' => $config->spaConfig(),
+            // provedor corporativo único desta instância (ADR-0042): o SPA desenha um botão corporativo só
+            'provider' => $provider,
+            'source' => $entra ? $config->source() : null,
+            'entra' => $entra ? $config->spaConfig() : null,
+            // parâmetros públicos do Google Identity Services (client ID não é segredo); hd só quando há um domínio
+            'google' => AuthMethods::googleEnabled() ? ['clientId' => GoogleAuthConfig::effective()['client_id'], 'hostedDomain' => count($domains) === 1 ? $domains[0] : null] : null,
+            'demoInstance' => AuthMethods::demoInstance(),
             'methods' => [
                 'entra' => AuthMethods::entraEnabled($config),
+                'google' => AuthMethods::googleEnabled(),
                 'demo' => AuthMethods::demoEnabled(),
                 'demoUrl' => AuthMethods::demoUrl(),
                 'superadmin' => AuthMethods::superAdminEnabled($request),
+                'local' => true,
             ],
         ])->header('Cache-Control', 'no-store');
     }

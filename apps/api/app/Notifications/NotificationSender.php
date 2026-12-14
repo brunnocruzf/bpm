@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Audit\AuditContext;
+use App\Backup\RuntimeState;
 use App\Jobs\SendNotification;
 use App\Mail\MailException;
 use App\Mail\MailProviderFactory;
@@ -15,6 +16,7 @@ use App\Settings\Types\EmailSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -28,10 +30,16 @@ class NotificationSender
     public function __construct(
         private readonly SettingsRepository $settings,
         private readonly MailProviderFactory $factory,
+        private readonly EmailLayoutRenderer $emailLayout,
+        private readonly RuntimeState $state,
     ) {}
 
     public function send(string $id): void
     {
+        // depois de uma restauração o administrador decide o que fazer com os e-mails pendentes
+        if ($this->state->holdsNotifications()) {
+            return;
+        }
         $message = $this->claim($id);
         if (! $message) {
             return;
@@ -54,14 +62,19 @@ class NotificationSender
         $brand = $this->settings->value(app(BrandingSettings::class));
         $started = microtime(true);
         try {
+            $body = in_array($message->event, ['identity.invitation', 'identity.password_reset'], true)
+                ? Crypt::decryptString($message->body)
+                : $message->body;
+            $rendered = $this->emailLayout->renderMail($message->event, $message->subject, $body, (array) ($cfg['layout'] ?? []), $brand);
             $mail = new OutgoingMail(
                 (string) $message->recipient_address,
                 $message->recipient_name,
                 $message->subject,
-                $message->body,
-                NotificationTemplate::html($message->body, (string) $brand['appName'], (string) config('app.frontend_url', config('app.url'))),
+                $body,
+                $rendered['html'],
                 (string) ($message->idempotency_key ?? $message->id),
                 $message->correlation_id,
+                $rendered['inline'],
             );
             $result = $this->factory->make($cfg)->send($mail);
             $message->update([
@@ -132,6 +145,9 @@ class NotificationSender
     /** Varredura do agendador: mensagens vencidas cujo job se perdeu. */
     public function dispatchDue(int $limit = 50): int
     {
+        if ($this->state->holdsNotifications()) {
+            return 0;
+        }
         $due = NotificationMessage::where(fn ($q) => $q->whereIn('state', [NotificationMessage::QUEUED, NotificationMessage::RETRYING])->where(fn ($q2) => $q2->whereNull('available_at')->orWhere('available_at', '<=', now())))
             ->orWhere(fn ($q) => $q->where('state', NotificationMessage::SENDING)->where('locked_until', '<', now()))
             ->orderBy('created_at')->limit($limit)->pluck('id');

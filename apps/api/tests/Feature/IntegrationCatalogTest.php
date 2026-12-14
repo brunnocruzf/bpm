@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Integrations\Ax\AxGateway;
+use App\Flow\StageCatalog;
+use App\Identity\EmployeeDirectory;
 use App\Integrations\IntegrationUnavailable;
+use App\Integrations\OperationGateway;
+use App\Integrations\Rest\HostResolver;
+use App\Integrations\Rest\TargetPolicy;
 use App\Models\AuditEvent;
 use App\Models\IntegrationConnection;
 use App\Models\IntegrationEndpoint;
@@ -14,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeDns;
 use Tests\TestCase;
 
 /** Catálogo de integrações REST (ADR-0016): conexões, importação OpenAPI, endpoints, vínculos, execuções. */
@@ -167,9 +172,9 @@ class IntegrationCatalogTest extends TestCase
             ['path' => 'contato.email', 'label' => 'E-mail', 'sensitive' => true], ['path' => 'contato.fone', 'label' => 'Telefone', 'sensitive' => true],
         ], 'responseIsList' => true, 'lookup' => ['expose' => true, 'inputParam' => 'CPF_CNPJ', 'fields' => ['codigo', 'nome']]])->assertOk();
 
-        $this->as('cq')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181')->assertOk()
+        $this->as('designer')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181'.$this->lookupContext('api:ListaFornCNPJ', 'ctx_api'))->assertOk()
             ->assertJsonPath('found', true)->assertJsonPath('data.nome', 'Fornecedor Teste')->assertJsonPath('transport', 'REST:apidax');
-        $this->as('cq')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181')->assertOk();
+        $this->as('designer')->getJson('/api/v1/lookups/api:ListaFornCNPJ?value=11222333000181'.$this->lookupContext('api:ListaFornCNPJ', 'ctx_api'))->assertOk();
         $this->assertCount(1, Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/v1/User/login')), 'token em cache: um único login');
         $this->assertCount(2, Http::recorded(fn (Request $r) => str_contains($r->url(), '/v1/Fornecedores/')));
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/v1/Fornecedores/11222333000181') && $r->header('Authorization')[0] === 'Bearer tok-servico-123');
@@ -179,8 +184,8 @@ class IntegrationCatalogTest extends TestCase
             'endpointId' => $e->id, 'enabled' => true, 'inputMap' => ['CPF_CNPJ' => 'input:value'],
             'outputMap' => ['supplierName' => 'nome', 'contactName' => 'contato.nome', 'phone' => 'contato.fone', 'email' => 'contato.email'],
         ])->assertOk();
-        $this->assertSame('REST:apidax', app(AxGateway::class)->transportName('supplier.lookup'));
-        $this->as('cq')->getJson('/api/v1/lookups/supplier?value=11222333000181')->assertOk()
+        $this->assertSame('REST:apidax', app(OperationGateway::class)->transportName('supplier.lookup'));
+        $this->as('designer')->getJson('/api/v1/lookups/supplier?value=11222333000181'.$this->lookupContext('supplier', 'ctx_supplier'))->assertOk()
             ->assertJsonPath('data.supplierName', 'Fornecedor Teste')->assertJsonPath('data.email', 'contato@teste.example');
 
         // log mascarado: sem CNPJ, e-mail ou telefone reais
@@ -192,7 +197,7 @@ class IntegrationCatalogTest extends TestCase
 
         // vínculo ativo com endpoint desligado: falha (nunca volta para o MOCK em silêncio)
         $e->refresh()->update(['enabled' => false]);
-        $this->as('cq')->getJson('/api/v1/lookups/supplier?value=11222333000181')->assertStatus(503);
+        $this->as('designer')->getJson('/api/v1/lookups/supplier?value=11222333000181'.$this->lookupContext('supplier', 'ctx_supplier'))->assertStatus(503);
     }
 
     public function test_writes_need_approval_are_idempotent_and_uncertain_results_require_reconciliation(): void
@@ -215,7 +220,7 @@ class IntegrationCatalogTest extends TestCase
             'inputMap' => ['body:transferId' => 'input:numeroOcdev', 'body:lines[].itemId' => 'input:codigoItem', 'body:inventLocationIdTo' => 'const:BLOQ'],
             'outputMap' => ['numeroDiarioTransferencia' => 'transferId'],
         ])->assertOk();
-        $ax = app(AxGateway::class);
+        $ax = app(OperationGateway::class);
 
         try {
             $ax->execute('transferAndBlock', ['numeroOcdev' => 'OCD-1', 'codigoItem' => 'IT-9'], 'key-1');
@@ -352,5 +357,202 @@ class IntegrationCatalogTest extends TestCase
         $this->as('auditor')->putJson("/api/v1/admin/integrations/endpoints/{$e->id}", ['enabled' => true])->assertForbidden();
         $this->as('auditor')->getJson('/api/v1/admin/integrations/executions')->assertOk()->assertJsonPath('data.0.endpoint', 'GetEnderecoAsync');
         $this->as('cq')->getJson('/api/v1/admin/integrations/executions')->assertForbidden();
+    }
+
+    public function test_connection_declares_its_own_host_but_never_the_stack_or_loopback(): void
+    {
+        // como na homologação: apidaxhmg e n8n resolvem para a rede interna; o servidor está nas redes do Docker
+        $this->app->instance(HostResolver::class, new FakeDns([
+            'apidaxhmg.tmsa.ind.br' => ['10.0.2.20'], 'n8n.tmsa.ind.br' => ['10.0.2.20'], 'publica.exemplo.com.br' => ['200.160.2.3'],
+            'stack.exemplo.com.br' => ['172.22.0.5'], 'loop.exemplo.com.br' => ['127.0.0.1'], 'mapeado.exemplo.com.br' => ['::ffff:169.254.169.254'],
+        ], ['172.22.0.0/16', '172.24.0.0/16']));
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'entra']);
+
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda', connection: true));
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://n8n.tmsa.ind.br/webhook/hmg/ims', connection: true));
+        $this->assertSame('public', TargetPolicy::assertAllowed('https://publica.exemplo.com.br/api', connection: true));
+        $blocked = function (string $url, string $reason, bool $connection = true): void {
+            try {
+                TargetPolicy::assertAllowed($url, connection: $connection);
+                $this->fail("$url deveria ser bloqueado");
+            } catch (IntegrationUnavailable $e) {
+                $this->assertSame('target_blocked', $e->reason, $url);
+                $this->assertStringContainsString($reason, $e->getMessage(), $url);
+            }
+        };
+        $blocked('http://apidaxhmg.tmsa.ind.br', 'Somente https');
+        $blocked('https://10.0.2.20', 'em vez do IP da rede interna');
+        $blocked('https://flowable-rest:8080/flowable-rest', 'nome completo do host');
+        $blocked('https://flowable-rest.:8080/flowable-rest', 'nome completo do host');
+        $blocked('https://stack.exemplo.com.br', 'rede do próprio servidor');
+        $blocked('https://loop.exemplo.com.br', 'loopback');
+        $blocked('https://mapeado.exemplo.com.br', 'loopback');
+        $blocked('https://host.docker.internal', 'Host interno');
+        $blocked('https://metadata.google.internal./computeMetadata', 'Destino não permitido');
+        // fora das conexões (ex.: Azure Blob) nada muda
+        $blocked('https://apidaxhmg.tmsa.ind.br', 'precisa ser declarado pela plataforma', false);
+        try {
+            TargetPolicy::assertAllowed('https://nada.exemplo.com.br', connection: true);
+            $this->fail('host sem DNS deveria falhar');
+        } catch (IntegrationUnavailable $e) {
+            $this->assertSame('connection_failed', $e->reason);
+        }
+
+        // a plataforma ainda pode declarar o que a conexão não libera
+        config(['bpm.integrations.allowed_hosts' => ['flowable-rest']]);
+        $this->assertSame('platform', TargetPolicy::assertAllowed('http://flowable-rest:8080', connection: true));
+
+        // onde o visitante entra, qualquer pessoa é administradora: a conexão não libera a rede interna
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'dev']);
+        $this->assertFalse(TargetPolicy::connectionHostsEnabled());
+        $blocked('https://apidaxhmg.tmsa.ind.br', 'acesso de visitante está ligado');
+        config(['bpm.auth.demo.url' => 'https://demo.exemplo.com.br']);
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br', connection: true));
+
+        // em produção a conexão também dispensa a lista; os demais destinos continuam exigindo a declaração
+        $this->app['env'] = 'production';
+        $this->assertSame('connection', TargetPolicy::assertAllowed('https://apidaxhmg.tmsa.ind.br', connection: true));
+        $blocked('https://publica.exemplo.com.br', 'não está declarado', false);
+    }
+
+    public function test_connection_card_and_test_use_the_host_declared_by_the_connection(): void
+    {
+        $this->app->instance(HostResolver::class, new FakeDns(['apidaxhmg.tmsa.ind.br' => ['10.0.2.20']], ['172.22.0.0/16']));
+        config(['bpm.integrations.allowed_hosts' => [], 'bpm.auth.driver' => 'entra']);
+        Http::fake(['https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda' => Http::response([['codigo' => 'BRL']])]);
+        $this->actingAs($this->dev('admin'), 'api');
+
+        $conn = $this->postJson('/api/v1/admin/integrations/connections', ['key' => 'apidaxhmg', 'name' => 'API AX (homologação)', 'system' => 'AX2012',
+            'baseUrl' => 'https://apidaxhmg.tmsa.ind.br', 'authType' => 'none', 'authConfig' => ['testPath' => '/v1/Financeiro/Moeda']])
+            ->assertCreated()->assertJsonPath('policy.ok', true)->assertJsonPath('policy.via', 'connection')->assertJsonPath('hostDeclared', false)->json();
+        $this->getJson('/api/v1/admin/integrations/connections')->assertOk()->assertJsonPath('connectionHosts', true)->assertJsonPath('allowedHosts', []);
+        $this->postJson("/api/v1/admin/integrations/connections/{$conn['id']}/test")->assertOk()
+            ->assertJsonPath('lastTest.ok', true)->assertJsonPath('lastTest.code', 'connection_ok');
+        Http::assertSent(fn (Request $r) => $r->url() === 'https://apidaxhmg.tmsa.ind.br/v1/Financeiro/Moeda');
+    }
+
+    public function test_custom_mappings_become_form_lookups_and_flow_integrations_and_fail_when_inactive(): void
+    {
+        $calls = 0;
+        $this->fakeApi([
+            self::BASE.'/v1/Fornecedores/*' => Http::response([['codigo' => 'F-9', 'nome' => 'Fornecedor Mapeado', 'contato' => ['nome' => 'Maria Contato']]]),
+            self::BASE.'/v1/Financeiro/CriarOrdemTransferencia' => function () use (&$calls) {
+                $calls++;
+
+                return Http::response(['transferId' => 'OT-500']);
+            },
+        ]);
+        $conn = $this->connection(['enabled' => true]);
+        $this->importAll($conn['id'], ['GET /v1/Fornecedores/{CPF_CNPJ}', 'POST /v1/Financeiro/CriarOrdemTransferencia']);
+        $read = IntegrationEndpoint::where('key', 'ListaFornCNPJ')->firstOrFail();
+        $write = IntegrationEndpoint::where('key', 'CriarOT')->firstOrFail();
+        $this->as('admin')->putJson("/api/v1/admin/integrations/endpoints/{$read->id}", ['enabled' => true, 'responseIsList' => true,
+            'responseFields' => [['path' => 'nome', 'label' => 'Nome'], ['path' => 'contato.nome', 'label' => 'Contato']]])->assertOk();
+        $this->as('admin')->putJson("/api/v1/admin/integrations/endpoints/{$write->id}", ['enabled' => true])->assertOk();
+        $this->as('admin')->putJson("/api/v1/admin/integrations/connections/{$conn['id']}", ['allowWrites' => true, 'writesApproval' => 'CHG-2026-0099'])->assertOk();
+        $url = '/api/v1/admin/integrations/bindings';
+
+        // consulta nos formulários: valor digitado → parâmetro; saídas escolhidas viram os campos da fonte
+        $lookup = ['key' => 'fornecedorPorCnpj', 'kind' => 'lookup', 'label' => 'Fornecedor por CNPJ', 'description' => 'Traz nome e contato', 'endpointId' => $read->id, 'enabled' => true,
+            'inputMap' => ['CPF_CNPJ' => 'input:value'],
+            'outputs' => [['key' => 'nomeFornecedor', 'label' => 'Fornecedor', 'path' => 'nome'], ['key' => 'contatoFornecedor', 'label' => 'Contato', 'path' => 'contato.nome']]];
+        $this->as('cq')->postJson($url, $lookup)->assertForbidden();
+        $this->as('admin')->postJson($url, [...$lookup, 'endpointId' => $write->id])->assertStatus(422)->assertJsonValidationErrors(['endpointId'], 'errors');
+        $this->as('admin')->postJson($url, [...$lookup, 'inputMap' => []])->assertStatus(422)->assertJsonValidationErrors(['inputMap'], 'errors');
+        $this->as('admin')->postJson($url, [...$lookup, 'key' => 'fornecedor por cnpj'])->assertStatus(422)->assertJsonValidationErrors(['key'], 'errors');
+        $this->as('admin')->postJson($url, [...$lookup, 'outputs' => [['key' => 'nome', 'path' => 'nome'], ['key' => 'nome', 'path' => 'contato.nome']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['outputs.1.key'], 'errors');
+        $this->as('admin')->postJson($url, $lookup)->assertCreated()->assertJsonFragment(['operation' => 'map:fornecedorPorCnpj', 'custom' => true, 'kind' => 'lookup']);
+        $this->as('admin')->postJson($url, [...$lookup, 'key' => 'FornecedorPorCnpj'])->assertStatus(422)->assertJsonValidationErrors(['key'], 'errors');
+        $this->assertTrue(AuditEvent::where('action', 'integration.binding_created')->exists());
+
+        $source = collect($this->as('designer')->getJson('/api/v1/meta')->json('lookupSources'))->firstWhere('key', 'map:fornecedorPorCnpj');
+        $this->assertSame('Fornecedor por CNPJ (AX2012)', $source['label']);
+        $this->assertSame(['nomeFornecedor', 'contatoFornecedor'], array_column($source['fields'], 'key'));
+        $this->assertSame([false, false], array_column($source['fields'], 'serverOnly'));
+
+        // só os IDs internos da consulta de colaborador ficam no servidor
+        $sources = collect($this->as('designer')->getJson('/api/v1/meta')->json('lookupSources'))->keyBy('key');
+        $serverOnly = fn (string $key) => collect($sources[$key]['fields'])->where('serverOnly', true)->pluck('key')->all();
+        $this->assertSame(EmployeeDirectory::USER_REFS, $serverOnly(EmployeeDirectory::SOURCE));
+        $this->assertSame([], $serverOnly('tpr'));
+        $this->as('designer')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181'.$this->lookupContext('map:fornecedorPorCnpj', 'ctx_map'))->assertOk()
+            ->assertJsonPath('data.nomeFornecedor', 'Fornecedor Mapeado')->assertJsonPath('data.contatoFornecedor', 'Maria Contato')->assertJsonPath('transport', 'REST:apidax');
+
+        // etapa automática do fluxo: lê dados do processo, grava as saídas (escrita idempotente)
+        $task = ['key' => 'criarOrdem', 'kind' => 'task', 'label' => 'Criar ordem de transferência', 'endpointId' => $write->id, 'enabled' => true,
+            'inputMap' => ['body:transferId' => 'input:numeroPedido', 'body:lines[].itemId' => 'input:codigoItem', 'body:inventLocationIdTo' => 'const:BLOQ'],
+            'outputs' => [['key' => 'numeroOrdem', 'label' => 'Nº da ordem', 'path' => 'transferId']]];
+        $this->as('admin')->postJson($url, [...$task, 'inputMap' => ['body:transferId' => 'input:numero pedido']])->assertStatus(422)->assertJsonValidationErrors(['inputMap'], 'errors');
+        $this->as('admin')->postJson($url, $task)->assertCreated();
+        $op = collect($this->as('designer')->getJson('/api/v1/meta')->json('serviceOperations'))->firstWhere('key', 'map:criarOrdem');
+        $this->assertSame(['numeroPedido', 'codigoItem'], $op['inputs']);
+        $this->assertSame(['numeroOrdem'], $op['outputs']);
+        $this->assertTrue($op['active']);
+        $ax = app(OperationGateway::class);
+        $this->assertSame(['numeroOrdem' => 'OT-500'], $ax->execute('map:criarOrdem', ['numeroPedido' => 'PED-1', 'codigoItem' => 'IT-1'], 'key-map-1'));
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/CriarOrdemTransferencia') && ($r->data()['transferId'] ?? null) === 'PED-1'
+            && ($r->data()['lines'][0]['itemId'] ?? null) === 'IT-1' && ($r->data()['inventLocationIdTo'] ?? null) === 'BLOQ');
+        $this->assertSame(['numeroOrdem' => 'OT-500'], $ax->execute('map:criarOrdem', ['numeroPedido' => 'PED-1', 'codigoItem' => 'IT-1'], 'key-map-1'), 'mesma chave: não repete');
+        $this->assertSame(1, $calls);
+
+        // em uso num formulário e numa etapa de fluxo: não pode ser excluído
+        $this->as('designer')->postJson('/api/v1/flows', ['name' => 'Fluxo mapeado', 'category' => 'Compras'])->assertCreated();
+        $this->takeEdit('fluxo_mapeado', 1);
+        $base = '/api/v1/definitions/fluxo_mapeado/versions/1';
+        $this->as('designer')->putJson("$base/forms/f_etapa_1", ['schema' => ['components' => [
+            ['type' => 'textfield', 'key' => 'fornecedor', 'label' => 'Fornecedor', 'input' => true, 'disabled' => true],
+            ['type' => 'axlookup', 'key' => 'cnpj', 'label' => 'CNPJ', 'input' => true, 'lookupSource' => 'map:fornecedorPorCnpj', 'fillMap' => [['from' => 'nomeFornecedor', 'to' => 'fornecedor']]],
+        ]]])->assertOk();
+        $v = $this->as('designer')->postJson("$base/stages", ['type' => 'service_task', 'after' => 'etapa_1'])->assertCreated()->json('version');
+        $taskKey = collect($v['stages'])->firstWhere('type', 'service_task')['key'];
+        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem']])->assertOk();
+        $ops = collect($this->as('admin')->getJson($url)->json('data'))->keyBy('operation');
+        // 2 formulários: o deste fluxo e o rascunho que deu contexto à consulta acima (M19)
+        $this->assertSame(['forms' => 2, 'stages' => 0], $ops['map:fornecedorPorCnpj']['usage']);
+        $this->assertSame(['forms' => 0, 'stages' => 1], $ops['map:criarOrdem']['usage']);
+        $this->assertNull($ops['supplier.lookup']['usage']);
+        $this->as('admin')->deleteJson("$url/map:fornecedorPorCnpj")->assertStatus(409)->assertJsonPath('code', 'binding_in_use');
+        $this->as('admin')->deleteJson("$url/map:criarOrdem")->assertStatus(409)->assertJsonPath('code', 'binding_in_use');
+        $this->as('admin')->deleteJson("$url/supplier.lookup")->assertNotFound();
+
+        // inativo: sem dados simulados — a etapa e a consulta falham; a validação do fluxo avisa
+        $this->as('admin')->putJson("$url/map:criarOrdem", [...$task, 'enabled' => false])->assertOk();
+        $this->assertSame('INATIVO', $ax->transportName('map:criarOrdem'));
+        try {
+            $ax->execute('map:criarOrdem', ['numeroPedido' => 'PED-2'], 'key-map-2');
+            $this->fail('mapeamento inativo não pode executar');
+        } catch (IntegrationUnavailable $ex) {
+            $this->assertSame('not_configured', $ex->reason);
+        }
+        $this->assertSame(1, $calls);
+        $this->as('designer')->postJson("$base/validate")->assertOk()->assertJsonFragment(['code' => 'service_operation_inactive']);
+        $this->as('admin')->putJson("$url/map:fornecedorPorCnpj", [...$lookup, 'enabled' => false])->assertOk();
+        $inactive = $this->as('designer')->getJson('/api/v1/lookups/map:fornecedorPorCnpj?value=11222333000181'.$this->lookupContext('map:fornecedorPorCnpj', 'ctx_map'))->assertStatus(503);
+        $this->assertStringContainsString('não está ativa', (string) $inactive->json('detail'));
+        $this->as('admin')->getJson('/api/v1/admin/integrations')->assertOk()->assertJsonFragment(['operation' => 'map:fornecedorPorCnpj', 'transport' => 'INATIVO', 'custom' => true]);
+
+        // fora de uso: exclusão auditada
+        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => null]])->assertOk();
+        $this->as('admin')->deleteJson("$url/map:criarOrdem")->assertNoContent();
+        $this->assertTrue(AuditEvent::where('action', 'integration.binding_deleted')->exists());
+        $this->assertArrayNotHasKey('map:criarOrdem', StageCatalog::serviceOperations());
+    }
+
+    public function test_endpoint_list_returns_and_searches_the_swagger_operation_id(): void
+    {
+        $this->fakeApi();
+        $conn = $this->connection();
+        $this->importAll($conn['id'], ['GET /v1/Fornecedores/{CPF_CNPJ}']);
+        $e = IntegrationEndpoint::where('key', 'ListaFornCNPJ')->firstOrFail();
+        $e->update(['operation_id' => 'GetNomeClientePorProjeto']);
+
+        $list = $this->as('admin')->getJson('/api/v1/admin/integrations/endpoints')->assertOk()->json('data');
+        $this->assertSame('GetNomeClientePorProjeto', collect($list)->firstWhere('id', $e->id)['operationId']);
+        foreach (['GetNomeClientePorProjeto', 'getnomecliente'] as $q) {
+            $this->assertSame([$e->id], collect($this->as('admin')->getJson('/api/v1/admin/integrations/endpoints?q='.$q)->json('data'))->pluck('id')->all(), $q);
+        }
+        $this->as('admin')->getJson('/api/v1/admin/integrations/endpoints?q=NaoExiste')->assertOk()->assertJsonCount(0, 'data');
+        $this->as('admin')->getJson("/api/v1/admin/integrations/endpoints/{$e->id}")->assertOk()->assertJsonPath('operationId', 'GetNomeClientePorProjeto');
     }
 }

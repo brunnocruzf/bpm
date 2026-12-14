@@ -4,9 +4,11 @@ namespace App\Auth;
 
 use App\Audit\AuditContext;
 use App\Audit\AuditDiff;
+use App\Identity\UserPhotoService;
 use App\Models\BpmGroup;
 use App\Models\User;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantCache;
 use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\SignatureInvalidException;
@@ -24,11 +26,13 @@ use Throwable;
  * Métodos (ADR-0015), escolhidos pelo formato do token e sempre restritos à origem da conta:
  *  - "dev:<username>"  → visitante/demonstração (somente usuários fictícios; nunca em produção);
  *  - "bpmsa_..."       → sessão SuperAdmin emitida pelo Laravel (SuperAdminAuth);
- *  - demais            → access token do Entra ID (JWKS).
+ *  - "bpml_..."        → sessão de conta local (LocalUserAuth);
+ *  - "bpmg_..."        → sessão do login Google Workspace, emitida na troca do ID token (GoogleUserAuth; ADR-0042);
+ *  - demais            → access token do Entra ID (JWKS), só quando BPM_IDENTITY_PROVIDER=entra.
  */
 class TokenUserResolver
 {
-    public function __construct(private readonly EntraTokenValidator $validator, private readonly SuperAdminAuth $superAdmin, private readonly LocalUserAuth $local) {}
+    public function __construct(private readonly EntraTokenValidator $validator, private readonly SuperAdminAuth $superAdmin, private readonly LocalUserAuth $local, private readonly GoogleUserAuth $google) {}
 
     public static function assertSafeConfiguration(): void
     {
@@ -37,7 +41,8 @@ class TokenUserResolver
 
     public function __invoke(Request $request): ?User
     {
-        $token = $request->bearerToken();
+        // Cookies de sessão local são HttpOnly; Bearer tem precedência para Entra/SuperAdmin/demo.
+        $token = $request->bearerToken() ?: $request->cookie('bpm_local_session');
         if (! $token) {
             return null;
         }
@@ -47,6 +52,7 @@ class TokenUserResolver
                 str_starts_with($token, 'dev:') => [AuthMethods::DEMO, $this->fromDevToken($token)],
                 str_starts_with($token, SuperAdminAuth::TOKEN_PREFIX) => [AuthMethods::SUPERADMIN, $this->superAdmin->resolve($token, $request)],
                 str_starts_with($token, LocalUserAuth::TOKEN_PREFIX) => ['local', $this->local->resolve($token, $request)],
+                str_starts_with($token, GoogleUserAuth::TOKEN_PREFIX) => [AuthMethods::GOOGLE, $this->google->resolve($token, $request)],
                 default => [AuthMethods::ENTRA, $this->fromEntraToken($token)],
             };
         } catch (Throwable $e) {
@@ -66,7 +72,7 @@ class TokenUserResolver
 
         // is_active pode ser null num usuário recém-criado (default do banco não carregado): só bloqueia se false.
         if ($user->is_active === false) {
-            if (Cache::add('bpm:login-blocked:'.$user->id, 1, 3600)) {
+            if (Cache::add(TenantCache::prefix().'bpm:login-blocked:'.$user->id, 1, 3600)) {
                 AuditLogger::record('auth.login_blocked', 'user', $user->id, ['reason' => $user->disabled_reason ?? 'inactive'], null, $user, outcome: 'blocked', context: ['object_name' => $user->name]);
             }
 
@@ -76,6 +82,9 @@ class TokenUserResolver
             // Sem sessão no servidor (bearer por requisição): considera novo acesso após 30 min de inatividade.
             if (! $user->last_seen_at || $user->last_seen_at->lt(now()->subMinutes(30))) {
                 AuditLogger::record('auth.login', 'user', $user->id, ['method' => $method], null, $user, context: ['object_name' => $user->name]);
+                if ($method === AuthMethods::ENTRA) {
+                    app(UserPhotoService::class)->queueRefresh($user); // só enfileira; o Graph é chamado no worker
+                }
             }
             $user->forceFill(['last_seen_at' => now()])->saveQuietly();
         }
@@ -92,6 +101,7 @@ class TokenUserResolver
             $e instanceof ExpiredException => 'token_expired',
             $e instanceof BeforeValidException => 'not_yet_valid',
             $e instanceof SignatureInvalidException => 'signature_invalid',
+            str_contains($msg, 'não é o provedor') => 'provider_inactive',
             str_contains($msg, 'não configurado') => 'not_configured',
             str_contains($msg, 'Tenant') => 'tenant_not_allowed',
             str_contains($msg, 'Issuer') => 'issuer_mismatch',
@@ -140,6 +150,10 @@ class TokenUserResolver
 
     private function fromEntraToken(string $token): User
     {
+        // Um provedor corporativo por instância (ADR-0042): com Google (ou nenhum), o access token do Entra não vale.
+        if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
+            throw new \RuntimeException('Entra ID não é o provedor de identidade desta instância.');
+        }
         $claims = $this->validator->validate($token);
 
         $groupIds = array_map('strval', (array) ($claims['groups'] ?? []));
@@ -162,6 +176,7 @@ class TokenUserResolver
             $user->auth_source = User::SOURCE_ENTRA;
             $user->directory_roles ??= [];
             $user->directory_groups ??= [];
+            $user->manual_roles = User::defaultManualRoles();
         }
         $user->recomputeEffectiveAccess();
         $user->save();

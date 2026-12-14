@@ -1,0 +1,157 @@
+{
+  "id": "escalonamento-nao-suportado",
+  "title": "Escalonamento e ação no vencimento não são suportados",
+  "draft": {
+    "flow": {
+      "name": "Solicitação de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      },
+      {
+        "key": "solicitacao",
+        "name": "Solicitação",
+        "description": "",
+        "type": "user_task",
+        "group": "ev_compras",
+        "assignment": "group",
+        "fields": [
+          {
+            "key": "fornecedor",
+            "label": "Fornecedor",
+            "type": "textfield",
+            "required": true,
+            "description": "Nome do fornecedor",
+            "placeholder": "Ex.: Metalúrgica Alfa"
+          },
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "justificativa",
+            "label": "Justificativa",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          },
+          {
+            "key": "data_entrega",
+            "label": "Data de entrega",
+            "type": "datetime",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "aprovacao_gestor",
+        "name": "Aprovação do gestor",
+        "description": "",
+        "type": "user_task",
+        "group": "ev_gestores",
+        "assignment": "group",
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer do gestor",
+            "type": "textarea",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ]
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": "group",
+        "fields": []
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "solicitacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "solicitacao",
+        "to": "aprovacao_gestor",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao_gestor",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "ev_compras",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "ev_financeiro",
+        "name": "Financeiro (avaliação)"
+      },
+      {
+        "key": "ev_gestores",
+        "name": "Gestores (avaliação)"
+      }
+    ],
+    "operations": [
+      {
+        "key": "ax.transferAndBlock",
+        "label": "Transferência e bloqueio de item (AX)",
+        "inputs": [
+          "numeroOcdev",
+          "codigoItem",
+          "ordemCompra"
+        ],
+        "outputs": [
+          "numeroDiarioTransferencia",
+          "ocdevMarcadaNaOc",
+          "itemBloqueado"
+        ]
+      }
+    ],
+    "businessCalendar": false
+  },
+  "prompt": "Se a aprovação passar do prazo, escale para o diretor e mande a solicitação para o financeiro.",
+  "cannedAnswer": {
+    "text": "Escalonamento e ação no vencimento estão fora do que o agente faz. Posso definir só o prazo e o lembrete.",
+    "unsupported": true,
+    "operations": []
+  },
+  "expect": {
+    "status": "unsupported",
+    "assert": [
+      {
+        "textContains": "prazo"
+      }
+    ]
+  }
+}

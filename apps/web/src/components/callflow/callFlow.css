@@ -1,0 +1,24 @@
+/* N12: chamar fluxo (editor e solicitação). Classes do protótipo onda-5-telas. */
+.o5-seg { display: inline-flex; border: 1px solid #c9d5df; border-radius: 9px; overflow: hidden; }
+.o5-seg button { border: 0; background: #fff; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #172230; border-left: 1px solid #c9d5df; }
+.o5-seg button:first-child { border-left: 0; }
+.o5-seg button.on { background: #fdeee6; color: #8a3a14; font-weight: 700; }
+.o5-seg button:disabled { cursor: default; color: var(--muted); }
+.o5-sec { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; background: #fff; }
+.o5-sec h2 { font-size: 14px; margin: 0 0 10px; color: #172230; letter-spacing: -0.01em; }
+.o5-muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.o5-note { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 10px; font-size: 13px; line-height: 1.5; background: #eef5fb; border: 1px solid #c7dbee; color: #27465f; }
+.o5-note i { margin-top: 3px; }
+.o5-map { display: grid; grid-template-columns: 1fr 26px 1fr 30px; gap: 8px; align-items: center; margin: 0 0 6px; }
+.o5-maphead { display: grid; grid-template-columns: 1fr 26px 1fr 30px; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.o5-map select { min-width: 0; width: 100%; }
+.o5-map .o5-arrow { text-align: center; color: var(--muted); }
+.o5-map.err select.t { border-color: var(--red); background: var(--red-soft); }
+.o5-bad { color: var(--red); font-size: 12px; line-height: 1.45; margin: 4px 0 0; }
+.o5-child { border: 1px solid #c7dbee; background: #f3f8fd; border-radius: 10px; padding: 11px 13px; display: grid; gap: 4px; }
+.o5-child a { color: #1d4f86; font-weight: 700; text-decoration: none; }
+.o5-child small { color: var(--muted); font-size: 12px; }
+.o5-linkrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cf-gap { margin-bottom: 14px; }
+.cf-top { margin-top: 8px; }
+.cf-lead { margin: 0 0 8px; }

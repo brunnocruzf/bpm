@@ -1,0 +1,57 @@
+{
+  "id": "aprovacao-multipla-com-aprovacao-simples",
+  "title": "Aprovação por várias pessoas numa etapa que já tem aprovação simples.",
+  "draft": {
+    "flow": { "name": "Pedido (avaliação)" },
+    "stages": [
+      { "key": "inicio", "name": "Início", "description": "", "type": "start", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false },
+      { "key": "abertura", "name": "Abertura", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "fornecedor", "label": "Fornecedor", "type": "textfield", "required": true, "description": "", "placeholder": "" }
+      ], "deletable": false },
+      { "key": "aprovacao", "name": "Aprovação", "description": "", "type": "user_task", "group": "EV_COMPRAS", "assignment": { "mode": "group" }, "fields": [
+        { "key": "parecer", "label": "Parecer", "type": "textarea", "required": false, "description": "", "placeholder": "" }
+      ], "deletable": true, "config": { "simpleApproval": true } },
+      { "key": "fim", "name": "Fim", "description": "", "type": "end", "group": null, "assignment": { "mode": "group" }, "fields": [], "deletable": false }
+    ],
+    "routes": [
+      { "from": "inicio", "to": "abertura", "label": null, "condition": null, "default": false },
+      { "from": "abertura", "to": "aprovacao", "label": null, "condition": null, "default": false },
+      { "from": "aprovacao", "to": "fim", "label": null, "condition": null, "default": false }
+    ],
+    "groups": [
+      { "key": "EV_COMPRAS", "name": "Compras (avaliação)" }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": { "valid": true, "problems": [] }
+  },
+  "prompt": "A aprovação passa a precisar de todos do grupo de compras.",
+  "cannedAnswer": {
+    "text": "A aprovação passa a precisar de todos os membros do grupo Compras, em paralelo, e ganha o campo de decisão Aprovar/Reprovar.",
+    "operations": [
+      {
+        "op": "add_form_field",
+        "stage": "aprovacao",
+        "field": { "key": "decisao", "label": "Decisão", "type": "radio", "required": true, "options": [ { "label": "Aprovar" }, { "label": "Reprovar" } ] }
+      },
+      {
+        "op": "set_multi_approval",
+        "stage": "aprovacao",
+        "approvers": { "source": "group", "group": "EV_COMPRAS" },
+        "mode": "parallel",
+        "rule": { "type": "all" }
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "noPending": true,
+    "assert": [ { "op": "set_multi_approval", "min": 1 } ],
+    "afterApply": [
+      { "stage": "aprovacao", "config": "simpleApproval", "equals": true },
+      { "stage": "aprovacao", "config": "multiApproval.rule.type", "equals": "all" }
+    ]
+  }
+}

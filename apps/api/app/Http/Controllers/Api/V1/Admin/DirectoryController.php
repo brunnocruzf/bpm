@@ -25,9 +25,34 @@ use Illuminate\Support\Facades\Gate;
  */
 class DirectoryController extends ApiController
 {
-    public function __construct(private readonly DirectorySyncService $sync) {}
+    public function __construct(protected readonly DirectorySyncService $sync) {}
 
-    private function authorizeSettings(): void
+    // Ganchos do mapeamento grupo → raia/papéis, sobrescritos pelo controller do Google (mesma tabela, outro provedor)
+
+    /** Regras do ID do grupo no provedor (Entra: GUID). @return list<string> */
+    protected function groupIdRules(): array
+    {
+        return ['uuid'];
+    }
+
+    /** O mapeamento é deste provedor? (as duas origens dividem directory_role_mapping; os IDs não colidem) */
+    protected function mappingBelongs(string $groupId): bool
+    {
+        return (bool) preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $groupId);
+    }
+
+    protected function recomputeMappedRoles(): void
+    {
+        $this->sync->recomputeRoles();
+    }
+
+    /** Contexto das explicações de erro (IntegrationErrors). */
+    protected function errorContext(): string
+    {
+        return 'directory';
+    }
+
+    protected function authorizeSettings(): void
     {
         Gate::authorize(Permissions::SETTINGS_MANAGE);
     }
@@ -86,10 +111,10 @@ class DirectoryController extends ApiController
         $this->authorizeSettings();
 
         return response()->json([
-            'data' => DirectoryRoleMapping::orderBy('entra_group_name')->get()->map(fn ($m) => $this->presentMapping($m)),
+            'data' => DirectoryRoleMapping::orderBy('entra_group_name')->get()->filter(fn ($m) => $this->mappingBelongs($m->entra_group_id))->values()->map(fn ($m) => $this->presentMapping($m)),
             'roles' => array_values((array) config('bpm.roles')),
             'privilegedRoles' => array_values((array) config('bpm.privileged_roles')),
-            'groups' => BpmGroup::orderBy('name')->get(['key', 'name']),
+            'groups' => BpmGroup::query()->selectable()->orderBy('name')->get(['key', 'name']),
         ]);
     }
 
@@ -100,7 +125,7 @@ class DirectoryController extends ApiController
         $mapping = DB::transaction(function () use ($data) {
             $m = DirectoryRoleMapping::create([...$data, 'created_by' => $this->user()->id, 'created_by_name' => $this->user()->name]);
             AuditLogger::record('directory.mapping_created', 'directory_role_mapping', $m->id, ['entraGroup' => $m->entra_group_id, 'tmsaGroup' => $m->tmsa_group_key, 'roles' => $m->tmsa_roles, 'privileged' => $m->privileged, 'justification' => $m->justification], null, $this->user(), context: ['object_name' => $m->entra_group_name]);
-            $this->sync->recomputeRoles();
+            $this->recomputeMappedRoles();
 
             return $m;
         });
@@ -118,7 +143,7 @@ class DirectoryController extends ApiController
             $mapping->update($data);
             AuditLogger::record('directory.mapping_updated', 'directory_role_mapping', $mapping->id, ['justification' => $mapping->justification], null, $this->user(),
                 diff: AuditDiff::between($before, $mapping->only(['tmsa_group_key', 'tmsa_roles', 'privileged', 'enabled'])), context: ['object_name' => $mapping->entra_group_name]);
-            $this->sync->recomputeRoles();
+            $this->recomputeMappedRoles();
         });
 
         return response()->json($this->presentMapping($mapping->fresh()));
@@ -131,18 +156,18 @@ class DirectoryController extends ApiController
         DB::transaction(function () use ($mapping) {
             AuditLogger::record('directory.mapping_deleted', 'directory_role_mapping', $mapping->id, ['entraGroup' => $mapping->entra_group_id, 'roles' => $mapping->tmsa_roles, 'tmsaGroup' => $mapping->tmsa_group_key], null, $this->user(), context: ['object_name' => $mapping->entra_group_name]);
             $mapping->delete();
-            $this->sync->recomputeRoles();
+            $this->recomputeMappedRoles();
         });
 
         return response()->json(null, 204);
     }
 
     /** @return array<string,mixed> */
-    private function validateMapping(Request $request, ?DirectoryRoleMapping $current = null): array
+    protected function validateMapping(Request $request, ?DirectoryRoleMapping $current = null): array
     {
         $roles = array_values((array) config('bpm.roles'));
         $data = $request->validate([
-            'entraGroupId' => [$current ? 'sometimes' : 'required', 'uuid'],
+            'entraGroupId' => [$current ? 'sometimes' : 'required', ...$this->groupIdRules()],
             'entraGroupName' => ['sometimes', 'nullable', 'string', 'max:256'],
             'tmsaGroupKey' => ['sometimes', 'nullable', 'string', 'exists:bpm_groups,key'],
             'tmsaRoles' => ['sometimes', 'array', 'max:10'],
@@ -166,7 +191,7 @@ class DirectoryController extends ApiController
         $rolesAfter = $out['tmsa_roles'] ?? $current->tmsa_roles ?? [];
         $groupAfter = array_key_exists('tmsa_group_key', $out) ? $out['tmsa_group_key'] : $current?->tmsa_group_key;
         if (! $rolesAfter && ! $groupAfter) {
-            throw ApiProblem::validation(['tmsaRoles' => ['Informe ao menos um papel ou um grupo/raia TMSA.']]);
+            throw ApiProblem::validation(['tmsaRoles' => ['Informe ao menos um papel ou um grupo/raia.']]);
         }
         $privileged = array_values(array_intersect($rolesAfter, (array) config('bpm.privileged_roles')));
         $flag = $out['privileged'] ?? $current->privileged ?? false;
@@ -179,7 +204,7 @@ class DirectoryController extends ApiController
     }
 
     /** @return array<string,mixed> */
-    private function presentMapping(DirectoryRoleMapping $m): array
+    protected function presentMapping(DirectoryRoleMapping $m): array
     {
         return [
             'id' => $m->id, 'entraGroupId' => $m->entra_group_id, 'entraGroupName' => $m->entra_group_name, 'tmsaGroupKey' => $m->tmsa_group_key,
@@ -189,7 +214,7 @@ class DirectoryController extends ApiController
     }
 
     /** @return array<string,mixed> */
-    private function present(DirectorySyncRun $r, bool $detail = true): array
+    protected function present(DirectorySyncRun $r, bool $detail = true): array
     {
         return [
             'id' => $r->id, 'mode' => $r->mode, 'trigger' => $r->trigger, 'status' => $r->status, 'transport' => $r->transport,
@@ -197,7 +222,7 @@ class DirectoryController extends ApiController
             'totals' => $r->totals, 'errorCode' => $r->error_code, 'errorMessage' => $r->error_message, 'cursorAdvanced' => $r->cursor_advanced,
             'requestedBy' => $r->requested_by_name, 'createdAt' => $r->created_at?->toIso8601String(), 'correlationId' => $r->correlation_id,
             'errorsCount' => count($r->errors ?? []),
-            ...($detail ? ['errors' => $r->errors, 'plan' => $r->plan, 'log' => $r->log ?? [], 'explain' => IntegrationErrors::explain($r->error_code, 'directory')] : []),
+            ...($detail ? ['errors' => $r->errors, 'plan' => $r->plan, 'log' => $r->log ?? [], 'explain' => IntegrationErrors::explain($r->error_code, $this->errorContext())] : []),
         ];
     }
 }

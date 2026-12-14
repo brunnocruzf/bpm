@@ -1,0 +1,34 @@
+{
+  "id": "contexto-pequeno-nao-compacta",
+  "title": "Fluxo pequeno: nada é compactado, como antes",
+  "draftGenerator": {
+    "stages": 10,
+    "fields": 3
+  },
+  "draft": {},
+  "focus": "etapa_5",
+  "prompt": "Renomeie a etapa 5 para Conferência.",
+  "cannedAnswer": {
+    "text": "Renomeio.",
+    "unsupported": false,
+    "operations": [
+      {
+        "op": "rename_stage",
+        "stage": "etapa_5",
+        "name": "Conferência"
+      }
+    ]
+  },
+  "expect": {
+    "status": "proposal",
+    "context": {
+      "compacted": false
+    },
+    "assert": [
+      {
+        "op": "rename_stage",
+        "min": 1
+      }
+    ]
+  }
+}

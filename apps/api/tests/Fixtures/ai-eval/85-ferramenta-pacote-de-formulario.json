@@ -1,0 +1,160 @@
+{
+  "id": "ferramenta-pacote-de-formulario",
+  "title": "Consulta os pacotes de formulário ativos",
+  "draft": {
+    "flow": {
+      "name": "Pedido de compra (avaliação)"
+    },
+    "stages": [
+      {
+        "key": "inicio",
+        "name": "Início",
+        "description": "",
+        "type": "start",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      },
+      {
+        "key": "abertura",
+        "name": "Abertura",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "valor_total",
+            "label": "Valor total",
+            "type": "number",
+            "required": true,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "aprovacao",
+        "name": "Aprovação",
+        "description": "",
+        "type": "user_task",
+        "group": "EV_COMPRAS",
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [
+          {
+            "key": "parecer",
+            "label": "Parecer",
+            "type": "textarea",
+            "required": false,
+            "description": "",
+            "placeholder": ""
+          }
+        ],
+        "deletable": false
+      },
+      {
+        "key": "fim",
+        "name": "Fim",
+        "description": "",
+        "type": "end",
+        "group": null,
+        "assignment": {
+          "mode": "group"
+        },
+        "fields": [],
+        "deletable": false
+      }
+    ],
+    "routes": [
+      {
+        "from": "inicio",
+        "to": "abertura",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "abertura",
+        "to": "aprovacao",
+        "label": null,
+        "condition": null,
+        "default": false
+      },
+      {
+        "from": "aprovacao",
+        "to": "fim",
+        "label": null,
+        "condition": null,
+        "default": false
+      }
+    ],
+    "groups": [
+      {
+        "key": "EV_COMPRAS",
+        "name": "Compras (avaliação)"
+      },
+      {
+        "key": "EV_DIRETORIA",
+        "name": "Diretoria (avaliação)"
+      },
+      {
+        "key": "EV_RH",
+        "name": "RH (avaliação)"
+      }
+    ],
+    "userRefs": [],
+    "decisionTables": [],
+    "operations": [],
+    "businessCalendar": false,
+    "validation": {
+      "valid": true,
+      "problems": []
+    }
+  },
+  "prompt": "Quais pacotes de formulário estão ativos para eu usar no formulário da aprovação?",
+  "cannedToolCalls": [
+    {
+      "name": "list_form_packages",
+      "args": {},
+      "result": {
+        "packages": [
+          {
+            "key": "ax2012",
+            "name": "AX 2012",
+            "description": "Consulta AX."
+          },
+          {
+            "key": "action-plan",
+            "name": "Plano de ação",
+            "description": "Repetidor de ações."
+          }
+        ]
+      }
+    }
+  ],
+  "cannedAnswer": {
+    "unsupported": false,
+    "operations": [],
+    "text": "Estão ativos o pacote AX 2012 e o Plano de ação. Posso propor campos comuns; os componentes de pacote se acrescentam no editor."
+  },
+  "expect": {
+    "status": "text_only",
+    "toolCalls": {
+      "min": 1,
+      "max": 1
+    },
+    "assert": [
+      {
+        "textContains": "Plano de ação"
+      }
+    ]
+  }
+}
