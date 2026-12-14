@@ -1,5 +1,5 @@
 /**
- * Google Identity Services (ADR-0033). O botão "Entrar com Google" devolve um ID token que serve só para provar quem é
+ * Google Identity Services (ADR-0042). O botão "Entrar com Google" devolve um ID token que serve só para provar quem é
  * a pessoa: o SPA o envia UMA vez a POST /auth/google/login e esquece. A sessão é um cookie HttpOnly emitido pela API;
  * o ID token nunca é guardado nem usado como bearer. Nenhum client secret no frontend (o client ID é público).
  */

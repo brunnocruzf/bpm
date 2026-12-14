@@ -1,7 +1,7 @@
 # ADR-0036 — Multiempresa: contexto em jobs, agendador, cache e Flowable (Fase 3, parte 1)
 
 - **Status:** proposto (2026-12-12). Continua sem substituir a ADR-0019.
-- **Relaciona:** ADR-0035 (escopos), `docs/multi-tenancy/ROADMAP_MULTI_TENANT.md` (seções 9, 12 e 13)
+- **Relaciona:** ADR-0044 (escopos), `docs/multi-tenancy/ROADMAP_MULTI_TENANT.md` (seções 9, 12 e 13)
 
 ## Decisão (tudo inerte com a chave desligada)
 1. **Filas e workers** (`TenancyQueue`, registrado no provider): o payload de todo job leva `bpm_tenant_id`; despachar sem contexto **falha**. O worker recusa job sem tenant ou de tenant não ativo, liga o contexto durante o job e restaura o anterior ao terminar (sucesso, falha ou exceção). Vale para os 9 jobs e qualquer outro, sem alterar cada um. Teste do worker (exigido pelo roadmap): três jobs seguidos de tenants diferentes no mesmo processo não herdam o contexto um do outro.

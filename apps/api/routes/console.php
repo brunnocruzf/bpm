@@ -120,7 +120,7 @@ Artisan::command('bpm:sla-watch', function (SlaWatch $watch) {
 })->purpose('Enfileira lembretes, avisos de vencimento e escalonamentos das tarefas (N02/N03)');
 
 Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delta)} {--full}', function (DirectorySyncService $sync) {
-    // Google Workspace (ADR-0040): não há delta, toda rodada é a enumeração completa; --now e --full são o mesmo pedido
+    // Google Workspace (ADR-0044): não há delta, toda rodada é a enumeração completa; --now e --full são o mesmo pedido
     if (AuthMethods::identityProvider() === AuthMethods::GOOGLE) {
         $google = app(GoogleDirectorySyncService::class);
         if ($this->option('now') || $this->option('full')) {
@@ -422,7 +422,7 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
 TenantSchedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
-// Cadastro de uma conta do Google Workspace (ADR-0033). O Google não entrega papéis nem grupos: a pessoa só entra se já
+// Cadastro de uma conta do Google Workspace (ADR-0042). O Google não entrega papéis nem grupos: a pessoa só entra se já
 // tiver conta aqui (ou se BPM_GOOGLE_AUTO_PROVISION estiver ligado). Concessões além dos papéis padrão: telas de administração.
 Artisan::command('bpm:google-user {email : E-mail do Workspace} {--name= : Nome (opcional; vem do Google no primeiro acesso)}', function () {
     if (AuthMethods::identityProvider() !== AuthMethods::GOOGLE) {

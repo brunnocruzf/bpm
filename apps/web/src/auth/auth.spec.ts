@@ -43,7 +43,7 @@ describe('auth (métodos simultâneos)', () => {
     expect(m.authState.methods.local).toBe(true)
   })
 
-  it('com o provedor Google (ADR-0033), não carrega o MSAL e guarda só a marca de sessão — nunca o ID token', async () => {
+  it('com o provedor Google (ADR-0042), não carrega o MSAL e guarda só a marca de sessão — nunca o ID token', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/auth/google/logout')
       ? new Response(null, { status: 204 })
       : new Response(JSON.stringify({ provider: 'google', entra: null, google: { clientId: 'cid.apps.googleusercontent.com', hostedDomain: 'tmsa.example' }, methods: { entra: false, google: true, local: true } }), { status: 200 }))))

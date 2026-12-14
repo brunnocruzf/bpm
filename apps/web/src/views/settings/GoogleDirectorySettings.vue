@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Configurações → Autenticação — usuários e grupos, com o Google Workspace (ADR-0040). Conta de serviço com delegação
+ * Configurações → Autenticação — usuários e grupos, com o Google Workspace (ADR-0044). Conta de serviço com delegação
  * em todo o domínio (somente leitura), importação por enumeração completa (o Google não tem delta), trava de remoção em
  * toda rodada e mapeamento explícito grupo → raia/papéis. A chave JSON da conta de serviço é somente escrita.
  */

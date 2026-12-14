@@ -13,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Importação de usuários e grupos do Google Workspace (ADR-0040): prévia, execução, histórico, grupos importados e
+ * Importação de usuários e grupos do Google Workspace (ADR-0044): prévia, execução, histórico, grupos importados e
  * mapeamentos grupo → raia/papéis (mesma tabela do Entra, outro provedor). A execução ocorre no worker; o browser só
  * solicita e acompanha. Só existe enquanto o Google é o provedor da organização (rotas com RequireIdentityProvider).
  */

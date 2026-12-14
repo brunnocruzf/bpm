@@ -21,7 +21,7 @@ class AuthController extends ApiController
     public function __construct(private readonly SuperAdminAuth $superAdmin, private readonly LocalUserAuth $local, private readonly GoogleUserAuth $google) {}
 
     /**
-     * Login Google Workspace (ADR-0033): troca única do ID token por uma sessão opaca do BPM, entregue em cookie HttpOnly
+     * Login Google Workspace (ADR-0042): troca única do ID token por uma sessão opaca do BPM, entregue em cookie HttpOnly
      * (o mesmo cookie e CSRF da conta local). O ID token nunca é guardado nem reaproveitado; o corpo não devolve o token.
      */
     public function googleLogin(Request $request): JsonResponse

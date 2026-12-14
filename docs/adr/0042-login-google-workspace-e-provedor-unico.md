@@ -1,4 +1,4 @@
-# ADR-0032 — Login com Google Workspace e provedor de identidade corporativa único por instância
+# ADR-0042 — Login com Google Workspace e provedor de identidade corporativa único por instância
 
 - **Status:** aceito (primeira entrega: provedor único + login). Importação de usuários e grupos do Google e tela de
   configuração do login ficam para as próximas ondas (ver "Fora desta entrega").

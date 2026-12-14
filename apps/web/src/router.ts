@@ -54,7 +54,7 @@ const routes: RouteRecordRaw[] = [
         children: [
           { path: '', name: 'settings', component: () => import('./views/settings/SettingsOverview.vue') },
           { path: 'branding', name: 'settings-branding', component: () => import('./views/settings/BrandingSettings.vue') },
-          // Autenticação (ADR-0039): o provedor (Entra ID ou Google Workspace) se escolhe na própria página
+          // Autenticação (ADR-0043): o provedor (Entra ID ou Google Workspace) se escolhe na própria página
           { path: 'auth-login', name: 'settings-auth-login', component: () => import('./views/settings/AuthLoginSettings.vue') },
           { path: 'auth-directory', name: 'settings-auth-directory', component: () => import('./views/settings/AuthDirectorySettings.vue') },
           { path: 'entra-login', redirect: { name: 'settings-auth-login' } },

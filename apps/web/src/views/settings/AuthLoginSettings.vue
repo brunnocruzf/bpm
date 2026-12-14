@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Configurações → Autenticação — login da aplicação (ADR-0039). A página não nasce com o nome de um provedor: a pessoa
+ * Configurações → Autenticação — login da aplicação (ADR-0043). A página não nasce com o nome de um provedor: a pessoa
  * escolhe entre Microsoft Entra ID e Google Workspace, e só então vê a configuração daquele provedor.
  */
 import { configuringProvider } from '@/composables/authProvider'

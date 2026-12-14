@@ -51,7 +51,7 @@ components:
       properties:
         driver: { type: string, description: Legado (dev habilita o visitante) }
         source: { type: string, enum: [settings, environment] }
-        provider: { type: string, enum: [entra, google, none], description: "Provedor de identidade corporativa ÚNICO desta instância (BPM_IDENTITY_PROVIDER, ADR-0033). Valor desconhecido no ambiente vira none (falha fechada). Conta local e SuperAdmin independem dele" }
+        provider: { type: string, enum: [entra, google, none], description: "Provedor de identidade corporativa ÚNICO desta instância (BPM_IDENTITY_PROVIDER, ADR-0042). Valor desconhecido no ambiente vira none (falha fechada). Conta local e SuperAdmin independem dele" }
         entra: { type: [object, 'null'], description: "Parâmetros públicos do MSAL da configuração ATIVADA (null = variáveis do build; sempre null quando provider != entra)" }
         google:
           type: [object, 'null']
@@ -1245,7 +1245,7 @@ paths:
   /auth/google/login:
     post:
       security: []
-      summary: "Login Google Workspace (ADR-0033): troca única do ID token do Google Identity Services por uma sessão opaca do BPM (cookie HttpOnly bpm_local_session + bpm_local_csrf). O ID token não é guardado nem aceito como bearer. Recusa quem não tem conta (403 google_account_not_provisioned), e-mail de outra origem (403 google_email_in_use) e conta desativada (403 account_inactive). 401 google_token_invalid traz reason estável: token_expired, signature_invalid, issuer_mismatch, audience_mismatch, domain_not_allowed, not_workspace_account, email_not_verified, no_user_identity, unknown_signing_key, jwks_unavailable, not_configured, token_malformed"
+      summary: "Login Google Workspace (ADR-0042): troca única do ID token do Google Identity Services por uma sessão opaca do BPM (cookie HttpOnly bpm_local_session + bpm_local_csrf). O ID token não é guardado nem aceito como bearer. Recusa quem não tem conta (403 google_account_not_provisioned), e-mail de outra origem (403 google_email_in_use) e conta desativada (403 account_inactive). 401 google_token_invalid traz reason estável: token_expired, signature_invalid, issuer_mismatch, audience_mismatch, domain_not_allowed, not_workspace_account, email_not_verified, no_user_identity, unknown_signing_key, jwks_unavailable, not_configured, token_malformed"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [credential], properties: { credential: { type: string, maxLength: 4096, description: "ID token (JWT) devolvido pelo Google Identity Services" } } } } } }
       responses:
         '200': { description: "Sessão criada; o token vai só no cookie", content: { application/json: { schema: { type: object, properties: { expiresAt: { type: string, format: date-time }, idleMinutes: { type: integer }, user: { type: object, properties: { name: { type: string }, email: { type: [string, 'null'] } } } } } } } }
@@ -2581,7 +2581,7 @@ paths:
     post: { summary: "Volta a usar a configuração do ambiente", responses: { '200': { description: OK } } }
   /admin/settings/identity/provider:
     put:
-      summary: "Escolhe o provedor de identidade da organização (ADR-0039): entra, google ou none. Só aceita provedor validado e ativado (409 provider_not_ready). Quem está logado pelo provedor que sai: para o Google o e-mail precisa estar nos domínios permitidos e a conta Google dele é cadastrada com os mesmos papéis (409 actor_would_lose_access); para entra/none exige acknowledgeLockout=true (409 lockout_confirmation_required). GET devolve effective, chosen, environment e ready por provedor"
+      summary: "Escolhe o provedor de identidade da organização (ADR-0043): entra, google ou none. Só aceita provedor validado e ativado (409 provider_not_ready). Quem está logado pelo provedor que sai: para o Google o e-mail precisa estar nos domínios permitidos e a conta Google dele é cadastrada com os mesmos papéis (409 actor_would_lose_access); para entra/none exige acknowledgeLockout=true (409 lockout_confirmation_required). GET devolve effective, chosen, environment e ready por provedor"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [provider], properties: { provider: { type: string, enum: [entra, google, none] }, acknowledgeLockout: { type: boolean } } } } } }
       responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /admin/settings/google/auth/validate:
@@ -2596,7 +2596,7 @@ paths:
   /admin/settings/google/auth/deactivate:
     post: { summary: "Volta a valer a configuração do ambiente; recusa enquanto o Google é o provedor em uso (409 provider_in_use)", responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/settings/google/directory/test:
-    post: { summary: "Teste real da importação do Google (ADR-0040): troca a credencial da conta de serviço, confirma a delegação em todo o domínio e faz uma leitura por escopo (users, groups, members). lastValidation.code: connection_ok, delegation_missing, admin_invalid, credential_invalid, scope_missing, not_authorized, api_disabled. A chave JSON (serviceAccountJson no PUT de google/directory) é somente escrita", responses: { '200': { description: "Configuração com lastValidation" }, '422': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Teste real da importação do Google (ADR-0044): troca a credencial da conta de serviço, confirma a delegação em todo o domínio e faz uma leitura por escopo (users, groups, members). lastValidation.code: connection_ok, delegation_missing, admin_invalid, credential_invalid, scope_missing, not_authorized, api_disabled. A chave JSON (serviceAccountJson no PUT de google/directory) é somente escrita", responses: { '200': { description: "Configuração com lastValidation" }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/google/sync/preview:
     post: { summary: "Prévia da importação do Google (nada é gravado); executa no worker. Só existe com o Google como provedor (404 antes disso)", responses: { '202': { description: Execução solicitada }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
   /admin/google/sync/run:

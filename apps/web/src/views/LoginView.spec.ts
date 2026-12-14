@@ -71,7 +71,7 @@ describe('tela de acesso', () => {
     expect(routes(wrapper)).toEqual([])
   })
 
-  describe('provedor corporativo único (ADR-0033)', () => {
+  describe('provedor corporativo único (ADR-0042)', () => {
     it('com o Google, mostra só o botão do Google (nenhum botão Microsoft) e mantém a conta local', async () => {
       const wrapper = await render('entra', {}, 'google')
       expect(wrapper.find('.lg-google').exists()).toBe(true)

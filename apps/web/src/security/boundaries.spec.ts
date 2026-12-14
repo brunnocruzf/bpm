@@ -70,7 +70,7 @@ describe('fronteiras do SPA', () => {
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/)
   })
 
-  it('CSP libera do Google (ADR-0033) só as URLs do Google Identity Services, nunca o domínio inteiro', () => {
+  it('CSP libera do Google (ADR-0042) só as URLs do Google Identity Services, nunca o domínio inteiro', () => {
     const conf = readFileSync(resolve(process.cwd(), 'nginx.conf'), 'utf8')
     const csp = /set \$csp "([^"]+)"/.exec(conf)?.[1] ?? ''
     expect(csp).toMatch(/script-src 'self' 'unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client;/)

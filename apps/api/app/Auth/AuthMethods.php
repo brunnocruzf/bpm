@@ -19,7 +19,7 @@ use Throwable;
  *  - superadmin: usuário e senha locais de emergência — desabilitado por padrão; em produção exige
  *                lista de IPs permitidos.
  *  - local: contas locais provisionadas por administradores, autenticadas por sessão HttpOnly.
- *  - google:     Google Workspace (ADR-0033/0039): só quando o provedor da organização é o Google. Entra e Google nunca
+ *  - google:     Google Workspace (ADR-0042/0039): só quando o provedor da organização é o Google. Entra e Google nunca
  *                coexistem; o provedor é escolhido em Configurações → Autenticação (BPM_IDENTITY_PROVIDER só é o padrão
  *                enquanto nada foi escolhido). O ID token do Google é trocado uma única vez por sessão opaca (GoogleUserAuth).
  * O SPA apenas reflete /public/auth-config; quem aceita ou recusa o token é o servidor. A tela de login
@@ -43,7 +43,7 @@ final class AuthMethods
     private const PROVIDER_CACHE_KEY = 'bpm:identity-provider:chosen';
 
     /**
-     * Provedor de identidade corporativa DESTA organização (ADR-0033/0039). Um só por vez: o estado "dois ligados" não é
+     * Provedor de identidade corporativa DESTA organização (ADR-0042/0039). Um só por vez: o estado "dois ligados" não é
      * representável. Vale a escolha gravada em Configurações → Autenticação; sem escolha, BPM_IDENTITY_PROVIDER do ambiente
      * (padrão entra). Valor desconhecido falha fechado (none).
      */

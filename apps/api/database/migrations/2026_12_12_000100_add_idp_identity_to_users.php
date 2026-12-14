@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Chave estável neutra da pessoa no provedor corporativo (ADR-0033). Hoje só o Google Workspace a usa:
+ * Chave estável neutra da pessoa no provedor corporativo (ADR-0042). Hoje só o Google Workspace a usa:
  * idp_subject = "sub" do ID token (estável; nunca o e-mail) e idp_tenant = domínio do Workspace (claim "hd").
  * As colunas entra_oid/entra_tid seguem como estão — unificá-las é a migração D2 do roadmap, fora deste passo.
  */

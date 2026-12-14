@@ -13,7 +13,7 @@ use Throwable;
 use UnexpectedValueException;
 
 /**
- * Valida o ID token do Google Identity Services (ADR-0033). Diferente do Entra, o Google não emite um access token
+ * Valida o ID token do Google Identity Services (ADR-0042). Diferente do Entra, o Google não emite um access token
  * cuja audiência seja a API do BPM: o ID token tem aud = client ID do app e serve só para provar quem é a pessoa,
  * uma única vez, na troca por sessão (GoogleUserAuth). Nenhum outro endpoint aceita este token.
  *

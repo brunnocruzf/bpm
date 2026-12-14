@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * Login Google Workspace (ADR-0033): troca única do ID token por uma sessão opaca emitida pelo BPM, no mesmo molde
+ * Login Google Workspace (ADR-0042): troca única do ID token por uma sessão opaca emitida pelo BPM, no mesmo molde
  * da conta local (token com prefixo, só o hash no banco, cookie HttpOnly + CSRF, limite de sessões, expiração e ocioso).
  *
  * O Google não entrega papéis nem grupos no token: todo acesso vem da conta no BPM (papéis padrão, atribuições manuais
