@@ -84,7 +84,7 @@ const alerts = computed(() => {
   }
   if (execFailures.value) out.push({ tone: 'warn', text: `${execFailures.value} chamada(s) com falha nas últimas 24 h.`, tab: 'executions' })
   if ((health.value?.executions24h?.unknown ?? 0) > 0) out.push({ tone: 'err', text: 'Há escrita(s) com resultado incerto aguardando reconciliação.', tab: 'executions' })
-  if (mockOps.value.length) out.push({ tone: 'info', text: `${mockOps.value.length} operação(ões) do BPM ainda em MOCK (dados simulados): ${mockOps.value.map((m) => m.operation).join(', ')}.`, tab: 'bindings' })
+  if (mockOps.value.length) out.push({ tone: 'info', text: `${mockOps.value.length} operação(ões) do BPM sem mapeamento ativo: ${mockOps.value.map((m) => m.operation).join(', ')}.`, tab: 'bindings' })
   if (inactiveCustom.value.length) out.push({ tone: 'warn', text: `${inactiveCustom.value.length} mapeamento(s) personalizado(s) inativo(s) — formulários e etapas que os usam vão falhar: ${inactiveCustom.value.map((m) => m.label ?? m.operation).join(', ')}.`, tab: 'bindings' })
   return out
 })
@@ -145,9 +145,9 @@ onMounted(load)
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Operações do BPM → transporte efetivo</div></div>
           <table class="tm-table" style="min-width:0">
-            <tbody><tr v-for="a in health.ax" :key="a.operation"><td><code>{{ a.operation }}</code><div v-if="a.label" class="tm-hint">{{ a.label }}</div></td><td><span class="tm-pill" :class="a.transport === 'MOCK' ? 'amber' : a.transport.startsWith('REST') ? 'green' : a.transport === 'INATIVO' ? 'red' : 'blue'">{{ a.transport }}</span></td></tr></tbody>
+            <tbody><tr v-for="a in health.ax" :key="a.operation"><td><code>{{ a.operation }}</code><div v-if="a.label" class="tm-hint">{{ a.label }}</div></td><td><span class="tm-pill" :class="a.transport === 'MOCK' ? 'amber' : a.transport.startsWith('REST') ? 'green' : a.transport === 'INATIVO' ? 'red' : 'blue'">{{ a.transport === 'MOCK' ? 'Sem mapeamento' : a.transport }}</span></td></tr></tbody>
           </table>
-          <div class="tm-hint" style="padding:0 14px 12px">MOCK = dados simulados. Ao ativar um mapeamento, a operação passa a chamar o endpoint real. Escritas nunca usam SQL.</div>
+          <div class="tm-hint" style="padding:0 14px 12px">Ao ativar um mapeamento, a operação passa a chamar o endpoint real. Escritas nunca usam SQL.</div>
         </section>
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Chamadas recentes</div><button v-if="canOps" class="tm-link-btn" @click="tab = 'executions'">todas</button></div>

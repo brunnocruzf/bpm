@@ -53,8 +53,8 @@ export interface Preview {
 
 /**
  * Operação do BPM ligável a um endpoint. Fixas: consultas 'lookup' e a escrita 'write' da API, com transporte
- * configurado (MOCK) sem vínculo. Personalizadas (custom, "map:<chave>"): 'lookup' (consulta nos formulários) ou
- * 'task' (etapa automática do fluxo); sem vínculo ativo ficam inativas (não há dados simulados).
+ * configurado sem vínculo. Personalizadas (custom, "map:<chave>"): 'lookup' (consulta nos formulários) ou
+ * 'task' (etapa automática do fluxo); sem vínculo ativo ficam inativas.
  */
 export interface BindingOp {
   operation: string; label: string; kind: 'lookup' | 'write' | 'task'; inputs: Record<string, string>; outputs: Record<string, string>; configuredTransport: string | null

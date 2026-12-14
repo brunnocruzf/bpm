@@ -367,7 +367,7 @@ const outErr = (i: number) => {
             <dt>Saída</dt><dd><span v-for="o in usedOutputs" :key="o.path" class="pair"><code>{{ o.key }}</code> ({{ o.label }}) ⇐ {{ o.path }}</span><template v-if="!usedOutputs.length">—</template></dd>
             <dt>Onde usar</dt><dd>{{ form.kind === 'lookup' ? 'Editor de formulários → componente Consulta API → Fonte da consulta.' : 'Editor do fluxo → etapa do tipo Integração → Integração executada.' }}</dd>
           </dl>
-          <label class="check activate"><input v-model="form.enabled" type="checkbox" /> <span><strong>Ativar mapeamento</strong> — passa a chamar o endpoint real. Inativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} não funciona (mapeamentos novos não têm dados simulados).</span></label>
+          <label class="check activate"><input v-model="form.enabled" type="checkbox" /> <span><strong>Ativar mapeamento</strong> — passa a chamar o endpoint real. Inativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} não funciona.</span></label>
           <div v-if="Object.keys(errors).length" class="tm-note err"><i class="pi pi-times-circle" aria-hidden="true" /><span><span v-for="(m, k) in errors" :key="k" style="display:block">{{ m[0] }}</span></span></div>
         </template>
       </div>

@@ -2,7 +2,7 @@
 /**
  * Mapeamentos: liga cada operação do BPM (consultas fixas do BPM e tarefas de integração) a um
  * endpoint do catálogo com de/para de entrada e saída. Sem vínculo ativo, vale o transporte
- * configurado (MOCK). Vínculo ativo com endpoint desligado falha — nunca volta ao MOCK em silêncio.
+ * configurado. Vínculo ativo com endpoint desligado falha — nunca volta ao transporte anterior em silêncio.
  * "Novo mapeamento" cria operações personalizadas (consulta nos formulários ou etapa automática do fluxo).
  */
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -138,7 +138,7 @@ async function remove(op: BindingOp) {
 <template>
   <section class="tm-panel">
     <div class="tm-panel-head">
-      <div><div class="tm-panel-title">Mapeamentos das operações do BPM</div><div class="tm-panel-caption">Ligue as consultas dos formulários e as tarefas de integração aos endpoints reais, com de/para de entrada e saída. Sem vínculo ativo vale o transporte configurado (MOCK).</div></div>
+      <div><div class="tm-panel-title">Mapeamentos das operações do BPM</div><div class="tm-panel-caption">Ligue as consultas dos formulários e as tarefas de integração aos endpoints reais, com de/para de entrada e saída. Sem vínculo ativo, a operação fica sem mapeamento.</div></div>
       <button class="tm-btn primary" @click="wizard = { op: null }"><i class="pi pi-plus" aria-hidden="true" /> Novo mapeamento</button>
     </div>
     <table class="tm-table" style="min-width:0">
@@ -148,7 +148,7 @@ async function remove(op: BindingOp) {
           <td><strong>{{ op.label }}</strong><div class="tm-hint"><code>{{ op.operation }}</code> · {{ op.kind === 'lookup' ? 'leitura' : 'escrita' }}</div></td>
           <td>
             <span v-if="op.binding?.enabled" class="tm-pill" :class="op.binding.usable ? 'green' : 'red'">{{ op.binding.usable ? 'REST (real)' : 'REST — endpoint/conexão desligado' }}</span>
-            <span v-else class="tm-pill amber">{{ op.configuredTransport }}</span>
+            <span v-else class="tm-pill amber">{{ op.configuredTransport === 'MOCK' ? 'Sem mapeamento' : op.configuredTransport }}</span>
           </td>
           <td>{{ op.binding?.endpointKey ? `${op.binding.endpointName} (${op.binding.connection})` : '—' }}<div v-if="op.binding?.endpointKey" class="tm-hint"><code>{{ op.binding.endpointKey }}</code></div></td>
           <td class="tm-hint">{{ op.binding ? `${Object.keys(op.binding.inputMap).length} entrada(s) · ${Object.keys(op.binding.outputMap).length}/${Object.keys(op.outputs).length} saída(s)` : '—' }}</td>
@@ -159,7 +159,7 @@ async function remove(op: BindingOp) {
     </table>
 
     <div class="custom-head">
-      <div><div class="tm-panel-title">Mapeamentos personalizados</div><div class="tm-panel-caption">Criados em “Novo mapeamento”: consultas para os formulários e etapas automáticas para os fluxos. Sem vínculo ativo ficam inativos (não há dados simulados).</div></div>
+      <div><div class="tm-panel-title">Mapeamentos personalizados</div><div class="tm-panel-caption">Criados em “Novo mapeamento”: consultas para os formulários e etapas automáticas para os fluxos. Sem vínculo ativo ficam inativos.</div></div>
     </div>
     <table class="tm-table" style="min-width:0">
       <thead><tr><th>Mapeamento</th><th>Situação</th><th>Endpoint</th><th>De/para</th><th>Uso</th><th>Atualizado</th><th /></tr></thead>
@@ -200,7 +200,7 @@ async function remove(op: BindingOp) {
       </div>
 
       <template v-if="detail">
-        <div v-if="!detail.enabled || !detail.connection.enabled" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Endpoint ou conexão desabilitado: com o vínculo ativo, a operação vai falhar até habilitar (não volta ao MOCK).</span></div>
+        <div v-if="!detail.enabled || !detail.connection.enabled" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Endpoint ou conexão desabilitado: com o vínculo ativo, a operação vai falhar até habilitar.</span></div>
         <h3>Entrada — destino no endpoint ⇐ origem no BPM</h3>
         <table class="tm-table" style="min-width:0">
           <thead><tr><th>Destino no endpoint</th><th>Origem</th><th>Constante</th></tr></thead>
