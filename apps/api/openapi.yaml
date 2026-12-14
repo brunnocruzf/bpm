@@ -518,7 +518,7 @@ components:
             error: { type: [object, 'null'], description: "Em failed: { code: engine_unavailable|routing_error|assignment_error, message, stageKey }" }
             pendingIntegrations:
               type: array
-              description: "Etapas de integração esperando resposta simulada (status paused_ax). O AX nunca é chamado no teste; consultas de formulário (Consulta AX) continuam reais."
+              description: "Etapas de integração esperando resposta simulada (status paused_ax). O AX nunca é chamado no teste; consultas de formulário (Consulta API) continuam reais."
               items:
                 type: object
                 properties:
@@ -2300,7 +2300,7 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
   /lookups/{source}:
     get:
-      summary: "Consulta AX sob demanda (tpr, item, purchaseOrder, supplier) e consulta de CEP do catálogo (api:<chave>; envie o CEP só com os 8 números). Exige o contexto (M19): taskId (o usuário pode trabalhar na tarefa) ou flowKey (abertura da versão publicada, o usuário pode abrir o fluxo) ou flowKey + version (editor e teste de rascunho, quem lê definições). O formulário do contexto precisa ter um campo ligado a esta fonte, inclusive dentro de grade"
+      summary: "Consulta API sob demanda (tpr, item, purchaseOrder, supplier) e consulta de CEP do catálogo (api:<chave>; envie o CEP só com os 8 números). Exige o contexto (M19): taskId (o usuário pode trabalhar na tarefa) ou flowKey (abertura da versão publicada, o usuário pode abrir o fluxo) ou flowKey + version (editor e teste de rascunho, quem lê definições). O formulário do contexto precisa ter um campo ligado a esta fonte, inclusive dentro de grade"
       parameters:
         - { name: source, in: path, required: true, schema: { type: string } }
         - { name: value, in: query, required: true, schema: { type: string } }

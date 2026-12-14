@@ -299,7 +299,7 @@ class AiFormLayoutTest extends TestCase
     {
         // fonte interna presente, mas o pacote AX 2012 não está ativo
         $context = $this->context($this->pedidoFields(), [], [['key' => 'action-plan', 'name' => 'Plano de ação', 'description' => '', 'ready' => true]]);
-        $this->assertStringContainsString('pacote AX 2012 ativo', $this->rejectedMessage([
+        $this->assertStringContainsString('pacote Integração ativo', $this->rejectedMessage([
             ['op' => 'add_lookup_field', 'stage' => 'pedido', 'field' => ['key' => 'colaborador', 'label' => 'Colaborador'], 'source' => 'employee', 'fill' => ['name' => 'descricao']],
         ], $context));
     }
@@ -349,7 +349,7 @@ class AiFormLayoutTest extends TestCase
 
         $packages = AiContextBuilder::formPackages();
         $byKey = collect($packages)->keyBy('key');
-        $this->assertSame(['key' => 'ax2012', 'name' => 'AX 2012', 'description' => $byKey['ax2012']['description'], 'ready' => false], $byKey['ax2012']);
+        $this->assertSame(['key' => 'ax2012', 'name' => 'Integração', 'description' => $byKey['ax2012']['description'], 'ready' => false], $byKey['ax2012']);
         $this->assertTrue($byKey['action-plan']['ready']);
         foreach ($packages as $package) {
             $this->assertSame(['key', 'name', 'description', 'ready'], array_keys($package));

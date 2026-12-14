@@ -31,8 +31,8 @@ final class FormPackages
     {
         return [
             self::AX2012 => [
-                'title' => 'AX 2012',
-                'description' => 'Consulta AX, Item AX e demais componentes que leem o Dynamics AX 2012. Exigem uma integração com o AX configurada.',
+                'title' => 'Integração',
+                'description' => 'Consulta API e demais componentes que leem sistemas externos cadastrados em Integrações. Exigem uma integração configurada.',
             ],
             self::ACTION_PLAN => [
                 'title' => 'Plano de ação',

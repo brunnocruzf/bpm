@@ -11,7 +11,7 @@ use Throwable;
  *  - fixas de um pacote de integração (ex.: AX 2012 e o PO 159): consultas dos formulários e tarefa de integração,
  *    que usam o transporte configurado do pacote (MOCK) enquanto não há vínculo ativo;
  *  - personalizadas ("map:<chave>"), criadas pelo administrador: consulta nos formulários (fonte do
- *    componente Consulta AX) ou etapa automática do fluxo (integração executada). Sem vínculo ativo, falham.
+ *    componente Consulta API) ou etapa automática do fluxo (integração executada). Sem vínculo ativo, falham.
  */
 final class BpmOperations
 {
@@ -61,7 +61,7 @@ final class BpmOperations
     }
 
     /**
-     * Fontes do componente Consulta AX criadas em Mapeamentos (chave = "map:<chave>").
+     * Fontes do componente Consulta API criadas em Mapeamentos (chave = "map:<chave>").
      *
      * @return array<string, array{label:string, operation:string, fields:array<string,string>, system:string, active:bool}>
      */

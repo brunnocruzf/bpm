@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Bloco "Preencher campos com o resultado" da Consulta AX (aba Exibição do construtor): uma linha por dado da
+ * Bloco "Preencher campos com o resultado" da Consulta API (aba Exibição do construtor): uma linha por dado da
  * consulta, com o campo do formulário que o recebe. Montado pelo componente `tmsafillmap` (fillMapField.ts); as
  * regras e os textos de erro estão em fillmap.ts. O JSON gravado continua `fillMap: [{ from, to }]`.
  */

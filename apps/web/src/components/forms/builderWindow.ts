@@ -126,7 +126,7 @@ export function dialogTemplate(): string {
 const blockers = new WeakMap<HTMLElement, Set<string>>()
 
 /**
- * Painéis com erro (condições, preenchimento da Consulta AX) bloqueiam o Salvar da janela. Cada painel é um `id`:
+ * Painéis com erro (condições, preenchimento da Consulta API) bloqueiam o Salvar da janela. Cada painel é um `id`:
  * o botão só volta quando nenhum deles tem erro. Chamar de novo ao montar, porque ocultar a pré-visualização refaz o rodapé.
  */
 export function setSaveBlocked(from: HTMLElement | null | undefined, id: string, blocked: boolean) {

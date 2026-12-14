@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-/** O bloco "Preencher campos com o resultado" dentro do formulário de edição da Consulta AX, como o construtor o monta. */
+/** O bloco "Preencher campos com o resultado" dentro do formulário de edição da Consulta API, como o construtor o monta. */
 type FormioModule = typeof import('./formio')
 let formio: FormioModule
 let lib: typeof import('@formio/js')
@@ -68,7 +68,7 @@ async function pick(el: HTMLSelectElement | HTMLInputElement, value: string) {
 
 const base = { type: 'axlookup', key: 'colab', label: 'Colaborador', input: true, lookupSource: 'employee' }
 
-describe('Consulta AX: Preencher campos com o resultado', () => {
+describe('Consulta API: Preencher campos com o resultado', () => {
   it('o formulário já salvo abre com as mesmas linhas, sem erro, e o JSON do fillMap não muda', async () => {
     const fillMap = [{ from: 'name', to: 'nomeColab' }, { from: 'registrationNumber', to: 'matricula' }, { from: 'userId', to: 'idColab' }]
     const { host, editForm, save } = await openEditForm({ ...base, fillMap })

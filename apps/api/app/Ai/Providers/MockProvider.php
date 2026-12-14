@@ -579,7 +579,7 @@ final class MockProvider implements AiProvider
             ]];
         }
         if (! in_array('ax2012', array_column((array) ($context['formPackages'] ?? []), 'key'), true)) {
-            return ['text' => 'A consulta externa precisa do pacote AX 2012 ativo: ative-o em Configurações para incluir um campo de consulta.', 'operations' => []];
+            return ['text' => 'A consulta externa precisa do pacote Integração ativo: ative-o em Configurações para incluir um campo de consulta.', 'operations' => []];
         }
         $source = null;
         foreach ((array) ($context['lookupSources'] ?? []) as $candidate) {

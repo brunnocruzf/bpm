@@ -104,7 +104,7 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(label('USD')).toBe('Dólar americano (USD)')
   })
 
-  it('não traduz duas vezes ("Date" → "Data" continua "Data") e mantém os campos da Consulta AX', () => {
+  it('não traduz duas vezes ("Date" → "Data" continua "Data") e mantém os campos da Consulta API', () => {
     expect(texts(editForm('datetime'))).toContain('Data')
     const ax = keys(editForm('axlookup'))
     expect(ax).toEqual(expect.arrayContaining(['lookupSource', 'fillMap', 'label', 'key']))
@@ -259,7 +259,7 @@ describe('construtor do Form.io em pt-BR', () => {
   })
 })
 
-describe('destino da Consulta AX', () => {
+describe('destino da Consulta API', () => {
   it('preenche o campo da mesma linha do repetidor', () => {
     const first = { setValue: vi.fn() }
     const second = { setValue: vi.fn() }

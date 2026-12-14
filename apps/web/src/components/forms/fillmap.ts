@@ -1,5 +1,5 @@
 /**
- * "Preencher campos com o resultado" da Consulta AX: o `fillMap` do componente (`[{ from, to }]`, até 10 linhas),
+ * "Preencher campos com o resultado" da Consulta API: o `fillMap` do componente (`[{ from, to }]`, até 10 linhas),
  * que diz para qual campo do formulário vai cada dado da consulta. O JSON gravado não muda; aqui ficam as regras da
  * tela (destinos possíveis, "só no servidor", erros, "adicionar todos" e a frase-resumo).
  */

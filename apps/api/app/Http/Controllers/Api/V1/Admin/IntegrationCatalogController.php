@@ -359,7 +359,7 @@ class IntegrationCatalogController extends ApiController
      * Grava um mapeamento personalizado. A definição da operação sai do próprio de/para:
      *  - entrada: consulta recebe só o valor digitado ("input:value"); etapa automática lê os dados do
      *    processo citados ("input:<chave>");
-     *  - saída: cada item {key, label, path} vira um dado devolvido ao BPM (campo do Consulta AX ou dado do processo).
+     *  - saída: cada item {key, label, path} vira um dado devolvido ao BPM (campo do Consulta API ou dado do processo).
      */
     private function saveCustom(Request $request, IntegrationBinding $b, int $status = 200): JsonResponse
     {

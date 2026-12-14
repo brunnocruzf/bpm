@@ -270,7 +270,7 @@ const paramErr = (i: number) => errors.value[`params.${i}`]?.[0]
           </dl>
           <h2 style="margin-top:16px">Consulta nos formulários</h2>
           <template v-if="!isWrite">
-            <label class="check"><input v-model="form.lookup.expose" type="checkbox" /> <span>Disponibilizar como fonte de consulta no editor de formulários (componente “Consulta AX/API”)</span></label>
+            <label class="check"><input v-model="form.lookup.expose" type="checkbox" /> <span>Disponibilizar como fonte de consulta no editor de formulários (componente “Consulta API”)</span></label>
             <template v-if="form.lookup.expose">
               <div class="g3">
                 <div class="tm-field"><label for="l-label">Rótulo no editor</label><input id="l-label" v-model="form.lookup.label" :placeholder="form.name" /></div>
