@@ -28,7 +28,8 @@ const form = reactive({ endpointId: '' as string, enabled: false, inputMap: {} a
 const wizard = ref<{ op: BindingOp | null } | null>(null)
 const deleting = ref<string | null>(null)
 
-const fixedOps = computed(() => ops.value.filter((o) => !o.custom))
+// operações fixas ainda sem vínculo (transporte MOCK, dados simulados) não aparecem: só as com mapeamento real
+const fixedOps = computed(() => ops.value.filter((o) => !o.custom && !(o.configuredTransport === 'MOCK' && !o.binding?.enabled)))
 const customOps = computed(() => ops.value.filter((o) => o.custom))
 
 async function load() {
@@ -138,17 +139,17 @@ async function remove(op: BindingOp) {
 <template>
   <section class="tm-panel">
     <div class="tm-panel-head">
-      <div><div class="tm-panel-title">Mapeamentos das operações do BPM</div><div class="tm-panel-caption">Ligue as consultas dos formulários e as tarefas de integração aos endpoints reais, com de/para de entrada e saída. Sem vínculo ativo, a operação fica sem mapeamento.</div></div>
+      <div><div class="tm-panel-title">Mapeamentos das operações do BPM</div><div class="tm-panel-caption">Ligue as consultas dos formulários e as tarefas de integração aos endpoints reais, com de/para de entrada e saída.</div></div>
       <button class="tm-btn primary" @click="wizard = { op: null }"><i class="pi pi-plus" aria-hidden="true" /> Novo mapeamento</button>
     </div>
-    <table class="tm-table" style="min-width:0">
+    <table v-if="fixedOps.length" class="tm-table" style="min-width:0">
       <thead><tr><th>Operação do BPM</th><th>Transporte efetivo</th><th>Endpoint</th><th>De/para</th><th>Atualizado</th><th /></tr></thead>
       <tbody>
         <tr v-for="op in fixedOps" :key="op.operation">
           <td><strong>{{ op.label }}</strong><div class="tm-hint"><code>{{ op.operation }}</code> · {{ op.kind === 'lookup' ? 'leitura' : 'escrita' }}</div></td>
           <td>
             <span v-if="op.binding?.enabled" class="tm-pill" :class="op.binding.usable ? 'green' : 'red'">{{ op.binding.usable ? 'REST (real)' : 'REST — endpoint/conexão desligado' }}</span>
-            <span v-else class="tm-pill amber">{{ op.configuredTransport === 'MOCK' ? 'Sem mapeamento' : op.configuredTransport }}</span>
+            <span v-else class="tm-pill amber">{{ op.configuredTransport }}</span>
           </td>
           <td>{{ op.binding?.endpointKey ? `${op.binding.endpointName} (${op.binding.connection})` : '—' }}<div v-if="op.binding?.endpointKey" class="tm-hint"><code>{{ op.binding.endpointKey }}</code></div></td>
           <td class="tm-hint">{{ op.binding ? `${Object.keys(op.binding.inputMap).length} entrada(s) · ${Object.keys(op.binding.outputMap).length}/${Object.keys(op.outputs).length} saída(s)` : '—' }}</td>
