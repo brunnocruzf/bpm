@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Mapeamentos: liga cada operação do BPM (consultas fixas do PO 159 e tarefas de integração) a um
+ * Mapeamentos: liga cada operação do BPM (consultas fixas do BPM e tarefas de integração) a um
  * endpoint do catálogo com de/para de entrada e saída. Sem vínculo ativo, vale o transporte
  * configurado (MOCK). Vínculo ativo com endpoint desligado falha — nunca volta ao MOCK em silêncio.
  * "Novo mapeamento" cria operações personalizadas (consulta nos formulários ou etapa automática do fluxo).

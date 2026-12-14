@@ -122,10 +122,10 @@ onMounted(load)
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Como integrar (passo a passo)</div></div>
           <ol class="howto">
-            <li><strong>Conexão</strong> — URL base, ambiente e usuário de serviço (senha no cofre). Para o AX: <code>https://apidax.tmsa.ind.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
+            <li><strong>Conexão</strong> — URL base, ambiente e usuário de serviço (senha no cofre). Exemplo: <code>https://api.btech.net.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
             <li><strong>Importar do Swagger</strong> — prévia das operações por grupo; escolha o que importar (entram desabilitadas).</li>
-            <li><strong>Parâmetros de saída</strong> — o Swagger do AX não descreve as respostas: cole um exemplo ou teste em homologação para definir os campos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
-            <li><strong>Usar no BPM</strong> — publique consultas para os formulários ou mapeie as operações do PO 159 (consultas e transferência/bloqueio). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
+            <li><strong>Parâmetros de saída</strong> — o Swagger da API não descreve as respostas: cole um exemplo ou teste em homologação para definir os campos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
+            <li><strong>Usar no BPM</strong> — publique consultas para os formulários ou mapeie as operações do BPM (consultas e transferência/bloqueio). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
             <li><strong>Habilitar e acompanhar</strong> — habilite endpoint e conexão; acompanhe em Execuções (com explicação de cada erro).</li>
           </ol>
         </section>

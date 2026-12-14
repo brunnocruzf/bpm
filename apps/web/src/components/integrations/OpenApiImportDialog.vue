@@ -104,7 +104,7 @@ async function apply() {
 <template>
   <Dialog :visible="true" modal :header="`Importar do Swagger — ${connection.name}`" :style="{ width: 'min(1180px, 97vw)' }" @update:visible="(v) => !v && emit('close')">
     <div class="src">
-      <div class="tm-field" style="flex:1;margin:0"><label for="oa-url">URL do swagger.json</label><input id="oa-url" v-model="url" :disabled="!!file" placeholder="https://apidax.tmsa.ind.br/swagger/v1/swagger.json" /></div>
+      <div class="tm-field" style="flex:1;margin:0"><label for="oa-url">URL do swagger.json</label><input id="oa-url" v-model="url" :disabled="!!file" placeholder="https://api.btech.net.br/swagger/v1/swagger.json" /></div>
       <div class="tm-field" style="margin:0"><label for="oa-file">ou arquivo .json</label><input id="oa-file" type="file" accept="application/json,.json" @change="(e) => (file = ((e.target as HTMLInputElement).files ?? [])[0] ?? null)" /></div>
       <button class="tm-btn primary" :disabled="loading || (!url && !file)" @click="load"><i class="pi pi-search" aria-hidden="true" /> {{ loading ? 'Lendo...' : 'Gerar prévia' }}</button>
     </div>
