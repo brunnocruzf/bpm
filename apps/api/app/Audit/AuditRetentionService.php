@@ -9,6 +9,7 @@ use App\Models\SettingValidation;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\AuditRetentionSettings;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -48,7 +49,7 @@ class AuditRetentionService
                 DB::transaction(function () use ($batch) {
                     $token = (string) Str::uuid();
                     DB::table('audit_purge_guard')->insert(['token' => $token]);
-                    DB::table('audit_event')->whereIn('id', $batch->pluck('id'))->delete();
+                    TenantDB::table('audit_event')->whereIn('id', $batch->pluck('id'))->delete();
                     DB::table('audit_purge_guard')->where('token', $token)->delete();
                 });
                 $result['events'] += $batch->count();

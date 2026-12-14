@@ -20,6 +20,7 @@ final class TenantContext
             throw new LogicException('O contexto de tenant é imutável: já está ligado a outro tenant.');
         }
         $this->tenant = $tenant;
+        TenantRls::setTenant((string) $tenant->getKey());
     }
 
     public function has(): bool
@@ -42,6 +43,7 @@ final class TenantContext
     {
         $previous = $this->tenant;
         $this->tenant = $tenant;
+        TenantRls::setTenant($tenant === null ? null : (string) $tenant->getKey());
 
         return $previous;
     }
@@ -61,5 +63,6 @@ final class TenantContext
     public function clear(): void
     {
         $this->tenant = null;
+        TenantRls::setTenant(null);
     }
 }
