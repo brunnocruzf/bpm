@@ -12,7 +12,9 @@ BPM_APP_DB_PASSWORD=$(grep -E '^BPM_APP_DB_PASSWORD=' "$ENV_FILE" | tail -n 1 | 
 : "${BPM_APP_DB_PASSWORD:?BPM_APP_DB_PASSWORD ausente em $ENV_FILE}"
 PROJECT=""
 if [ "${1:-}" = "-p" ]; then PROJECT="-p $2"; shift 2; fi
+# --entrypoint php: o entrypoint da imagem roda config:cache/route:cache e outros comandos artisan ANTES do comando pedido, e com o papel dono
+# (sem RLS forçado) a guarda G6 os recusa; o migrate não precisa desse preparo e é o único comando que a marca BPM_TENANCY_MIGRATING libera.
 # shellcheck disable=SC2086
-exec docker compose $PROJECT --env-file "$ENV_FILE" run --rm --no-deps \
+exec docker compose $PROJECT --env-file "$ENV_FILE" run --rm --no-deps --entrypoint php \
   -e DB_USERNAME=bpm_app -e BPM_TENANCY_MIGRATING=1 -e DB_PASSWORD="$BPM_APP_DB_PASSWORD" \
-  api php artisan migrate --force "$@"
+  api artisan migrate --force "$@"
