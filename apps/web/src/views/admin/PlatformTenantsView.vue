@@ -339,11 +339,11 @@ const hasActiveDomain = (t: Tenant) => t.domains.some((d) => d.status === 'activ
     </div>
   </div>
   <details v-if="meta.readiness && !meta.multiTenantEnabled" class="tm-note" data-readiness>
-    <summary><strong>Pré-requisitos para ligar a multiempresa</strong> — {{ [meta.readiness.dataFoundation, meta.readiness.baseDomainSet, meta.readiness.trustedProxiesRestricted, meta.readiness.strategy !== 'shared+rls' || meta.readiness.rlsEnforced].filter(Boolean).length }} de 4 atendidos</summary>
+    <summary><strong>Pré-requisitos para ligar a multiempresa</strong> — {{ [meta.readiness.dataFoundation, meta.readiness.baseDomainSet, meta.readiness.rlsEnforced, meta.readiness.trustedProxiesRestricted].filter(Boolean).length }} de 4 atendidos</summary>
     <ul>
       <li>{{ meta.readiness.dataFoundation ? 'OK' : 'Falta' }} — todas as tabelas com <code>tenant_id</code> obrigatório (G4)<template v-if="!meta.readiness.dataFoundation">: {{ meta.readiness.dataFoundationProblems.join('; ') }}</template></li>
       <li>{{ meta.readiness.baseDomainSet ? 'OK' : 'Falta' }} — domínio base definido (<code>BPM_TENANT_BASE_DOMAIN</code>, G5)</li>
-      <li>{{ meta.readiness.strategy !== 'shared+rls' || meta.readiness.rlsEnforced ? 'OK' : 'Falta' }} — RLS forçado e papel do banco sem BYPASSRLS (G6; estratégia {{ meta.readiness.strategy }})</li>
+      <li>{{ meta.readiness.rlsEnforced ? 'OK' : 'Falta' }} — RLS valendo para o papel do banco: sem BYPASSRLS e com a política forçada (G6)<template v-if="!meta.readiness.rlsEnforced">. Hoje não vale (estratégia {{ meta.readiness.strategy }}); para ligar é preciso <code>BPM_TENANCY_STRATEGY=shared+rls</code> e o papel de runtime do banco</template></li>
       <li>{{ meta.readiness.trustedProxiesRestricted ? 'OK' : 'Falta' }} — proxies confiáveis restritos à faixa do ingress (G7)</li>
     </ul>
     <div class="tm-hint">Ligar é um processo formal (runbook de ativação), não uma chave solta: o boot recusa a ativação enquanto algum item faltar.</div>
