@@ -185,7 +185,7 @@ Escolha quais informações da resposta voltam para o BPM.
 
 O que acontece com essas informações:
 
-- **Consulta no formulário:** elas aparecem em *Dado do AX*, no componente *Consulta API*, para preencher
+- **Consulta no formulário:** elas aparecem em *Dado da API*, no componente *Consulta API*, para preencher
   campos do formulário.
 - **Etapa automática:** elas são gravadas nos dados do processo com a chave escolhida. Para mostrá-las
   numa etapa seguinte, crie no formulário dessa etapa um campo **somente leitura com a mesma chave**.
