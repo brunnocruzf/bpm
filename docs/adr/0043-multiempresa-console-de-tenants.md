@@ -1,0 +1,16 @@
+# ADR-0043 — Multiempresa: console de tenants e domínios pela interface
+
+- **Status:** proposto (2026-12-13). Continua sem substituir a ADR-0019.
+- **Relaciona:** ADR-0015/0022 (SuperAdmin e endereços), ADR-0032 (cadastro), ADR-0042 (RLS), `docs/multi-tenancy/ROADMAP_MULTI_TENANT.md` (seção 11, passos 1 e 2)
+
+## Decisão
+1. **Criar e configurar tenant e domínio é feito pela interface**, por uma conta **SuperAdmin**, sem SSH, Docker nem comandos. Tela **Administração → Clientes (tenants)** (`/admin/tenants`) e API `GET/POST /platform/tenants` (+ `PATCH`, `POST …/status`, `POST/PATCH …/domains`, `POST …/domains/{id}/release`, `GET …/domains/{id}/dns`).
+2. **Autorização:** Gate `platform.tenants.manage`, verdadeiro **somente** para conta ativa com `auth_source = superadmin` (`Permissions::isPlatformAdmin`). Nenhum papel concede: um papel poderia vir do Entra de um cliente, e um cliente nunca pode administrar a plataforma. Administrador comum (`Bpm.Admin`) recebe 403. O front só mostra o menu com `permissions.platformTenantsManage`; quem decide é a API. Toda ação é auditada (`tenant.created`, `tenant.updated`, `tenant.status_changed`, `tenant.domain_added`, `tenant.domain_changed`, `tenant.domain_released`).
+3. **Regras no servidor** (`App\Tenancy\TenantAdmin`): slug `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`, fora da lista reservada, único sem diferenciar maiúsculas; endereço normalizado (minúsculas, sem porta, punycode), com ponto, sem IP; com `BPM_TENANT_BASE_DOMAIN` só um nível sob ele e sem rótulo reservado (domínio próprio do cliente é fase futura); endereço em uso é recusado; endereço liberado entra em **quarentena de 30 dias** para outro tenant (a linha nunca é apagada e é reaproveitada).
+4. **Estados:** tenant nasce `provisioning`. Transições permitidas: provisioning→active|archived, active→suspended, suspended→active|archived. **Ativar exige ao menos um endereço ativo.** O tenant original da instância não suspende nem arquiva. Arquivar libera os endereços. Endereço: aguardando→ativo (exige que o nome resolva no DNS; sem DNS só com confirmação explícita `force`, que fica na auditoria), ativo→suspenso, principal só se ativo, e um tenant ativo não perde o último endereço ativo. A tela tem "Verificar DNS" (consulta DNS, não altera nada).
+5. **Não liga a multiempresa.** Cadastrar não muda o tráfego: com `BPM_MULTI_TENANT_ENABLED=false` cada instância continua atendendo só a própria organização, e a tela avisa isso. A guarda G2 passou a contar só tenants que podem ter dados (ignora os em provisionamento e os arquivados), então cadastrar um cliente pela tela não impede o boot.
+
+## Limites
+- A conta SuperAdmin é o acesso de emergência (ADR-0015): precisa estar habilitada (`BPM_SUPERADMIN_LOGIN_ENABLED`, com IPs permitidos em produção) e ter senha definida em `bpm:superadmin`. Uma conta de operador de plataforma própria, com MFA e aprovação, é um passo seguinte (break-glass).
+- DNS e certificado continuam sendo infraestrutura: a tela verifica o DNS, mas não cria registro nem emite certificado.
+- Os passos 3 a 10 do provisionamento (identidade visual, Entra, e-mail, AX, fluxos) seguem as telas de cada tenant, que só ficam acessíveis quando a multiempresa estiver ligada.

@@ -134,8 +134,9 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
         <RouterLink v-if="canSee('reports')" class="tm-side-item" :class="{ active: route.name === 'reports' }" :to="{ name: 'reports' }"><i class="pi pi-chart-bar" />Relatórios</RouterLink>
         <RouterLink v-if="canSee('audit')" class="tm-side-item" :class="{ active: route.name === 'audit' }" :to="{ name: 'audit' }"><i class="pi pi-shield" />Auditoria</RouterLink>
       </nav>
-      <nav v-if="canSee('admin-groups') || canSee('admin-integrations') || canSee('admin-decision-tables')">
+      <nav v-if="canSee('admin-groups') || canSee('admin-integrations') || canSee('admin-decision-tables') || canSee('platform-tenants')">
         <div class="tm-side-label">Administração</div>
+        <RouterLink v-if="canSee('platform-tenants')" class="tm-side-item" data-menu="platform-tenants" :class="{ active: route.name === 'platform-tenants' }" :to="{ name: 'platform-tenants' }"><i class="pi pi-building" />Clientes (tenants)</RouterLink>
         <RouterLink v-if="canSee('admin-groups')" class="tm-side-item" data-tour="menu-usuarios-grupos" :class="{ active: route.name === 'admin-groups' }" :to="{ name: 'admin-groups' }"><i class="pi pi-users" />Usuários e grupos</RouterLink>
         <RouterLink v-if="canSee('admin-integrations')" class="tm-side-item" data-tour="menu-integracoes" :class="{ active: route.name === 'admin-integrations' }" :to="{ name: 'admin-integrations' }"><i class="pi pi-sitemap" />Integrações e entregas</RouterLink>
         <RouterLink v-if="canSee('admin-decision-tables')" class="tm-side-item" data-tour="menu-regras" :class="{ active: route.name === 'admin-decision-tables' || route.name === 'admin-decision-table-detail' }" :to="{ name: 'admin-decision-tables' }"><i class="pi pi-table" />Regras de decisão</RouterLink>

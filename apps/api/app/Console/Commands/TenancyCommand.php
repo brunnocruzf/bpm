@@ -11,6 +11,7 @@ use App\Tenancy\FlowableRedeploy;
 use App\Tenancy\HostNormalizer;
 use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantRls;
 use App\Tenancy\TenantTables;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -24,9 +25,9 @@ use Illuminate\Support\Facades\Schema;
 class TenancyCommand extends Command
 {
     protected $signature = 'bpm:tenancy
-        {action=status : status | bootstrap | reconcile | flowable-redeploy | verify-fks}
+        {action=status : status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release}
         {--host= : Domínio primário do tenant legado (bootstrap)}
-        {--apply : flowable-redeploy: executa de verdade (sem isto só mostra o plano)}';
+        {--apply : flowable-redeploy e rls-enforce/rls-release: executa de verdade (sem isto só mostra o plano)}';
 
     protected $description = 'Estado da multiempresa e cadastro do tenant legado (não liga a multiempresa)';
 
@@ -37,8 +38,11 @@ class TenancyCommand extends Command
         return match ((string) $this->argument('action')) {
             'status' => $this->status(),
             'bootstrap' => AuditContext::as(self::ACTOR, fn () => $this->bootstrap()),
-            'reconcile' => $this->reconcile(),
+            'reconcile' => TenantRls::withoutRls('reconciliação do cadastro entre tenants', fn () => $this->reconcile()),
             'verify-fks' => $this->verifyForeignKeys(),
+            'rls-status' => $this->rlsStatus(),
+            'rls-enforce' => $this->rlsForce(true),
+            'rls-release' => $this->rlsForce(false),
             'flowable-redeploy' => AuditContext::as(self::ACTOR, fn () => $this->flowableRedeploy()),
             default => $this->invalidAction(),
         };
@@ -55,10 +59,10 @@ class TenancyCommand extends Command
         $this->line('Estratégia: '.$config->strategy.' · resolução: '.$config->resolutionMode);
         $this->line('Tenants ativos: '.($tenants ?? 'tabela ainda não migrada'));
         $this->line('Fundação de dados (tenant_id obrigatório): '.$this->yesNo(TenancyBoot::DATA_FOUNDATION_READY, 'pronta', 'pendente (Fase 2)'));
-        $this->line('RLS forçado: '.$this->yesNo(TenancyBoot::RLS_ENFORCED, 'sim', 'não'));
+        $this->line('RLS vale para este papel: '.$this->yesNo(TenantRls::enforced(), 'sim', 'não (bpm:tenancy rls-status)'));
         $this->line('Proxies confiáveis: '.($config->trustsAnyProxy() ? '* (qualquer um)' : 'lista explícita'));
 
-        $violations = BootGuard::violations($config, TenancyBoot::DATA_FOUNDATION_READY, TenancyBoot::RLS_ENFORCED, $tenants, $legacy);
+        $violations = BootGuard::violations($config, TenancyBoot::DATA_FOUNDATION_READY, $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(), $tenants, $legacy);
         foreach ($violations as $violation) {
             $this->warn($violation);
         }
@@ -192,6 +196,65 @@ class TenancyCommand extends Command
         return $missing === [] ? self::SUCCESS : self::FAILURE;
     }
 
+    /** Estado do RLS e do papel do banco (PostgreSQL). Não revela dados. */
+    private function rlsStatus(): int
+    {
+        $s = TenantRls::status();
+        if (! $s['supported']) {
+            $this->line('RLS só existe no PostgreSQL.');
+
+            return self::SUCCESS;
+        }
+        $this->line("Papel do banco: {$s['role']} · superusuário: ".$this->yesNo($s['superuser'], 'SIM', 'não').' · BYPASSRLS: '.$this->yesNo($s['bypassrls'], 'SIM', 'não'));
+        $this->line("Tabelas de tenant: {$s['tables']} · com política: {$s['withPolicy']} · com FORCE: {$s['forced']} · de que o papel é dono: {$s['ownerOfTables']}");
+        foreach ($s['missing'] as $table) {
+            $this->warn("{$table}: sem a política tenant_isolation");
+        }
+        $enforced = TenantRls::enforced();
+        $this->line('RLS vale para este papel (guarda G6): '.$this->yesNo($enforced, 'SIM', 'NÃO'));
+        if (! $enforced) {
+            if ($s['superuser'] || $s['bypassrls']) {
+                $this->warn('O papel ignora o RLS (superusuário ou BYPASSRLS): use um papel comum para a aplicação.');
+            } elseif ($s['ownerOfTables'] > $s['forced']) {
+                $this->warn('O papel é dono de tabelas sem FORCE ROW LEVEL SECURITY: o dono ignora a política. Rode: bpm:tenancy rls-enforce --apply.');
+            }
+        }
+
+        return self::SUCCESS;
+    }
+
+    /** FORCE ROW LEVEL SECURITY nas tabelas de tenant (o dono também passa a ser filtrado). Sem --apply só mostra o plano. */
+    private function rlsForce(bool $force): int
+    {
+        $s = TenantRls::status();
+        if (! $s['supported']) {
+            $this->line('RLS só existe no PostgreSQL.');
+
+            return self::SUCCESS;
+        }
+        if ($s['missing'] !== []) {
+            $this->error('Faltam políticas em '.count($s['missing']).' tabela(s); rode as migrações antes.');
+
+            return self::FAILURE;
+        }
+        $tables = array_map(fn ($r) => (string) $r->relname, DB::select("select c.relname from pg_class c where c.relkind = 'r' and c.relnamespace = current_schema()::regnamespace and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = ?) order by 1", [TenantRls::POLICY]));
+        $verb = $force ? 'FORCE' : 'NO FORCE';
+        if (! $this->option('apply')) {
+            $this->line(count($tables)." tabela(s) receberiam {$verb} ROW LEVEL SECURITY (nada foi alterado; use --apply).");
+            if ($force) {
+                $this->warn('Ativar o FORCE só faz sentido com a multiempresa ligada em shared+rls: a aplicação precisa informar app.tenant_id em toda conexão.');
+            }
+
+            return self::SUCCESS;
+        }
+        foreach ($tables as $table) {
+            DB::statement("ALTER TABLE \"{$table}\" {$verb} ROW LEVEL SECURITY");
+        }
+        $this->info(count($tables)." tabela(s) com {$verb} ROW LEVEL SECURITY.");
+
+        return self::SUCCESS;
+    }
+
     private function yesNo(bool $value, string $yes, string $no): string
     {
         return $value ? $yes : $no;
@@ -199,7 +262,7 @@ class TenancyCommand extends Command
 
     private function invalidAction(): int
     {
-        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy | verify-fks.');
+        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release.');
 
         return self::INVALID;
     }

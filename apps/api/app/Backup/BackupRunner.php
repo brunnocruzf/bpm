@@ -7,6 +7,7 @@ use App\Models\BackupCatalogEntry;
 use App\Settings\SettingsRepository;
 use App\Settings\Types\BackupSettings;
 use App\Storage\Azure\AzureBlobException;
+use App\Tenancy\TenantRls;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -268,7 +269,8 @@ class BackupRunner
     {
         $need = $this->tools->databaseBytes() * 2;
         if ($scope !== BackupSettings::DATABASE) {
-            $need += (int) DB::table('attachment')->sum('size');
+            // a estimativa é da instância inteira (o backup leva todos os tenants): operação deliberadamente entre tenants
+            $need += (int) TenantRls::withoutRls('estimativa de espaço do backup da instância inteira', fn () => DB::table('attachment')->sum('size'));
         }
         $free = disk_free_space($this->storage->root());
         if ($free !== false && $free < $need) {

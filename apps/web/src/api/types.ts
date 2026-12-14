@@ -314,6 +314,8 @@ export interface Me {
     // permissões granulares (Gates no servidor) — apenas apresentação
     settingsManage: boolean; processesManage: boolean; auditRead: boolean; auditExport: boolean
     reportsInstance: boolean; reportsOperational: boolean; reportsTemplates: boolean; dataSensitive: boolean
+    /** console de tenants e domínios: só a conta SuperAdmin */
+    platformTenantsManage: boolean
   }
   counters: { openTasks: number }
   /** dados restaurados aguardando a revisão de um administrador */

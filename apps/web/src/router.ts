@@ -42,6 +42,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'monitor', name: 'monitor', component: () => import('./views/MonitorView.vue') },
       { path: 'search', name: 'search', component: () => import('./views/SearchView.vue') },
       { path: 'admin/groups', name: 'admin-groups', component: () => import('./views/admin/AdminGroupsView.vue'), meta: { permission: ['admin', 'design', 'settingsManage', 'processesManage'] } },
+      { path: 'admin/tenants', name: 'platform-tenants', component: () => import('./views/admin/PlatformTenantsView.vue'), meta: { permission: 'platformTenantsManage' } },
       { path: 'admin/integrations', name: 'admin-integrations', component: () => import('./views/admin/AdminIntegrationsView.vue'), meta: { permission: ['admin', 'audit', 'processesManage'] } },
       { path: 'admin/decision-tables', name: 'admin-decision-tables', component: () => import('./views/admin/AdminDecisionTablesView.vue'), meta: { permission: ['processesManage', 'admin'] } },
       { path: 'admin/decision-tables/:id', name: 'admin-decision-table-detail', component: () => import('./views/admin/AdminDecisionTableDetailView.vue'), props: true, meta: { permission: ['processesManage', 'admin'] } },

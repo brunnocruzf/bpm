@@ -116,7 +116,7 @@ class TenantScopeTest extends TestCase
     {
         // DB::table('<tabela de tenant>') só nos arquivos revisados: operações deliberadamente entre tenants (expurgo de auditoria
         // por instância e estimativa de espaço do backup) ou o comando de reconciliação. O resto usa Eloquent ou TenantDB::table.
-        $reviewed = ['Audit/AuditRetentionService.php', 'Backup/BackupRunner.php', 'Console/Commands/TenancyCommand.php'];
+        $reviewed = ['Audit/AuditRetentionService.php', 'Backup/BackupRunner.php', 'Console/Commands/TenancyCommand.php', 'Tenancy/TenantAdmin.php'];
         $offenders = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {

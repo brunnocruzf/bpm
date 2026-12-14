@@ -18,8 +18,6 @@ final class TenancyBoot
     /** Fase 2 (tenant_id obrigatório em todo o domínio) e RLS ainda não existem: ligar a chave é recusado. */
     public const DATA_FOUNDATION_READY = false;
 
-    public const RLS_ENFORCED = false;
-
     private static bool $checked = false;
 
     public static function run(): void
@@ -38,7 +36,7 @@ final class TenancyBoot
         $violations = BootGuard::violations(
             $config,
             self::DATA_FOUNDATION_READY,
-            self::RLS_ENFORCED,
+            $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(),
             ...self::tenantFacts($config),
         );
 
@@ -60,7 +58,7 @@ final class TenancyBoot
             }
 
             return [
-                Tenant::query()->where('status', '!=', Tenant::STATUS_ARCHIVED)->count(),
+                Tenant::query()->whereNotIn('status', [Tenant::STATUS_ARCHIVED, Tenant::STATUS_PROVISIONING])->count(),
                 Tenant::query()->where('slug', $config->legacyKey)->exists(),
             ];
         } catch (Throwable) {

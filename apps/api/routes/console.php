@@ -464,6 +464,6 @@ TenantSchedule::command('bpm:draft-tests-cleanup')->dailyAt('03:45')->withoutOve
 TenantSchedule::command('bpm:notification-center-expire')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:tour-cleanup')->dailyAt('03:55')->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();

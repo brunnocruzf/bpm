@@ -39,6 +39,7 @@ class Tenant extends Model
 
     protected $guarded = [];
 
+    /** @return HasMany<TenantDomain, $this> */
     public function domains(): HasMany
     {
         return $this->hasMany(TenantDomain::class, 'tenant_id');
