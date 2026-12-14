@@ -28,6 +28,9 @@ x-api-env: &api-env
   BPM_TENANT_LEGACY_KEY: ${BPM_TENANT_LEGACY_KEY:-}
   # Proxies confiáveis e allowlist de Host (opcionais): "*" e vazio mantêm o comportamento atual
   BPM_TRUSTED_PROXIES: ${BPM_TRUSTED_PROXIES:-*}
+  # Ingress automático (vhost + certificado por cliente, feito pelo agente do host: deploy/host/ingress). Desligado por padrão.
+  BPM_INGRESS_AUTO: ${BPM_INGRESS_AUTO:-false}
+  BPM_INGRESS_CHECK_ADDRESS: ${BPM_INGRESS_CHECK_ADDRESS:-}
   BPM_TRUSTED_HOSTS: ${BPM_TRUSTED_HOSTS:-}
   APP_ENV: ${APP_ENV:-local}
   APP_KEY: ${APP_KEY:?defina APP_KEY no .env}
@@ -248,6 +251,8 @@ services:
     secrets: *api-secrets
     volumes:
       - backupstate:/state:ro
+      # pedidos de vhost/certificado para o agente do host (a API só escreve em requests/ e lê status/)
+      - ${BPM_INGRESS_HOST_DIR:-/var/lib/bpm-ingress}:/var/ingress
     depends_on:
       postgres: { condition: service_healthy }
       flowable-rest: { condition: service_healthy }

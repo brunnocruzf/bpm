@@ -19,11 +19,13 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
   let calls: { method: string; url: string; body: unknown }[]
   let list: unknown[]
   let dnsResolves: boolean
+  let ingressState: 'none' | 'queued' | 'working' | 'ok' | 'error'
 
   beforeEach(() => {
     calls = []
     list = [legacy, fresh]
     dnsResolves = false
+    ingressState = 'none'
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() }))
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init?: RequestInit) => {
       const u = String(url)
@@ -38,6 +40,8 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
         list = [legacy, { ...fresh, domains: [{ ...fresh.domains[0], status: 'active' }] }]
         return json({ data: list[1] })
       }
+      if (method === 'GET' && u.endsWith('/domains/d1/dns')) return json({ data: { hostname: 'acme.tmsa.ind.br', records: ['10.0.0.5'], resolves: true, ingress: { enabled: true, state: ingressState, message: ingressState === 'error' ? 'limite de certificados' : null, certificate: { valid: ingressState === 'ok', expiresAt: ingressState === 'ok' ? '2027-03-14T11:17:51Z' : null, error: null } } } })
+      if (method === 'POST' && u.endsWith('/domains/d1/ingress')) { ingressState = 'queued'; return json({ data: { hostname: 'acme.tmsa.ind.br', records: ['10.0.0.5'], resolves: true, ingress: { enabled: true, state: 'queued', message: null, certificate: { valid: false, expiresAt: null, error: null } } } }, 202) }
       if (method === 'GET' && ['/identity-providers', '/exports', '/purge', '/support-access'].some((suffix) => u.endsWith(suffix))) return json({ data: [], meta: { selfApproval: false, maxMinutes: 480 } })
       if (method === 'POST' && u.endsWith('/first-admin')) return json({ data: { activationUrl: 'https://acme.tmsa.ind.br/ativar?token=abc', expiresAt: '2026-12-20T10:00:00Z', user: { name: 'Ana Admin', email: 'ana@acme.com.br' } } }, 201)
       return json({ data: {} })
@@ -176,5 +180,34 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
     await w.find('[data-export-delivery]').trigger('click')
     await flushPromises()
     expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/platform/tenants/t1/exports'))?.body).toEqual({ profile: 'delivery' })
+  })
+
+  it('ao validar o endereço mostra o estado do HTTPS e oferece criar o vhost e o certificado', async () => {
+    ingressState = 'error'
+    const w = await open()
+    await w.find('[data-manage="acme"]').trigger('click')
+
+    await w.findAll('[data-domains-table] button').find((b) => b.text().includes('Verificar DNS e HTTPS'))!.trigger('click')
+    await flushPromises()
+
+    expect(w.find('[data-ingress]').text()).toContain('Falha ao criar o HTTPS')
+    expect(w.find('[data-ingress]').text()).toContain('limite de certificados')
+    await w.find('[data-provision-ingress]').trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/domains/d1/ingress'))).toBe(true)
+    expect(w.find('[data-ingress]').text()).toContain('Pedido na fila do servidor')
+  })
+
+  it('mostra o certificado válido e a data de vencimento quando o HTTPS já está pronto', async () => {
+    ingressState = 'ok'
+    const w = await open()
+    await w.find('[data-manage="acme"]').trigger('click')
+
+    await w.findAll('[data-domains-table] button').find((b) => b.text().includes('Verificar DNS e HTTPS'))!.trigger('click')
+    await flushPromises()
+
+    expect(w.find('[data-ingress]').text()).toContain('HTTPS válido')
+    expect(w.find('[data-ingress]').text()).toContain('vence em')
+    expect(w.find('[data-provision-ingress]').exists()).toBe(false)
   })
 })

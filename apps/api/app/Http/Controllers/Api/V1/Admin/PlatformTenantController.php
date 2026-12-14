@@ -114,6 +114,14 @@ class PlatformTenantController extends ApiController
         return response()->json(['data' => $this->admin->dnsCheck($this->domain($tenant, $domainId))]);
     }
 
+    public function ingress(string $id, string $domainId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $tenant = Tenant::query()->findOrFail($id);
+
+        return response()->json(['data' => $this->admin->provisionIngress($this->domain($tenant, $domainId))], 202);
+    }
+
     public function identityProviders(string $id): JsonResponse
     {
         Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);

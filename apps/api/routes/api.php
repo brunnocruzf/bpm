@@ -340,6 +340,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('{id}/domains/{domainId}', 'updateDomain')->whereUuid(['id', 'domainId']);
             Route::post('{id}/domains/{domainId}/release', 'releaseDomain')->whereUuid(['id', 'domainId']);
             Route::get('{id}/domains/{domainId}/dns', 'dns')->whereUuid(['id', 'domainId']);
+            Route::post('{id}/domains/{domainId}/ingress', 'ingress')->whereUuid(['id', 'domainId']);
             Route::get('{id}/usage', 'usage')->whereUuid('id');
             Route::get('{id}/exports', 'exports')->whereUuid('id');
             Route::post('{id}/exports', 'storeExport')->whereUuid('id');

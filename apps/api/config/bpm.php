@@ -131,6 +131,13 @@ return [
 
     // Multiempresa (roadmap docs/multi-tenancy/ROADMAP_MULTI_TENANT.md). Valores crus: o parse estrito e as guardas de boot
     // ficam em App\Tenancy. Desligada por padrão; ligar é recusado enquanto a fundação de dados (Fase 2) não existir.
+    // Ingress automático dos endereços de tenant (vhost do Apache + certificado), feito pelo agente do host (deploy/host/ingress)
+    'ingress' => [
+        'auto' => filter_var(env('BPM_INGRESS_AUTO', false), FILTER_VALIDATE_BOOLEAN),
+        'dir' => env('BPM_INGRESS_DIR', '/var/ingress'),
+        'check_address' => env('BPM_INGRESS_CHECK_ADDRESS'),
+    ],
+
     'tenancy' => [
         'enabled' => env('BPM_MULTI_TENANT_ENABLED', 'false'),
         'strategy' => env('BPM_TENANCY_STRATEGY', 'shared'),
