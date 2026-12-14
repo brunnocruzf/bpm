@@ -58,7 +58,7 @@ final class TenancyBoot
             }
 
             return [
-                Tenant::query()->where('status', '!=', Tenant::STATUS_ARCHIVED)->count(),
+                Tenant::query()->whereNotIn('status', [Tenant::STATUS_ARCHIVED, Tenant::STATUS_PROVISIONING])->count(),
                 Tenant::query()->where('slug', $config->legacyKey)->exists(),
             ];
         } catch (Throwable) {

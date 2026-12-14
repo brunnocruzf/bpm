@@ -2484,6 +2484,43 @@ paths:
   /admin/engine-commands/{id}/retry:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Reenvio com reconciliação prévia", responses: { '200': { description: OK } } }
+  /platform/tenants:
+    get: { summary: "Console da plataforma: tenants com domínios, usuários e estado, e meta {multiTenantEnabled, baseDomain, reservedSlugs} (só a conta SuperAdmin: platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    post:
+      summary: "Cria um tenant em provisionamento e, opcionalmente, o primeiro endereço (aguardando, principal). 422: slug inválido, reservado ou repetido; endereço inválido ou em uso (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, slug], properties: { name: { type: string, minLength: 2, maxLength: 200 }, slug: { type: string, maxLength: 63, pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' }, hostname: { type: string, maxLength: 253, nullable: true } } } } } }
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Um tenant com domínios e usuários (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
+    patch:
+      summary: "Renomeia o tenant (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 2, maxLength: 200 } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/status:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Muda o estado: provisioning→active|archived, active→suspended, suspended→active|archived. 409: tenant_invalid_transition, tenant_legacy_protected (o tenant original da instância não suspende nem arquiva), tenant_needs_active_domain. Arquivar libera os endereços (quarentena de 30 dias). (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [active, suspended, archived] } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/domains:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Cadastra um endereço (aguardando). Com BPM_TENANT_BASE_DOMAIN, só um nível sob ele; rótulos reservados e IP são recusados; 409 domain_in_quarantine para endereço liberado há menos de 30 dias de outro tenant (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [hostname], properties: { hostname: { type: string, maxLength: 253 } } } } } }
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/domains/{domainId}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: "activate (aguardando/suspenso→ativo; 422 dns_not_resolving se o nome não resolve, salvo force=true), suspend (ativo→suspenso) ou make_primary (só ativo) (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [activate, suspend, make_primary] }, force: { type: boolean } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/domains/{domainId}/release:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Libera o endereço (a linha não é apagada; quarentena de 30 dias). 409 domain_last_active: um tenant ativo não perde o último endereço ativo (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/domains/{domainId}/dns:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Verifica o DNS do endereço: {hostname, records[], resolves}. Só consulta DNS; não altera nada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
   /admin/groups:
     get: { summary: "Grupos/raias: activeMembers, entraRefs, roleMappings, archived {at,by} e usos {kind em_uso/historico/livre, total, summary, inProgress, items[]} com whereLabel pronto (mudanças só settings.manage)", responses: { '200': { description: OK } } }
     post:

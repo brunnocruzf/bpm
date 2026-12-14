@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Admin\GroupMembershipController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationCatalogController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationLogController;
 use App\Http\Controllers\Api\V1\Admin\NotificationController;
+use App\Http\Controllers\Api\V1\Admin\PlatformTenantController;
 use App\Http\Controllers\Api\V1\Admin\RoleMembershipController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
@@ -319,6 +320,19 @@ Route::prefix('v1')->group(function () {
         });
         Route::get('admin/engine-commands', [AdminController::class, 'commands']);
         Route::post('admin/engine-commands/{id}/retry', [AdminController::class, 'retryCommand'])->whereUuid('id');
+        // Console da plataforma (só SuperAdmin): tenants e domínios pela interface
+        Route::prefix('platform/tenants')->controller(PlatformTenantController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store');
+            Route::get('{id}', 'show')->whereUuid('id');
+            Route::patch('{id}', 'update')->whereUuid('id');
+            Route::post('{id}/status', 'status')->whereUuid('id');
+            Route::post('{id}/domains', 'storeDomain')->whereUuid('id');
+            Route::patch('{id}/domains/{domainId}', 'updateDomain')->whereUuid(['id', 'domainId']);
+            Route::post('{id}/domains/{domainId}/release', 'releaseDomain')->whereUuid(['id', 'domainId']);
+            Route::get('{id}/domains/{domainId}/dns', 'dns')->whereUuid(['id', 'domainId']);
+        });
+
         Route::get('admin/groups', [AdminController::class, 'groups']);
         Route::post('admin/groups', [AdminController::class, 'storeGroup']);
         Route::patch('admin/groups/{key}', [AdminController::class, 'updateGroup']);
