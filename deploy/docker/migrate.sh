@@ -14,5 +14,5 @@ PROJECT=""
 if [ "${1:-}" = "-p" ]; then PROJECT="-p $2"; shift 2; fi
 # shellcheck disable=SC2086
 exec docker compose $PROJECT --env-file "$ENV_FILE" run --rm --no-deps \
-  -e DB_USERNAME=bpm_app -e DB_PASSWORD="$BPM_APP_DB_PASSWORD" \
+  -e DB_USERNAME=bpm_app -e BPM_TENANCY_MIGRATING=1 -e DB_PASSWORD="$BPM_APP_DB_PASSWORD" \
   api php artisan migrate --force "$@"
