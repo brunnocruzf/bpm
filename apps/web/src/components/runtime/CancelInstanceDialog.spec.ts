@@ -54,10 +54,10 @@ describe('cancelar solicitação (N01)', () => {
     expect(w.emitted('update:visible')!.at(-1)).toEqual([false])
   })
 
-  it('com integração de escrita já feita, exige confirmar que nada é desfeito no AX', async () => {
+  it('com integração de escrita já feita, exige confirmar que nada é desfeito na API', async () => {
     vi.mocked(api).mockResolvedValue({ instance: {}, cancellation: {}, message: 'ok' } as never)
     const w = await render(instance({ cancel: { allowed: true, blockedReason: null, completedIntegrations: AX } }))
-    expect(w.text()).toContain('Esta solicitação já gravou dados no AX.')
+    expect(w.text()).toContain('Esta solicitação já gravou dados na API.')
     expect(w.text()).toContain('A etapa "AX: diário, marcação OCDev e bloqueio" foi executada.')
     await w.find('textarea').setValue('O item foi devolvido ao fornecedor.')
     expect(sendBtn(w).attributes('disabled')).toBeDefined()
@@ -73,7 +73,7 @@ describe('cancelar solicitação (N01)', () => {
     await w.find('textarea').setValue('O item foi devolvido ao fornecedor.')
     await sendBtn(w).trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('Esta solicitação já gravou dados no AX.')
+    expect(w.text()).toContain('Esta solicitação já gravou dados na API.')
     expect(sendBtn(w).attributes('disabled')).toBeDefined()
     expect(notify.error).not.toHaveBeenCalled()
     expect(w.emitted('done')).toBeUndefined()

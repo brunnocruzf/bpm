@@ -226,7 +226,7 @@ function userFieldLabel(key: string) {
           <template v-else-if="stage.type === 'user_task'">Tarefa humana pede responsável e formulário.</template>
           <template v-else-if="stage.type === 'exclusive_gateway'">Decisão escolhe UM caminho conforme dados de etapas anteriores; não tem formulário.</template>
           <template v-else-if="stage.type === 'parallel_gateway'">Divide em trilhas simultâneas ou sincroniza trilhas (várias entradas).</template>
-          <template v-else-if="stage.type === 'service_task'">Executada automaticamente pelo worker de integrações (AX).</template>
+          <template v-else-if="stage.type === 'service_task'">Executada automaticamente pelo worker de integrações (API).</template>
           <template v-else-if="stage.type === 'timer'">Aguarda um prazo ou uma data informada em formulário.</template>
           <template v-else-if="stage.type === 'start'">Ponto de partida. A primeira tarefa humana após o início é o formulário de abertura (botão "Iniciar").</template>
           <template v-else>Encerra o caminho com um resultado de negócio.</template>

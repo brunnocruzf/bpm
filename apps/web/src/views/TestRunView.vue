@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Execução de um teste de rascunho, em tela cheia (/flows/:flowKey/tests/:id): abrir a solicitação de teste, concluir a
- * etapa atual como o próprio testador, linha do tempo e resumo. E-mail interceptado, AX simulado e "avançar o tempo"
+ * etapa atual como o próprio testador, linha do tempo e resumo. E-mail interceptado, API simulada e "avançar o tempo"
  * entram com as fases B e C da API.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
@@ -35,7 +35,7 @@ const startRenderer = ref<InstanceType<typeof FormRenderer>>()
 const version = ref<Version | null>(null)
 const xml = ref<string | null>(null)
 const elementOf = (key: string) => version.value?.stages?.find((s) => s.key === key)?.elementId
-// etapa atual = tarefa aberta, integração AX parada ou espera de prazo (as duas últimas não são tarefas)
+// etapa atual = tarefa aberta, integração API parada ou espera de prazo (as duas últimas não são tarefas)
 const activeKeys = computed(() => [
   ...(test.value?.currentTasks ?? []).map((t) => t.stageKey),
   ...(test.value?.pendingIntegrations ?? []).map((j) => j.stageKey),
@@ -52,7 +52,7 @@ const STATE: Record<DraftTestState, { label: string; tone: string }> = {
   ready: { label: 'Pronto para abrir', tone: 'green' },
   processing: { label: 'Processando…', tone: 'neutral' },
   running: { label: 'Em andamento', tone: 'amber' },
-  paused_ax: { label: 'Aguardando resposta do AX (simulado)', tone: 'violet' },
+  paused_ax: { label: 'Aguardando resposta da API (simulado)', tone: 'violet' },
   waiting_timer: { label: 'Esperando o tempo', tone: 'violet' },
   completed: { label: 'Concluído', tone: 'green' },
   stopped: { label: 'Encerrado', tone: 'neutral' },
@@ -144,7 +144,7 @@ async function openEmail(ref_: string | null) {
 const emailOpen = ref(false)
 const who = (r: { name: string | null; address: string | null; recipient: string }) => [r.name, r.address ? `<${r.address}>` : null].filter(Boolean).join(' ') || r.recipient
 
-// ---------- integração AX simulada e espera de prazo (fase C) ----------
+// ---------- integração API simulada e espera de prazo (fase C) ----------
 /** resposta simulada em edição, por job: os valores padrão da operação até a pessoa mudar */
 const answers = reactive<Record<string, Record<string, unknown>>>({})
 const failure = reactive<Record<string, { type: string; message: string }>>({})
@@ -257,10 +257,10 @@ onBeforeUnmount(() => {
       <div v-if="!test.currentTasks.length" class="tm-panel tm-empty">Nenhuma etapa aberta agora.</div>
     </template>
 
-    <!-- integração AX simulada: o que seria enviado e a resposta que o testador escolhe -->
+    <!-- integração API simulada: o que seria enviado e a resposta que o testador escolhe -->
     <template v-else-if="test.status === 'paused_ax'">
-      <section v-for="j in test.pendingIntegrations ?? []" :key="j.jobId" class="tm-panel run-card" :aria-label="`Integração AX: ${j.stageName}`">
-        <div class="tm-panel-head"><div><div class="tm-panel-title"><i class="pi pi-cog" aria-hidden="true" /> {{ j.stageName }} · integração AX (simulada)</div><div class="tm-panel-caption">Operação: {{ j.operation.label }} ({{ j.operation.axOperation }}). Nada foi enviado ao AX.</div></div></div>
+      <section v-for="j in test.pendingIntegrations ?? []" :key="j.jobId" class="tm-panel run-card" :aria-label="`Integração API: ${j.stageName}`">
+        <div class="tm-panel-head"><div><div class="tm-panel-title"><i class="pi pi-cog" aria-hidden="true" /> {{ j.stageName }} · integração API (simulada)</div><div class="tm-panel-caption">Operação: {{ j.operation.label }} ({{ j.operation.axOperation }}). Nada foi enviado à API.</div></div></div>
         <div v-if="j.lastFailure" class="tm-note err" role="alert" style="margin:12px 14px 0"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span><b>Falha simulada ({{ j.lastFailure.type }}):</b> {{ j.lastFailure.message }} Como na vida real: o BPM tenta de novo e, esgotadas as tentativas, a solicitação fica parada nesta etapa até a operação ser reprocessada. Não existe um caminho de erro no fluxo.</span></div>
         <div class="run-body ax-grid">
           <div>

@@ -35,7 +35,7 @@ function askDeactivate(p: FormPackage) {
     : 'Nenhum formulário usa esses componentes hoje; só ninguém conseguirá adicioná-los até o pacote ser ativado de novo.'
   confirm.require({
     header: `Desativar o pacote ${p.title}?`,
-    message: `Os componentes de ${p.title} saem da paleta do editor. ${used}${p.key === 'ax2012' ? ' Integrações do AX já configuradas não são alteradas.' : ''}`,
+    message: `Os componentes de ${p.title} saem da paleta do editor. ${used}${p.key === 'ax2012' ? ' Integrações da API já configuradas não são alteradas.' : ''}`,
     acceptLabel: 'Desativar pacote',
     rejectLabel: 'Voltar',
     acceptClass: 'p-button-danger',

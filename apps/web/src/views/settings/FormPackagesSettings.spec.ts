@@ -64,7 +64,7 @@ describe('Configurações → Pacotes de formulário (M05)', () => {
     const opts = confirmRequire.mock.calls[0][0]
     expect(opts.header).toBe('Desativar o pacote AX 2012?')
     expect(opts.message).toContain('14 formulários de 3 fluxos')
-    expect(opts.message).toContain('Integrações do AX já configuradas não são alteradas.')
+    expect(opts.message).toContain('Integrações da API já configuradas não são alteradas.')
 
     await opts.accept()
     await flushPromises()

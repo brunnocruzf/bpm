@@ -112,7 +112,7 @@ describe('execução do teste de rascunho', () => {
   it('AX pausado: mostra o que seria enviado e continua com a resposta simulada editável', async () => {
     const w = await render(t({ status: 'paused_ax', pendingIntegrations: [ax], failureTypes }))
     expect(w.text()).toContain('Código do item')
-    expect(w.text()).toContain('Nada foi enviado ao AX')
+    expect(w.text()).toContain('Nada foi enviado à API')
     await w.find('input[type="text"]').setValue('Outra descrição')
     vi.mocked(api).mockClear()
     await w.findAll('button').find((b) => b.text().includes('Continuar com esta resposta'))!.trigger('click')

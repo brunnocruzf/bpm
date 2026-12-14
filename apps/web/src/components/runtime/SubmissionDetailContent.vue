@@ -19,7 +19,7 @@ const schema = computed(() => props.entry.form ? withoutRequired(props.entry.for
   <div v-if="entry.metadata?.lookups && Object.keys(entry.metadata.lookups).length" class="tm-note">
     <i class="pi pi-database" />
     <span>
-      <strong>Consultas ao AX registradas:</strong>
+      <strong>Consultas à API registradas:</strong>
       <template v-for="(lookup, key) in entry.metadata.lookups" :key="key"> {{ key }} = "{{ lookup.value }}" ({{ lookup.transport }}, {{ fmtDateTime(lookup.at) }});</template>
     </span>
   </div>

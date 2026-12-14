@@ -92,9 +92,9 @@ onBeforeUnmount(() => window.clearTimeout(poll))
 /** Grupos do diretório fictício (transporte mock, somente dev/homologação). */
 function useMockGroups() {
   form.groups = [
-    { id: '6f1e0c1a-0000-4000-8000-0000000000c1', name: 'TMSA-BPM-CQ (fictício)' },
-    { id: '6f1e0c1a-0000-4000-8000-0000000000c2', name: 'TMSA-BPM-GEF (fictício)' },
-    { id: '6f1e0c1a-0000-4000-8000-0000000000c3', name: 'TMSA-BPM-Administradores (fictício)' },
+    { id: '6f1e0c1a-0000-4000-8000-0000000000c1', name: 'Btech-BPM-CQ (fictício)' },
+    { id: '6f1e0c1a-0000-4000-8000-0000000000c2', name: 'Btech-BPM-GEF (fictício)' },
+    { id: '6f1e0c1a-0000-4000-8000-0000000000c3', name: 'Btech-BPM-Administradores (fictício)' },
   ]
 }
 
