@@ -84,7 +84,7 @@ const alerts = computed(() => {
   }
   if (execFailures.value) out.push({ tone: 'warn', text: `${execFailures.value} chamada(s) com falha nas últimas 24 h.`, tab: 'executions' })
   if ((health.value?.executions24h?.unknown ?? 0) > 0) out.push({ tone: 'err', text: 'Há escrita(s) com resultado incerto aguardando reconciliação.', tab: 'executions' })
-  if (mockOps.value.length) out.push({ tone: 'info', text: `${mockOps.value.length} operação(ões) do BPM ainda em MOCK (dados simulados): ${mockOps.value.map((m) => m.operation).join(', ')}.`, tab: 'bindings' })
+  if (mockOps.value.length) out.push({ tone: 'info', text: `${mockOps.value.length} operação(ões) do BPM sem mapeamento ativo: ${mockOps.value.map((m) => m.operation).join(', ')}.`, tab: 'bindings' })
   if (inactiveCustom.value.length) out.push({ tone: 'warn', text: `${inactiveCustom.value.length} mapeamento(s) personalizado(s) inativo(s) — formulários e etapas que os usam vão falhar: ${inactiveCustom.value.map((m) => m.label ?? m.operation).join(', ')}.`, tab: 'bindings' })
   return out
 })
@@ -122,10 +122,10 @@ onMounted(load)
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Como integrar (passo a passo)</div></div>
           <ol class="howto">
-            <li><strong>Conexão</strong> — URL base, ambiente e usuário de serviço (senha no cofre). Para o AX: <code>https://apidax.tmsa.ind.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
+            <li><strong>Conexão</strong> — URL base, ambiente e usuário de serviço (senha no cofre). Exemplo: <code>https://api.btech.net.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
             <li><strong>Importar do Swagger</strong> — prévia das operações por grupo; escolha o que importar (entram desabilitadas).</li>
-            <li><strong>Parâmetros de saída</strong> — o Swagger do AX não descreve as respostas: cole um exemplo ou teste em homologação para definir os campos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
-            <li><strong>Usar no BPM</strong> — publique consultas para os formulários ou mapeie as operações do PO 159 (consultas e transferência/bloqueio). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
+            <li><strong>Parâmetros de saída</strong> — o Swagger da API não descreve as respostas: cole um exemplo ou teste em homologação para definir os campos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
+            <li><strong>Usar no BPM</strong> — publique consultas para os formulários ou mapeie as operações do BPM (consultas e transferência/bloqueio). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
             <li><strong>Habilitar e acompanhar</strong> — habilite endpoint e conexão; acompanhe em Execuções (com explicação de cada erro).</li>
           </ol>
         </section>
@@ -145,9 +145,9 @@ onMounted(load)
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Operações do BPM → transporte efetivo</div></div>
           <table class="tm-table" style="min-width:0">
-            <tbody><tr v-for="a in health.ax" :key="a.operation"><td><code>{{ a.operation }}</code><div v-if="a.label" class="tm-hint">{{ a.label }}</div></td><td><span class="tm-pill" :class="a.transport === 'MOCK' ? 'amber' : a.transport.startsWith('REST') ? 'green' : a.transport === 'INATIVO' ? 'red' : 'blue'">{{ a.transport }}</span></td></tr></tbody>
+            <tbody><tr v-for="a in health.ax" :key="a.operation"><td><code>{{ a.operation }}</code><div v-if="a.label" class="tm-hint">{{ a.label }}</div></td><td><span class="tm-pill" :class="a.transport === 'MOCK' ? 'amber' : a.transport.startsWith('REST') ? 'green' : a.transport === 'INATIVO' ? 'red' : 'blue'">{{ a.transport === 'MOCK' ? 'Sem mapeamento' : a.transport }}</span></td></tr></tbody>
           </table>
-          <div class="tm-hint" style="padding:0 14px 12px">MOCK = dados simulados. Ao ativar um mapeamento, a operação passa a chamar o endpoint real. Escritas nunca usam SQL.</div>
+          <div class="tm-hint" style="padding:0 14px 12px">Ao ativar um mapeamento, a operação passa a chamar o endpoint real. Escritas nunca usam SQL.</div>
         </section>
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Chamadas recentes</div><button v-if="canOps" class="tm-link-btn" @click="tab = 'executions'">todas</button></div>

@@ -52,9 +52,9 @@ export interface Preview {
 }
 
 /**
- * Operação do BPM ligável a um endpoint. Fixas (PO 159): consultas 'lookup' e a escrita 'write' do AX, com transporte
- * configurado (MOCK) sem vínculo. Personalizadas (custom, "map:<chave>"): 'lookup' (consulta nos formulários) ou
- * 'task' (etapa automática do fluxo); sem vínculo ativo ficam inativas (não há dados simulados).
+ * Operação do BPM ligável a um endpoint. Fixas: consultas 'lookup' e a escrita 'write' da API, com transporte
+ * configurado sem vínculo. Personalizadas (custom, "map:<chave>"): 'lookup' (consulta nos formulários) ou
+ * 'task' (etapa automática do fluxo); sem vínculo ativo ficam inativas.
  */
 export interface BindingOp {
   operation: string; label: string; kind: 'lookup' | 'write' | 'task'; inputs: Record<string, string>; outputs: Record<string, string>; configuredTransport: string | null
@@ -97,7 +97,7 @@ export const AUTH_LABEL: Record<string, string> = {
 /** Explicação curta de cada método (o que o servidor envia). */
 export const AUTH_HELP: Record<string, string> = {
   none: 'Nenhum cabeçalho de autenticação (APIs públicas internas).',
-  bearer_token: 'Token fixo enviado como “Authorization: Bearer <token>”. É o caso da API do AX (apidax). Pode colar com ou sem o “Bearer ”.',
+  bearer_token: 'Token fixo enviado como “Authorization: Bearer <token>”. Pode colar com ou sem o “Bearer ”.',
   basic: 'Envia “Authorization: Basic <usuário:senha em base64>”.',
   api_key_header: 'Envia a chave em um cabeçalho próprio (ex.: X-API-Key), com prefixo opcional.',
   login: 'O servidor faz login (POST com usuário e senha no corpo), guarda o token em cache criptografado e envia “Authorization: Bearer <token>”.',
