@@ -126,14 +126,14 @@ const addAllDisabled = computed(() => atLimit.value || !props.sources.some((s) =
     <p class="fm-lead">Depois de consultar, o BPM copia cada dado abaixo para o campo escolhido. Quem preenche o formulário não precisa digitar de novo.</p>
 
     <div class="fm-box">
-      <div v-if="count" class="fm-cols" aria-hidden="true"><span>Dado da consulta</span><span /><span>Preencher o campo</span><span /></div>
+      <div v-if="count" class="fm-cols" aria-hidden="true"><span>Dado da API</span><span /><span>Preencher o campo</span><span /></div>
       <p v-else class="fm-empty">Nenhum dado será copiado. Adicione um dado para preencher outro campo quando a consulta encontrar o resultado.</p>
 
       <div ref="rowsEl">
         <div v-for="(row, i) in rows" :key="i" class="fm-wrap">
           <div class="fm-row">
             <select
-              class="fm-in" :class="{ err: problemOf(i, 'from') }" data-part="from" :value="row.from" :aria-label="`Dado da consulta, linha ${i + 1}`"
+              class="fm-in" :class="{ err: problemOf(i, 'from') }" data-part="from" :value="row.from" :aria-label="`Dado da API, linha ${i + 1}`"
               :aria-invalid="problemOf(i, 'from') ? 'true' : undefined" :aria-describedby="describedBy(i, 'from')" @change="onFrom(i, ($event.target as HTMLSelectElement).value)"
             >
               <option v-if="!dadoOf(row)" value="" disabled>Escolha o dado</option>

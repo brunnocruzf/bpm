@@ -45,7 +45,7 @@ Abra a configuração do componente (ícone de engrenagem ao passar o mouse sobr
 
    Se uma consulta recém-criada não aparecer, **recarregue a página** do editor.
 3. **Preencher campos com o resultado** — clique em **Adicionar** para cada informação a trazer:
-   - **Dado do AX** — a informação devolvida pela consulta, mostrada como "Rótulo (chave)". A lista mostra
+   - **Dado da API** — a informação devolvida pela consulta, mostrada como "Rótulo (chave)". A lista mostra
      informações de todas as consultas: escolha as da fonte selecionada;
    - **Chave do campo destino** — a chave do campo do formulário que vai receber o valor (a que você
      anotou no passo 1).

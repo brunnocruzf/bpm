@@ -331,7 +331,7 @@ const outErr = (i: number) => {
         <template v-else-if="step === 3">
           <h2>Quais informações voltam para o BPM?</h2>
           <p class="tm-hint" style="margin-top:0">
-            <template v-if="form.kind === 'lookup'">Marque o que poderá preencher o formulário. A chave e o rótulo aparecem em <em>Dado do AX</em> no componente <em>Consulta API</em>.</template>
+            <template v-if="form.kind === 'lookup'">Marque o que poderá preencher o formulário. A chave e o rótulo aparecem em <em>Dado da API</em> no componente <em>Consulta API</em>.</template>
             <template v-else>Marque o que será gravado nos dados do processo. Para exibir numa etapa seguinte, crie no formulário um campo somente leitura com a mesma chave.</template>
           </p>
           <p v-if="!detail" class="tm-empty">Escolha o endpoint na etapa Endpoint.</p>
