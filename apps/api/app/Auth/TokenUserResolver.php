@@ -27,7 +27,7 @@ use Throwable;
  *  - "dev:<username>"  → visitante/demonstração (somente usuários fictícios; nunca em produção);
  *  - "bpmsa_..."       → sessão SuperAdmin emitida pelo Laravel (SuperAdminAuth);
  *  - "bpml_..."        → sessão de conta local (LocalUserAuth);
- *  - "bpmg_..."        → sessão do login Google Workspace, emitida na troca do ID token (GoogleUserAuth; ADR-0033);
+ *  - "bpmg_..."        → sessão do login Google Workspace, emitida na troca do ID token (GoogleUserAuth; ADR-0042);
  *  - demais            → access token do Entra ID (JWKS), só quando BPM_IDENTITY_PROVIDER=entra.
  */
 class TokenUserResolver
@@ -150,7 +150,7 @@ class TokenUserResolver
 
     private function fromEntraToken(string $token): User
     {
-        // Um provedor corporativo por instância (ADR-0033): com Google (ou nenhum), o access token do Entra não vale.
+        // Um provedor corporativo por instância (ADR-0042): com Google (ou nenhum), o access token do Entra não vale.
         if (AuthMethods::identityProvider() !== AuthMethods::ENTRA) {
             throw new \RuntimeException('Entra ID não é o provedor de identidade desta instância.');
         }

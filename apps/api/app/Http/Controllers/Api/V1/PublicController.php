@@ -80,7 +80,7 @@ class PublicController extends Controller
 
         return response()->json([
             'driver' => config('bpm.auth.driver'),
-            // provedor corporativo único desta instância (ADR-0033): o SPA desenha um botão corporativo só
+            // provedor corporativo único desta instância (ADR-0042): o SPA desenha um botão corporativo só
             'provider' => $provider,
             'source' => $entra ? $config->source() : null,
             'entra' => $entra ? $config->spaConfig() : null,

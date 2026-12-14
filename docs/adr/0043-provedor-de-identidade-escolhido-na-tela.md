@@ -1,14 +1,14 @@
-# ADR-0039 — Provedor de identidade escolhido em Configurações → Autenticação
+# ADR-0043 — Provedor de identidade escolhido em Configurações → Autenticação
 
-- **Status:** aceito. **Atualiza a ADR-0033**: o provedor deixa de ser decisão só do `.env` e passa a ser escolha da
+- **Status:** aceito. **Atualiza a ADR-0042**: o provedor deixa de ser decisão só do `.env` e passa a ser escolha da
   organização, feita na tela. O `.env` vira o padrão enquanto nada foi escolhido.
-- **Relaciona:** ADR-0004, ADR-0013 (login Entra: validar antes de ativar), ADR-0015, ADR-0019, ADR-0033, ADR-0032
+- **Relaciona:** ADR-0004, ADR-0013 (login Entra: validar antes de ativar), ADR-0015, ADR-0019, ADR-0042, ADR-0032
   (multiempresa: as configurações são por organização)
 - **Guia operacional:** `docs/acesso/google-workspace.md`
 
 ## Contexto
 
-A ADR-0033 fixou um provedor corporativo por instância, escolhido por `BPM_IDENTITY_PROVIDER` no `.env`. Com a
+A ADR-0042 fixou um provedor corporativo por instância, escolhido por `BPM_IDENTITY_PROVIDER` no `.env`. Com a
 multiempresa, cada organização precisa escolher o próprio provedor sem editar arquivo de servidor nem reiniciar a
 plataforma, e as telas "Entra ID — login" e "Entra ID — usuários e grupos" já nasciam com o nome de um provedor.
 
@@ -31,7 +31,7 @@ plataforma, e as telas "Entra ID — login" e "Entra ID — usuários e grupos" 
 5. **O provedor em uso não pode ter a configuração editada ou desativada** (`provider_in_use`): editar derruba a
    ativação e deixaria o login em uso sem configuração. Escolhe-se outro provedor, edita-se, valida-se e volta.
 6. **As telas dos dois provedores ficam sempre abertas** (`settings.manage`): é nelas que se prepara um provedor antes
-   de escolhê-lo. Isto **substitui** o item 2 da ADR-0033 (404 nas Configurações do Entra). Continua fechado no servidor,
+   de escolhê-lo. Isto **substitui** o item 2 da ADR-0042 (404 nas Configurações do Entra). Continua fechado no servidor,
    com 404, só o que é operação do provedor inativo: importação do Entra (`/admin/entra/*`, importação de grupo) e o
    agendador da importação.
 7. **A interface não nasce com o nome de um provedor.** "Autenticação — login da aplicação" e "Autenticação — usuários e
@@ -43,7 +43,7 @@ plataforma, e as telas "Entra ID — login" e "Entra ID — usuários e grupos" 
 - `AuthMethods::identityProvider()` lê a escolha gravada (cache de 30 s por tenant, invalidado ao salvar) e cai no
   ambiente se o banco estiver indisponível. A checagem de boot (Google sem domínios) olha só o ambiente.
 - `google.auth` ativado vale no lugar de `BPM_GOOGLE_*`; sem ativação valem as variáveis do ambiente.
-- A importação de usuários e grupos do Google é a ADR-0040: na tela de "usuários e grupos" cada provedor mostra a
+- A importação de usuários e grupos do Google é a ADR-0044: na tela de "usuários e grupos" cada provedor mostra a
   própria importação (Entra pelo Graph, Google pelo Admin SDK).
 
 ## Alternativas descartadas

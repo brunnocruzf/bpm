@@ -7,7 +7,7 @@ import { configuringProvider } from '@/composables/authProvider'
 import AuthDirectorySettings from './AuthDirectorySettings.vue'
 import AuthLoginSettings from './AuthLoginSettings.vue'
 
-/** Configurações → Autenticação (ADR-0039): a página não nasce com o nome de um provedor; a pessoa escolhe. */
+/** Configurações → Autenticação (ADR-0043): a página não nasce com o nome de um provedor; a pessoa escolhe. */
 vi.mock('@/auth', () => ({ auth: { getToken: async () => 'dev:admin', testLogin: vi.fn() } }))
 vi.mock('@/auth/google', () => ({ renderGoogleButton: vi.fn().mockResolvedValue(undefined), disableGoogleAutoSelect: vi.fn() }))
 // os formulários de cada provedor têm testes próprios; aqui só interessa qual deles a página mostra

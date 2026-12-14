@@ -1,12 +1,12 @@
-# ADR-0040 — Importação de usuários e grupos do Google Workspace
+# ADR-0044 — Importação de usuários e grupos do Google Workspace
 
 - **Status:** aceito
-- **Relaciona:** ADR-0013 (importação Entra: delta, trava, mapeamento), ADR-0033 e ADR-0039 (provedor único escolhido na tela)
+- **Relaciona:** ADR-0013 (importação Entra: delta, trava, mapeamento), ADR-0042 e ADR-0043 (provedor único escolhido na tela)
 - **Guia operacional:** `docs/acesso/google-workspace.md`
 
 ## Contexto
 
-O login Google (ADR-0033) não traz papéis nem grupos: quem não tem conta no BPM é recusado. Sem importação, o administrador
+O login Google (ADR-0042) não traz papéis nem grupos: quem não tem conta no BPM é recusado. Sem importação, o administrador
 cadastra pessoa por pessoa. O Google Workspace oferece o Admin SDK Directory API, mas **sem delta** (nem filtro por data de
 alteração): o único incremental são canais de *push*, que exigem um endereço HTTPS público e que o BPM, na rede interna,
 não tem.

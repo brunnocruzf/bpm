@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Tela de acesso (protótipo .github/copilot/references/login). Em /login só há o login corporativo do provedor da
- * organização (Microsoft Entra ID ou Google Workspace, escolhido em Configurações → Autenticação; ADR-0039) e a conta
+ * organização (Microsoft Entra ID ou Google Workspace, escolhido em Configurações → Autenticação; ADR-0043) e a conta
  * local. Sem provedor configurado a tela não mostra o nome de nenhum: explica e deixa a conta local. O visitante (ambiente de demonstração, usuários fictícios) fica em /demo e o SuperAdmin (usuário e
  * senha, emergência) em /superadmin: endereços próprios, sem link nesta tela (ADR-0022). Quais métodos funcionam é
  * decisão do servidor (/public/auth-config); cores, logo e links vêm da identidade visual configurada.
@@ -69,7 +69,7 @@ async function enterEntra() {
   }
 }
 
-// ---------------------------------------------------------------- Google Workspace (provedor corporativo único; ADR-0033)
+// ---------------------------------------------------------------- Google Workspace (provedor corporativo único; ADR-0042)
 const googleHost = ref<HTMLElement>()
 const googleError = ref('')
 

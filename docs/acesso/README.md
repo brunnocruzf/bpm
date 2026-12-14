@@ -6,7 +6,7 @@ ADR-0017 (contas locais) e ADR-0022 (demonstração isolada e endereços própri
 | Forma | Endereço | Para quem | Aparece na tela de login? | Guia |
 |---|---|---|---|---|
 | **Microsoft Entra ID** | `/login` → **Entrar com Microsoft** | Colaboradores com conta corporativa | Sim | ADR-0004/0013 e runbook |
-| **Google Workspace** (alternativa ao Entra: uma instância tem um provedor só, `BPM_IDENTITY_PROVIDER`) | `/login` → **Entrar com Google** | Colaboradores com conta do Workspace já cadastrada | Sim (no lugar do botão Microsoft) | [google-workspace.md](google-workspace.md) e ADR-0033 |
+| **Google Workspace** (alternativa ao Entra: uma instância tem um provedor só, `BPM_IDENTITY_PROVIDER`) | `/login` → **Entrar com Google** | Colaboradores com conta do Workspace já cadastrada | Sim (no lugar do botão Microsoft) | [google-workspace.md](google-workspace.md) e ADR-0042 |
 | **Usuário local** | `/login` → **Entrar com usuário local** (`/login/local`) | Contas criadas por um administrador (sem conta Microsoft) | Sim | ADR-0017 |
 | **Visitante** (demonstração) | `/demo` | Apresentações, treinamento e testes, só com dados fictícios | **Não** | [ambiente-demonstracao.md](ambiente-demonstracao.md) |
 | **SuperAdmin** (emergência) | `/superadmin` | TI, quando o login corporativo não funciona | **Não** | [superadmin.md](superadmin.md) |
@@ -19,7 +19,7 @@ Os endereços antigos continuam funcionando: `/login/visitante` leva a `/demo` e
   requisição (o SuperAdmin depende do IP de quem acessa). A tela só reflete; quem aceita ou recusa cada token é a API.
 - **A tela de login nunca mostra visitante nem SuperAdmin**, mesmo quando estão habilitados. Esses acessos são feitos
   digitando o endereço.
-- **Um provedor corporativo por instância** (ADR-0033): `BPM_IDENTITY_PROVIDER=entra|google|none` (padrão `entra`). Entra e
+- **Um provedor corporativo por instância** (ADR-0042): `BPM_IDENTITY_PROVIDER=entra|google|none` (padrão `entra`). Entra e
   Google nunca ficam ligados juntos; o provedor inativo é fechado no servidor (token recusado, rotas de Configurações
   em 404). Conta local e SuperAdmin independem dele.
 - **Cada método só autentica contas da sua origem** (`users.auth_source = entra | google | local | demo | superadmin`). Falha no

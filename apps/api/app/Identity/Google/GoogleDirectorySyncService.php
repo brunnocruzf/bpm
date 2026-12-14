@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0040).
+ * Importação de usuários e grupos do Google Workspace (Admin SDK Directory API, somente leitura; ADR-0044).
  *
  * O Google NÃO tem delta: toda rodada é uma enumeração completa. Por isso:
  *  - a rodada só começa a gravar depois de ler TUDO (usuários, grupos e membros); falha na leitura = nada é gravado;

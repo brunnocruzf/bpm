@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-/** Login Google Workspace (ADR-0033): provedor único por instância, ID token trocado por sessão opaca do BPM. */
+/** Login Google Workspace (ADR-0042): provedor único por instância, ID token trocado por sessão opaca do BPM. */
 class GoogleLoginTest extends TestCase
 {
     use RefreshDatabase;
@@ -233,7 +233,7 @@ class GoogleLoginTest extends TestCase
         $token = AuthSession::firstOrFail();
         $response = $this->login($this->idToken(['email' => 'adm@'.self::DOMAIN, 'sub' => 's-adm']))->assertOk();
         $cookie = $this->sessionToken($response);
-        // as telas de Configurações → Autenticação dos dois provedores seguem abertas (ADR-0039): é delas que se volta ao Entra
+        // as telas de Configurações → Autenticação dos dois provedores seguem abertas (ADR-0043): é delas que se volta ao Entra
         foreach (['entra/auth', 'entra/directory-sync', 'google/auth', 'identity/provider'] as $path) {
             $this->app['auth']->forgetGuards();
             $this->withHeader('Authorization', 'Bearer '.$cookie)->getJson('/api/v1/admin/settings/'.$path)->assertOk();

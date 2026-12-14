@@ -70,7 +70,7 @@ x-api-env: &api-env
   BPM_AZURITE_BLOB_ENDPOINT: ${BPM_AZURITE_BLOB_ENDPOINT:-}
   BPM_ENTRA_TENANT_ID: ${BPM_ENTRA_TENANT_ID:-}
   BPM_ENTRA_AUDIENCE: ${BPM_ENTRA_AUDIENCE:-}
-  # Provedor de identidade corporativa ÚNICO da instância (ADR-0033): entra (padrão) | google | none
+  # Provedor de identidade corporativa ÚNICO da instância (ADR-0042): entra (padrão) | google | none
   BPM_IDENTITY_PROVIDER: ${BPM_IDENTITY_PROVIDER:-entra}
   BPM_GOOGLE_CLIENT_ID: ${BPM_GOOGLE_CLIENT_ID:-}
   BPM_GOOGLE_ALLOWED_DOMAINS: ${BPM_GOOGLE_ALLOWED_DOMAINS:-}

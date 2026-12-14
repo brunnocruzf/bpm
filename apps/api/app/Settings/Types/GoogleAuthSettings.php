@@ -9,7 +9,7 @@ use App\Settings\SettingType;
 use App\Support\ApiProblem;
 
 /**
- * Login Google Workspace (ADR-0039). Somente parâmetros NÃO secretos: o client ID do Google Identity Services e os
+ * Login Google Workspace (ADR-0043). Somente parâmetros NÃO secretos: o client ID do Google Identity Services e os
  * domínios do Workspace aceitos. Não há client secret (o botão devolve um ID token por callback). Só vale depois de
  * validada (descoberta OIDC + teste de login real) e ativada, como o login Entra.
  */

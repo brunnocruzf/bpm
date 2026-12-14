@@ -7,7 +7,7 @@ import { reactive } from 'vue'
  * SuperAdmin têm endereço próprio, fora da tela (ADR-0022).
  *  - entra:      MSAL Browser (Authorization Code + PKCE). Access token do scope da API; nunca o ID token.
  *                Nenhum client secret no frontend.
- *  - google:     Google Workspace (ADR-0033): o ID token do Google Identity Services é trocado UMA vez por uma sessão
+ *  - google:     Google Workspace (ADR-0042): o ID token do Google Identity Services é trocado UMA vez por uma sessão
  *                opaca do BPM em cookie HttpOnly (como a conta local); o SPA nunca guarda nem reenvia o ID token.
  *                Entra e Google nunca coexistem: quem decide é o servidor (provider em /public/auth-config).
  *  - demo:       visitante com usuários fictícios ("Bearer dev:<username>") em /demo. Só existe em builds de
@@ -18,7 +18,7 @@ import { reactive } from 'vue'
  */
 export type AuthMethod = 'entra' | 'google' | 'demo' | 'superadmin' | 'local'
 
-/** Provedor corporativo ÚNICO da instância (BPM_IDENTITY_PROVIDER; ADR-0033). */
+/** Provedor corporativo ÚNICO da instância (BPM_IDENTITY_PROVIDER; ADR-0042). */
 export type IdentityProvider = 'entra' | 'google' | 'none'
 
 export interface AuthMethods { entra: boolean; google: boolean; demo: boolean; demoUrl: string | null; superadmin: boolean; local: boolean }

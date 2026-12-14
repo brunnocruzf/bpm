@@ -11,7 +11,7 @@ use App\Settings\SettingType;
 use App\Support\ApiProblem;
 
 /**
- * Provedor de identidade corporativa DESTA organização (ADR-0039): entra | google | none. É a escolha feita em
+ * Provedor de identidade corporativa DESTA organização (ADR-0043): entra | google | none. É a escolha feita em
  * Configurações → Autenticação; sem escolha gravada vale BPM_IDENTITY_PROVIDER do ambiente (padrão entra). A gravação
  * passa por um endpoint próprio, que só aceita o provedor depois de validado e ativado (nunca por este normalize).
  */

@@ -1,6 +1,6 @@
 # Login com Google Workspace
 
-Guia para ligar o login do Google Workspace. Decisão e motivos: ADR-0033 e ADR-0039. Cada organização tem **um** provedor
+Guia para ligar o login do Google Workspace. Decisão e motivos: ADR-0042 e ADR-0043. Cada organização tem **um** provedor
 corporativo por vez (Entra **ou** Google), escolhido **na tela** em **Configurações → Autenticação — login da
 aplicação**; conta local e SuperAdmin continuam disponíveis em paralelo.
 
@@ -83,7 +83,7 @@ Recusas ficam em **Auditoria → Identidade e acesso** (`auth.login_failed`, com
 
 Com o Google em uso: o access token do Entra é recusado, `/public/auth-config` não traz parâmetros do MSAL, a importação
 do Entra (`/admin/entra/*` e o agendador) não roda e responde 404. **As telas de Configurações dos dois provedores
-continuam abertas**: é nelas que se prepara o provedor novo e se volta ao anterior (ADR-0039). Para voltar ao Entra,
+continuam abertas**: é nelas que se prepara o provedor novo e se volta ao anterior (ADR-0043). Para voltar ao Entra,
 escolha-o na tela (ou, sem escolha gravada, `BPM_IDENTITY_PROVIDER=entra`). **Trocar de provedor numa base já em uso**
 exige reconciliação revisada por um administrador; não há casamento automático por e-mail.
 
@@ -97,7 +97,7 @@ exige reconciliação revisada por um administrador; não há casamento automát
 
 ## 7. Importar usuários e grupos (Admin SDK)
 
-Opcional, e recomendado: em vez de cadastrar pessoa por pessoa, o BPM lê o diretório do Google. Decisão: ADR-0040. Tela:
+Opcional, e recomendado: em vez de cadastrar pessoa por pessoa, o BPM lê o diretório do Google. Decisão: ADR-0044. Tela:
 **Configurações → Autenticação — usuários e grupos** (marque Google Workspace).
 
 **No Google Cloud e no Admin Console (uma vez):**
@@ -134,4 +134,4 @@ Opcional, e recomendado: em vez de cadastrar pessoa por pessoa, o BPM lê o dire
 ## 8. Ainda não existe
 
 Foto de perfil do Google, alerta de expiração da chave da conta de serviço e a renomeação das colunas `entra_*` estão no
-roadmap (ADR-0033 e ADR-0040, "Fora desta entrega").
+roadmap (ADR-0042 e ADR-0044, "Fora desta entrega").

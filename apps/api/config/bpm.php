@@ -21,7 +21,7 @@ return [
     'auth' => [
         'driver' => env('BPM_AUTH_DRIVER', 'entra'),
 
-        // Provedor de identidade corporativa DESTA instância (ADR-0033): entra | google | none. Um só por instância;
+        // Provedor de identidade corporativa DESTA instância (ADR-0042): entra | google | none. Um só por instância;
         // valor desconhecido falha fechado (nenhum provedor corporativo). Conta local e SuperAdmin independem dele.
         'identity_provider' => env('BPM_IDENTITY_PROVIDER', 'entra'),
 
