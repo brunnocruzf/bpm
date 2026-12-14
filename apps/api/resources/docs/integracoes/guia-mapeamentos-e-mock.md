@@ -57,7 +57,7 @@ canto superior direito.
 
 | Operação | Tipo | Onde é usada |
 |---|---|---|
-| **Consulta nos formulários: TPR → Cliente** | consulta | Componente *Consulta AX* com a fonte "TPR → Cliente". |
+| **Consulta nos formulários: TPR → Cliente** | consulta | Componente *Consulta API* com a fonte "TPR → Cliente". |
 | **Consulta nos formulários: Código do item → Material** | consulta | Fonte "Código do item → Material". |
 | **Consulta nos formulários: Ordem de compra** | consulta | Fonte "Ordem de compra". |
 | **Consulta nos formulários: Código do fornecedor → Contato** | consulta | Fonte "Código do fornecedor → Contato". |
@@ -120,7 +120,7 @@ navegar e **Salvar** para gravar.
 
 1. Escolha **o que o mapeamento faz**:
    - **Consulta no formulário** — o usuário digita um valor, clica em **Consultar** e o formulário é
-     preenchido. A consulta aparece no componente *Consulta AX* do editor de formulários;
+     preenchido. A consulta aparece no componente *Consulta API* do editor de formulários;
    - **Etapa automática do fluxo** — o processo envia dados ao sistema externo e guarda o resultado. A
      etapa aparece na etapa do tipo *Integração* do editor de fluxos.
 2. **Nome** — como o mapeamento vai aparecer para quem monta formulários e fluxos (ex.: "Cliente por
@@ -185,7 +185,7 @@ Escolha quais informações da resposta voltam para o BPM.
 
 O que acontece com essas informações:
 
-- **Consulta no formulário:** elas aparecem em *Dado do AX*, no componente *Consulta AX*, para preencher
+- **Consulta no formulário:** elas aparecem em *Dado do AX*, no componente *Consulta API*, para preencher
   campos do formulário.
 - **Etapa automática:** elas são gravadas nos dados do processo com a chave escolhida. Para mostrá-las
   numa etapa seguinte, crie no formulário dessa etapa um campo **somente leitura com a mesma chave**.
@@ -225,7 +225,7 @@ O mapeamento aparece em **Mapeamentos personalizados**:
 
 ### Onde o novo mapeamento aparece
 
-**Consulta no formulário** — no editor de formulários, componente **Consulta AX**, lista **Fonte da
+**Consulta no formulário** — no editor de formulários, componente **Consulta API**, lista **Fonte da
 consulta** (o nome aparece com o sistema entre parênteses). Configure como no guia
 [Usar consultas nos formulários](guia-consumir-formulario.md).
 

@@ -1,5 +1,5 @@
 /**
- * Componente `tmsafillmap` do formulário de edição da Consulta AX: troca a tabela "Dado do AX / Chave do campo
+ * Componente `tmsafillmap` do formulário de edição da Consulta API: troca a tabela "Dado do AX / Chave do campo
  * destino" por FillMapPanel.vue. O valor dele é o próprio `fillMap` do componente editado (key "fillMap"),
  * então o Salvar do Form.io grava o que o painel monta, no mesmo formato de antes.
  */
@@ -12,7 +12,7 @@ import type { FillRow, SourceField } from './fillmap'
 
 export interface LookupSourceMeta { key: string; label: string; system?: string; fields: SourceField[] }
 
-/** Campo da aba Exibição da Consulta AX (entra em editForm do axlookup no lugar do datagrid de antes). */
+/** Campo da aba Exibição da Consulta API (entra em editForm do axlookup no lugar do datagrid de antes). */
 export const FILLMAP_FIELD = { type: 'tmsafillmap', key: 'fillMap', input: true, weight: 2, label: 'Preencher campos com o resultado', tableView: false }
 
 export function registerFillMapField(getSources: () => LookupSourceMeta[]) {

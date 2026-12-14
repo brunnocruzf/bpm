@@ -225,7 +225,7 @@ function registerAxLookup(meta: Meta | null) {
     }
 
     // `extend` chega como listas de abas (o builder passa as sobreposições numa lista só); elas precisam
-    // ser juntadas às abas daqui, e não aninhadas, para as opções ocultas valerem também na Consulta AX
+    // ser juntadas às abas daqui, e não aninhadas, para as opções ocultas valerem também na Consulta API
     static editForm(...extend: any[][]) {
       return TextField.editForm(mergeEditTabs([
         {

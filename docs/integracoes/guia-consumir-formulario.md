@@ -1,6 +1,6 @@
 # Usar consultas nos formulários
 
-Com o componente **Consulta AX**, o usuário digita um valor (um código, um CNPJ, uma ordem de compra),
+Com o componente **Consulta API**, o usuário digita um valor (um código, um CNPJ, uma ordem de compra),
 clica em **Consultar** e o formulário se preenche sozinho com os dados do sistema externo.
 
 Antes, a consulta precisa estar disponível. Há três formas:
@@ -12,7 +12,7 @@ Antes, a consulta precisa estar disponível. Há três formas:
 - um serviço publicado diretamente como consulta ([Criar uma integração](guia-criar-integracao.md),
   etapa *Segurança e uso*).
 
-> O componente se chama "Consulta AX", mas serve para **qualquer** sistema cadastrado nas integrações,
+> O componente se chama "Consulta API", mas serve para **qualquer** sistema cadastrado nas integrações,
 > não só para o AX.
 
 ## Passo 1 — Prepare os campos que serão preenchidos
@@ -22,17 +22,17 @@ Primeiro crie, no formulário, os campos que vão **receber** o resultado (por e
 
 Anote a **chave** de cada um (aba *API* da configuração do campo). Você vai precisar dela no passo 3.
 
-## Passo 2 — Adicione o componente Consulta AX
+## Passo 2 — Adicione o componente Consulta API
 
-No editor do formulário, o componente fica no grupo **TMSA**. Arraste **Consulta AX** para o formulário.
+No editor do formulário, o componente fica no grupo **TMSA**. Arraste **Consulta API** para o formulário.
 
-![Editor de formulário com o grupo TMSA e o componente Consulta AX](imagens/17-editor-formulario-consulta.png)
+![Editor de formulário com o grupo TMSA e o componente Consulta API](imagens/17-editor-formulario-consulta.png)
 
 ## Passo 3 — Configure a consulta
 
 Abra a configuração do componente (ícone de engrenagem ao passar o mouse sobre ele).
 
-![Configuração do componente Consulta AX](imagens/18-consulta-ax-config.png)
+![Configuração do componente Consulta API](imagens/18-consulta-ax-config.png)
 
 1. **Rótulo** — o texto que o usuário vê acima do campo (ex.: "TPR").
 2. **Fonte da consulta** — escolha o que consultar. Aparecem:

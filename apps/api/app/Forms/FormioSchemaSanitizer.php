@@ -387,7 +387,7 @@ class FormioSchemaSanitizer
             case 'axlookup':
                 $source = (string) ($c['lookupSource'] ?? '');
                 if (! array_key_exists($source, $this->lookupSources())) {
-                    $this->errors[$ref][] = "Selecione a fonte de consulta AX de \"$label\".";
+                    $this->errors[$ref][] = "Selecione a fonte de consulta API de \"$label\".";
                 }
                 $c['fillMap'] = $this->sanitizeFillMap((array) ($c['fillMap'] ?? []), $source, $ref);
                 break;
@@ -663,7 +663,7 @@ class FormioSchemaSanitizer
                 continue;
             }
             if (! array_key_exists($from, $fields) || ! preg_match(FormioSchema::KEY_PATTERN, $to)) {
-                $this->errors[$ref][] = "Mapeamento de consulta AX inválido ($from → $to).";
+                $this->errors[$ref][] = "Mapeamento de consulta API inválido ($from → $to).";
 
                 continue;
             }

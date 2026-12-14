@@ -9,7 +9,7 @@
 
 | O que você quer fazer | Situação |
 |---|---|
-| Digitar um código e preencher o formulário com dados do sistema externo | ✅ Já funciona (componente **Consulta AX**). |
+| Digitar um código e preencher o formulário com dados do sistema externo | ✅ Já funciona (componente **Consulta API**). |
 | Aceitar "não encontrado" como resposta válida (ex.: fornecedor que ainda não existe no AX) | ❌ Hoje "não encontrado" sempre impede o envio. |
 | Escolher o campo de destino numa lista, em vez de digitar a chave | ⚠ Hoje a chave é digitada. |
 | Lista de opções vinda do sistema externo (grupo de fornecedor, condição de pagamento, moeda…) | ❌ Não existe. |

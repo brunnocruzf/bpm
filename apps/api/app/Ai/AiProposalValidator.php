@@ -1437,7 +1437,7 @@ final class AiProposalValidator
             throw new AiProposalRejected('invalid', 'Pacote de formulário inválido.');
         }
         if ($package === FormPackages::AX2012) {
-            throw new AiProposalRejected('invalid', 'O pacote AX 2012 não tem bloco pronto para inserir: crie o campo de consulta com add_lookup_field usando uma fonte ativa e autorizada.');
+            throw new AiProposalRejected('invalid', 'O pacote Integração não tem bloco pronto para inserir: crie o campo de consulta com add_lookup_field usando uma fonte ativa e autorizada.');
         }
         $defs = FormPackages::definitions();
         if (! isset($this->formPackages[$package])) {
@@ -1484,7 +1484,7 @@ final class AiProposalValidator
     }
 
     /**
-     * Campo de consulta externa (B16): fonte ativa e autorizada, com o pacote AX 2012 ativo — inclusive
+     * Campo de consulta externa (B16): fonte ativa e autorizada, com o pacote Integração ativo — inclusive
      * para a consulta interna de colaborador. O preenchimento liga campos da fonte (nunca os `serverOnly`)
      * a campos de destino que já existem ou foram criados antes na proposta.
      *
@@ -1518,7 +1518,7 @@ final class AiProposalValidator
         }
         $required = (bool) ($field['required'] ?? false);
         if (! isset($this->formPackages[FormPackages::AX2012])) {
-            throw new AiProposalRejected('invalid', 'A consulta externa precisa do pacote AX 2012 ativo: ative-o em Configurações e tente de novo.');
+            throw new AiProposalRejected('invalid', 'A consulta externa precisa do pacote Integração ativo: ative-o em Configurações e tente de novo.');
         }
         $source = $op['source'] ?? null;
         if (! is_string($source) || $source === '' || ! isset($this->lookupSources[$source])) {

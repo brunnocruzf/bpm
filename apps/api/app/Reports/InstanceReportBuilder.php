@@ -201,7 +201,7 @@ class InstanceReportBuilder
             $value = $payload[$key] ?? null;
             $text = $this->format($c, $value, $attachments, $canSensitive);
             if (($c['type'] ?? '') === 'axlookup' && isset($metadata['lookups'][$key]['at'])) {
-                $text .= ' (consulta AX '.$metadata['lookups'][$key]['transport'].' em '.$this->dt(Carbon::parse($metadata['lookups'][$key]['at'])).')';
+                $text .= ' (consulta API '.$metadata['lookups'][$key]['transport'].' em '.$this->dt(Carbon::parse($metadata['lookups'][$key]['at'])).')';
             }
             $rows[] = [$label, $text];
         }

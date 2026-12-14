@@ -40,7 +40,7 @@ Tudo é configurado em **Administração → Integrações e entregas**.
    consulta, libere-o para os formulários.
 4. **Ligue o endpoint e a conexão.** Serviços que gravam no sistema externo ainda precisam de uma
    liberação com número de aprovação.
-5. **Use no BPM**: no formulário (componente **Consulta AX**) ou numa etapa automática do fluxo. Para
+5. **Use no BPM**: no formulário (componente **Consulta API**) ou numa etapa automática do fluxo. Para
    uma integração que ainda não existe no BPM, crie um **Novo mapeamento** na aba *Mapeamentos* (veja
    [Mapeamentos e modo simulado](guia-mapeamentos-e-mock.md#criar-um-novo-mapeamento)).
 6. **Acompanhe** cada chamada na aba *Execuções*.

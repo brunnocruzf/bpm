@@ -91,7 +91,7 @@ class FormPackagesTest extends TestCase
         $this->assertSame(['forms' => 1, 'flows' => 1], $by['ax2012']['usage']);
         $this->assertSame(['forms' => 1, 'flows' => 1], $by['action-plan']['usage']);
         $this->assertTrue($by['ax2012']['active']);
-        $this->assertSame('AX 2012', $by['ax2012']['title']);
+        $this->assertSame('Integração', $by['ax2012']['title']);
 
         $this->as('admin')->putJson('/api/v1/admin/settings/form-packages', ['active' => ['action-plan']])->assertOk()
             ->assertJsonPath('value.packages.0.active', false)->assertJsonPath('value.packages.1.active', true);
