@@ -32,7 +32,7 @@ const STATE: Record<DraftTestState, { label: string; tone: string }> = {
   ready: { label: 'Pronto para abrir', tone: 'green' },
   processing: { label: 'Processando…', tone: 'neutral' },
   running: { label: 'Em andamento', tone: 'amber' },
-  paused_ax: { label: 'Aguardando o AX (simulado)', tone: 'violet' },
+  paused_ax: { label: 'Aguardando a API (simulado)', tone: 'violet' },
   waiting_timer: { label: 'Esperando o tempo', tone: 'violet' },
   completed: { label: 'Concluído', tone: 'green' },
   stopped: { label: 'Encerrado', tone: 'neutral' },

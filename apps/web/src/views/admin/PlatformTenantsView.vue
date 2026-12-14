@@ -544,7 +544,7 @@ const hasActiveDomain = (t: Tenant) => t.domains.some((d) => d.status === 'activ
             <small v-if="panelErrors.allowedHosts" class="tm-err" role="alert">{{ panelErrors.allowedHosts[0] }}</small>
           </div>
           <div class="tm-field">
-            <label for="int-area">Legal entity do AX (DataAreaId)</label>
+            <label for="int-area">Legal entity da API (DataAreaId)</label>
             <input id="int-area" v-model="intArea" maxlength="4" autocomplete="off" :disabled="busy">
             <small v-if="panelErrors.axDataAreaId" class="tm-err" role="alert">{{ panelErrors.axDataAreaId[0] }}</small>
           </div>

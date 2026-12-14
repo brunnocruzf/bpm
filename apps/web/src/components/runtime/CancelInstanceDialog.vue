@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Cancelar a solicitação (N01, protótipo onda-1 telas 02 e 03): motivo obrigatório de 10 a 500 caracteres e, quando
- * a solicitação já gravou dados em sistema externo (AX), confirmação explícita de que nada é desfeito lá.
+ * a solicitação já gravou dados em sistema externo (API), confirmação explícita de que nada é desfeito lá.
  */
 import { computed, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
@@ -92,10 +92,10 @@ async function submit() {
     <div v-if="needsConfirm" class="tm-note warn cancel-ax" role="alert">
       <i class="pi pi-exclamation-triangle" aria-hidden="true" />
       <div>
-        <b>Esta solicitação já gravou dados no AX.</b>
+        <b>Esta solicitação já gravou dados na API.</b>
         {{ integrations.length === 1 ? `A etapa "${integrations[0]!.stageName}" foi executada.` : `As etapas ${quote(integrations.map((i) => i.stageName))} foram executadas.` }}
-        O cancelamento não desfaz nada no AX; quem precisar deve estornar lá.
-        <label class="cancel-check"><input v-model="understood" type="checkbox" /> <b>Entendi que o que foi gravado no AX continua lá.</b></label>
+        O cancelamento não desfaz nada na API; quem precisar deve estornar lá.
+        <label class="cancel-check"><input v-model="understood" type="checkbox" /> <b>Entendi que o que foi gravado na API continua lá.</b></label>
       </div>
     </div>
     <template #footer>

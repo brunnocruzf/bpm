@@ -334,7 +334,7 @@ export interface Meta {
   groups: { key: string; name: string; description: string | null }[]
   categories: string[]
   autoSources: Option[]
-  /** system: onde a consulta é feita ("AX", sistema do catálogo ou "cadastro de usuários") — usado nas mensagens */
+  /** system: onde a consulta é feita ("API", sistema do catálogo ou "cadastro de usuários") — usado nas mensagens */
   lookupSources: { key: string; label: string; system?: string; fields: (Option & { serverOnly?: boolean })[] }[]
   /** active = false: mapeamento personalizado inativo (a etapa falha até ativar em Integrações → Mapeamentos) */
   serviceOperations: { key: string; label: string; inputs: string[]; outputs: string[]; active: boolean }[]
@@ -531,13 +531,13 @@ export interface DraftTestCoverage {
   emails: number
 }
 
-/** Etapa de integração (AX) parada à espera da resposta simulada do testador. */
+/** Etapa de integração (API) parada à espera da resposta simulada do testador. */
 export interface DraftTestIntegration {
   jobId: string
   stageKey: string
   stageName: string
   operation: { key: string; label: string; axOperation: string }
-  /** o que seria enviado ao AX, já resolvido */
+  /** o que seria enviado à API, já resolvido */
   input: { key: string; label: string; value: unknown }[]
   /** campos de saída da operação, com valores padrão para a resposta simulada */
   outputs: { key: string; label: string; type: string; default: unknown }[]

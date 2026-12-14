@@ -22,7 +22,7 @@ const TYPE_HINT: Record<string, string> = {
   stage_aging: 'Tempo por etapa (média, mediana, P90) e envelhecimento das pendências.',
   pending: 'Pendências por grupo e responsável, com atrasos.',
   sla: 'Etapas com prazo: concluídas no prazo, com atraso e abertas vencidas.',
-  integration_errors: 'Falhas e reprocessamentos do engine e das integrações (AX).',
+  integration_errors: 'Falhas e reprocessamentos do engine e das integrações (API).',
   notifications: 'Notificações por estado; falhas, reagendamentos e descartes.',
 }
 const label = (key: string) => catalog.value?.operational.find((o) => o.key === key)?.label ?? (key === 'instance' ? 'Relatório da solicitação' : key)

@@ -1,5 +1,5 @@
 /**
- * Componente `tmsafillmap` do formulário de edição da Consulta API: troca a tabela "Dado do AX / Chave do campo
+ * Componente `tmsafillmap` do formulário de edição da Consulta API: troca a tabela "Dado da API / Chave do campo
  * destino" por FillMapPanel.vue. O valor dele é o próprio `fillMap` do componente editado (key "fillMap"),
  * então o Salvar do Form.io grava o que o painel monta, no mesmo formato de antes.
  */

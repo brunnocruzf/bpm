@@ -1,9 +1,9 @@
 /**
  * Integração Form.io (client-side, sem Form.io API Server).
  *  - Builder e Renderer embutidos em componentes Vue;
- *  - schemas e submissões persistidos pela API TMSA;
+ *  - schemas e submissões persistidos pela API Btech;
  *  - upload via provider de storage "tmsa" (API /attachments, URL assinada para download);
- *  - componente customizado "axlookup" (consulta AX sob demanda; o servidor reconsulta ao salvar);
+ *  - componente customizado "axlookup" (consulta API sob demanda; o servidor reconsulta ao salvar);
  *  - painéis de JavaScript livre ocultos no builder (o servidor também remove essas propriedades);
  *  - interface em pt-BR (formio-pt.ts) e editor de código Ace empacotado, sem CDN.
  */
@@ -179,10 +179,10 @@ export function setupFormio(meta: Meta | null) {
   // o "#" transforma esse sufixo em fragmento, que não vai ao servidor, e o fetch pega o JSON empacotado.
   ;(Formio as any).cdn.setOverrideUrl('moment-timezone', { cdn: `${timezonesUrl}#` })
 
-  // Provider de storage TMSA
+  // Provider de storage Btech
   const TmsaStorage: any = function () {
     return {
-      title: 'TMSA',
+      title: 'Btech',
       name: 'tmsa',
       async uploadFile(file: File) {
         const fd = new FormData()
@@ -201,7 +201,7 @@ export function setupFormio(meta: Meta | null) {
       },
     }
   }
-  TmsaStorage.title = 'TMSA'
+  TmsaStorage.title = 'Btech'
   ;(Providers as any).addProvider('storage', 'tmsa', TmsaStorage)
 
   registerAxLookup(meta)

@@ -5,7 +5,7 @@
 <template>
   <div class="test-banner" role="status">
     <span class="mark" aria-hidden="true"><i class="pi pi-bolt" /></span>
-    <span><b>MODO TESTE.</b> Nada é publicado · e-mails só para você · integrações AX simuladas · consultas de leitura são reais.</span>
+    <span><b>MODO TESTE.</b> Nada é publicado · e-mails só para você · integrações API simuladas · consultas de leitura são reais.</span>
   </div>
 </template>
 
