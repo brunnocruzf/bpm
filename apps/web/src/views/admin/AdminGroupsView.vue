@@ -183,12 +183,14 @@ async function importEntraMembers() {
   if (!group || !entraSelectedIds.value.length) return
   importingEntra.value = true
   try {
-    await api(`/admin/groups/${group.key}/members/import-entra`, { method: 'POST', body: { entraUserIds: entraSelectedIds.value } })
-    const imported = entraSelectedIds.value.length
-    notify.success(`${imported} usuário(s) importado(s) do Entra ID.`)
+    const result = await api<{ requested: number; imported: number; skipped: { entraUserId: string; reason: string }[] }>(`/admin/groups/${group.key}/members/import-entra`, { method: 'POST', body: { entraUserIds: entraSelectedIds.value } })
+    const skippedCount = result.skipped?.length ?? 0
+    notify.success(skippedCount > 0
+      ? `${result.imported} usuário(s) importado(s) do Entra ID. ${skippedCount} pulado(s) (sem conta BPM elegível ou inativo).`
+      : `${result.imported} usuário(s) importado(s) do Entra ID.`)
     entraSelectedIds.value = []; entraMembers.value = []
     await openMembers(group); await loadGroups()
-    entraImportedCount.value = imported
+    entraImportedCount.value = result.imported
   } catch (e) { notify.error(e) } finally { importingEntra.value = false }
 }
 async function removeMember(member: any) {
