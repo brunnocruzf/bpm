@@ -303,7 +303,7 @@ final class TenantAdmin
         }
         $domains = array_values(array_unique(array_filter(array_map(fn ($d) => strtolower(trim((string) $d)), (array) ($data['emailDomains'] ?? [])))));
 
-        return app(TenantContext::class)->runAs($tenant, function () use ($tenant, $tid, $host, $clientId, $domains, $data) {
+        $presented = app(TenantContext::class)->runAs($tenant, function () use ($tenant, $tid, $host, $clientId, $domains, $data) {
             if (TenantIdentityProvider::query()->where('tenant_id', $tenant->id)->where('kind', 'entra')->where('external_tenant_id', $tid)->exists()) {
                 throw ApiProblem::validation(['externalTenantId' => ['Este tenant do Entra já está cadastrado para o cliente.']]);
             }
@@ -313,19 +313,27 @@ final class TenantAdmin
                 'audience' => isset($data['audience']) && trim((string) $data['audience']) !== '' ? trim((string) $data['audience']) : null,
                 'issuer' => "https://{$host}/{$tid}/v2.0", 'email_domains' => $domains, 'status' => 'active',
             ])->save();
-            AuditLogger::record('tenant.idp_added', 'tenant', $tenant->id, ['externalTenantId' => $tid, 'authorityHost' => $host], context: ['object_name' => $tenant->name]);
 
             return $this->presentProvider($provider);
         });
+        // a auditoria é do OPERADOR da plataforma (o ator pertence ao tenant da plataforma): gravada FORA do contexto do cliente, senão a chave
+        // estrangeira composta (tenant_id, actor_id) recusa a linha e a operação vira erro 500
+        AuditLogger::record('tenant.idp_added', 'tenant', $tenant->id, ['externalTenantId' => $tid, 'authorityHost' => $host], context: ['object_name' => $tenant->name]);
+
+        return $presented;
     }
 
     public function removeIdentityProvider(Tenant $tenant, string $providerId): void
     {
-        app(TenantContext::class)->runAs($tenant, function () use ($tenant, $providerId) {
+        $externalTenantId = app(TenantContext::class)->runAs($tenant, function () use ($tenant, $providerId) {
             $provider = TenantIdentityProvider::query()->where('tenant_id', $tenant->id)->findOrFail($providerId);
             $provider->delete();
-            AuditLogger::record('tenant.idp_removed', 'tenant', $tenant->id, ['externalTenantId' => $provider->external_tenant_id], context: ['object_name' => $tenant->name]);
+
+            return $provider->external_tenant_id;
         });
+        // a auditoria é do OPERADOR da plataforma (o ator pertence ao tenant da plataforma): gravada FORA do contexto do cliente, senão a chave
+        // estrangeira composta (tenant_id, actor_id) recusa a linha e a operação vira erro 500
+        AuditLogger::record('tenant.idp_removed', 'tenant', $tenant->id, ['externalTenantId' => $externalTenantId], context: ['object_name' => $tenant->name]);
     }
 
     /** @return array<string, mixed> */
@@ -365,8 +373,10 @@ final class TenantAdmin
         app(TenantContext::class)->runAs($tenant, function () use ($tenant, $hosts, $area) {
             $row = TenantIntegration::query()->where('tenant_id', $tenant->id)->first() ?? new TenantIntegration;
             $row->forceFill(['tenant_id' => $tenant->id, 'allowed_hosts' => $hosts, 'ax_data_area_id' => $area])->save();
-            AuditLogger::record('tenant.integration_changed', 'tenant', $tenant->id, ['allowedHosts' => $hosts, 'axDataAreaId' => $area], context: ['object_name' => $tenant->name]);
         });
+        // a auditoria é do OPERADOR da plataforma (o ator pertence ao tenant da plataforma): gravada FORA do contexto do cliente, senão a chave
+        // estrangeira composta (tenant_id, actor_id) recusa a linha e a operação vira erro 500
+        AuditLogger::record('tenant.integration_changed', 'tenant', $tenant->id, ['allowedHosts' => $hosts, 'axDataAreaId' => $area], context: ['object_name' => $tenant->name]);
 
         return $this->integration($tenant);
     }
@@ -436,11 +446,13 @@ final class TenantAdmin
                 $credential->forceFill(['tenant_id' => $tenant->id, 'user_id' => $user->id, 'password_hash' => PasswordPolicy::hash(bin2hex(random_bytes(48))), 'password_changed_at' => now()])->save();
                 $token = new LocalIdentityToken;
                 $token->forceFill(['tenant_id' => $tenant->id, 'user_id' => $user->id, 'purpose' => 'invitation', 'token_hash' => hash('sha256', $raw), 'expires_at' => $expires])->save();
-                AuditLogger::record('tenant.first_admin_created', 'tenant', $tenant->id, ['username' => $username, 'linkExpiresAt' => $expires->toIso8601String()], context: ['object_name' => $tenant->name]);
 
                 return $user;
             });
         });
+        // a auditoria é do OPERADOR da plataforma (o ator pertence ao tenant da plataforma): gravada FORA do contexto do cliente, senão a chave
+        // estrangeira composta (tenant_id, actor_id) recusa a linha e a operação vira erro 500
+        AuditLogger::record('tenant.first_admin_created', 'tenant', $tenant->id, ['username' => $username, 'linkExpiresAt' => $expires->toIso8601String()], context: ['object_name' => $tenant->name]);
 
         return [
             'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'username' => $user->username],

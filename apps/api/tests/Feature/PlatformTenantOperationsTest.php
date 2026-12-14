@@ -214,4 +214,28 @@ class PlatformTenantOperationsTest extends TestCase
         $this->assertSame($legacyUsers, $count($legacy->id));
         File::deleteDirectory($dir);
     }
+
+    public function test_the_audit_of_an_operation_on_a_client_belongs_to_the_operator_tenant_not_to_the_client(): void
+    {
+        $t = $this->activeTenant();
+        $legacy = Tenant::query()->whereRaw('lower(slug) = ?', [strtolower((string) config('bpm.organization.key'))])->firstOrFail();
+        $legacy->domains()->create(['hostname' => 'plataforma.bpm.test', 'status' => 'active', 'is_primary' => true]);
+        $headers = $this->superadmin();
+        // multiempresa ligada, requisição pelo host da plataforma: o ator (SuperAdmin) é do tenant da plataforma
+        config(['bpm.tenancy.enabled' => 'true', 'bpm.tenancy.base_domain' => 'bpm.test']);
+        $base = "http://plataforma.bpm.test/api/v1/platform/tenants/{$t['id']}";
+        $operator = TenantRls::withoutRls('teste', fn () => DB::table('users')->where('auth_source', 'superadmin')->value('id'));
+
+        $idp = $headers->postJson("$base/identity-providers", ['externalTenantId' => '33333333-3333-3333-3333-333333333333'])->assertCreated()->json('data');
+        $headers->putJson("$base/integration", ['allowedHosts' => [], 'axDataAreaId' => 'ABC'])->assertOk();
+        $headers->postJson("$base/first-admin", ['name' => 'Ana Admin', 'email' => 'ana@cliente.com.br', 'username' => 'ana.admin'])->assertCreated();
+        $headers->deleteJson("$base/identity-providers/{$idp['id']}")->assertNoContent();
+
+        $events = TenantRls::withoutRls('teste', fn () => DB::table('audit_event')->whereIn('action', ['tenant.idp_added', 'tenant.integration_changed', 'tenant.first_admin_created', 'tenant.idp_removed'])->get());
+        $this->assertCount(4, $events);
+        foreach ($events as $event) {
+            $this->assertSame($legacy->id, $event->tenant_id, "{$event->action}: a auditoria do operador não pode nascer no tenant do cliente");
+            $this->assertSame($operator, $event->actor_id);
+        }
+    }
 }
