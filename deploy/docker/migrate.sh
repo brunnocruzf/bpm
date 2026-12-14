@@ -6,7 +6,9 @@
 set -eu
 ENV_FILE="${BPM_ENV_FILE:-./.env}"
 [ -f "$ENV_FILE" ] || { echo "arquivo $ENV_FILE não encontrado" >&2; exit 2; }
-set -a; . "$ENV_FILE"; set +a
+# O .env é lido pelo docker compose, não é um script de shell: um valor com parênteses ou espaços quebraria um `. .env`.
+# Por isso só a senha do dono é extraída (última ocorrência, sem aspas nem CR).
+BPM_APP_DB_PASSWORD=$(grep -E '^BPM_APP_DB_PASSWORD=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
 : "${BPM_APP_DB_PASSWORD:?BPM_APP_DB_PASSWORD ausente em $ENV_FILE}"
 PROJECT=""
 if [ "${1:-}" = "-p" ]; then PROJECT="-p $2"; shift 2; fi
