@@ -111,8 +111,10 @@ class GroupMembershipController extends ApiController
 
     /**
      * Importa sob demanda membros do grupo do Entra como vínculos entra_import (idempotente: reimportar não
-     * duplica; só matched com conta ativa entra/local). Cada vínculo entra no cálculo do acesso efetivo via
-     * manual_groups (decisão administrativa, como o manual) e fica rastreável na tabela com source entra_import.
+     * duplica). Importa todos os elegíveis do lote — quem não tem conta BPM, tem auth_source fora de
+     * local/entra, ou está inativo é pulado (não falha o lote inteiro) e volta em "skipped" com o motivo.
+     * Cada vínculo entra no cálculo do acesso efetivo via manual_groups (decisão administrativa, como o
+     * manual) e fica rastreável na tabela com source entra_import.
      */
     public function importEntra(Request $request, string $key)
     {
@@ -120,16 +122,24 @@ class GroupMembershipController extends ApiController
         $group = BpmGroup::where('key', $key)->first() ?? throw ApiProblem::notFound();
         $this->requireEntraGroup($group);
         $data = $request->validate(['entraUserIds' => ['required', 'array', 'min:1', 'max:100'], 'entraUserIds.*' => ['required', 'uuid', 'distinct']]);
-        $users = User::whereNotNull('entra_oid')->whereIn('entra_oid', $data['entraUserIds'])->get()->keyBy('entra_oid');
+        $byOid = User::whereNotNull('entra_oid')->whereIn('entra_oid', $data['entraUserIds'])->get()->keyBy('entra_oid');
+        $eligible = [];
+        $skipped = [];
         foreach ($data['entraUserIds'] as $oid) {
-            $user = $users[$oid] ?? null;
-            if (! $user || ! in_array($user->auth_source, [User::SOURCE_LOCAL, User::SOURCE_ENTRA], true) || $user->is_active !== true) {
-                throw new ApiProblem(422, 'Dados inválidos', 'Um ou mais usuários do Entra não correspondem a contas BPM ativas (só contas matched podem ser importadas; contas que nunca logaram não são criadas).', 'entra_user_not_matched');
+            $user = $byOid[$oid] ?? null;
+            if (! $user) {
+                $skipped[] = ['entraUserId' => $oid, 'reason' => 'not_matched'];
+            } elseif (! in_array($user->auth_source, [User::SOURCE_LOCAL, User::SOURCE_ENTRA], true)) {
+                $skipped[] = ['entraUserId' => $oid, 'reason' => 'auth_source_not_eligible'];
+            } elseif ($user->is_active !== true) {
+                $skipped[] = ['entraUserId' => $oid, 'reason' => 'inactive'];
+            } else {
+                $eligible[] = $user;
             }
         }
         $imported = 0;
-        DB::transaction(function () use ($users, $group, &$imported) {
-            foreach ($users as $user) {
+        DB::transaction(function () use ($eligible, $group, &$imported) {
+            foreach ($eligible as $user) {
                 // createOrFirst: dois imports simultâneos não estouram a unicidade (group, user, source)
                 $row = BpmGroupMembership::createOrFirst(['group_id' => $group->id, 'user_id' => $user->id, 'source' => self::SOURCE_ENTRA_IMPORT], ['created_by' => $this->user()->id, 'created_by_name' => $this->user()->name, 'created_at' => now()]);
                 if (! $row->wasRecentlyCreated) {
@@ -140,10 +150,10 @@ class GroupMembershipController extends ApiController
                 $user->recomputeEffectiveGroups();
                 $user->save();
             }
-            AuditLogger::record('identity.group_members_imported', 'bpm_group', $group->id, ['groupKey' => $group->key, 'requested' => count($users), 'imported' => $imported], null, $this->user(), context: ['object_name' => $group->name]);
+            AuditLogger::record('identity.group_members_imported', 'bpm_group', $group->id, ['groupKey' => $group->key, 'requested' => count($eligible), 'imported' => $imported], null, $this->user(), context: ['object_name' => $group->name]);
         });
 
-        return response()->json(['requested' => count($users), 'imported' => $imported], 201);
+        return response()->json(['requested' => count($data['entraUserIds']), 'imported' => $imported, 'skipped' => $skipped], 201);
     }
 
     /** Remove o vínculo MANUAL. Vínculos importados do Entra também são removíveis; o restante é bloqueado por exclude(). */
