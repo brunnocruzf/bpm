@@ -8,7 +8,9 @@ import type { AiConversation, AiChange, Version } from '@/api/types'
 import { CHANGE_TAG } from '@/composables/aiAgent'
 import { useSession } from '@/stores/session'
 import { calculateDiagramLayout } from '../diagram/layout'
-import { buildProposalGraph } from './proposalModel'
+import { buildProposalGraph, distinctPending } from './proposalModel'
+import StageProposalDetails from './StageProposalDetails.vue'
+import ProposalItemDetails from './ProposalItemDetails.vue'
 
 const props = defineProps<{ version: Version; conversation: AiConversation; selected: string[]; focusId: string | null }>()
 const emit = defineEmits<{ exit: [] }>()
@@ -25,6 +27,7 @@ const focusItem = computed(() => {
   const i = items.findIndex((it) => it.id === props.focusId)
   return i >= 0 ? { n: i + 1, label: items[i].label } : null
 })
+const focusStage = computed(() => (props.conversation.proposal?.items ?? []).find(it => it.id === props.focusId && ['stage', 'assignee'].includes(it.type)))
 
 /** "Antes e depois" da decisão em foco (board 23). */
 const focusCondition = computed(() => {
@@ -71,7 +74,25 @@ function wrap(text: string, max = 17): string[] {
   return lines.slice(0, 3)
 }
 const path = (pts: number[][]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ')
-const badgeW = (t: string) => t.length * 6.2 + 12
+const integrationText = (label: string) => { const t = `Integração: ${label}`; return t.length > 30 ? `${t.slice(0, 29)}…` : t }
+type Box = { key: string; cx: number; cy: number; y: number; h: number }
+/** B14: com símbolo no pé da etapa (subprocesso, várias pessoas), o nome sobe um pouco para não encostar nele */
+const nameY = (s: Box, i: number, lines: number) => s.cy - (lines - 1) * 7 + i * 14 + 4 - (s.key in graph.value.calls || s.key in graph.value.approvals ? 6 : 0)
+/** linha de texto logo abaixo da etapa (depois do "antes:" da etapa renomeada) */
+const below = (s: Box) => s.y + s.h + 14 + (graph.value.renamed[s.key] ? 14 : 0)
+/** marca de várias instâncias do BPMN, como o editor desenha: três barras em pé (em paralelo) ou deitadas (em sequência) */
+const multiPath = (s: Box, mode: 'parallel' | 'sequential') => mode === 'sequential'
+  ? [17, 12, 7].map((d) => `M${s.cx - 6},${s.y + s.h - d} H${s.cx + 6}`).join(' ')
+  : [-5, 0, 5].map((d) => `M${s.cx + d},${s.y + s.h - 18} V${s.y + s.h - 6}`).join(' ')
+const callText = (c: { flowName: string | null; wait: boolean }) => `Chama: ${c.flowName ?? 'fluxo não escolhido'} · ${c.wait ? 'espera terminar' : 'não espera'}`
+const callLine = (name: string) => { const t = `Chama: ${name}`; return t.length > 30 ? `${t.slice(0, 29)}…` : t }
+/** o que a etapa tem além da marca, para quem não vê o desenho */
+function stageDetail(key: string): string {
+  const call = graph.value.calls[key]
+  if (call) return ` — subprocesso. ${callText(call)}`
+  return graph.value.approvals[key]?.proposed ? ' — aprovação por várias pessoas' : ''
+}
+const badgeW =(t: string) => t.length * 6.2 + 12
 /** a marca do caminho fica no trecho final (perto da seta), longe do texto da condição, que costuma ficar no começo */
 function badgeAt(pts: number[][], label: string): string {
   const [ax, ay] = pts[pts.length - 2]
@@ -88,7 +109,7 @@ const summary = computed(() => {
   for (const s of graph.value.input.stages) {
     const m = graph.value.stageMarks[s.key]
     const was = graph.value.renamed[s.key]
-    if (m) out.push(`Etapa ${CHANGE_TAG[m].label.toLowerCase()}: ${s.name}${was ? ` (antes: ${was})` : ''}`)
+    if (m) out.push(`Etapa ${CHANGE_TAG[m].label.toLowerCase()}: ${s.name}${was ? ` (antes: ${was})` : ''}${stageDetail(s.key)}`)
   }
   for (const f of graph.value.input.flows) {
     const m = graph.value.flowMarks[f.id]
@@ -142,14 +163,35 @@ const summary = computed(() => {
           <circle v-if="s.type === 'start' || s.type === 'end' || s.type === 'timer'" :cx="s.cx" :cy="s.cy" :r="s.w / 2" :fill="COLORS[markOf(s.key)].fill" :stroke="COLORS[markOf(s.key)].stroke" :stroke-width="s.type === 'end' ? 3.5 : 2" />
           <polygon v-else-if="s.type.endsWith('gateway')" :points="`${s.cx},${s.y} ${s.x + s.w},${s.cy} ${s.cx},${s.y + s.h} ${s.x},${s.cy}`" :fill="COLORS[markOf(s.key)].fill" :stroke="COLORS[markOf(s.key)].stroke" stroke-width="2" />
           <rect v-else :x="s.x" :y="s.y" :width="s.w" :height="s.h" rx="8" :fill="COLORS[markOf(s.key)].fill" :stroke="COLORS[markOf(s.key)].stroke" :stroke-width="markOf(s.key) === 'none' ? 1.5 : 3" :stroke-dasharray="markOf(s.key) === 'removed' ? '6 4' : undefined" />
+          <text v-if="s.type === 'service_task' && !(s.key in graph.calls)" :x="s.x + 5" :y="s.y + 15" font-size="14" :fill="COLORS[markOf(s.key)].text" aria-label="Etapa de integração">⚙</text>
+          <!-- B14: símbolo de "chamar fluxo" (caixa com sinal de mais, no pé da etapa) e marca de várias instâncias da aprovação por várias pessoas -->
+          <g v-if="s.key in graph.calls" class="pv-call" aria-label="Etapa de subprocesso" fill="none" :stroke="COLORS[markOf(s.key)].text" stroke-width="1.3">
+            <rect :x="s.cx - 7" :y="s.y + s.h - 18" width="14" height="14" rx="2" fill="#fff" />
+            <path :d="`M${s.cx - 4},${s.y + s.h - 11} H${s.cx + 4} M${s.cx},${s.y + s.h - 15} V${s.y + s.h - 7}`" />
+          </g>
+          <path v-if="s.key in graph.approvals" class="pv-multi" :d="multiPath(s, graph.approvals[s.key].mode)" :aria-label="`Aprovação por várias pessoas, ${graph.approvals[s.key].mode === 'sequential' ? 'em sequência' : 'em paralelo'}`" :stroke="COLORS[markOf(s.key)].text" stroke-width="2" stroke-linecap="round" fill="none" />
+          <g v-if="s.type === 'timer'" aria-label="Etapa de espera" :stroke="COLORS[markOf(s.key)].stroke" fill="none">
+            <circle :cx="s.cx" :cy="s.cy" :r="s.w / 2 - 4" />
+            <path :d="`M${s.cx},${s.cy - 7} V${s.cy} L${s.cx + 5},${s.cy + 3}`" stroke-width="1.5" />
+          </g>
           <g v-if="s.type === 'user_task' || s.type === 'service_task'">
-            <text v-for="(line, i) in wrap(s.name)" :key="i" :x="s.cx" :y="s.cy - (wrap(s.name).length - 1) * 7 + i * 14 + 4" text-anchor="middle" font-size="12" font-weight="600" :fill="COLORS[markOf(s.key)].text" :text-decoration="markOf(s.key) === 'removed' ? 'line-through' : undefined">{{ line }}</text>
+            <text v-for="(line, i) in wrap(s.name)" :key="i" :x="s.cx" :y="nameY(s, i, wrap(s.name).length)" text-anchor="middle" font-size="12" font-weight="600" :fill="COLORS[markOf(s.key)].text" :text-decoration="markOf(s.key) === 'removed' ? 'line-through' : undefined">{{ line }}</text>
             <text v-if="graph.renamed[s.key]" :x="s.cx" :y="s.y + s.h + 14" text-anchor="middle" font-size="11" font-style="italic" fill="#43566a">antes: {{ graph.renamed[s.key].length > 22 ? graph.renamed[s.key].slice(0, 21) + '…' : graph.renamed[s.key] }}</text>
+            <template v-if="s.type === 'service_task' && s.key in graph.integrations">
+              <text v-if="graph.integrations[s.key] === null" class="pv-int-none" :x="s.cx" :y="s.y + s.h + 14 + (graph.renamed[s.key] ? 14 : 0)" text-anchor="middle" font-size="11" font-weight="700" fill="#7a5200">Integração não escolhida</text>
+              <text v-else class="pv-int" :x="s.cx" :y="s.y + s.h + 14 + (graph.renamed[s.key] ? 14 : 0)" text-anchor="middle" font-size="10.5" fill="#43566a"><title>Integração: {{ graph.integrations[s.key] }}</title>{{ integrationText(graph.integrations[s.key] as string) }}</text>
+            </template>
+            <template v-if="graph.calls[s.key]">
+              <text v-if="graph.calls[s.key]!.flowName === null" class="pv-call-none" :x="s.cx" :y="below(s)" text-anchor="middle" font-size="11" font-weight="700" fill="#7a5200">Fluxo não escolhido</text>
+              <text v-else class="pv-call-text" :x="s.cx" :y="below(s)" text-anchor="middle" font-size="10.5" fill="#43566a"><title>{{ callText(graph.calls[s.key]!) }}</title>{{ callLine(graph.calls[s.key]!.flowName as string) }}</text>
+              <text class="pv-call-wait" :x="s.cx" :y="below(s) + 13" text-anchor="middle" font-size="10.5" fill="#43566a">{{ graph.calls[s.key]!.wait ? 'espera terminar' : 'não espera' }}</text>
+            </template>
+            <text v-if="graph.approvals[s.key]?.proposed" class="pv-multi-text" :x="s.cx" :y="below(s)" text-anchor="middle" font-size="10.5" fill="#43566a">Aprovação por várias pessoas</text>
           </g>
           <g v-else-if="s.label">
             <text v-for="(line, i) in s.label.lines" :key="i" :x="s.label.x + s.label.width / 2" :y="s.label.y + 11 + i * 14" text-anchor="middle" font-size="11" font-weight="600" fill="#1d2b3a">{{ line }}</text>
           </g>
-          <g v-if="markOf(s.key) !== 'none'" :transform="`translate(${s.cx - badgeW(CHANGE_TAG[markOf(s.key) as AiChange].label) / 2}, ${s.y - 9})`">
+          <g v-if="markOf(s.key) !== 'none'" :transform="`translate(${s.cx - badgeW(CHANGE_TAG[markOf(s.key) as AiChange].label) / 2}, ${s.type === 'timer' ? s.y - 14 : s.y - 9})`">
             <rect :width="badgeW(CHANGE_TAG[markOf(s.key) as AiChange].label)" height="16" rx="8" :fill="COLORS[markOf(s.key)].fill" :stroke="COLORS[markOf(s.key)].stroke" />
             <text :x="badgeW(CHANGE_TAG[markOf(s.key) as AiChange].label) / 2" y="11.5" text-anchor="middle" font-size="10" font-weight="700" :fill="COLORS[markOf(s.key)].text">{{ CHANGE_TAG[markOf(s.key) as AiChange].label.toUpperCase() }}</text>
           </g>
@@ -157,6 +199,12 @@ const summary = computed(() => {
       </svg>
     </div>
 
+    <div v-if="focusStage" class="pv-stage-detail" aria-live="polite">
+      <b>{{ focusStage.label }}</b>
+      <StageProposalDetails :item="focusStage" />
+      <ProposalItemDetails :item="focusStage" />
+      <p v-if="distinctPending(focusStage).length" class="tm-note warn">Falta decidir: {{ distinctPending(focusStage).join(' ') }}</p>
+    </div>
     <div class="ag-leg" role="group" aria-label="Legenda">
       <b>Legenda</b>
       <span><i class="ag-sw new" aria-hidden="true" /> Nova</span>
@@ -183,13 +231,14 @@ const summary = computed(() => {
 
 <style scoped>
 .pv { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pv-stage-detail { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; }
 .ag-pv { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #c7dbee; background: #eef5fb; border-radius: 10px; color: #27465f; font-size: 12.5px; margin: 12px 12px 0; flex-wrap: wrap; }
 .ag-pv b { color: #1d3a52; }
 .ag-pv .sp { flex: 1; }
 .pv-note { margin: 8px 14px 0; font-size: 12px; }
 .pv-wrap { padding: 6px 10px 0; overflow: auto; max-height: max(320px, calc(100vh - 380px)); }
 .pv-wrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.pv-svg { display: block; max-width: none; font-family: Inter, Arial, sans-serif; }
+.pv-svg { display: block; max-width: 100%; height: auto; font-family: Inter, Arial, sans-serif; }
 .ag-leg { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 14px; font-size: 11.5px; color: #43566a; border-top: 1px solid var(--line); background: #fafcfd; align-items: center; }
 .ag-leg span { display: inline-flex; gap: 6px; align-items: center; }
 .ag-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: #fff; border-top: 1px solid var(--line); }

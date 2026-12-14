@@ -42,7 +42,7 @@ import ExampleSeal from '@/components/tour/ExampleSeal.vue'
 import { editorGesture } from '@/tour/bus'
 import { useTour } from '@/tour/useTour'
 import { useAreaAdmin } from '@/components/area/useAreaAdmin'
-import { agentButtonState } from '@/composables/aiAgent'
+import { agentButtonState, problemAskState, problemPrompt } from '@/composables/aiAgent'
 import { useAgentChat } from '@/composables/useAgentChat'
 
 interface VersionRow { version: number; status: string; hash: string | null; publishedAt: string | null; engineDeployed: boolean; deployState?: Version['deployState']; deployError?: string | null; createdAt: string | null; updatedAt: string | null }
@@ -88,7 +88,8 @@ const jsonFormKey = ref<string | null>(null)
 /** recria o construtor quando o schema muda por fora dele (JSON salvo, modelo copiado) */
 const builderRev = ref(0)
 // abaixo de 760 px o botão "JSON do formulário" fica só com o ícone e ganha a dica
-const narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null
+// ≤900: a faixa de abas fica apertada e o rótulo do Refazer saía cortado (11-mobile) — o par vira só ícones, com as dicas
+const narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)') : null
 const narrow = ref(narrowQuery?.matches ?? false)
 const onNarrow = (e: MediaQueryListEvent) => (narrow.value = e.matches)
 narrowQuery?.addEventListener('change', onNarrow)
@@ -273,19 +274,58 @@ watch([agentBase, () => lock.mode.value, () => version.value?.status], () => {
 watch(agentBase, (now, before) => { if (now !== before) { agentOpen.value = false; agent.stopPolling(); agent.thread.value = []; agent.exitPreview() } })
 // sem a edição (ou com o agente indisponível) a gaveta fecha: só o limite do dia deixa abrir para consulta
 watch(() => agentButton.value.visible && !agentButton.value.disabled, (ok) => { if (!ok && agentOpen.value) closeAgent(false) })
+// F03: vindo do "Criar e montar com o agente" do catálogo, a gaveta já abre (a proposta está sendo preparada)
+const pendingNewFlow = ref(router.currentRoute?.value.query?.agente === 'novo')
+watch(() => agentButton.value.visible && !agentButton.value.disabled, (ok) => {
+  if (ok && pendingNewFlow.value) {
+    pendingNewFlow.value = false
+    agentOpen.value = true
+    const query = { ...router.currentRoute?.value.query }
+    delete query.agente
+    void router.replace?.({ query })
+  }
+}, { immediate: true })
 function closeAgent(refocus = true) {
   agentOpen.value = false
   agent.stopPolling()
   agent.exitPreview()
+  // F05 (board 06): "Apontar uma etapa" pendente não sobrevive ao fecho da gaveta
+  agent.picking.value = false
   if (refocus) void nextTick(() => agentButtonRef.value?.focus())
 }
 function toggleAgent() {
   if (agentOpen.value) closeAgent()
   else agentOpen.value = true
 }
+// F04 (boards 17 e 17b): "Perguntar ao agente" em cada problema da validação. Só abre a gaveta com o pedido escrito; nada é enviado.
+const problemAsk = computed(() => problemAskState(agentButton.value, agent.availability.value))
+function askAgentAbout(p: ValidationProblem) {
+  if (!problemAsk.value.visible || problemAsk.value.disabled) return
+  const stageName = p.stageKey ? version.value?.stages.find((s) => s.key === p.stageKey)?.name ?? null : null
+  agent.prefill.value = { text: problemPrompt(p.message), stageName, severity: p.severity }
+  agentOpen.value = true
+}
 /** a gaveta ocupa o lado direito: a página reserva o espaço enquanto ela está aberta */
 watch(agentOpen, (open) => document.querySelector('.tm-main')?.classList.toggle('agent-open', open))
 onBeforeUnmount(() => document.querySelector('.tm-main')?.classList.remove('agent-open'))
+/** F05 (board 04a): "Perguntar ao agente sobre isto" na etapa selecionada do diagrama; abre a gaveta com o foco e o modo Perguntar */
+function askAgentAboutStage(stageKey: string) {
+  if (!problemAsk.value.visible || problemAsk.value.disabled) return
+  const stage = version.value?.stages.find((s) => s.key === stageKey)
+  if (!stage) return
+  agent.focus.value = { stageKey, stageLabel: stage.name }
+  agent.mode.value = 'explain'
+  agentOpen.value = true
+}
+/** F05 (board 06): a etapa apontada no diagrama vira o foco do próximo pedido */
+function pickAgentStage(stageKey: string) {
+  const stage = version.value?.stages.find((s) => s.key === stageKey)
+  if (!stage) return
+  agent.focus.value = { stageKey, stageLabel: stage.name }
+  agent.picking.value = false
+}
+// "Apontar uma etapa" leva ao diagrama, que mostra a dica de seleção
+watch(() => agent.picking.value, (picking) => { if (picking) void switchTab('diagram') })
 async function refreshAfterAgent() {
   await reloadVersion()
   Object.keys(schemas).forEach((k) => delete schemas[k])
@@ -297,6 +337,15 @@ async function onAgentApplied(c: AiConversation) {
   await refreshAfterAgent()
   const found = c.applied?.validation.problems
   if (found) problems.value = found as unknown as ValidationProblem[]
+  // B08: a descrição e o ícone aplicados ficam no cadastro do fluxo, fora da versão: recarrega o cabeçalho
+  if (c.applied?.itemIds.some((id) => c.proposal?.items.some((i) => i.id === id && i.type === 'flow_info'))) {
+    try {
+      const res = await api<{ flow: CatalogItem }>(`/flows/${flowKey.value}`)
+      flow.value = res.flow
+      settings.description = res.flow.description ?? ''
+      settings.icon = res.flow.icon ?? null
+    } catch { /* o rascunho aplicado continua valendo; o cabeçalho volta na próxima abertura */ }
+  }
 }
 async function onAgentUndone(res: HistoryResult) {
   await applyHistoryResult(res)
@@ -393,11 +442,11 @@ function seeLaterChange() {
 
 // o diagrama é montado na primeira visita e não é mais destruído ao trocar de aba
 const diagramVisited = ref(false)
-watch(tab, (t) => {
-  if (t !== 'diagram') return
-  diagramVisited.value = true
-  // o canvas ficou escondido: recalcula o tamanho ao voltar
-  requestAnimationFrame(() => diagramRef.value?.resized?.())
+watch(tab, (t) => { if (t === 'diagram') diagramVisited.value = true }, { immediate: true })
+// o canvas ficou escondido (outra aba, ou a pré-visualização da proposta do agente por cima): recalcula o tamanho ao voltar.
+// F02: aberta pela pré-visualização, a aba nasce escondida e adia o carregamento; sem este aviso ao sair dela, ficava em branco
+watch(() => tab.value === 'diagram' && !diagramPreview.value, (shown) => {
+  if (shown) requestAnimationFrame(() => diagramRef.value?.resized?.())
 }, { immediate: true })
 // outra versão: o diagrama novo é montado de novo na próxima visita
 watch(() => version.value?.version, (v, old) => { if (old !== undefined && v !== old && tab.value !== 'diagram') diagramVisited.value = false })
@@ -1152,7 +1201,15 @@ onBeforeUnmount(() => {
     </div>
     <ul>
       <li v-for="(p, i) in problems" :key="i" :class="p.severity" @click="goToProblem(p)">
-        <i class="pi" :class="p.severity === 'error' ? 'pi-times-circle' : p.severity === 'warning' ? 'pi-exclamation-circle' : 'pi-info-circle'" /> {{ p.message }}
+        <i class="pi" :class="p.severity === 'error' ? 'pi-times-circle' : p.severity === 'warning' ? 'pi-exclamation-circle' : 'pi-info-circle'" aria-hidden="true" /><span class="m">{{ p.message }}</span>
+        <span v-if="problemAsk.visible" class="ask">
+          <!-- desabilitado só por aria-disabled: o botão segue focável para a dica aparecer e ser lida (revisão do Designer: cor apagada) -->
+          <button
+            v-tooltip.top="problemAsk.tip || undefined" class="tm-btn small" :class="{ 'is-disabled': problemAsk.disabled }" type="button" :aria-disabled="problemAsk.disabled ? 'true' : undefined"
+            :aria-describedby="problemAsk.tip ? `ask-tip-${i}` : undefined" @click.stop="askAgentAbout(p)"
+          ><i class="pi pi-sparkles" aria-hidden="true" /> Perguntar ao agente</button>
+          <span v-if="problemAsk.tip" :id="`ask-tip-${i}`" class="tm-sr-only">{{ problemAsk.tip }}</span>
+        </span>
       </li>
     </ul>
   </div>
@@ -1294,9 +1351,13 @@ onBeforeUnmount(() => {
       :problems="problems"
       :selected-key="selectedKey"
       :focus-request="diagramFocus"
+      :agent-ask="problemAsk"
+      :picking="agent.picking.value"
       @select="(k) => { selectedKey = k; tab = 'stages' }"
       @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
       @imported="(v) => applyVersion(v)"
+      @ask-agent="askAgentAboutStage"
+      @pick-stage="pickAgentStage"
     />
     <!-- pré-visualização da proposta do agente: desenho só de leitura, o rascunho não muda -->
     <ProposalDiagram
@@ -1314,7 +1375,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Agente: FAB no canto inferior direito, em qualquer modo do editor -->
-    <AgentButton ref="agentButtonRef" :state="agentButton" :open="agentOpen" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
+    <AgentButton ref="agentButtonRef" :state="agentButton" :open="agentOpen" :preparing="!!agent.preparing.value" @toggle="toggleAgent" @settings="router.push({ name: 'settings-ai-agent' })" />
   </template>
   <div v-else class="tm-panel tm-empty">Carregando fluxo...</div>
 
@@ -1324,6 +1385,8 @@ onBeforeUnmount(() => {
     :chat="agent"
     :flow-name="flow.name"
     :version-number="version.version"
+    :version-status="version.status"
+    :holder-name="lock.edit.value?.holder?.name"
     :can-admin="session.can('admin')"
     @close="closeAgent()"
     @applied="onAgentApplied"
@@ -1383,7 +1446,7 @@ onBeforeUnmount(() => {
 .editor-bar-wrap { grid-area: bar; min-width: 0; margin-top: 12px; container-type: inline-size; }
 @media (max-width: 700px) {
   .editor-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "sub" "actions" "bar"; }
-  .editor-head-actions { justify-self: start; margin: 10px 0 0 46px; }
+  .editor-head-actions { justify-self: start; flex-wrap: wrap; min-width: 0; max-width: calc(100% - 46px); margin: 10px 0 0 46px; }
 }
 /* barra do rascunho: uma linha em qualquer largura; a largura dela decide rótulos longos, curtos ou só ícones */
 .editor-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
@@ -1415,11 +1478,17 @@ onBeforeUnmount(() => {
 .tm-input-suffix { color: var(--muted); font-size: 12px; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } }
 .problems { margin-bottom: 14px; }
-.problems ul { list-style: none; margin: 0; padding: 6px 14px 12px; max-height: 190px; overflow: auto; }
-.problems li { font-size: 12px; padding: 5px 0; cursor: pointer; display: flex; gap: 7px; align-items: baseline; }
-.problems li.error { color: #87413a; }
-.problems li.warning { color: #7d5418; }
-.problems li.info { color: #526677; }
+/* F04 (board 17): uma linha por problema, com "Perguntar ao agente" à direita */
+.problems ul { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow: auto; }
+.problems li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-top: 1px solid #edf1f4; font-size: 12.5px; line-height: 1.45; cursor: pointer; }
+.problems li > i { margin-top: 2px; flex: none; }
+.problems li.error > i { color: var(--red, #c0392b); }
+.problems li.warning > i { color: var(--amber, #b9770e); }
+.problems li.info > i { color: #2a5e9a; }
+.problems li .m { flex: 1; min-width: 0; }
+.problems li .ask { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.problems li .ask .tm-btn[aria-disabled='true'], .problems li .ask .tm-btn.is-disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 600px) { .problems ul { max-height: 280px; } .problems li { flex-wrap: wrap; } .problems li .ask { flex-basis: 100%; padding-left: 22px; } }
 .editor-foot { display: flex; justify-content: space-between; margin-top: 14px; }
 code { font-size: 10px; background: #eef2f5; padding: 1px 4px; border-radius: 4px; }
 </style>

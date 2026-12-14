@@ -34,6 +34,7 @@ class DraftHistory
     public function capture(ProcessDefinitionVersion $version, User $user, string $area, string $kind, callable $mutation, ?string $summary = null, ?array $context = null): mixed
     {
         return DB::transaction(function () use ($version, $user, $area, $kind, $mutation, $summary, $context) {
+            $this->lock($version);
             $before = DraftSnapshot::take($version);
             $result = $mutation();
             $after = DraftSnapshot::take($version);

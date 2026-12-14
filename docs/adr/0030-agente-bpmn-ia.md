@@ -192,3 +192,10 @@ Somente alterações de texto em campos e etapas, com observações opcionais, s
 - **DELETE restrito** (`decision_table_not_deletable`, 409): `DELETE /admin/decision-tables/{id}` apaga só regra nunca publicada (`published_version` nulo) e sem uso (`usedIn` vazio, inclusive por rascunhos), com auditoria `decision_table.deleted` só com o nome. Sem ele, a regra do agente nunca publicada ficaria órfã (o `discardDraft` exige versão publicada).
 - **Contexto**: regras publicadas ganham a amostra das 5 primeiras linhas e a linha padrão (rascunho nunca vai ao provedor); por etapa, `config.visibility` resumida (sem ids de pessoas) e `config.decision` do gateway.
 - **Prompt na versão `2026-12-n`**; mocks `#mock:decision_table` e `#mock:visibility`; casos 142 a 152 na avaliação offline (o 142/143 com `allowErrors` do aviso esperado da regra não publicada).
+
+## Grupos arquivados fora das propostas novas (08, 2026-12-11)
+
+- **Escolhas**: o contexto (`groups`) e a ferramenta `list_groups` passam a usar `BpmGroup::selectable()` — o mesmo scope dos seletores do editor. Os arquivados vêm à parte em `archivedGroups` (`{key, name}` com o nome do arquivamento, a mesma forma do `/meta` do 02), só para leitura histórica e para o validador poder punir com a razão certa.
+- **Recusa**: grupo arquivado proposto em "Quem executa" (grupo, contingência, mapa de resultados, aprovadores por grupo ou visibilidade por grupos) é recusado com "O grupo «nome» está arquivado e não pode ser escolhido em propostas novas" — distinto de grupo inexistente.
+- **Canto do apply** (decisão registrada: leitura estrita): proposta montada antes do arquivamento e aplicada depois também é recusada no `assign()`/`multiApproval()` do aplicador ("arquivado depois que a proposta foi montada"). A leitura histórica fica preservada (etapa já atribuída não muda; conversa antiga não é revalidada). Relaxar depois é desligar essa checagem.
+- **Prompt na versão `2026-12-o`** (a regra cita a recusa); caso 153 na avaliação offline.

@@ -189,6 +189,7 @@ Regras de segurança:
 - A **contingência** (grupo que recebe a tarefa quando a pessoa não pode executá-la) só entra se o pedido a citar e o grupo existir. Sem ela, o item traz o aviso "Exige um grupo de contingência existente".
 - No modo de regra de decisão, cada resultado sem grupo gera um aviso próprio. Os avisos são independentes: informar a contingência não resolve os resultados sem grupo, e completar o mapa não resolve a contingência.
 - Uma configuração incompleta pode ser aplicada ao rascunho, mas o validador do fluxo continua barrando a publicação até o editor completá-la.
+- **Grupos arquivados** não aparecem nas escolhas do agente (contexto e ferramenta `list_groups` só trazem grupos escolhíveis; os arquivados vêm à parte em `archivedGroups`, chave e nome do arquivamento). Propor atribuição nova — grupo, contingência, mapa de resultados ou aprovadores — a um grupo arquivado recusa com o aviso do arquivamento, e aplicar uma proposta montada antes do arquivamento também é recusado nesse ponto. O que já existia continua legível/valendo: etapa já atribuída a um grupo arquivado não muda por causa disso.
 - Trocar o modo troca a regra inteira. No mesmo modo, a exclusão de campos e as condições já configuradas são preservadas. Um único "Desfazer" devolve o rascunho.
 - Fora desta fase: criar regra ou grupo, atribuição por pessoa digitada e segregação de funções. A aprovação por várias pessoas está na seção própria acima.
 - Provedor de teste: `#mock:assignee_field` e `#mock:assignee_decision`.
@@ -238,7 +239,7 @@ Para saber se uma troca de modelo, de prompt ou uma operação nova piorou o age
 
 ## Estados simulados (provedor mock)
 
-Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. `edit` propõe ajustar o rótulo do primeiro campo existente e o nome da primeira tarefa. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.
+Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em andamento até cancelar), `text_only`, `proposal`, `stale` (nasce desatualizada), `unsupported`, `invalid`, `provider_unavailable` e `limit_reached`. `edit` propõe ajustar o rótulo do primeiro campo existente e o nome da primeira tarefa. `design_choice` propõe uma condição saindo de uma tarefa (o BPM só aceita condição numa decisão) e, na tentativa seguinte, devolve a pergunta de como desenhar o fluxo em vez de outra proposta. Sem marca, devolve uma proposta de uma etapa de revisão do gestor com um campo de parecer.
 
 ## Aplicação automática de mudanças de texto
 

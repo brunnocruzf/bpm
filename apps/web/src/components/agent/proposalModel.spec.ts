@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiProposalItem, Stage, Version } from '@/api/types'
-import { buildFormPreview, buildProposalGraph, propDiffs } from './proposalModel'
+import { buildFormPreview, buildProposalGraph, distinctPending, propDiffs } from './proposalModel'
 
 const stage = (key: string, name: string, type: Stage['type'], lane: string | null, position: number, to: { target: string; label?: string }[] = []): Stage => ({
   id: key, key, elementId: key, name, type, lane, position, description: null, config: {}, form: null, incomingCount: 0,
@@ -13,6 +13,14 @@ const version = {
 const item = (over: Partial<AiProposalItem> & Pick<AiProposalItem, 'id' | 'type' | 'change'>): AiProposalItem => ({ label: over.id, description: '', selected: true, preview: {}, ...over })
 
 describe('pré-visualização: grafo do rascunho com a proposta por cima', () => {
+  it.each(['service_task', 'timer'])('etapa %s preserva o símbolo e as marcas no grafo', (kind) => {
+    const next = item({ id: 'b04', type: 'stage', change: 'new', preview: { stageKey: 'new:1', kind, afterStageKey: 's1' } })
+    const g = buildProposalGraph(version, [next], ['b04'], 'b04')
+    expect(g.input.stages.find(s => s.key === 'new:1')?.type).toBe(kind)
+    expect(g.stageMarks['new:1']).toBe('new')
+    expect(g.focus).toBe('new:1')
+    expect(g.input.flows.some(f => f.src === 's1' && f.tgt === 'new:1')).toBe(true)
+  })
   it('sem itens, o grafo é o do rascunho e não tem marcas', () => {
     const g = buildProposalGraph(version, [], [], null)
     expect(g.input.stages.map((s) => s.key)).toEqual(['ini', 's1', 'fim'])
@@ -117,5 +125,28 @@ describe('pré-visualização no formulário', () => {
   it('só entram campos da etapa aberta e o desmarcado fica esmaecido', () => {
     expect(buildFormPreview(existing, [field], 's2', ['f'])).toHaveLength(1)
     expect(buildFormPreview(existing, [field], 's1', [])[1].dimmed).toBe(true)
+  })
+})
+
+describe('pré-visualização: nome da integração sob a etapa', () => {
+  it('guarda a operação escolhida, ou null quando a proposta não escolheu', () => {
+    const withOp = item({ id: 'a', type: 'stage', change: 'new', preview: { stageKey: 'new:1', kind: 'service_task', afterStageKey: 's1', config: { operation: { key: 'k', label: 'Consulta de fornecedor (AX)' } } } })
+    const none = item({ id: 'b', type: 'stage', change: 'new', preview: { stageKey: 'new:2', kind: 'service_task', afterStageKey: 's1', config: { operation: null } } })
+    const wait = item({ id: 'c', type: 'stage', change: 'new', preview: { stageKey: 'new:3', kind: 'timer', afterStageKey: 's1' } })
+    const g = buildProposalGraph(version, [withOp, none, wait], ['a', 'b', 'c'], null)
+    expect(g.integrations).toEqual({ 'new:1': 'Consulta de fornecedor (AX)', 'new:2': null })
+  })
+})
+
+describe('pendências distintas (B07: o aviso da referência não se repete em "Falta decidir")', () => {
+  it('suprime a pendência cujo texto é idêntico ao da referência e mantém as demais', () => {
+    const text = 'A regra "Alçada de aprovação por valor" aponta para a etapa removida.'
+    const removed = item({ id: 'r', type: 'stage', change: 'removed', preview: { stageKey: 's1', name: 'Análise prévia', kind: 'user_task', reconnect: [], references: [{ kind: 'decision_input', severity: 'warning', where: 'FOR-023', text }] }, pending: [text, 'Escolha um grupo de contingência em "Quem executa".'] })
+    expect(distinctPending(removed)).toEqual(['Escolha um grupo de contingência em "Quem executa".'])
+  })
+  it('sem referências, as pendências vêm inteiras; sem pendências, vem vazio', () => {
+    const plain = item({ id: 'p', type: 'stage', change: 'new', preview: { stageKey: 'new:1', kind: 'human_task' }, pending: ['Defina o grupo responsável pela etapa.'] })
+    expect(distinctPending(plain)).toEqual(['Defina o grupo responsável pela etapa.'])
+    expect(distinctPending(item({ id: 'q', type: 'stage', change: 'new', preview: { stageKey: 'new:2', kind: 'human_task' } }))).toEqual([])
   })
 })

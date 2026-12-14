@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 import type { AgentButtonState } from '@/composables/aiAgent'
 
-const props = defineProps<{ state: AgentButtonState; open: boolean }>()
+const props = withDefaults(defineProps<{ state: AgentButtonState; open: boolean; preparing?: boolean }>(), { preparing: false })
 const emit = defineEmits<{ toggle: []; settings: [] }>()
 const el = ref<HTMLButtonElement | null>(null)
 function click() {
@@ -21,10 +21,16 @@ defineExpose({ focus: () => el.value?.focus() })
     v-tooltip.left="state.tip || 'Abre o assistente de IA deste fluxo'" @click="click"
   >
     <i class="pi pi-sparkles" aria-hidden="true" /><span>Agente de IA</span>
+    <span v-if="preparing && !open" class="ag-dot" role="status" aria-label="Agente preparando uma proposta" />
     <span v-if="state.limit" class="ag-badge">limite</span>
     <span v-if="state.tip" id="ag-btn-tip" class="tm-sr-only">{{ state.tip }}</span>
   </button>
 </template>
+
+<style>
+/* reserva o espaço do botão flutuante no fim da página, para ele não cobrir o último painel */
+body:has(.ag-fab) { padding-bottom: 84px; }
+</style>
 
 <style scoped>
 /* FAB compacto no canto inferior direito, com um pulso suave que convida o clique */
@@ -50,4 +56,5 @@ defineExpose({ focus: () => el.value?.focus() })
 @media (prefers-reduced-motion: reduce) { .ag-fab.nudge { animation: none; } }
 @media (max-width: 420px) { .ag-fab { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); height: 48px; padding: 0 18px; } }
 .ag-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 99px; background: #fdecec; color: #a3262a; font-size: 10.5px; font-weight: 700; }
+.ag-dot { width: 10px; height: 10px; border-radius: 50%; background: #ffd166; border: 2px solid var(--surface); margin-left: 2px; flex: none; }
 </style>

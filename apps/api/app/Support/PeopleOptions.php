@@ -33,7 +33,7 @@ final class PeopleOptions
             ->orderBy('name')->limit(self::LIMIT)->get()
             ->map(fn (User $u) => self::user($u));
         $groups = $allowGroups
-            ? BpmGroup::query()->when($q !== '', fn ($w) => $w->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like]))
+            ? BpmGroup::query()->selectable()->when($q !== '', fn ($w) => $w->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like]))
                 ->orderBy('name')->limit(self::LIMIT)->get()->map(fn (BpmGroup $g) => self::group($g))
             : collect();
 

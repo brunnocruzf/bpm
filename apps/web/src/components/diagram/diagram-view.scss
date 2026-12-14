@@ -35,7 +35,7 @@
 
 /* tela cheia: cabeçalho, barra, canvas ocupando o resto e legenda */
 .dg-root:fullscreen, .dg-root.dg-fullwin { display: flex; flex-direction: column; width: 100vw; height: 100vh; background: #fff; border-radius: 0; margin: 0; overflow: hidden; }
-.dg-root.dg-fullwin { position: fixed; inset: 0; z-index: 400; }
+.dg-root.dg-fullwin { position: fixed; inset: 0; z-index: 1060; }
 .dg-root:fullscreen .dg-fs-name, .dg-root.dg-fullwin .dg-fs-name { display: inline; }
 .dg-root:fullscreen .dg-canvas, .dg-root.dg-fullwin .dg-canvas { position: absolute; inset: 0; height: auto !important; min-height: 0; }
 

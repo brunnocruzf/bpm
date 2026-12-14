@@ -580,10 +580,14 @@ class AiAgentService
             return ['answer' => $answer, 'update' => $update, 'correction' => null];
         }
         $errors = [];
+        $ask = false;
         if ($update['status'] === Conversation::INVALID && ($update['error_code'] ?? null) === 'invalid_proposal' && trim((string) ($update['response_text'] ?? '')) !== '') {
             $reason = 'rejected';
             $detail = trim((string) $update['response_text']);
-            $note = 'A proposta foi recusada: «'.$detail.'». Devolva a proposta corrigida usando só chaves e valores que existem.';
+            $ask = AiProposalValidator::isDesignChoice($detail);
+            $note = $ask
+                ? 'A proposta foi recusada: «'.$detail.'». Isso é uma escolha de desenho do fluxo, que só a pessoa pode fazer: NÃO devolva outra proposta nem repita a recusa. Responda com "operations": [] e, em "text", apenas explique em uma ou duas frases, pelos nomes das etapas do pedido, o que o BPM não aceita e por quê. NÃO liste caminhos nem alternativas e NÃO faça perguntas: a tela já mostra as opções para a pessoa escolher.'
+                : 'A proposta foi recusada: «'.$detail.'». Devolva a proposta corrigida usando só chaves e valores que existem.';
         } elseif ($update['status'] === Conversation::PROPOSAL && ($errors = $this->newErrors($version, $user, $update)) !== []) {
             $reason = 'new_errors';
             $detail = $errors[0]['message'];
@@ -592,22 +596,30 @@ class AiAgentService
             return ['answer' => $answer, 'update' => $update, 'correction' => null];
         }
 
-        $summary = $reason === 'rejected'
-            ? 'A primeira resposta foi recusada ('.rtrim(mb_substr($detail, 0, 160), '. ').'); o agente corrigiu.'
-            : 'A primeira resposta deixaria o fluxo com erro ('.rtrim(mb_substr($detail, 0, 160), '. ').'); o agente corrigiu.';
+        // o payload distingue a pergunta da correção; o fluxo abaixo continua tratando as duas como `rejected`
+        $payloadReason = $ask ? 'asked' : $reason;
+        $summary = match (true) {
+            $ask => 'A primeira resposta foi recusada ('.rtrim(mb_substr($detail, 0, 160), '. ').'); o agente perguntou como seguir.',
+            $reason === 'rejected' => 'A primeira resposta foi recusada ('.rtrim(mb_substr($detail, 0, 160), '. ').'); o agente corrigiu.',
+            default => 'A primeira resposta deixaria o fluxo com erro ('.rtrim(mb_substr($detail, 0, 160), '. ').'); o agente corrigiu.',
+        };
         try {
             $second = $retry($note);
         } catch (AiProviderException) {
             // a segunda chamada falhou: vale o resultado da primeira, sem derrubar o pedido
-            return ['answer' => $answer, 'update' => $update, 'correction' => ['reason' => $reason, 'summary' => $summary, 'succeeded' => false]];
+            return ['answer' => $answer, 'update' => $update, 'correction' => ['reason' => $payloadReason, 'summary' => $summary, 'succeeded' => false]];
         }
         $merged = $this->mergeAnswers($answer, $second);
         $again = $this->interpretAndAssess($second, $draft, $revision, $stale, $maxOperations, $version, $user);
         $newErrors = $again['status'] === Conversation::PROPOSAL ? $this->newErrors($version, $user, $again) : [];
         if ($again['status'] === Conversation::PROPOSAL && $newErrors === []) {
-            return ['answer' => $merged, 'update' => $again, 'correction' => ['reason' => $reason, 'summary' => $summary, 'succeeded' => true]];
+            return ['answer' => $merged, 'update' => $again, 'correction' => ['reason' => $payloadReason, 'summary' => $summary, 'succeeded' => true]];
         }
-        $failed = ['reason' => $reason, 'summary' => $summary, 'succeeded' => false];
+        if ($ask && $again['status'] === Conversation::TEXT_ONLY && trim((string) ($again['response_text'] ?? '')) !== '') {
+            // a pergunta é o resultado esperado aqui: a pessoa escolhe como desenhar o fluxo e pede de novo
+            return ['answer' => $merged, 'update' => $again, 'correction' => ['reason' => $payloadReason, 'summary' => $summary, 'succeeded' => true]];
+        }
+        $failed = ['reason' => $payloadReason, 'summary' => $summary, 'succeeded' => false];
         if ($reason === 'rejected') {
             // a segunda recusa (ou a resposta só em texto) é o que a pessoa vê
             return ['answer' => $merged, 'update' => $again, 'correction' => $failed];

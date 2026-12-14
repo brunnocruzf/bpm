@@ -62,7 +62,8 @@ final class ConditionCompiler
                 throw new InvalidArgumentException('Campo da condição inválido.');
             }
             if (! array_key_exists($operator, self::OPERATORS)) {
-                throw new InvalidArgumentException("Operador \"$operator\" não suportado.");
+                $supported = implode(', ', array_keys(self::OPERATORS));
+                throw new InvalidArgumentException("Operador \"$operator\" não suportado. Use um destes: $supported.");
             }
             $value = $rule['value'] ?? null;
             if (in_array($operator, self::UNARY, true)) {
@@ -104,7 +105,7 @@ final class ConditionCompiler
                 'gte' => "vars:greaterThanOrEquals($f, ".self::number($rule['value']).')',
                 'lt' => "vars:lowerThan($f, ".self::number($rule['value']).')',
                 'lte' => "vars:lowerThanOrEquals($f, ".self::number($rule['value']).')',
-                default => throw new InvalidArgumentException("Operador {$rule['operator']} não suportado."),
+                default => throw new InvalidArgumentException("Operador \"{$rule['operator']}\" não suportado."),
             };
         }
         $joiner = $condition['match'] === 'any' ? ' || ' : ' && ';

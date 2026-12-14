@@ -33,6 +33,9 @@ export function handOverTabId() {
 export function reclaimTabId() {
   try { sessionStorage.removeItem(SESSION_KEY) } catch { /* sem storage */ }
 }
+/** Registra uma edição tomada fora do `useEditLock` (ex.: o diálogo de fluxo novo): o fechamento da página passa a liberá-la com a graça do F5. */
+export function holdEdit(path: string) { tabEdits.add(path) }
+
 /** Só para testes: simula um carregamento novo da página. */
 export function resetTabIdForTests() { tabId = null; tabEdits.clear() }
 

@@ -1237,7 +1237,7 @@ paths:
   /auth/logout:
     post: { summary: "Saída auditada; revoga a sessão SuperAdmin atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
-    get: { summary: "Grupos, categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
+    get: { summary: "Grupos (seletores, sem arquivados), archivedGroups {key, name} dos grupos arquivados com name = nome NA HORA do arquivamento (estável; nunca aparece a mesma chave nas duas listas), categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
   /definitions/{key}/versions/{version}/migration-check:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get:
@@ -2460,7 +2460,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { summary: "Reenvio com reconciliação prévia", responses: { '200': { description: OK } } }
   /admin/groups:
-    get: { summary: "Grupos/raias e mapeamento Entra", responses: { '200': { description: OK } } }
+    get: { summary: "Grupos/raias: activeMembers, entraRefs, roleMappings, archived {at,by} e usos {kind em_uso/historico/livre, total, summary, inProgress, items[]} com whereLabel pronto (mudanças só settings.manage)", responses: { '200': { description: OK } } }
     post:
       summary: "Cria um grupo/raia interno (settings.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [key, name], properties: { key: { type: string, maxLength: 40, pattern: '^[A-Z][A-Z0-9_]*$' }, name: { type: string, maxLength: 120 }, description: { type: string, nullable: true, maxLength: 400 }, entraGroupId: { type: string, format: uuid, nullable: true }, email: { type: string, format: email, nullable: true } } } } } }
@@ -2470,7 +2470,7 @@ paths:
     get: { summary: "Membros efetivos do grupo/raia com a origem (manual, entra_import, entra_token, entra_sync, existing_mapping) e a lista 'excluded' de bloqueios locais (settings.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
   /admin/groups/{key}/members/{userId}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string } }, { name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
-    delete: { summary: "Remove o vínculo MANUAL ou o IMPORTADO do Entra (409 membership_not_manual se o acesso vem do token/sincronização/mapeamento: use exclusions)", responses: { '204': { description: Removed }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+    delete: { summary: "Remove o vínculo MANUAL ou o IMPORTADO do Entra (409 membership_not_manual se o acesso vem do token/sincronização/mapeamento: use exclusions; 409 group_last_responsible se o grupo é o único responsável de etapa em operação e ficaria sem ninguém apto)", responses: { '204': { description: Removed }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/groups/{key}/entra-members:
     parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
     get:
@@ -2484,11 +2484,24 @@ paths:
       responses: { '201': { description: Imported }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '503': { $ref: '#/components/responses/Problem' } }
   /admin/groups/{key}/exclusions/{userId}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string } }, { name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
-    put: { summary: "Remove o usuário do grupo/raia neste sistema: apaga o vínculo manual e bloqueia localmente o que vem do Entra/mapeamento (idempotente; não altera o Entra ID nem papéis)", responses: { '204': { description: Removed }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } } }
+    put: { summary: "Remove o usuário do grupo/raia neste sistema: apaga o vínculo manual e bloqueia localmente o que vem do Entra/mapeamento (idempotente; não altera o Entra ID nem papéis; 409 group_last_responsible se o grupo é o único responsável de etapa em operação e ficaria sem ninguém apto)", responses: { '204': { description: Removed }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } } }
     delete: { summary: "Restaura o vínculo bloqueado localmente", responses: { '204': { description: Restored }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
   /admin/groups/{key}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
     patch: { summary: "Altera grupo/raia (settings.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    delete:
+      summary: "Exclui o grupo/raia (só sem nenhum uso; dupla conferência dentro da transação que exclui; limpa membros, exclusões e mapeamentos de papel; não toca no Entra ID; 409 group_in_use / group_still_in_use com usos no corpo) (settings.manage)"
+      responses: { '204': { description: Deleted }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /admin/groups/{key}/archive:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Arquiva o grupo/raia (idempotente): some dos seletores e continua valendo nos registros existentes. Só com uso apenas histórico e sem solicitação em andamento; grupo sem uso se exclui, não arquiva (409 group_active_use / group_not_archivable, com usos no corpo) (settings.manage)"
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
+  /admin/groups/{key}/unarchive:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "O grupo/raia volta a valer para novas escolhas (idempotente) (settings.manage)"
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
 
   # ---------------------------------------------------------------- públicos (sem bearer, sem segredos)
   /public/branding:

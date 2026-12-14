@@ -4,13 +4,13 @@
  * não é tocado. Só leitura.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import type { AiConversation, FormSchema, Version } from '@/api/types'
+import type { AiConversation, AiFieldPreview, FormSchema, Version } from '@/api/types'
 import { CHANGE_TAG } from '@/composables/aiAgent'
-import { buildFormPreview } from './proposalModel'
+import { buildFormPreview, validationText } from './proposalModel'
 
 const FIELD_TAG: Record<string, string> = { new: 'NOVO', changed: 'ALTERADO', removed: 'REMOVIDO' }
 
-type Comp = { key?: string; label?: string; type?: string; validate?: { required?: boolean }; components?: Comp[]; columns?: { components?: Comp[] }[] }
+type Comp = { key?: string; label?: string; type?: string; validate?: AiFieldPreview['validate'] & { required?: boolean }; components?: Comp[]; columns?: { components?: Comp[] }[]; data?: { values?: { label: string; value: string }[] }; values?: { label: string; value: string }[]; parent?: string; parentLabel?: string }
 
 const props = defineProps<{ version: Version; conversation: AiConversation; selected: string[]; focusId: string | null; schemas: Record<string, FormSchema> }>()
 const emit = defineEmits<{ exit: [] }>()
@@ -39,16 +39,16 @@ watch(() => [props.focusId, props.conversation.id], () => {
 const root = ref<HTMLElement | null>(null)
 const current = computed(() => stages.value.find((s) => s.key === stageKey.value) ?? null)
 
-function flatten(list: Comp[] | undefined, out: Comp[] = []): Comp[] {
+function flatten(list: Comp[] | undefined, out: Comp[] = [], parent?: Comp): Comp[] {
   for (const c of list ?? []) {
-    if (c.key && c.type && !['panel', 'columns', 'fieldset', 'well', 'button', 'htmlelement', 'content'].includes(c.type)) out.push(c)
-    flatten(c.components, out)
-    for (const col of c.columns ?? []) flatten(col.components, out)
+    if (c.key && c.type && !['panel', 'columns', 'fieldset', 'well', 'button', 'htmlelement', 'content'].includes(c.type)) out.push({ ...c, ...(parent ? { parent: parent.key, parentLabel: parent.label } : {}) })
+    flatten(c.components, out, c.type === 'datagrid' ? c : parent)
+    for (const col of c.columns ?? []) flatten(col.components, out, parent)
   }
   return out
 }
 const fields = computed(() => {
-  const existing = current.value?.formKey ? flatten(props.schemas[current.value.formKey]?.components).map((c) => ({ key: c.key!, label: c.label || c.key!, type: c.type!, required: !!c.validate?.required })) : []
+  const existing = current.value?.formKey ? flatten(props.schemas[current.value.formKey]?.components).map((c) => ({ key: c.key!, label: c.label || c.key!, type: c.type!, required: !!c.validate?.required, parent: c.parent, parentLabel: c.parentLabel, options: c.data?.values ?? c.values })) : []
   return buildFormPreview(existing, items.value, stageKey.value, props.selected)
 })
 const newCount = computed(() => fields.value.filter((f) => f.change).length)
@@ -56,8 +56,9 @@ const focusItem = computed(() => {
   const i = items.value.findIndex((it) => it.id === props.focusId)
   return i >= 0 ? i + 1 : null
 })
-const TYPE_LABEL: Record<string, string> = { textfield: 'Texto', textarea: 'Texto longo', number: 'Número', currency: 'Valor em R$', select: 'Lista', radio: 'Opções', checkbox: 'Sim ou não', datetime: 'Data e hora', day: 'Data', email: 'E-mail', file: 'Anexo' }
-const typeLabel = (t: string) => TYPE_LABEL[t] ?? t
+const TYPE_LABEL: Record<string, string> = { textfield: 'Texto', textarea: 'Texto longo', number: 'Número', currency: 'Valor em R$', select: 'Lista', radio: 'Opções', selectboxes: 'Múltipla escolha', checkbox: 'Sim ou não', datetime: 'Data e hora', day: 'Data', email: 'E-mail', file: 'Anexo', phoneNumber: 'Telefone', time: 'Hora', cpf: 'CPF', cnpj: 'CNPJ', cep: 'CEP', consent: 'Ciência', datagrid: 'Tabela' }
+const example: Record<string, string> = { currency: 'R$ 0,00', phoneNumber: '(00) 00000-0000', time: '--:--', cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', cep: '00000-000', file: 'Selecionar arquivo' }
+const typeLabel = (t: string) => TYPE_LABEL[t] ?? 'Campo'
 const focusField = computed(() => items.value.find((i) => i.id === props.focusId && i.type === 'form_field')?.preview.field?.key ?? null)
 /** o campo do item em foco pode estar abaixo da dobra: traz para a vista, sem animação */
 function reveal() { void nextTick(() => root.value?.querySelector('[data-focus="true"]')?.scrollIntoView?.({ block: "center" })) }
@@ -69,7 +70,7 @@ onMounted(reveal)
   <section ref="root" class="pf" aria-label="Pré-visualização da proposta no formulário">
     <div class="ag-pv" role="status">
       <i class="pi pi-eye" aria-hidden="true" />
-      <div><b>Pré-visualização da proposta. Nada foi aplicado ao rascunho.</b><span v-if="focusItem"> Item {{ focusItem }} selecionado. O campo novo ainda não existe no formulário.</span></div>
+      <div><b>Pré-visualização da proposta. Nada foi aplicado ao rascunho.</b><span v-if="focusItem"> Item {{ focusItem }} em foco.</span></div>
       <span class="sp" />
       <button class="tm-btn small" type="button" @click="emit('exit')"><i class="pi pi-times" aria-hidden="true" /> Sair da pré-visualização</button>
     </div>
@@ -88,8 +89,15 @@ onMounted(reveal)
         <div v-for="f in fields" :key="f.key" class="ag-fld" :data-focus="f.key === focusField" :class="[f.change ? CHANGE_TAG[f.change].cls : '', { dim: f.dimmed }]">
           <span v-if="f.change" class="ag-tag tagpos" :class="CHANGE_TAG[f.change].cls">{{ FIELD_TAG[f.change] }}</span>
           <span class="pf-label" :class="{ del: f.change === 'removed' }">{{ f.label }}<abbr v-if="f.required" title="obrigatório"> *</abbr></span>
-          <span class="pf-box" aria-hidden="true" />
+          <small v-if="f.parent" class="tm-muted">Tabela: {{ f.parentLabel ?? f.parent }}</small>
+          <div v-if="['radio', 'selectboxes'].includes(f.type)" class="pf-options" aria-label="Opções"><span v-for="option in f.options" :key="option.value"><span aria-hidden="true">{{ f.type === 'radio' ? '○' : '□' }}</span> {{ option.label }}</span></div>
+          <div v-else-if="f.type === 'select'" class="pf-box pf-control" aria-label="Opções">{{ f.options?.map(o => o.label).join(' · ') }} <i class="pi pi-chevron-down" aria-hidden="true" /></div>
+          <div v-else-if="['checkbox', 'consent'].includes(f.type)" class="pf-box pf-control" aria-hidden="true">□ {{ f.type === 'consent' ? 'Li e estou ciente' : 'Sim ou não' }}</div>
+          <div v-else class="pf-box pf-control">{{ f.calculation ?? example[f.type] ?? f.placeholder }}</div>
           <small class="tm-muted">{{ typeLabel(f.type) }}<template v-if="f.required">, obrigatório</template>.</small>
+          <small v-if="f.description" class="tm-muted">{{ f.description }}</small>
+          <small v-if="f.visible" class="pf-rule">{{ f.visible }}</small>
+          <small v-if="f.validateText || f.validate" class="pf-rule">{{ f.validateText ?? validationText(f.validate) }}</small>
           <ul v-if="f.diffs?.length" class="pf-diff" aria-label="O que muda neste campo">
             <li v-for="d in f.diffs" :key="d.prop"><b>{{ d.title }}:</b> <span class="pf-old">{{ d.before }}</span><span class="tm-sr-only"> mudaria para </span><i class="pi pi-arrow-right" aria-hidden="true" /> <span class="pf-new">{{ d.after }}</span></li>
           </ul>
@@ -124,11 +132,14 @@ onMounted(reveal)
 .pf-label { font-size: 12px; font-weight: 700; color: #43566a; }
 .pf-label.del { text-decoration: line-through; }
 .pf-box { display: block; height: 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
+.pf-control { min-height: 34px; height: auto; padding: 8px 10px; box-sizing: border-box; font-size: 12px; color: #5f6f80; overflow-wrap: anywhere; }
+.pf-options { display: grid; gap: 6px; font-size: 12px; color: #43566a; }
+.pf-rule { color: #43566a; }
 .ag-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e6ecf1; color: #43566a; font-size: 10.5px; font-weight: 700; flex: none; }
 .ag-tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; }
 .pf-was { display: block; font-weight: 400; font-size: 11px; color: #5f6f80; }
 h3 .pf-was { display: inline; }
-.pf-diff { list-style: none; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: #fffaf0; border: 1px solid #f0d49a; display: grid; gap: 3px; font-size: 12px; color: #5b4310; }
+.pf-diff { list-style: none; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: #f4f7f9; border: 1px solid var(--line); display: grid; gap: 3px; font-size: 12px; color: #43566a; }
 .pf-diff i { font-size: 10px; margin: 0 4px; }
 .pf-old { text-decoration: line-through; color: #7a5200; }
 .pf-new { font-weight: 700; }

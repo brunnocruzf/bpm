@@ -228,7 +228,10 @@ export interface Problem {
   flows?: unknown
   currentCategory?: string | null
   snapshot?: string
+  /** 409 ai_prompt_personal_data e 422 ai_prompt_personal_data_blocked (B09): só tipos e contagens, nunca o valor detectado */
+  types?: AiPersonalDataType[]
 }
+export interface AiPersonalDataType { type: 'cpf' | 'cnpj' | 'email' | 'phone'; count: number }
 
 /** Quem está com a edição exclusiva do rascunho (`holder` nulo = livre). */
 export interface EditState {
@@ -1104,12 +1107,69 @@ export interface AiAgentConfig {
   requestsPerUserPerDay: number
   maxPromptCharacters: number
   retentionDays: number
+  /** B01: preço por milhão de tokens (null = não informado); só alimenta o custo estimado da medição */
+  inputPricePerMillion?: number | null
+  outputPricePerMillion?: number | null
+  /** B13: preço da leitura e da escrita de cache por milhão de tokens (null = não informado; sem ele o custo não conta o cache) */
+  cacheReadPricePerMillion?: number | null
+  cacheWritePricePerMillion?: number | null
+  currency?: AiCurrency
+  /** B17: modo de aplicação da organização ("confirm" é o padrão); mudar não invalida o teste de conexão */
+  applyMode?: AiApplyMode
+  /** B03: provedor reserva (ausente em API antiga) */
+  fallback?: AiAgentFallback | null
   /** só metadados: a chave nunca volta da API */
   secret: { configured: boolean; source: string | null; updatedAt: string | null; updatedByName?: string | null }
   lastConnectionTest: AiConnectionTest | null
   /** instância de demonstração: o agente nunca pode ser ligado (PUT e teste dão 409) */
   demo?: boolean
   version: number
+}
+export type AiCurrency = 'BRL' | 'USD'
+/** B17: "confirm" = toda proposta espera a revisão; "auto_low_risk" = aplica sozinho o que for só texto */
+export type AiApplyMode = 'confirm' | 'auto_low_risk'
+/** B17: preferência da pessoa (GET/PUT /me/ai-agent/preferences); "never" recusa a aplicação automática para ela */
+export interface AiAgentPreferences { autoApply: 'organization' | 'never'; /** só resposta: o modo da ORGANIZAÇÃO, sem a preferência pessoal */ organizationApplyMode?: AiApplyMode }
+/** B17: por que a proposta não foi aplicada sozinha */
+export type AiAutoApplyReason = 'organization_off' | 'person_opted_out' | 'not_low_risk' | 'has_pending' | 'new_errors' | 'locked'
+/** Provedor reserva (B03): nasce desligado e só liga depois de um teste bem-sucedido dos valores salvos dele; a chave nunca volta */
+export interface AiAgentFallback {
+  enabled: boolean
+  provider: AiProvider
+  baseUrl: string | null
+  model: string
+  secretConfigured: boolean
+  secret?: { configured: boolean; source: string | null; updatedAt: string | null; updatedByName?: string | null }
+  lastConnectionTest: AiConnectionTest | null
+}
+/** null quando falta o preço de entrada ou o de saída */
+export type AiAgentCost = { amount: number; currency: AiCurrency } | null
+/** Medição do agente (B01): só números e rótulos de modelo, nunca texto de pedido ou de resposta */
+export interface AiAgentMetrics {
+  period: { from: string; to: string }
+  /** applied inclui as aplicadas sozinhas (autoApplied, B17); undone inclui as desfeitas delas (autoUndone) */
+  totals: { requests: number; answered: number; proposals: number; applied: number; discarded: number; undone: number; autoApplied?: number; autoUndone?: number; textOnly: number; unsupported: number; invalid: number; providerUnavailable: number; limitReached: number; cancelled: number; stale: number }
+  /** entre 0 e 1; null quando o divisor é zero. B17: autoUndoRate e manualUndoRate separam o desfeito das aplicadas sozinhas do das manuais */
+  rates: { applyRate: number | null; undoRate: number | null; invalidRate: number | null; autoUndoRate?: number | null; manualUndoRate?: number | null }
+  /** p50 e p95 são estimativas por faixa */
+  latencyMs: { avg: number | null; p50: number | null; p95: number | null }
+  /** B13: cacheRead e cacheWrite são os tokens lidos e gravados no cache de prompt (fora de input) */
+  tokens: { input: number; output: number; cacheRead?: number; cacheWrite?: number }
+  /** B13: leitura de cache ÷ (leitura + entrada normal); null sem uso de cache */
+  cacheHitRate?: number | null
+  /** B11: respostas corrigidas pelo agente e corrigidas ÷ tentativas de correção (null sem tentativa) */
+  selfCorrected?: number
+  correctionSuccessRate?: number | null
+  /** B13: tamanho do contexto enviado (entrada normal + leitura + gravação de cache) e pedidos compactados */
+  context?: { avgTokens: number | null; maxTokens: number | null; compactedRequests: number }
+  /** B10: consultas de ferramenta de leitura, só números e nomes (nunca argumentos nem resultados); byName traz as 10 mais usadas */
+  tools?: { calls: number; byName: { name: string; count: number }[] }
+  cost: AiAgentCost
+  /** só os dias com pedidos */
+  byDay: { date: string; requests: number; applied: number; invalid: number; inputTokens: number; outputTokens: number; cacheRead?: number; cacheWrite?: number; cacheHitRate?: number | null }[]
+  byModel: { provider: string; model: string | null; requests: number; applyRate: number | null; invalidRate: number | null; avgLatencyMs: number | null; inputTokens: number; outputTokens: number; cacheRead?: number; cacheWrite?: number; cacheHitRate?: number | null; cost: AiAgentCost }[]
+  byPromptVersion: { promptVersion: string | null; requests: number; applyRate: number | null; invalidRate: number | null }[]
+  topRejections: { message: string; count: number }[]
 }
 export interface AiAgentUsage { date: string; requests: number; people: number; maxPerPerson: number; resetsAt?: string }
 export type AiUnavailableReason = 'organization_disabled' | 'forbidden' | 'edit_locked' | 'published_read_only' | 'daily_limit_reached' | 'demo_unavailable'
@@ -1124,18 +1184,70 @@ export interface AiAvailability {
   /** provedor da organização e limite do pedido, para o aviso e o contador da gaveta (opcionais até o servidor mandar) */
   provider?: AiProvider
   maxPromptCharacters?: number
+  /** B17: modo efetivo para a pessoa: o da organização, ou "confirm" quando ela escolheu "Nunca aplicar sozinho" */
+  applyMode?: AiApplyMode
+  /** B12/F05: modo "Perguntar" (só texto, sem trava de edição); vale em versão publicada e em rascunho de outra pessoa */
+  explainAvailable?: boolean
+  explainReason?: 'available' | 'organization_disabled' | 'forbidden' | 'daily_limit_reached' | 'demo_unavailable'
 }
 export type AiConversationStatus = 'preparing' | 'text_only' | 'proposal' | 'stale' | 'unsupported' | 'invalid' | 'provider_unavailable' | 'limit_reached' | 'applied' | 'discarded' | 'cancelled'
 export type AiChange = 'new' | 'changed' | 'removed'
-export type AiItemType = 'stage' | 'route' | 'condition' | 'assignee' | 'form_field' | 'text'
-export interface AiAssignee { kind: string; name: string }
+export type AiItemType = 'stage' | 'route' | 'condition' | 'assignee' | 'form_field' | 'flow_info' | 'text'
+/** B08: item flow_info (só em fluxo novo); cada lado traz só o que o agente preencheu */
+export interface AiFlowInfo { description?: string | null; icon?: string | null }
+export interface AiAssignee {
+  kind: string; name: string
+  fallbackGroup?: { key: string; name: string } | null
+  excludeRequester?: boolean
+  fields?: { key: string; label: string }[]
+  decisionTable?: { id: string; name: string }
+  inputs?: { columnKey: string; columnLabel: string; fieldKey: string; fieldLabel: string }[]
+  resultGroupMap?: { result: string; group: { key: string; name: string } | null }[]
+}
+export interface AiFieldPreview {
+  key: string; label: string; type: string; required: boolean
+  description?: string; placeholder?: string
+  parent?: string; parentLabel?: string
+  options?: { label: string; value: string }[]
+  validate?: { minLength?: number; maxLength?: number; min?: number; max?: number }
+  validateText?: string
+  visible?: string | null; calculation?: string | null
+}
 export interface AiConditionLeg { label: string; toName: string }
 /** só as propriedades alteradas: rótulo, descrição e dica do campo, nome e descrição da etapa ('' = sem texto); required é boolean */
-export type AiPropValues = { label?: string; description?: string; placeholder?: string; required?: boolean; name?: string }
+export interface AiStageSla { value: number; unit: 'hours' | 'days' | 'business_hours' | 'business_days'; text: string; reminders?: { enabled: boolean; beforePercent: number; text: string } | null }
+/** B14: par do mapeamento de uma chamada de fluxo, com os rótulos prontos do servidor (from e to são chaves de campo) */
+export interface AiCallFlowPair { from: string; fromLabel: string; to: string; toLabel: string }
+/** B14: preview.config.callFlow da etapa nova de subprocesso (kind service_task). flowKey e flowName null = fluxo ainda não escolhido; outputs só com wait */
+export interface AiCallFlowPreview { flowKey: string | null; flowName: string | null; wait: boolean; inputs: AiCallFlowPair[]; outputs: AiCallFlowPair[] }
+/** B14: aprovação por várias pessoas (config da etapa nova ou before/after de set_multi_approval); text é a frase pronta do servidor, name null = ainda não escolhido */
+export interface AiMultiApprovalPreview {
+  text: string
+  approvers: { kind: 'group' | 'field' | 'list'; name: string | null }
+  mode: 'parallel' | 'sequential'
+  rule: { type: 'all' | 'majority' | 'first' | 'min'; min?: number }
+  rejectEndsNow: boolean
+}
+/**
+ * B14: e-mail ao responsável. before só traz enabled e groupPolicy (o agente não vê o texto gravado). subjectExample e bodyExample são o
+ * texto renderizado com valores fictícios marcados como exemplo, nunca dado de solicitação; subject e bodyExample null = o texto atual fica.
+ */
+export interface AiNotificationPreview { enabled: boolean; groupPolicy: 'members' | 'group_mailbox'; textChanged?: boolean; subject?: string | null; subjectExample?: string | null; bodyExample?: string | null }
+export type AiPropValues = {
+  label?: string; description?: string; placeholder?: string; required?: boolean; name?: string; sla?: AiStageSla | null; options?: AiFieldPreview['options']; validate?: AiFieldPreview['validate'] | null; visible?: string | null; calculation?: string | null
+  /** B14: changes ["notification"], ["return"] e ["multiApproval"] (before.multiApproval null = a etapa ainda não é aprovação por várias pessoas) */
+  notification?: AiNotificationPreview; return?: { allowReturn: boolean }; multiApproval?: AiMultiApprovalPreview | null
+}
 export interface AiPreview {
   stageKey?: string
   name?: string
   kind?: string
+  description?: string
+  config?: {
+    operation?: { key: string; label: string } | null; timer?: { mode: 'duration' | 'date'; duration?: string; dateField?: string; text: string }
+    /** B14: etapa nova de subprocesso e etapa nova de aprovação por várias pessoas */
+    callFlow?: AiCallFlowPreview; multiApproval?: AiMultiApprovalPreview
+  }
   afterStageKey?: string | null
   assignee?: AiAssignee | null
   /** itens "changed" de campo ou etapa: o que mudou (nomes das propriedades) e os valores antes e depois; a key do campo nunca muda */
@@ -1144,23 +1256,54 @@ export interface AiPreview {
   toKey?: string
   fromName?: string
   toName?: string
-  before?: AiConditionLeg[] | AiAssignee | AiPropValues
-  after?: AiConditionLeg[] | AiAssignee | AiPropValues
+  before?: AiConditionLeg[] | AiAssignee | AiPropValues | AiFlowInfo
+  after?: AiConditionLeg[] | AiAssignee | AiPropValues | AiFlowInfo
+  /** B08: nota pronta do servidor (ex.: o Desfazer não reverte descrição e ícone do flow_info) */
+  note?: string
   stageName?: string
-  field?: { key: string; label: string; type: string; required: boolean }
+  field?: AiFieldPreview
+  reconnect?: { fromName: string; toName: string }[]
+  references?: { kind: string; severity: string; where: string; text: string }[]
 }
 /** `pending`: o que ainda fica por fazer depois de aplicar (ex.: grupo de contingência, condição da decisão); vazio quando nada */
-export interface AiProposalItem { id: string; type: AiItemType; change: AiChange; label: string; description: string; selected: boolean; preview: AiPreview; pending?: string[] }
+export interface AiProposalItem { id: string; type: AiItemType; change: AiChange; label: string; description: string; selected: boolean; preview: AiPreview; dependsOn?: string[]; pending?: string[] }
 export interface AiValidationProblem { severity?: string; message?: string; stageKey?: string | null; [key: string]: unknown }
+/** B12/F05: "ask" pede mudanças; "explain" (Perguntar) responde só em texto */
+export type AiMode = 'ask' | 'explain'
+/** B12/F05: etapa, campo ou rota do pedido; os rótulos vêm do servidor */
+export interface AiFocus {
+  stageKey?: string; fieldKey?: string; routeFrom?: string; routeTo?: string
+  stageLabel?: string; fieldLabel?: string; routeFromLabel?: string; routeToLabel?: string; routeLabel?: string
+}
 export interface AiConversation {
   id: string
   status: AiConversationStatus
   prompt?: string | null
   responseText?: string | null
   proposal?: { baseRevision: number; summary: string; items: AiProposalItem[] } | null
+  /** B03: o provedor reserva respondeu; provider e model da conversa são os de quem respondeu */
+  usedFallback?: boolean
   staleBy?: { name: string; changedAt: string } | null
-  errorCode?: AiTestCode | 'invalid_proposal' | 'unsupported_operation' | null
-  applied?: { at: string; itemIds: string[]; skippedItemIds: string[]; historyEntryId: string; validation: { valid: boolean; problems: AiValidationProblem[] } } | null
+  errorCode?: AiTestCode | 'invalid_proposal' | 'unsupported_operation' | 'context_too_large' | null
+  /** B08: origin "new_flow" = primeiro pedido para montar um fluxo recém-criado e ainda em branco */
+  origin?: 'editor' | 'new_flow' | null
+  /** null quando só flow_info foi aplicado (sem entrada no histórico para desfazer); B17: automatic = aplicada sozinha */
+  applied?: { at: string; itemIds: string[]; skippedItemIds: string[]; historyEntryId: string | null; automatic?: boolean; validation: { valid: boolean; problems: AiValidationProblem[] } } | null
+  /** B17: a proposta foi aplicada sozinha (o Desfazer usa applied.historyEntryId) */
+  autoApplied?: boolean
+  eligibleForAutoApply?: boolean
+  /** B17: por que não foi aplicada sozinha; null quando foi ou quando não se aplica */
+  autoApplyReason?: AiAutoApplyReason | null
+  /** B12/F05: fio (igual ao id do primeiro pedido), número do pedido no fio, modo e foco */
+  threadId?: string
+  turn?: number
+  mode?: AiMode
+  focus?: AiFocus | null
+  /** B12/F05: perguntas do agente; só perguntas vem como text_only, proposta com perguntas como proposal */
+  questions?: string[] | null
+  /** B11: o agente corrigiu a própria resposta uma vez; correction traz o motivo e a frase do servidor */
+  corrected?: boolean
+  correction?: { reason: 'rejected' | 'new_errors' | 'asked'; summary: string } | null
   createdAt: string
   updatedAt: string
 }

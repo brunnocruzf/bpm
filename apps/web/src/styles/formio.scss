@@ -249,6 +249,15 @@
   > .formarea { flex: 1 1 auto; max-width: calc(100% - 200px); min-width: 0; }
 }
 
+// no celular a paleta de 200 px espreme a área de construção (11-mobile): empilha — paleta em cima, construção embaixo
+@media (max-width: 520px) {
+  .tm-builder .formbuilder {
+    flex-direction: column;
+    > .formcomponents { flex: none; width: 100%; max-width: none; }
+    > .formarea { max-width: 100%; }
+  }
+}
+
 // ---------- Paleta de componentes e seleção de campos no construtor (board 7) ----------
 .formbuilder {
   .formcomponents .builder-sidebar { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: none; }

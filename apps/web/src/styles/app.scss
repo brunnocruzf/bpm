@@ -57,7 +57,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-topbar {
   height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--line);
-  position: sticky; top: 0; z-index: 30;
+  position: sticky; top: 0; z-index: 1050;
 }
 .tm-brand { display: flex; align-items: center; gap: 12px; min-width: 230px; text-decoration: none; color: inherit; }
 .tm-brand-logo { height: 34px; max-width: 160px; object-fit: contain; display: block; }
@@ -114,7 +114,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 @media (max-width: 960px) {
   .tm-layout { grid-template-columns: 1fr; }
   .tm-sidebar { display: none; }
-  .tm-sidebar.open { display: flex; position: fixed; top: 64px; bottom: 0; left: 0; width: 250px; z-index: 40; box-shadow: var(--shadow); }
+  .tm-sidebar.open { display: flex; position: fixed; top: 64px; bottom: 0; left: 0; width: 250px; z-index: 1050; box-shadow: var(--shadow); }
   .tm-search, .tm-user-name { display: none; }
   .tm-main { margin-left: 0; padding: 20px 14px 36px; }
 }
@@ -299,6 +299,8 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .p-toast-message.o4-toast-n { cursor: pointer; }
 .o4-badge { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; border-radius: 999px; background: #b42318; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 .o4-npanel { position: absolute; right: 0; top: calc(100% + 8px); width: min(400px, calc(100vw - 24px)); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(23, 34, 48, 0.2); z-index: 70; text-align: left; overflow: hidden; }
+/* telas estreitas: o painel ocupa a largura da tela em vez de se alinhar ao sino (que fica longe da borda esquerda) */
+@media (max-width: 480px) { .o4-npanel { position: fixed; top: 72px; left: 12px; right: 12px; width: auto; } }
 .o4-nhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: #172230; }
 .o4-n { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; color: #172230; text-decoration: none; border-bottom: 1px solid #eef2f6; }
 .o4-n:hover { background: #f9fbfc; }
