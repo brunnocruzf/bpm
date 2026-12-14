@@ -30,10 +30,14 @@ final class TenancyBoot
             Log::warning('Multiempresa desligada: variáveis ignoradas.', ['variables' => $ignored]);
         }
 
+        // Só a execução de `artisan migrate` pelo dono do banco (migrate.sh) dispensa G4 e G6: são verificações do ESTADO do banco
+        // (tenant_id completo, RLS valendo para o papel) e a própria migration é o que as completa; o dono não passa por RLS sem FORCE.
+        // Tráfego, filas e agendador nunca entram aqui.
+        $migrating = self::migrationRun();
         $violations = BootGuard::violations(
             $config,
-            $config->enabled && DataFoundation::ready(),
-            $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(),
+            $migrating || ($config->enabled && DataFoundation::ready()),
+            $migrating || ($config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced()),
             ...self::tenantFacts($config),
         );
 
@@ -45,6 +49,14 @@ final class TenancyBoot
         if ($violations !== []) {
             throw new RuntimeException('Multiempresa recusada no boot: '.implode(' | ', $violations));
         }
+    }
+
+    /** `artisan migrate*` iniciado pelo migrate.sh (BPM_TENANCY_MIGRATING=1): nunca vale para requisição web, fila ou agendador. */
+    public static function migrationRun(): bool
+    {
+        return PHP_SAPI === 'cli'
+            && getenv('BPM_TENANCY_MIGRATING') === '1'
+            && str_starts_with((string) ($_SERVER['argv'][1] ?? ''), 'migrate');
     }
 
     /** @return array{0: int|null, 1: bool|null} */
