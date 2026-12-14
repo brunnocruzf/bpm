@@ -7,6 +7,7 @@ use App\Integrations\BpmOperations;
 use App\Models\IntegrationEndpoint;
 use App\Packages\FormPackages;
 use App\Packages\IntegrationPackages;
+use App\Support\SystemLabel;
 
 /**
  * Catálogo de extensões TMSA permitidas nos formulários:
@@ -99,7 +100,7 @@ final class FieldCatalog
         // o catálogo do editor só oferece as fontes dos pacotes ativos; o que já está em formulários continua resolvendo
         foreach (self::lookupSources(true) as $key => $def) {
             // serverOnly: o dado fica só no servidor (nunca vai ao navegador): os IDs internos da consulta de colaborador
-            $lookups[] = ['key' => $key, 'label' => $def['label'], 'system' => $def['system'] ?? 'AX', 'fields' => array_map(
+            $lookups[] = ['key' => $key, 'label' => $def['label'], 'system' => $def['system'] ?? SystemLabel::API, 'fields' => array_map(
                 fn ($k, $v) => ['key' => $k, 'label' => $v, 'serverOnly' => $key === EmployeeDirectory::SOURCE && in_array($k, EmployeeDirectory::USER_REFS, true)],
                 array_keys($def['fields']), $def['fields'],
             )];

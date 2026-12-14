@@ -68,10 +68,10 @@ A **Pré-visualização**, à direita, já mostra o botão **Consultar**.
 
 - O campo ganha o botão **Consultar**. A consulta também acontece ao sair do campo depois de mudar o
   valor.
-- Enquanto consulta, aparece "Consultando AX...". Depois:
-  - **encontrou:** os campos se preenchem e aparece "Dados do AX carregados";
-  - **não encontrou:** aparece "não foi encontrado no AX";
-  - **sistema fora do ar:** aparece "O AX não responde. Tente novamente; seus dados não foram perdidos.";
+- Enquanto consulta, aparece "Consultando API...". Depois:
+  - **encontrou:** os campos se preenchem e aparece "Dados da API carregados";
+  - **não encontrou:** aparece "não foi encontrado na API";
+  - **sistema fora do ar:** aparece "A API não respondeu. Tente novamente; seus dados não foram perdidos.";
   - **consulta desativada** (mapeamento inativo): aparece "A consulta … não está ativa no momento. Avise
     o administrador das integrações".
 - O valor digitado pode ter até 60 caracteres.
