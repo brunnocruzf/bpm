@@ -159,7 +159,7 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(b.basic).toMatchObject({ title: 'Básicos', default: true })
     expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'tmsacalculated'])
     expect(Object.keys(b.auto.components)).toEqual(['autoUser', 'autoArea', 'autoDate', 'autoSequence'])
-    expect(b.pkgAx.title).toBe('AX 2012')
+    expect(b.pkgAx.title).toBe('Integração')
     expect(Object.keys(b.pkgAx.components)).toEqual(['axlookup'])
     expect(Object.keys(b.pkgActionPlan.components)).toEqual(['actionPlan'])
     expect(b.tmsa).toBeUndefined()

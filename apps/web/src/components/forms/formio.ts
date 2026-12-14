@@ -217,11 +217,11 @@ function registerAxLookup(meta: Meta | null) {
 
   class AxLookupComponent extends TextField {
     static schema(...extend: any[]) {
-      return TextField.schema({ type: 'axlookup', label: 'Consulta AX', key: 'consultaAx', lookupSource: sources[0]?.key ?? 'tpr', fillMap: [] }, ...extend)
+      return TextField.schema({ type: 'axlookup', label: 'Consulta API', key: 'consultaAx', lookupSource: sources[0]?.key ?? 'tpr', fillMap: [] }, ...extend)
     }
 
     static get builderInfo() {
-      return { title: 'Consulta AX', group: 'tmsa', icon: 'search', weight: 5, schema: AxLookupComponent.schema() }
+      return { title: 'Consulta API', group: 'tmsa', icon: 'search', weight: 5, schema: AxLookupComponent.schema() }
     }
 
     // `extend` chega como listas de abas (o builder passa as sobreposições numa lista só); elas precisam
@@ -457,7 +457,7 @@ const actionPlanGrid = {
  * os usam continuam abrindo, validando e sendo editados (o FormioSchemaSanitizer segue aceitando os tipos).
  */
 export const FORM_PACKAGES = [
-  { key: 'ax2012', title: 'AX 2012', group: 'pkgAx', components: ['axlookup'] },
+  { key: 'ax2012', title: 'Integração', group: 'pkgAx', components: ['axlookup'] },
   { key: 'action-plan', title: 'Plano de ação', group: 'pkgActionPlan', components: ['actionPlan'] },
 ] as const
 export type FormPackageKey = (typeof FORM_PACKAGES)[number]['key']
