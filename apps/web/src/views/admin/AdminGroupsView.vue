@@ -5,7 +5,7 @@ import InputText from 'primevue/inputtext'
 import AutoComplete from 'primevue/autocomplete'
 import Checkbox from 'primevue/checkbox'
 import Button from 'primevue/button'
-import { api, errorMessage } from '@/api/http'
+import { api, ApiError, errorMessage } from '@/api/http'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
 import { fmtDateTime } from '@/composables/format'
@@ -13,7 +13,15 @@ import UsersWorkspace from '@/components/admin/users/UsersWorkspace.vue'
 import type { UserRow } from '@/components/admin/users/types'
 
 type Tab = 'users' | 'groups' | 'roles'
-interface Group { key: string; name: string; description: string | null; entraGroupId: string | null; email: string | null; members: number }
+type UsoKind = 'em_uso' | 'historico' | 'livre'
+type GroupState = UsoKind | 'arquivado'
+/** Um lugar onde a chave do grupo aparece; `whereLabel` e `versionLabel` vêm prontos do servidor. */
+interface GroupUse { flowKey: string; flowName?: string | null; version: number; versionState: 'published' | 'draft' | 'replaced'; versionLabel?: string | null; where: string; whereLabel: string; stageKey?: string | null; stageName?: string | null; active?: boolean; receivesTasks?: boolean; operational?: boolean; instances?: { running: number; closed: number } | null; requests?: number | null; isNew?: boolean }
+interface GroupUsos { kind: UsoKind; total: number; items: GroupUse[]; summary?: string | null; inProgress?: number }
+interface Group {
+  key: string; name: string; description: string | null; entraGroupId: string | null; email: string | null; members: number
+  usos?: GroupUsos; activeMembers?: number; entraRefs?: number | boolean; roleMappings?: number; archived?: { at: string; by: string | null } | null
+}
 interface Role { key: string; alias: string; name: string; active: boolean; userCount: number; permissions: { key: string; source: string }[]; directoryMappings: { group: string | null; entraGroupId: string }[] }
 type RoleOrigin = 'token' | 'directory' | 'manual'
 interface RoleUser { id: string; name: string; email: string | null; username: string | null; authSource: string; isActive: boolean; origins: RoleOrigin[]; manual: boolean }
@@ -118,6 +126,7 @@ async function saveGroup() {
 }
 async function openMembers(group: Group) {
   newGroupOpen.value = false
+  if (membersGroup.value?.key !== group.key) memberBlock.value = null
   membersGroup.value = group; groupMembers.value = []; groupExcluded.value = []; groupMembersTotal.value = 0; candidateUsers.value = []; memberLookup.value = null; selectedUserIds.value = []; selectedGroupUsers.value = []
   memberCandidatesError.value = ''
   entraMembers.value = []; entraSelectedIds.value = []; entraMembersError.value = ''; entraImportedCount.value = null
@@ -201,10 +210,108 @@ async function removeMember(member: any) {
     : 'Este acesso vem do Entra ID ou de um mapeamento: será bloqueado apenas no BPM (o Entra ID não é alterado) e continuará bloqueado nas próximas sincronizações até você restaurar.'
   if (!window.confirm(`Remover ${member.name} do grupo ${group.name}?\n\n${detail}`)) return
   removingMemberId.value = member.id
+  memberBlock.value = null
   try {
     await api(`/admin/groups/${group.key}/exclusions/${member.id}`, { method: 'PUT' })
     notify.success(`${member.name} foi removido(a) do grupo.`); await openMembers(group); await loadGroups()
-  } catch (e) { notify.error(e) } finally { removingMemberId.value = null }
+  } catch (e) {
+    // 409 group_last_responsible: o diálogo fica aberto, o motivo do servidor aparece no topo e o botão desse membro trava
+    if (e instanceof ApiError && e.code === 'group_last_responsible') memberBlock.value = { memberId: member.id, message: e.message }
+    else notify.error(e)
+  } finally { removingMemberId.value = null }
+}
+
+/* ---------- usos, exclusão e arquivamento ---------- */
+const showArchived = ref(false)
+const visibleGroups = computed(() => groups.value.filter((g) => showArchived.value || !g.archived))
+const archivedCount = computed(() => groups.value.filter((g) => g.archived).length)
+const memberBlock = ref<{ memberId: string; message: string } | null>(null)
+function groupState(g: Group): GroupState | null { return g.archived ? 'arquivado' : (g.usos?.kind ?? null) }
+const STATE_PILL: Record<GroupState, { label: string; cls: string }> = {
+  em_uso: { label: 'Em uso', cls: 'blue' }, historico: { label: 'Só histórico', cls: 'amber' }, livre: { label: 'Livre', cls: 'green' }, arquivado: { label: 'Arquivado', cls: 'neutral' },
+}
+const VERSION_STATE: Record<GroupUse['versionState'], string> = { published: 'publicada', draft: 'rascunho', replaced: 'substituída' }
+function useVersion(u: GroupUse) { return u.versionLabel ?? `${VERSION_STATE[u.versionState] ?? u.versionState} v${u.version}` }
+function usosCaption(g: Group): string {
+  if (g.archived) return `Arquivado em ${fmtDate(g.archived.at)}${g.archived.by ? ` por ${g.archived.by}` : ''}`
+  const usos = g.usos
+  if (!usos) return ''
+  if (usos.summary) return usos.summary
+  if (usos.kind === 'livre') return 'Nada usa esta chave hoje'
+  if (usos.kind === 'historico') {
+    const u = usos.items[0]
+    if (!u) return ''
+    const reqs = u.instances?.closed ?? u.requests ?? 0
+    return `${u.flowKey} v${u.version} (${VERSION_STATE[u.versionState]})${reqs ? ` · ${reqs} solicitações` : ''}`
+  }
+  const flows = [...new Set(usos.items.map((u) => u.flowKey))]
+  return `Fluxos que usam: ${flows.slice(0, 2).join(', ')}${flows.length > 2 ? ` e mais ${flows.length - 2}` : ''}`
+}
+function fmtDate(iso: string) { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('pt-BR') }
+function entraRefCount(g: Group) { return typeof g.entraRefs === 'number' ? g.entraRefs : (g.entraRefs ?? !!g.entraGroupId) ? 1 : 0 }
+
+type GroupDialog =
+  | { mode: 'delete'; group: Group; refused?: { message: string; items: GroupUse[] } }
+  | { mode: 'archive'; group: Group; refused?: { message: string } }
+  | { mode: 'blocked'; group: Group; title: string; message: string; items: GroupUse[] }
+const groupDialog = ref<GroupDialog | null>(null)
+const groupDialogBusy = ref(false)
+let dialogOpener: HTMLElement | null = null
+const dialogTitle = computed(() => {
+  const d = groupDialog.value
+  if (!d) return ''
+  if (d.mode === 'delete') return `Excluir o grupo ${d.group.name}?`
+  if (d.mode === 'archive') return `Arquivar o grupo ${d.group.name}?`
+  return d.title
+})
+function openGroupDialog(d: GroupDialog, event?: Event) {
+  dialogOpener = (event?.currentTarget as HTMLElement | null) ?? (document.activeElement as HTMLElement | null)
+  groupDialog.value = d
+}
+function closeGroupDialog() { if (!groupDialogBusy.value) groupDialog.value = null }
+function focusDialogTitle() { (document.getElementById('group-dialog-title') as HTMLElement | null)?.focus() }
+function restoreDialogFocus() { dialogOpener?.focus?.(); dialogOpener = null }
+function problemItems(e: ApiError): GroupUse[] {
+  const p = e.problem as unknown as { usos?: { items?: GroupUse[] }; items?: GroupUse[] }
+  return p.usos?.items ?? p.items ?? []
+}
+async function confirmDelete() {
+  const d = groupDialog.value
+  if (!d || d.mode !== 'delete') return
+  groupDialogBusy.value = true
+  try {
+    await api<{ key?: string } | undefined>(`/admin/groups/${d.group.key}`, { method: 'DELETE' })
+    notify.success(`O grupo ${d.group.name} foi excluído.`)
+    groupDialogBusy.value = false; groupDialog.value = null; await loadGroups()
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'group_still_in_use') groupDialog.value = { ...d, refused: { message: e.message, items: problemItems(e) } }
+    else if (e instanceof ApiError && e.code === 'group_in_use') groupDialog.value = { mode: 'blocked', group: d.group, title: e.problem.title || 'Este grupo não pode ser excluído', message: e.message, items: problemItems(e) }
+    else notify.error(e)
+  } finally { groupDialogBusy.value = false }
+}
+async function confirmArchive() {
+  const d = groupDialog.value
+  if (!d || d.mode !== 'archive') return
+  groupDialogBusy.value = true
+  try {
+    await api<{ key?: string } | undefined>(`/admin/groups/${d.group.key}/archive`, { method: 'POST' })
+    notify.success(`O grupo ${d.group.name} foi arquivado.`)
+    groupDialogBusy.value = false; groupDialog.value = null; await loadGroups()
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'group_active_use') groupDialog.value = { mode: 'blocked', group: d.group, title: e.problem.title || 'Este grupo não pode ser arquivado', message: e.message, items: problemItems(e) }
+    // 409 group_not_archivable: grupo livre se exclui, não se arquiva — o diálogo fica aberto com o motivo do servidor
+    else if (e instanceof ApiError && e.code === 'group_not_archivable') groupDialog.value = { ...d, refused: { message: e.message } }
+    else notify.error(e)
+  } finally { groupDialogBusy.value = false }
+}
+const unarchivingKey = ref<string | null>(null)
+/** Desarquivar não pede confirmação (padrão do arquivar-fluxos). */
+async function unarchiveGroup(g: Group) {
+  unarchivingKey.value = g.key
+  try {
+    await api<{ key?: string } | undefined>(`/admin/groups/${g.key}/unarchive`, { method: 'POST' })
+    notify.success(`O grupo ${g.name} voltou a valer.`); await loadGroups()
+  } catch (e) { notify.error(e) } finally { unarchivingKey.value = null }
 }
 async function restoreMember(member: any) {
   const group = membersGroup.value
@@ -330,9 +437,19 @@ async function createGroup() {
   <section v-else-if="activeTab === 'groups'" id="identity-panel-groups" role="tabpanel" aria-labelledby="identity-tab-groups" tabindex="0" class="tm-panel">
     <div class="tm-panel-head"><div><div class="tm-panel-title">Grupos/Raias internos e associações</div><div class="tm-panel-caption">Vínculos manuais afetam somente o BPM; a sincronização Entra permanece independente. Raias usam hoje a chave global do grupo: o acesso alcança tarefas abertas que compartilham essa chave.</div></div><Button v-if="session.can('settingsManage')" class="tm-btn primary" label="Novo grupo/raia" @click="startNewGroup" /></div>
     <p v-if="error" class="tm-error" role="alert">{{ error }}</p><p v-else-if="loading" class="tm-empty" role="status">Carregando grupos…</p>
-    <div v-else class="tm-table-wrap"><table class="tm-table" style="min-width:0"><thead><tr><th>Chave</th><th>Grupo</th><th>Referência Entra</th><th>E-mail</th><th>Membros</th><th>Ações</th></tr></thead><tbody>
-      <tr v-for="g in groups" :key="g.key"><td><code>{{ g.key }}</code></td><td class="tm-strong">{{ g.name }}<div class="tm-flow-sub">{{ g.description }}</div></td><td><code v-if="g.entraGroupId">{{ g.entraGroupId }}</code><span v-else class="tm-pill amber">Sem grupo Entra</span></td><td>{{ g.email || '—' }}</td><td>{{ g.members }}</td><td><div class="tm-actions"><button v-if="session.can('settingsManage')" class="tm-btn small" @click="openMembers(g)">Membros</button><button v-if="session.can('settingsManage')" class="tm-btn small" @click="editing = { ...g }">Editar</button></div></td></tr>
-      <tr v-if="!groups.length"><td colspan="6" class="tm-empty">Nenhum grupo cadastrado.</td></tr>
+    <div v-if="!error && !loading" class="tm-group-toolbar"><label class="tm-group-archived-toggle"><Checkbox v-model="showArchived" binary input-id="groups-show-archived" /><span>Mostrar arquivados<template v-if="archivedCount"> ({{ archivedCount }})</template></span></label></div>
+    <div v-if="!error && !loading" class="tm-table-wrap"><table class="tm-table tm-groups-table" style="min-width:0"><thead><tr><th>Chave</th><th>Grupo</th><th>Referência Entra</th><th>E-mail</th><th>Membros</th><th>Usos</th><th>Ações</th></tr></thead><tbody>
+      <tr v-for="g in visibleGroups" :key="g.key" :class="{ 'tm-group-archived': g.archived }" :data-state="groupState(g) ?? undefined"><td><code>{{ g.key }}</code></td><td class="tm-strong">{{ g.name }}<div class="tm-flow-sub">{{ g.description }}</div></td><td><code v-if="g.entraGroupId">{{ g.entraGroupId }}</code><span v-else class="tm-pill amber">Sem grupo Entra</span></td><td>{{ g.email || '—' }}</td><td>{{ g.members }}</td>
+        <td class="tm-group-usos"><template v-if="groupState(g)"><span class="tm-pill" :class="STATE_PILL[groupState(g)!].cls">{{ STATE_PILL[groupState(g)!].label }}<template v-if="groupState(g) === 'em_uso' && g.usos"> ({{ g.usos.total }})</template></span><div class="tm-flow-sub">{{ usosCaption(g) }}</div></template><span v-else class="tm-flow-sub">—</span></td>
+        <td><div v-if="session.can('settingsManage')" class="tm-actions">
+          <template v-if="g.archived"><button class="tm-btn small" :disabled="unarchivingKey === g.key" :aria-label="`Desarquivar o grupo ${g.name}`" @click="unarchiveGroup(g)">Desarquivar</button></template>
+          <template v-else>
+            <button class="tm-btn small" @click="openMembers(g)">Membros</button><button class="tm-btn small" @click="editing = { ...g }">Editar</button>
+            <button v-if="groupState(g) === 'livre'" class="tm-btn small danger-outline" :aria-label="`Excluir o grupo ${g.name}`" @click="openGroupDialog({ mode: 'delete', group: g }, $event)"><i class="pi pi-trash" aria-hidden="true" />Excluir</button>
+            <button v-else-if="groupState(g) === 'historico'" class="tm-btn small" :aria-label="`Arquivar o grupo ${g.name}`" @click="openGroupDialog({ mode: 'archive', group: g }, $event)"><i class="pi pi-inbox" aria-hidden="true" />Arquivar</button>
+          </template>
+        </div></td></tr>
+      <tr v-if="!visibleGroups.length"><td colspan="7" class="tm-empty">{{ groups.length ? 'Nenhum grupo ativo. Marque "Mostrar arquivados" para ver os arquivados.' : 'Nenhum grupo cadastrado.' }}</td></tr>
     </tbody></table></div>
   </section>
 
@@ -348,12 +465,12 @@ async function createGroup() {
 
 
   <Dialog :visible="!!membersGroup" modal header="Membros do grupo" :style="{ width: 'min(850px, 96vw)' }" @update:visible="(v) => { if (!v) membersGroup = null }">
-    <template v-if="membersGroup"><p>{{ membersGroup.name }} · <code>{{ membersGroup.key }}</code>. Alterações manuais não escrevem no Entra ID.</p>
-      <div class="tm-table-wrap"><table class="tm-table" style="min-width:0"><thead><tr><th>Usuário</th><th>Origem do vínculo</th><th>Ator / data</th><th>Ação</th></tr></thead><tbody><tr v-for="m in groupMembers" :key="m.id"><td>{{ m.name }}<div class="tm-flow-sub">{{ m.email }}</div></td><td>{{ MEMBER_SOURCE[m.source] ?? m.source }}</td><td>{{ m.createdBy || '—' }} {{ fmtDateTime(m.createdAt) }}</td><td><button v-if="session.can('settingsManage')" class="tm-btn small" :disabled="removingMemberId === m.id" :aria-label="`Remover ${m.name} do grupo`" @click="removeMember(m)">Remover do grupo</button></td></tr><tr v-if="!groupMembers.length"><td colspan="4">Nenhum membro neste grupo.</td></tr></tbody></table></div>
+    <template v-if="membersGroup"><div v-if="memberBlock" class="tm-note err tm-member-block" role="alert"><i class="pi pi-ban" aria-hidden="true" /><span>{{ memberBlock.message }}</span></div><p>{{ membersGroup.name }} · <code>{{ membersGroup.key }}</code>. Alterações manuais não escrevem no Entra ID.</p>
+      <div class="tm-table-wrap"><table class="tm-table" style="min-width:0"><thead><tr><th>Usuário</th><th>Origem do vínculo</th><th>Ator / data</th><th>Ação</th></tr></thead><tbody><tr v-for="m in groupMembers" :key="m.id"><td>{{ m.name }}<div class="tm-flow-sub">{{ m.email }}</div></td><td>{{ MEMBER_SOURCE[m.source] ?? m.source }}</td><td>{{ m.createdBy || '—' }} {{ fmtDateTime(m.createdAt) }}</td><td><button v-if="session.can('settingsManage')" class="tm-btn small" :disabled="removingMemberId === m.id || memberBlock?.memberId === m.id" :aria-label="`Remover ${m.name} do grupo`" @click="removeMember(m)">Remover do grupo</button></td></tr><tr v-if="!groupMembers.length"><td colspan="4">Nenhum membro neste grupo.</td></tr></tbody></table></div>
       <p v-if="groupMembersTotal > groupMembers.length" class="tm-flow-sub" role="status">Mostrando {{ groupMembers.length }} de {{ groupMembersTotal }} membros.</p>
       <div v-if="groupExcluded.length" class="tm-panel" style="margin-top:16px;padding:14px"><h3 class="tm-membership-title">Removidos neste sistema ({{ groupExcluded.length }})</h3><p class="tm-flow-sub">O acesso ainda pode existir no Entra ID ou no mapeamento, mas não vale no BPM enquanto o bloqueio existir. Restaurar não escreve no Entra ID.</p>
         <div class="tm-table-wrap"><table class="tm-table" style="min-width:0"><thead><tr><th>Usuário</th><th>Removido por / data</th><th>Ação</th></tr></thead><tbody><tr v-for="x in groupExcluded" :key="x.id"><td>{{ x.name }}<div class="tm-flow-sub">{{ x.email }}</div></td><td>{{ x.createdBy || '—' }} {{ fmtDateTime(x.createdAt) }}</td><td><button v-if="session.can('settingsManage')" class="tm-btn small" :disabled="removingMemberId === x.id" :aria-label="`Restaurar ${x.name} no grupo`" @click="restoreMember(x)">Restaurar</button></td></tr></tbody></table></div></div>
-      <div v-if="session.can('settingsManage')" class="tm-panel tm-membership-form" style="margin-top:16px;padding:14px"><h3 class="tm-membership-title">Adicionar usuários ativos</h3><div class="tm-lookup-field"><label for="group-member-lookup">Buscar e selecionar usuário</label><AutoComplete id="group-member-lookup" v-model="memberLookup" class="tm-identity-autocomplete" input-class="tm-identity-input" :suggestions="candidateUsers" option-label="name" :delay="300" :min-length="2" :loading="loadingCandidates" force-selection aria-label="Buscar usuários ativos por nome ou e-mail" placeholder="Digite ao menos 2 caracteres do nome ou e-mail" @complete="searchCandidates" @item-select="selectGroupCandidate"><template #option="{ option }"><div class="tm-user-option"><span>{{ option.name }}</span><small>{{ option.email || option.username || option.authSource }}</small></div></template></AutoComplete></div><div class="tm-selected-users"><span class="tm-selected-label">{{ selectedGroupUsers.length }} selecionado(s)</span><div v-for="user in selectedGroupUsers" :key="user.id" class="tm-selected-user"><span>{{ user.name }}<small>{{ user.email || user.username }}</small></span><Button class="tm-btn small" label="Remover" aria-label="Remover usuário selecionado" @click="removeSelectedGroupUser(user)" /></div><span v-if="!selectedGroupUsers.length" class="tm-flow-sub">Os usuários escolhidos aparecerão aqui.</span></div><Button class="tm-btn primary tm-membership-submit" label="Adicionar selecionados" :disabled="!selectedUserIds.length" @click="addMembers"/><p v-if="memberCandidatesError" class="tm-error tm-membership-error" role="alert">{{ memberCandidatesError }}</p></div>
+      <div v-if="session.can('settingsManage')" class="tm-panel tm-membership-form tm-member-add-pinned" style="margin-top:16px;padding:14px"><h3 class="tm-membership-title">Adicionar usuários ativos</h3><div class="tm-lookup-field"><label for="group-member-lookup">Buscar e selecionar usuário</label><AutoComplete id="group-member-lookup" v-model="memberLookup" class="tm-identity-autocomplete" input-class="tm-identity-input" :suggestions="candidateUsers" option-label="name" :delay="300" :min-length="2" :loading="loadingCandidates" force-selection aria-label="Buscar usuários ativos por nome ou e-mail" placeholder="Digite ao menos 2 caracteres do nome ou e-mail" @complete="searchCandidates" @item-select="selectGroupCandidate"><template #option="{ option }"><div class="tm-user-option"><span>{{ option.name }}</span><small>{{ option.email || option.username || option.authSource }}</small></div></template></AutoComplete></div><div class="tm-selected-users"><span class="tm-selected-label">{{ selectedGroupUsers.length }} selecionado(s)</span><div v-for="user in selectedGroupUsers" :key="user.id" class="tm-selected-user"><span>{{ user.name }}<small>{{ user.email || user.username }}</small></span><Button class="tm-btn small" label="Remover" aria-label="Remover usuário selecionado" @click="removeSelectedGroupUser(user)" /></div><span v-if="!selectedGroupUsers.length" class="tm-flow-sub">Os usuários escolhidos aparecerão aqui.</span></div><Button class="tm-btn primary tm-membership-submit" label="Adicionar selecionados" :disabled="!selectedUserIds.length" @click="addMembers"/><p v-if="memberCandidatesError" class="tm-error tm-membership-error" role="alert">{{ memberCandidatesError }}</p></div>
       <div v-if="membersGroup.entraGroupId && session.can('settingsManage')" class="tm-panel tm-membership-form tm-entra-import" style="margin-top:16px;padding:14px">
         <h3 class="tm-membership-title">Importar do Entra ID</h3>
         <p class="tm-flow-sub" style="grid-column:1/-1">Busca os usuários do grupo {{ membersGroup.entraGroupId }} no Entra ID. Somente quem já tem conta no BPM pode ser importado; o Entra ID não é alterado.</p>
@@ -402,12 +519,68 @@ async function createGroup() {
 
   <Dialog :visible="newGroupOpen" modal header="Novo grupo/raia" :style="{ width: 'min(720px, 96vw)' }" @update:visible="(v) => { newGroupOpen = v }"><form v-if="newGroupOpen" class="tm-form tm-group-create-form" @submit.prevent="createGroup"><p class="tm-flow-sub">Cadastre a raia e, se desejar, vincule usuários ativos já existentes. O vínculo é interno ao BPM e não altera o Microsoft Entra ID.</p><div class="tm-field"><label for="new-group-key">Chave</label><InputText id="new-group-key" v-model="newGroupDraft.key" required maxlength="40" class="tm-identity-input" placeholder="Ex.: RH ou COMPRAS" /><small>Inicie com uma letra; use letras maiúsculas, números e _.</small></div><div class="tm-field"><label for="new-group-name">Nome</label><InputText id="new-group-name" v-model="newGroupDraft.name" required maxlength="120" class="tm-identity-input" /></div><div class="tm-field"><label for="new-group-description">Descrição</label><InputText id="new-group-description" v-model="newGroupDraft.description" maxlength="400" class="tm-identity-input" /></div><div class="tm-field"><label for="new-group-entra">Object ID do grupo no Entra ID (opcional)</label><InputText id="new-group-entra" v-model="newGroupDraft.entraGroupId" class="tm-identity-input" placeholder="UUID" /></div><div class="tm-field"><label for="new-group-email">E-mail de notificação (opcional)</label><InputText id="new-group-email" v-model="newGroupDraft.email" type="email" maxlength="200" class="tm-identity-input" /></div><div class="tm-field"><label for="new-group-member-lookup">Vincular membros cadastrados</label><AutoComplete id="new-group-member-lookup" v-model="memberLookup" class="tm-identity-autocomplete" input-class="tm-identity-input" :suggestions="candidateUsers" option-label="name" :delay="300" :min-length="2" :loading="loadingCandidates" force-selection aria-label="Buscar usuários ativos para vincular ao novo grupo" placeholder="Digite ao menos 2 caracteres do nome ou e-mail" @complete="searchCandidates" @item-select="selectGroupCandidate"><template #option="{ option }"><div class="tm-user-option"><span>{{ option.name }}</span><small>{{ option.email || option.username || option.authSource }}</small></div></template></AutoComplete><div class="tm-selected-users"><span class="tm-selected-label">{{ selectedGroupUsers.length }} selecionado(s)</span><div v-for="user in selectedGroupUsers" :key="user.id" class="tm-selected-user"><span>{{ user.name }}<small>{{ user.email || user.username }}</small></span><Button class="tm-btn small" label="Remover" aria-label="Remover usuário selecionado" @click="removeSelectedGroupUser(user)" /></div></div></div><div class="tm-actions" style="justify-content:flex-end"><Button type="button" class="tm-btn" label="Cancelar" @click="newGroupOpen = false" /><Button type="submit" class="tm-btn primary" label="Criar grupo e vincular" :disabled="creatingGroup" :loading="creatingGroup" /></div></form></Dialog>
 
+  <Dialog :visible="!!groupDialog" modal :style="{ width: 'min(560px, 96vw)' }" :closable="!groupDialogBusy" :close-on-escape="groupDialog?.mode === 'blocked'" :dismissable-mask="groupDialog?.mode === 'blocked'" aria-labelledby="group-dialog-title" @update:visible="(v) => { if (!v) closeGroupDialog() }" @show="focusDialogTitle" @after-hide="restoreDialogFocus">
+    <template #header><h2 id="group-dialog-title" class="tm-group-dialog-title" tabindex="-1">{{ dialogTitle }}</h2></template>
+    <div v-if="groupDialog" class="tm-group-dialog" :data-mode="groupDialog.mode">
+      <template v-if="groupDialog.mode === 'delete'">
+        <template v-if="groupDialog.refused">
+          <div class="tm-note err" role="alert"><i class="pi pi-ban" aria-hidden="true" /><span>{{ groupDialog.refused.message }}</span></div>
+          <ul class="tm-group-uses" aria-label="Usos atuais da chave"><li v-for="(u, i) in groupDialog.refused.items" :key="i" class="tm-group-use"><div class="tm-group-use-head"><strong>{{ u.flowName || u.flowKey }}</strong><span class="tm-pill neutral">{{ useVersion(u) }}</span><span v-if="u.isNew !== false" class="tm-pill red">Novo</span></div><div class="tm-flow-sub">{{ u.whereLabel }}</div></li></ul>
+        </template>
+        <template v-else>
+          <div class="tm-note ok"><i class="pi pi-check-circle" aria-hidden="true" /><span>O grupo está livre: nenhum fluxo, rascunho, regra ou catálogo usa a chave <code>{{ groupDialog.group.key }}</code>.</span></div>
+          <dl class="tm-group-counts">
+            <div><dt>Membros ativos</dt><dd>{{ groupDialog.group.activeMembers ?? groupDialog.group.members }}</dd></div>
+            <div><dt>Referência Entra ID</dt><dd>{{ entraRefCount(groupDialog.group) }}</dd></div>
+            <div><dt>Mapeamentos de papel</dt><dd>{{ groupDialog.group.roleMappings ?? 0 }}</dd></div>
+          </dl>
+          <div class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Quem só tinha acesso por este grupo <strong>perde o acesso às raias dele</strong>. Os vínculos com o Entra ID e os papéis do Entra não são alterados.</span></div>
+          <p class="tm-flow-sub">A exclusão é definitiva: a chave, os membros manuais e os mapeamentos de papel do BPM são removidos.</p>
+        </template>
+      </template>
+      <template v-else-if="groupDialog.mode === 'archive'">
+        <div v-if="groupDialog.refused" class="tm-note err" role="alert"><i class="pi pi-ban" aria-hidden="true" /><span>{{ groupDialog.refused.message }}</span></div>
+        <div v-else class="tm-note"><i class="pi pi-info-circle" aria-hidden="true" /><span>O grupo some das escolhas de "Quem executa?", contingência, regras de decisão e grupo iniciador. Ele continua nos registros antigos (linha do tempo, relatórios e tarefas encerradas). É possível desarquivar a qualquer momento.</span></div>
+      </template>
+      <template v-else>
+        <div class="tm-note err" role="alert"><i class="pi pi-ban" aria-hidden="true" /><span>{{ groupDialog.message }}</span></div>
+        <ul class="tm-group-uses" aria-label="Usos da chave"><li v-for="(u, i) in groupDialog.items" :key="i" class="tm-group-use"><div class="tm-group-use-head"><strong>{{ u.flowName || u.flowKey }}</strong><span class="tm-pill neutral">{{ useVersion(u) }}</span></div><div class="tm-flow-sub">{{ u.whereLabel }}</div></li></ul>
+        <p class="tm-flow-sub">Para excluir, tire o grupo destes usos no editor e publique. Se o uso que resta for <strong>só histórico</strong> (versões substituídas e solicitações antigas), a tela oferece <strong>Arquivar</strong> no lugar da exclusão.</p>
+      </template>
+      <div class="tm-actions tm-group-dialog-actions">
+        <button class="tm-btn" :disabled="groupDialogBusy" @click="closeGroupDialog">Voltar</button>
+        <button v-if="groupDialog.mode === 'delete' && !groupDialog.refused" class="tm-btn danger-solid" :disabled="groupDialogBusy" @click="confirmDelete"><i class="pi pi-trash" aria-hidden="true" />Excluir grupo</button>
+        <button v-else-if="groupDialog.mode === 'archive' && !groupDialog.refused" class="tm-btn primary" :disabled="groupDialogBusy" @click="confirmArchive"><i class="pi pi-inbox" aria-hidden="true" />Arquivar</button>
+      </div>
+    </div>
+  </Dialog>
+
   <Dialog :visible="!!editing" modal header="Editar grupo" :style="{ width: 'min(480px, 96vw)' }" @update:visible="(v) => { if (!v) editing = null }"><template v-if="editing">
     <div class="tm-field"><label for="group-name">Nome</label><input id="group-name" v-model="editing.name" /></div><div class="tm-field"><label for="group-description">Descrição</label><textarea id="group-description" v-model="editing.description" /></div><div class="tm-field"><label for="group-entra">Object ID do grupo no Entra ID</label><input id="group-entra" v-model="editing.entraGroupId" /><div class="tm-hint">Associação de referência para sincronização. A edição não altera o diretório.</div></div><div class="tm-field"><label for="group-email">E-mail de notificação</label><input id="group-email" v-model="editing.email" type="email" /></div><div class="tm-actions" style="justify-content:flex-end"><button class="tm-btn" @click="editing = null">Cancelar</button><button class="tm-btn primary" @click="saveGroup">Salvar</button></div>
   </template></Dialog>
 </template>
 
 <style scoped>
+.tm-group-toolbar { display: flex; justify-content: flex-end; padding: 10px 14px; border-bottom: 1px solid #edf1f4; }
+.tm-group-archived-toggle { display: inline-flex; align-items: center; gap: 8px; color: #53677b; font-size: 12px; cursor: pointer; }
+.tm-group-usos { min-width: 170px; }
+.tm-group-usos .tm-flow-sub { margin-top: 4px; }
+.tm-groups-table tr.tm-group-archived td { color: #8794a1; background: #f7f9fa; }
+.tm-groups-table tr.tm-group-archived code { opacity: .75; }
+.tm-actions .tm-btn .pi { font-size: 11px; }
+.tm-group-dialog-title { margin: 0; color: #2c3e50; font-size: 16px; font-weight: 750; outline: none; }
+.tm-group-dialog .tm-note:first-child { margin-top: 0; }
+.tm-note.ok { background: var(--green-soft); color: #2f6a45; }
+.tm-group-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; }
+.tm-group-counts > div { padding: 10px 12px; border: 1px solid var(--line, #e7ebef); border-radius: 8px; background: #fbfcfd; }
+.tm-group-counts dt { color: #738397; font-size: 11px; }
+.tm-group-counts dd { margin: 2px 0 0; color: #2c3e50; font-size: 18px; font-weight: 750; }
+.tm-group-uses { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.tm-group-use { padding: 10px 12px; border: 1px solid var(--line, #e7ebef); border-radius: 8px; }
+.tm-group-use-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #344455; font-size: 12px; }
+.tm-group-dialog-actions { justify-content: flex-end; margin-top: 18px; }
+.tm-member-block { margin: 0 0 12px; }
+@media (max-width: 560px) { .tm-group-counts { grid-template-columns: 1fr; } }
 .tm-membership-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
 .tm-membership-title { grid-column: 1 / -1; margin: 0 0 2px; color: #344455; font-size: 14px; }
 .tm-identity-input { width: 100%; min-height: 38px; font-size: 12px; }
@@ -425,6 +598,7 @@ async function createGroup() {
 .tm-membership-error { grid-column: 1 / -1; margin: 0; }
 .tm-entra-actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
 .tm-entra-select-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tm-member-add-pinned { position: sticky; top: 0; z-index: 2; box-shadow: 0 8px 14px -10px rgba(28, 50, 69, 0.35); }
 .tm-entra-member { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line, #e7ebef); color: #344455; font-size: 12px; }
 .tm-entra-member.disabled { color: #8794a1; }
 .tm-entra-member-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
