@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AssignCorrelationId;
 use App\Http\Middleware\HoldDuringRestore;
+use App\Http\Middleware\RejectForeignTenantInput;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SafeModeGate;
 use App\Http\Middleware\SecurityHeaders;
@@ -62,6 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
         }
         // Resolução de tenant por Host: inerte com BPM_MULTI_TENANT_ENABLED=false (padrão).
         $middleware->append(ResolveTenant::class);
+        $middleware->append(RejectForeignTenantInput::class);
         // API não redireciona para tela de login: responde 401 (problem+json), mesmo sem Accept JSON.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');
     })

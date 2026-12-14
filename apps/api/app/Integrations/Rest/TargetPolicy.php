@@ -5,6 +5,7 @@ namespace App\Integrations\Rest;
 use App\Auth\AuthMethods;
 use App\Integrations\IntegrationUnavailable;
 use App\Mail\HostPolicy;
+use App\Models\TenantIntegration;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
@@ -79,7 +80,10 @@ final class TargetPolicy
 
     public static function isDeclared(string $host): bool
     {
-        return in_array(rtrim(strtolower($host), '.'), (array) config('bpm.integrations.allowed_hosts', []), true);
+        $host = rtrim(strtolower($host), '.');
+
+        // teto global da plataforma; com a multiempresa ligada o tenant só alcança o que a política dele também permite
+        return in_array($host, (array) config('bpm.integrations.allowed_hosts', []), true) && TenantIntegration::hostAllowed($host);
     }
 
     /** O host de uma conexão vale como declarado? Não onde o visitante entra (demonstração ou BPM_AUTH_DRIVER=dev). */

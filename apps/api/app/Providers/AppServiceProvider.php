@@ -16,8 +16,8 @@ use App\Storage\Azure\AzureBlobClient;
 use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyQueue;
 use App\Tenancy\TenantContext;
+use App\Tenancy\TenantQuota;
 use App\Tenancy\TenantStamp;
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,6 +67,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AuditEvent::class, AuditEventPolicy::class);
         Gate::policy(ReportJob::class, ReportJobPolicy::class);
 
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by($request->user()?->getAuthIdentifier() ?: $request->ip()));
+        RateLimiter::for('api', fn (Request $request) => TenantQuota::apiLimits((string) ($request->user()?->getAuthIdentifier() ?: $request->ip())));
     }
 }

@@ -1,0 +1,80 @@
+name: api-postgres
+
+# Suíte da API em PostgreSQL 17 (multiempresa, ADR-0047). A suíte padrão roda em SQLite e não prova RLS,
+# FKs compostas nem unicidades por tenant; este fluxo prova.
+on:
+  pull_request:
+    paths: ['apps/api/**', 'deploy/docker/rls/**', '.github/workflows/api-postgres.yml']
+  push:
+    branches: [demo, main]
+    paths: ['apps/api/**', 'deploy/docker/rls/**']
+
+concurrency:
+  group: api-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tenancy:
+    name: Isolamento de tenant (obrigatório)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: bpm, POSTGRES_PASSWORD: bpm, POSTGRES_DB: bpm_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bpm" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_DATABASE: bpm_test
+      DB_USERNAME: bpm
+      DB_PASSWORD: bpm
+    defaults: { run: { working-directory: apps/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, pgsql, mbstring, bcmath, gd, zip, intl', coverage: none }
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Migra e confere as chaves estrangeiras compostas
+        run: |
+          cp -n .env.example .env || true
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan bpm:tenancy verify-fks
+      - name: Testes de isolamento (PostgreSQL de verdade)
+        run: |
+          vendor/bin/phpunit -d memory_limit=2G \
+            --filter 'Tenant|TwoTenants|FlowableTenant|RouteIsolation|NegativeIsolation'
+
+  full:
+    name: Suíte completa no PostgreSQL (falhas novas bloqueiam)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: bpm, POSTGRES_PASSWORD: bpm, POSTGRES_DB: bpm_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bpm" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_DATABASE: bpm_test
+      DB_USERNAME: bpm
+      DB_PASSWORD: bpm
+    defaults: { run: { working-directory: apps/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, pgsql, mbstring, bcmath, gd, zip, intl', coverage: none }
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp -n .env.example .env || true && php artisan key:generate --force
+      - name: Suíte completa
+        run: vendor/bin/phpunit -d memory_limit=4G --log-junit junit-pg.xml || true
+      - name: Compara com as falhas conhecidas
+        run: php tests/pg/check-baseline.php junit-pg.xml

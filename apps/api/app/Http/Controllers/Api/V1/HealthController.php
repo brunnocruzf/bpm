@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Engine\FlowableRestClient;
+use App\Tenancy\TenancyStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -25,6 +26,6 @@ class HealthController extends ApiController
         $engineUp = $engine->health();
         $ok = $db && $engineUp;
 
-        return response()->json(['status' => $ok ? 'UP' : 'DEGRADED', 'database' => $db, 'engine' => $engineUp], $ok ? 200 : 503);
+        return response()->json(['status' => $ok ? 'UP' : 'DEGRADED', 'database' => $db, 'engine' => $engineUp, 'tenancy' => $db ? TenancyStatus::summary() : null], $ok ? 200 : 503);
     }
 }

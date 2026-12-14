@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Artisan;
 use Tests\Support\FakeDns;
 use Tests\TestCase;
 
-/** Console de tenants e domínios pela interface, só para a conta SuperAdmin (ADR-0043). */
+/** Console de tenants e domínios pela interface, só para a conta SuperAdmin (ADR-0046). */
 class PlatformTenantApiTest extends TestCase
 {
     use RefreshDatabase;
@@ -166,7 +166,7 @@ class PlatformTenantApiTest extends TestCase
 
         // provisioning não suspende
         $this->superadmin()->postJson("/api/v1/platform/tenants/{$tenant['id']}/status", ['status' => 'suspended'])->assertStatus(409)->assertJsonPath('code', 'tenant_invalid_transition');
-        $this->superadmin()->postJson("/api/v1/platform/tenants/{$tenant['id']}/status", ['status' => 'decommissioning'])->assertStatus(422);
+        $this->superadmin()->postJson("/api/v1/platform/tenants/{$tenant['id']}/status", ['status' => 'decommissioning'])->assertStatus(409)->assertJsonPath('code', 'tenant_invalid_transition');
         // o tenant legado não suspende nem arquiva
         $legacy->update(['status' => 'active']);
         $this->superadmin()->postJson("/api/v1/platform/tenants/{$legacy->id}/status", ['status' => 'suspended'])->assertStatus(409)->assertJsonPath('code', 'tenant_legacy_protected');

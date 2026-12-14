@@ -2500,8 +2500,8 @@ paths:
   /platform/tenants/{id}/status:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
-      summary: "Muda o estado: provisioning→active|archived, active→suspended, suspended→active|archived. 409: tenant_invalid_transition, tenant_legacy_protected (o tenant original da instância não suspende nem arquiva), tenant_needs_active_domain. Arquivar libera os endereços (quarentena de 30 dias). (platform.tenants.manage)"
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [active, suspended, archived] } } } } } }
+      summary: "Muda o estado: provisioning→active|archived, active→suspended, suspended→active|decommissioning|archived, decommissioning→suspended|archived (arquivar exige exportação concluída e verificada: 409 tenant_export_required). 409: tenant_invalid_transition, tenant_legacy_protected (o tenant original da instância não suspende nem arquiva), tenant_needs_active_domain. Arquivar libera os endereços (quarentena de 30 dias). (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [active, suspended, decommissioning, archived] } } } } } }
       responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
   /platform/tenants/{id}/domains:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -2521,6 +2521,69 @@ paths:
   /platform/tenants/{id}/domains/{domainId}/dns:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }]
     get: { summary: "Verifica o DNS do endereço: {hostname, records[], resolves}. Só consulta DNS; não altera nada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/usage:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Painel de uso do tenant: usuários, fluxos, solicitações, anexos (bytes), relatórios 24 h e última atividade auditada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/identity-providers:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Provedores de identidade (Entra) do tenant; sem provedor próprio o tenant não herda o da plataforma (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    post:
+      summary: "Cadastra o tenant Entra do cliente (externalTenantId GUID; authorityHost conhecido; clientId opcional; emailDomains). 409 se o tenant está arquivado ou o Entra já pertence a outro tenant (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [externalTenantId], properties: { externalTenantId: { type: string, maxLength: 64 }, audience: { type: string, nullable: true }, clientId: { type: string, nullable: true }, authorityHost: { type: string, nullable: true }, emailDomains: { type: array, items: { type: string } } } } } } }
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/identity-providers/{providerId}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: providerId, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete: { summary: "Remove o provedor de identidade do tenant (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/integration:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Política de integrações do tenant: allowedHosts, axDataAreaId e o teto da plataforma (ceiling) (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    put:
+      summary: "Grava allowedHosts (dentro do teto BPM_INTEGRATION_ALLOWED_HOSTS) e a legal entity do AX (até 4 letras/números) (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { allowedHosts: { type: array, items: { type: string } }, axDataAreaId: { type: string, nullable: true, maxLength: 20 } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/first-admin:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Cria o primeiro administrador do cliente (inativo) e devolve o link de ativação de uso único UMA vez (Cache-Control no-store). 409 tenant_invalid_state; exige um endereço cadastrado (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, email, username], properties: { name: { type: string }, email: { type: string }, username: { type: string, maxLength: 41 } } } } } }
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/tenants/{id}/support-access:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Pede acesso de suporte (break-glass) ao tenant, com justificativa e duração; precisa da aprovação de OUTRO operador (platform.tenants.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [justification], properties: { justification: { type: string, maxLength: 2000 }, minutes: { type: integer, minimum: 1 } } } } } }
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/support-access:
+    get: { summary: "Pedidos de acesso de suporte e se a autoaprovação está habilitada (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+  /platform/support-access/{accessId}/approve:
+    parameters: [{ name: accessId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Aprova um pedido pendente (outro operador; 403 na autoaprovação) (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/support-access/{accessId}/reject:
+    parameters: [{ name: accessId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Rejeita um pedido pendente (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/support-access/{accessId}/revoke:
+    parameters: [{ name: accessId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Revoga um acesso aprovado, encerrando-o na hora (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/exports:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Exportações do tenant (perfil, estado, linhas, arquivos, bytes, sha256, verificação) (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    post:
+      summary: "Solicita a exportação em segundo plano: delivery (para o cliente, sem segredos) ou restore (backup completo). 202 (platform.tenants.manage)"
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { profile: { type: string, enum: [delivery, restore] } } } } } }
+      responses: { '202': { description: Accepted }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /platform/exports/{exportId}/download:
+    parameters: [{ name: exportId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Baixa o pacote .zip de uma exportação concluída (Cache-Control no-store). Auditado (tenant.export_downloaded) (platform.tenants.manage)", responses: { '200': { description: OK, content: { application/zip: { schema: { type: string, format: binary } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } } }
+  /platform/tenants/{id}/purge:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get: { summary: "Pedidos de exclusão definitiva do tenant (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
+    post: { summary: "Pede a exclusão definitiva. 409: tenant_not_archived, tenant_legacy_protected, tenant_export_required (sem exportação verificada), purge_open (platform.tenants.manage)", responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/purge/{purgeId}/approve:
+    parameters: [{ name: purgeId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Aprova a exclusão. 403 purge_self_approval: quem pediu não aprova (dupla aprovação) (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
+  /platform/purge/{purgeId}/execute:
+    parameters: [{ name: purgeId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post: { summary: "Executa a exclusão aprovada: apaga os dados do tenant (menos a auditoria) e os arquivos dele. Sem volta. 409 purge_not_approved (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/groups:
     get: { summary: "Grupos/raias: activeMembers, entraRefs, roleMappings, archived {at,by} e usos {kind em_uso/historico/livre, total, summary, inProgress, items[]} com whereLabel pronto (mudanças só settings.manage)", responses: { '200': { description: OK } } }
     post:

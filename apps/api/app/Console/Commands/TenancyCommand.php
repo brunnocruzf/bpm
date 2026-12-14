@@ -7,10 +7,12 @@ use App\Models\Tenant;
 use App\Models\TenantDomain;
 use App\Support\AuditLogger;
 use App\Tenancy\BootGuard;
+use App\Tenancy\DataFoundation;
 use App\Tenancy\FlowableRedeploy;
 use App\Tenancy\HostNormalizer;
-use App\Tenancy\TenancyBoot;
 use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantExporter;
+use App\Tenancy\TenantImporter;
 use App\Tenancy\TenantRls;
 use App\Tenancy\TenantTables;
 use Illuminate\Console\Command;
@@ -25,8 +27,12 @@ use Illuminate\Support\Facades\Schema;
 class TenancyCommand extends Command
 {
     protected $signature = 'bpm:tenancy
-        {action=status : status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release}
+        {action=status : status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release | rls-role | export | import}
         {--host= : Domínio primário do tenant legado (bootstrap)}
+        {--target= : export: slug do tenant · import: pasta do pacote descompactado}
+        {--out= : export: pasta de saída}
+        {--restore : export: perfil de restauração (completo, com segredos); sem isto é o de entrega}
+        {--replace : import: limpa antes as tabelas do tenant (menos a auditoria)}
         {--apply : flowable-redeploy e rls-enforce/rls-release: executa de verdade (sem isto só mostra o plano)}';
 
     protected $description = 'Estado da multiempresa e cadastro do tenant legado (não liga a multiempresa)';
@@ -43,6 +49,9 @@ class TenancyCommand extends Command
             'rls-status' => $this->rlsStatus(),
             'rls-enforce' => $this->rlsForce(true),
             'rls-release' => $this->rlsForce(false),
+            'rls-role' => $this->rlsRole(),
+            'export' => $this->exportTenant(),
+            'import' => $this->importTenant(),
             'flowable-redeploy' => AuditContext::as(self::ACTOR, fn () => $this->flowableRedeploy()),
             default => $this->invalidAction(),
         };
@@ -58,11 +67,11 @@ class TenancyCommand extends Command
         $this->line('Multiempresa: '.($config->enabled ? 'LIGADA' : 'desligada (modo legado)'));
         $this->line('Estratégia: '.$config->strategy.' · resolução: '.$config->resolutionMode);
         $this->line('Tenants ativos: '.($tenants ?? 'tabela ainda não migrada'));
-        $this->line('Fundação de dados (tenant_id obrigatório): '.$this->yesNo(TenancyBoot::DATA_FOUNDATION_READY, 'pronta', 'pendente (Fase 2)'));
+        $this->line('Fundação de dados (tenant_id obrigatório): '.$this->yesNo(DataFoundation::ready(), 'pronta', 'incompleta: '.implode('; ', array_slice(DataFoundation::problems(), 0, 5))));
         $this->line('RLS vale para este papel: '.$this->yesNo(TenantRls::enforced(), 'sim', 'não (bpm:tenancy rls-status)'));
         $this->line('Proxies confiáveis: '.($config->trustsAnyProxy() ? '* (qualquer um)' : 'lista explícita'));
 
-        $violations = BootGuard::violations($config, TenancyBoot::DATA_FOUNDATION_READY, $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(), $tenants, $legacy);
+        $violations = BootGuard::violations($config, DataFoundation::ready(), $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(), $tenants, $legacy);
         foreach ($violations as $violation) {
             $this->warn($violation);
         }
@@ -255,6 +264,65 @@ class TenancyCommand extends Command
         return self::SUCCESS;
     }
 
+    /** Mostra o caminho do script que cria o papel de runtime (nunca executa nem recebe senha) e o estado atual do papel. */
+    private function rlsRole(): int
+    {
+        $s = TenantRls::status();
+        $this->line('Script: deploy/docker/rls/create-runtime-role.sql (superusuário do PostgreSQL; a senha vai por -v rt_password, nunca no arquivo).');
+        $this->line('Guia: deploy/docker/rls/README.md. Migrações: sh deploy/docker/migrate.sh (papel dono).');
+        if ($s['supported']) {
+            $this->line('Papel atual da aplicação: '.$s['role'].($s['ownerOfTables'] > 0 ? ' (dono de '.$s['ownerOfTables'].' tabela(s): a política só vale com FORCE ou com o papel de runtime)' : ' (não é dono: a política vale)'));
+        }
+
+        return self::SUCCESS;
+    }
+
+    /** Exporta um tenant para uma pasta (perfil de entrega por padrão; --restore para o backup completo). */
+    private function exportTenant(): int
+    {
+        $tenant = Tenant::query()->whereRaw('lower(slug) = ?', [strtolower((string) $this->option('target'))])->first();
+        $out = (string) $this->option('out');
+        if ($tenant === null || $out === '') {
+            $this->error('Informe --target=<slug do tenant> e --out=<pasta>.');
+
+            return self::INVALID;
+        }
+        $manifest = app(TenantExporter::class)->export($tenant, $out, (bool) $this->option('restore'));
+        $this->info("Exportado: {$manifest['totalRows']} linha(s) em ".count($manifest['tables']).' tabela(s), '.$manifest['blobs']['count'].' arquivo(s); perfil '.$manifest['profile'].'.');
+        if ($manifest['blobs']['missing'] !== []) {
+            $this->warn(count($manifest['blobs']['missing']).' arquivo(s) ausentes no armazenamento (listados em manifest.json).');
+        }
+
+        return self::SUCCESS;
+    }
+
+    /** Restaura um tenant de uma pasta exportada, sem tocar nos outros. Sem --apply só confere o pacote. */
+    private function importTenant(): int
+    {
+        $dir = (string) $this->option('target');
+        if ($dir === '' || ! is_dir($dir)) {
+            $this->error('Informe --target=<pasta do pacote>.');
+
+            return self::INVALID;
+        }
+        $importer = app(TenantImporter::class);
+        $manifest = $importer->readManifest($dir);
+        $importer->verify($dir, $manifest);
+        $this->line("Pacote íntegro: tenant {$manifest['tenant']['slug']}, {$manifest['totalRows']} linha(s), perfil {$manifest['profile']}.");
+        if (! $this->option('apply')) {
+            $this->line('Nada foi alterado; use --apply para restaurar'.($this->option('replace') ? ' (com --replace: limpa antes as tabelas do tenant).' : '.'));
+
+            return self::SUCCESS;
+        }
+        $report = TenantRls::withoutRls('restauração de um tenant', fn () => $importer->import($dir, (bool) $this->option('replace'), true));
+        foreach ($report['problems'] as $problem) {
+            $this->warn($problem);
+        }
+        $this->info('Restaurado: '.array_sum(array_column($report['tables'], 'inserted')).' linha(s) novas, '.$report['blobs'].' arquivo(s).');
+
+        return $report['problems'] === [] ? self::SUCCESS : self::FAILURE;
+    }
+
     private function yesNo(bool $value, string $yes, string $no): string
     {
         return $value ? $yes : $no;
@@ -262,7 +330,7 @@ class TenancyCommand extends Command
 
     private function invalidAction(): int
     {
-        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release.');
+        $this->error('Ação inválida. Use: status | bootstrap | reconcile | flowable-redeploy | verify-fks | rls-status | rls-enforce | rls-release | rls-role | export | import.');
 
         return self::INVALID;
     }

@@ -11,6 +11,7 @@ use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
 use App\Support\Masker;
 use App\Tenancy\TenantStorage;
+use App\Tenancy\TenantUrls;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -69,6 +70,7 @@ class AttachmentController extends ApiController
     /** Rota assinada (sem bearer): assinatura + expiração validadas pelo middleware "signed". */
     public function download(Request $request, Attachment $attachment): StreamedResponse
     {
+        TenantUrls::assertSignedTenant($request);
         if ($attachment->av_status === 'infected') {
             abort(403, 'O arquivo foi bloqueado pelo antivírus.');
         }

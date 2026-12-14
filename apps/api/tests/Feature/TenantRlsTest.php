@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/** Row-Level Security (ADR-0042). As provas reais rodam no PostgreSQL; no SQLite só se confere que nada é executado. */
+/** Row-Level Security (ADR-0045). As provas reais rodam no PostgreSQL; no SQLite só se confere que nada é executado. */
 class TenantRlsTest extends TestCase
 {
     use RefreshDatabase;

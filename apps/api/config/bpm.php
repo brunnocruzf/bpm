@@ -140,6 +140,20 @@ return [
         'trusted_proxies' => env('BPM_TRUSTED_PROXIES', '*'),
     ],
 
+    // Acesso de suporte (break-glass, ADR-0050): duração máxima e se o operador pode aprovar o próprio pedido (só demonstração)
+    'support_access' => [
+        'max_minutes' => (int) env('BPM_SUPPORT_MAX_MINUTES', 480),
+        'self_approval' => filter_var(env('BPM_SUPPORT_SELF_APPROVAL', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    // Cotas por tenant (só valem com a multiempresa ligada; 0 = sem teto). A API também limita por usuário, como sempre.
+    'quotas' => [
+        'api_user_per_minute' => (int) env('BPM_QUOTA_API_USER_PER_MINUTE', 240),
+        'api_tenant_per_minute' => (int) env('BPM_QUOTA_API_TENANT_PER_MINUTE', 2400),
+        'reports' => (int) env('BPM_QUOTA_REPORTS_PER_HOUR', 120),
+        'uploads' => (int) env('BPM_QUOTA_UPLOADS_PER_HOUR', 600),
+    ],
+
     'comments' => [
         'days' => (int) env('BPM_INSTANCE_COMMENT_DAYS', 30),
     ],

@@ -21,6 +21,7 @@ final class TenantContext
         }
         $this->tenant = $tenant;
         TenantRls::setTenant((string) $tenant->getKey());
+        TenantObservability::sync($tenant);
     }
 
     public function has(): bool
@@ -44,6 +45,7 @@ final class TenantContext
         $previous = $this->tenant;
         $this->tenant = $tenant;
         TenantRls::setTenant($tenant === null ? null : (string) $tenant->getKey());
+        TenantObservability::sync($tenant);
 
         return $previous;
     }
@@ -64,5 +66,6 @@ final class TenantContext
     {
         $this->tenant = null;
         TenantRls::setTenant(null);
+        TenantObservability::sync(null);
     }
 }

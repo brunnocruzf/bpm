@@ -19,6 +19,7 @@ use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
 use App\Support\Masker;
+use App\Tenancy\TenantQuota;
 use App\Tenancy\TenantStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -43,6 +44,7 @@ class ReportService
     public function requestInstanceReport(ProcessInstance $instance, User $user, array $input, ?string $idempotencyKey): ReportJob
     {
         Gate::forUser($user)->authorize('createInstanceReport', [ReportJob::class, $instance]);
+        TenantQuota::attempt('reports', 3600);
         $mode = (string) ($input['mode'] ?? 'full');
         if (! in_array($mode, ['summary', 'stages', 'full'], true)) {
             throw ApiProblem::validation(['mode' => ['Escolha resumo, etapas selecionadas ou completo.']]);
@@ -66,6 +68,7 @@ class ReportService
     public function requestOperational(string $type, User $user, array $input, string $format, ?string $idempotencyKey, array $extra = []): ReportJob
     {
         Gate::forUser($user)->authorize('createOperational', ReportJob::class);
+        TenantQuota::attempt('reports', 3600);
         if (! array_key_exists($type, OperationalReports::TYPES)) {
             throw ApiProblem::validation(['type' => ['Relatório desconhecido.']]);
         }

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\Notifier;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\TenantUrls;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -180,7 +181,7 @@ final class LocalUserAuth
         return DB::transaction(function () use ($user, $purpose, $actor, $path, $raw) {
             LocalIdentityToken::where('user_id', $user->id)->where('purpose', $purpose)->whereNull('used_at')->update(['used_at' => now()]);
             LocalIdentityToken::create(['user_id' => $user->id, 'purpose' => $purpose, 'token_hash' => hash('sha256', $raw), 'expires_at' => now()->addHour(), 'created_by' => $actor?->id]);
-            $url = rtrim((string) config('app.frontend_url', config('app.url')), '/').$path.rawurlencode($raw);
+            $url = TenantUrls::frontend().$path.rawurlencode($raw);
             $event = $purpose === 'invitation' ? 'identity.invitation' : 'identity.password_reset';
             $subject = ($purpose === 'invitation' ? 'Ative sua conta ' : 'Redefina sua senha ').config('app.name');
             $message = $this->notifier->localIdentityLink($user, $event, $subject, $url);

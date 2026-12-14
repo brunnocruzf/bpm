@@ -321,6 +321,15 @@ Route::prefix('v1')->group(function () {
         Route::get('admin/engine-commands', [AdminController::class, 'commands']);
         Route::post('admin/engine-commands/{id}/retry', [AdminController::class, 'retryCommand'])->whereUuid('id');
         // Console da plataforma (só SuperAdmin): tenants e domínios pela interface
+        Route::get('platform/exports/{exportId}/download', [PlatformTenantController::class, 'downloadExport'])->whereUuid('exportId');
+        Route::post('platform/purge/{purgeId}/approve', [PlatformTenantController::class, 'approvePurge'])->whereUuid('purgeId');
+        Route::post('platform/purge/{purgeId}/execute', [PlatformTenantController::class, 'executePurge'])->whereUuid('purgeId');
+        Route::prefix('platform/support-access')->controller(PlatformTenantController::class)->group(function () {
+            Route::get('/', 'supportIndex');
+            Route::post('{accessId}/approve', 'supportApprove')->whereUuid('accessId');
+            Route::post('{accessId}/reject', 'supportReject')->whereUuid('accessId');
+            Route::post('{accessId}/revoke', 'supportRevoke')->whereUuid('accessId');
+        });
         Route::prefix('platform/tenants')->controller(PlatformTenantController::class)->group(function () {
             Route::get('/', 'index');
             Route::post('/', 'store');
@@ -331,6 +340,18 @@ Route::prefix('v1')->group(function () {
             Route::patch('{id}/domains/{domainId}', 'updateDomain')->whereUuid(['id', 'domainId']);
             Route::post('{id}/domains/{domainId}/release', 'releaseDomain')->whereUuid(['id', 'domainId']);
             Route::get('{id}/domains/{domainId}/dns', 'dns')->whereUuid(['id', 'domainId']);
+            Route::get('{id}/usage', 'usage')->whereUuid('id');
+            Route::get('{id}/exports', 'exports')->whereUuid('id');
+            Route::post('{id}/exports', 'storeExport')->whereUuid('id');
+            Route::get('{id}/purge', 'purgeRequests')->whereUuid('id');
+            Route::post('{id}/purge', 'requestPurge')->whereUuid('id');
+            Route::post('{id}/support-access', 'supportRequest')->whereUuid('id');
+            Route::post('{id}/first-admin', 'storeFirstAdmin')->whereUuid('id');
+            Route::get('{id}/integration', 'integration')->whereUuid('id');
+            Route::put('{id}/integration', 'saveIntegration')->whereUuid('id');
+            Route::get('{id}/identity-providers', 'identityProviders')->whereUuid('id');
+            Route::post('{id}/identity-providers', 'storeIdentityProvider')->whereUuid('id');
+            Route::delete('{id}/identity-providers/{providerId}', 'destroyIdentityProvider')->whereUuid(['id', 'providerId']);
         });
 
         Route::get('admin/groups', [AdminController::class, 'groups']);
