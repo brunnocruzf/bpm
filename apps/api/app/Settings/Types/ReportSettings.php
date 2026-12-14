@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Settings\SettingType;
 use App\Support\ApiProblem;
+use App\Tenancy\TenantIdentity;
 
 /**
  * Relatórios: renderer ativo e parâmetros. O Carbone pode ser selecionado livremente (o uso foi liberado pelo
@@ -30,7 +31,7 @@ class ReportSettings extends SettingType
     {
         return [
             'renderer' => 'native',
-            'confidentialityLabel' => 'Uso interno — '.config('bpm.organization.name'),
+            'confidentialityLabel' => 'Uso interno — '.TenantIdentity::orgName(),
             'carbone' => ['edition' => 'community'],
         ];
     }

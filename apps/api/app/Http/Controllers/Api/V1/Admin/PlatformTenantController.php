@@ -6,11 +6,17 @@ use App\Authorization\Permissions;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Models\Tenant;
 use App\Models\TenantDomain;
+use App\Models\TenantExport;
+use App\Models\TenantPurgeRequest;
+use App\Models\TenantSupportAccess;
 use App\Support\ApiProblem;
+use App\Support\AuditLogger;
+use App\Tenancy\SupportAccessService;
 use App\Tenancy\TenantAdmin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Console da plataforma: cadastro de tenants e domínios pela interface, só para a conta SuperAdmin (Gate platform.tenants.manage).
@@ -18,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class PlatformTenantController extends ApiController
 {
-    public function __construct(private readonly TenantAdmin $admin) {}
+    public function __construct(private readonly TenantAdmin $admin, private readonly SupportAccessService $support) {}
 
     public function index(): JsonResponse
     {
@@ -59,7 +65,7 @@ class PlatformTenantController extends ApiController
     public function status(Request $request, string $id): JsonResponse
     {
         Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
-        $data = $request->validate(['status' => ['required', 'string', 'in:active,suspended,archived']]);
+        $data = $request->validate(['status' => ['required', 'string', 'in:active,suspended,decommissioning,archived']]);
         $tenant = $this->admin->changeStatus(Tenant::query()->findOrFail($id), $data['status']);
 
         return response()->json(['data' => $this->admin->show($tenant)]);
@@ -106,6 +112,161 @@ class PlatformTenantController extends ApiController
         $tenant = Tenant::query()->findOrFail($id);
 
         return response()->json(['data' => $this->admin->dnsCheck($this->domain($tenant, $domainId))]);
+    }
+
+    public function identityProviders(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->identityProviders(Tenant::query()->findOrFail($id))]);
+    }
+
+    public function storeIdentityProvider(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $data = $request->validate([
+            'externalTenantId' => ['required', 'string', 'max:64'], 'audience' => ['nullable', 'string', 'max:255'], 'clientId' => ['nullable', 'string', 'max:64'],
+            'authorityHost' => ['nullable', 'string', 'max:120'], 'emailDomains' => ['nullable', 'array', 'max:20'], 'emailDomains.*' => ['string', 'max:120'],
+        ]);
+
+        return response()->json(['data' => $this->admin->addIdentityProvider(Tenant::query()->findOrFail($id), $data)], 201);
+    }
+
+    public function destroyIdentityProvider(string $id, string $providerId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $this->admin->removeIdentityProvider(Tenant::query()->findOrFail($id), $providerId);
+
+        return response()->json(null, 204);
+    }
+
+    public function integration(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->integration(Tenant::query()->findOrFail($id))]);
+    }
+
+    public function saveIntegration(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $data = $request->validate(['allowedHosts' => ['nullable', 'array', 'max:50'], 'allowedHosts.*' => ['string', 'max:253'], 'axDataAreaId' => ['nullable', 'string', 'max:20']]);
+
+        return response()->json(['data' => $this->admin->saveIntegration(Tenant::query()->findOrFail($id), $data)]);
+    }
+
+    public function usage(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->usage(Tenant::query()->findOrFail($id))]);
+    }
+
+    public function storeFirstAdmin(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $data = $request->validate(['name' => ['required', 'string', 'max:200'], 'email' => ['required', 'string', 'max:200'], 'username' => ['required', 'string', 'max:41']]);
+
+        return response()->json(['data' => $this->admin->createFirstAdmin(Tenant::query()->findOrFail($id), $data)], 201)->header('Cache-Control', 'no-store, private');
+    }
+
+    // ---- acesso de suporte (break-glass) ----
+
+    public function supportIndex(): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->support->list(), 'meta' => ['selfApproval' => (bool) config('bpm.support_access.self_approval', false), 'maxMinutes' => (int) config('bpm.support_access.max_minutes', 480), 'minJustification' => SupportAccessService::MIN_JUSTIFICATION]]);
+    }
+
+    public function supportRequest(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $data = $request->validate(['justification' => ['required', 'string', 'max:2000'], 'minutes' => ['nullable', 'integer', 'min:1', 'max:100000']]);
+        $access = $this->support->request(Tenant::query()->findOrFail($id), $this->user(), $data['justification'], isset($data['minutes']) ? (int) $data['minutes'] : null);
+
+        return response()->json(['data' => $this->support->present($access->load('tenant:id,slug,name'))], 201);
+    }
+
+    public function supportApprove(string $accessId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->support->present($this->support->approve(TenantSupportAccess::query()->findOrFail($accessId), $this->user())->load('tenant:id,slug,name'))]);
+    }
+
+    public function supportReject(string $accessId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->support->present($this->support->reject(TenantSupportAccess::query()->findOrFail($accessId), $this->user())->load('tenant:id,slug,name'))]);
+    }
+
+    public function supportRevoke(string $accessId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->support->present($this->support->revoke(TenantSupportAccess::query()->findOrFail($accessId), $this->user())->load('tenant:id,slug,name'))]);
+    }
+
+    // ---- exportação e exclusão definitiva ----
+
+    public function exports(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->exports(Tenant::query()->findOrFail($id))]);
+    }
+
+    public function storeExport(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $data = $request->validate(['profile' => ['nullable', 'string', 'in:delivery,restore']]);
+        $export = $this->admin->requestExport(Tenant::query()->findOrFail($id), $this->user(), (string) ($data['profile'] ?? 'delivery'));
+
+        return response()->json(['data' => $this->admin->presentExport($export)], 202);
+    }
+
+    public function downloadExport(string $exportId): BinaryFileResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $export = TenantExport::query()->findOrFail($exportId);
+        if ($export->status !== 'completed' || ! $export->path || ! is_file($export->path)) {
+            throw ApiProblem::notFound('O pacote ainda não está pronto ou foi removido.');
+        }
+        AuditLogger::record('tenant.export_downloaded', 'tenant', $export->tenant_id, ['exportId' => $export->id, 'profile' => $export->profile]);
+
+        return response()->download($export->path, 'tenant-'.$export->tenant_id.'-'.$export->profile.'.zip', ['Cache-Control' => 'no-store, private', 'Content-Type' => 'application/zip']);
+    }
+
+    public function purgeRequests(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->purgeRequests(Tenant::query()->findOrFail($id))]);
+    }
+
+    public function requestPurge(string $id): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $r = $this->admin->requestPurge(Tenant::query()->findOrFail($id), $this->user());
+
+        return response()->json(['data' => ['id' => $r->id, 'status' => $r->status]], 201);
+    }
+
+    public function approvePurge(string $purgeId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+        $r = $this->admin->approvePurge(TenantPurgeRequest::query()->findOrFail($purgeId), $this->user());
+
+        return response()->json(['data' => ['id' => $r->id, 'status' => $r->status]]);
+    }
+
+    public function executePurge(string $purgeId): JsonResponse
+    {
+        Gate::authorize(Permissions::PLATFORM_TENANTS_MANAGE);
+
+        return response()->json(['data' => $this->admin->executePurge(TenantPurgeRequest::query()->findOrFail($purgeId))]);
     }
 
     private function domain(Tenant $tenant, string $domainId): TenantDomain

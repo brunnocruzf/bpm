@@ -14,6 +14,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\BrandingSettings;
 use App\Support\ApiProblem;
 use App\Support\Masker;
+use App\Tenancy\TenantUrls;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -125,7 +126,7 @@ class StageNotificationController extends ApiController
             'grupo' => AssignmentRule::of($stage) ? 'Responsável direto' : ($stage->lane ? (BpmGroup::where('key', $stage->lane)->value('name') ?? $stage->lane) : '—'),
             'responsavel' => 'Nome do responsável',
             'prazo' => $sampleDeadline->format('d/m/Y H:i').' (exemplo)',
-            'link' => rtrim((string) config('app.frontend_url', config('app.url')), '/').'/tasks/(id-da-tarefa)',
+            'link' => TenantUrls::frontend().'/tasks/(id-da-tarefa)',
         ];
     }
 }

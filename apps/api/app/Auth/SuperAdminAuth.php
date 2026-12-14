@@ -5,14 +5,20 @@ namespace App\Auth;
 use App\Audit\AuditContext;
 use App\Models\AuthSession;
 use App\Models\LocalCredential;
+use App\Models\Tenant;
+use App\Models\TenantSupportAccess;
 use App\Models\User;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
+use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenancyConfig;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 
 /**
  * Acesso de emergência (SuperAdmin) por usuário e senha locais — ADR-0015.
@@ -32,6 +38,21 @@ class SuperAdminAuth
 
     /** @return array{token: string, expiresAt: string, idleMinutes: int, user: array{name: string, username: string|null}} */
     public function attempt(string $username, string $password, Request $request): array
+    {
+        $host = $this->hostTenant();
+
+        return $this->asPlatform(function () use ($username, $password, $request, $host) {
+            $result = $this->attemptInner($username, $password, $request);
+            if ($host !== null && ! $this->isPlatform($host)) {
+                $this->assertSupportGrant($result['token'], $host);
+            }
+
+            return $result;
+        });
+    }
+
+    /** @return array{token: string, expiresAt: string, idleMinutes: int, user: array{name: string, username: string|null}} */
+    private function attemptInner(string $username, string $password, Request $request): array
     {
         if (! AuthMethods::superAdminEnabled($request)) {
             throw ApiProblem::notFound('Acesso SuperAdmin indisponível neste ambiente.');
@@ -102,6 +123,31 @@ class SuperAdminAuth
     /** Resolve o usuário de um token de sessão SuperAdmin válido (ou null). */
     public function resolve(string $token, Request $request): ?User
     {
+        $host = $this->hostTenant();
+        if ($host === null) {
+            return $this->resolveInner($token, $request);
+        }
+
+        return $this->asPlatform(function () use ($token, $request, $host) {
+            $user = $this->resolveInner($token, $request);
+            if ($user === null || $this->isPlatform($host)) {
+                return $user;
+            }
+            // operando DENTRO de outro tenant: só com concessão de suporte ativa (break-glass), senão a sessão não vale neste host
+            $grant = TenantSupportAccess::activeFor($user->id, $host->id);
+            if ($grant === null) {
+                return null;
+            }
+            $grant->registerUse();
+            $auth = (array) $request->attributes->get('bpm.auth', []);
+            $request->attributes->set('bpm.auth', $auth + ['support' => ['accessId' => $grant->id, 'tenantId' => $host->id, 'tenantName' => $host->name, 'expiresAt' => $grant->expires_at?->toIso8601String(), 'justification' => $grant->justification]]);
+
+            return $user;
+        });
+    }
+
+    private function resolveInner(string $token, Request $request): ?User
+    {
         if (! str_starts_with($token, self::TOKEN_PREFIX) || ! AuthMethods::superAdminEnabled($request)) {
             return null;
         }
@@ -129,6 +175,37 @@ class SuperAdminAuth
         ]);
 
         return $user;
+    }
+
+    /** Tenant do host (contexto da requisição) com a multiempresa ligada; null desligada ou sem contexto. */
+    private function hostTenant(): ?Tenant
+    {
+        return TenancyConfig::fromConfig()->enabled && app(TenantContext::class)->has() ? app(TenantContext::class)->tenant() : null;
+    }
+
+    private function isPlatform(Tenant $tenant): bool
+    {
+        return $tenant->getKey() === LegacyTenant::model()?->getKey();
+    }
+
+    /** A conta SuperAdmin mora no tenant da plataforma: a busca da conta e da sessão roda nele, qualquer que seja o host. */
+    private function asPlatform(callable $callback): mixed
+    {
+        if (! TenancyConfig::fromConfig()->enabled) {
+            return $callback();
+        }
+        $platform = LegacyTenant::model() ?? throw new RuntimeException('Tenant da plataforma não cadastrado.');
+
+        return app(TenantContext::class)->runAs($platform, $callback);
+    }
+
+    private function assertSupportGrant(string $token, Tenant $host): void
+    {
+        $user = AuthSession::where('token_hash', hash('sha256', $token))->first()?->user;
+        if ($user === null || TenantSupportAccess::activeFor($user->id, $host->id) === null) {
+            $this->revokeToken($token, 'no_support_access');
+            throw new ApiProblem(403, 'Acesso de suporte não aprovado', 'Não há acesso de suporte aprovado e vigente para este cliente. Peça e aprove o acesso no console da plataforma.', 'support_access_required');
+        }
     }
 
     public function revokeToken(string $token, string $reason): void

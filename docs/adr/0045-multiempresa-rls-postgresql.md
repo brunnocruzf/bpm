@@ -1,4 +1,4 @@
-# ADR-0042 — Multiempresa: Row-Level Security do PostgreSQL
+# ADR-0045 — Multiempresa: Row-Level Security do PostgreSQL
 
 - **Status:** proposto (2026-12-13). Continua sem substituir a ADR-0019.
 - **Relaciona:** ADR-0035 (escopos), ADR-0040/0041 (FKs compostas e `tenant_id` sem DEFAULT), `docs/multi-tenancy/ROADMAP_MULTI_TENANT.md` (seção 6)

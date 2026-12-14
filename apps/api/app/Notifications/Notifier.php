@@ -21,6 +21,7 @@ use App\Settings\Types\BrandingSettings;
 use App\Settings\Types\EmailSettings;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
+use App\Tenancy\TenantUrls;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -608,6 +609,6 @@ class Notifier
 
     private function url(string $path): string
     {
-        return rtrim((string) config('app.frontend_url', config('app.url')), '/').$path;
+        return TenantUrls::frontend().$path;
     }
 }

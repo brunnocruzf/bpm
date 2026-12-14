@@ -36,9 +36,9 @@ class TenantTablesTest extends TestCase
 
     public function test_global_tables_never_carry_a_tenant_id(): void
     {
-        // tenant_domain pertence a um tenant (FK), mas é cadastro da plataforma: a única global com tenant_id
+        // cadastros da plataforma que apontam para um tenant por FK (domínio, pedidos de suporte, exportações e exclusões): globais, com tenant_id
         $existing = array_map(fn ($t) => $t['name'], Schema::getTables());
-        foreach (array_diff(array_intersect(TenantTables::GLOBAL, $existing), ['tenant_domain']) as $table) {
+        foreach (array_diff(array_intersect(TenantTables::GLOBAL, $existing), ['tenant_domain', 'tenant_support_access', 'tenant_export', 'tenant_purge_request']) as $table) {
             $this->assertFalse(Schema::hasColumn($table, 'tenant_id'), "{$table} é global e não pode ter tenant_id");
         }
     }

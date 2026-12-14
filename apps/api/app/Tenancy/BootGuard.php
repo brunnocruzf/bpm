@@ -25,9 +25,9 @@ final class BootGuard
         $violations = [];
 
         if ($config->enabled) {
-            // G4: linha sem dono é vazamento em potencial. Enquanto a Fase 2 não terminar, ligar é recusado.
+            // G4: linha sem dono é vazamento em potencial. Vale o que o banco tem hoje (DataFoundation), não uma promessa.
             if (! $dataFoundationReady) {
-                $violations[] = 'G4: as tabelas de negócio ainda não têm tenant_id obrigatório (Fase 2 do roadmap). Mantenha BPM_MULTI_TENANT_ENABLED=false.';
+                $violations[] = 'G4: há tabela de negócio sem tenant_id obrigatório e sem DEFAULT (rode as migrations e confira com bpm:tenancy status). Mantenha BPM_MULTI_TENANT_ENABLED=false.';
             }
             // G5
             if ($config->baseDomain === '') {

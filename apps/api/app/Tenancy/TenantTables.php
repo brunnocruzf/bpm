@@ -18,7 +18,7 @@ final class TenantTables
      */
     public const GLOBAL = [
         'migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
-        'tenant', 'tenant_domain',
+        'tenant', 'tenant_domain', 'tenant_support_access', 'tenant_export', 'tenant_purge_request',
         'backup_catalog', 'backup_job', 'audit_purge_guard',
     ];
 

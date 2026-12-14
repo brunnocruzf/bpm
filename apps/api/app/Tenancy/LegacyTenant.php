@@ -20,4 +20,12 @@ final class LegacyTenant
 
         return $slug !== '' && Tenant::query()->whereKey(app(TenantContext::class)->id())->whereRaw('lower(slug) = ?', [$slug])->exists();
     }
+
+    /** O tenant que guarda o que é da plataforma (o legado da instância). Null quando ainda não há tenant cadastrado. */
+    public static function model(): ?Tenant
+    {
+        $slug = strtolower(trim((string) config('bpm.organization.key')));
+
+        return $slug === '' ? null : Tenant::query()->whereRaw('lower(slug) = ?', [$slug])->first();
+    }
 }

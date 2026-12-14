@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Branding\Contrast;
 use App\Models\BrandingAsset;
 use App\Tenancy\TenantStorage;
+use App\Tenancy\TenantUrls;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -44,7 +45,7 @@ final class EmailLayoutRenderer
         $sample = array_key_exists($sample, EmailLayout::defaultTexts())
             ? $sample
             : 'task.assigned';
-        $base = rtrim((string) config('app.frontend_url', config('app.url')), '/');
+        $base = TenantUrls::frontend();
         $org = (string) config('bpm.organization.name');
         $app = (string) config('app.name');
         $examples = [
@@ -76,7 +77,7 @@ final class EmailLayoutRenderer
             EmailLayout::defaultTexts()[$event] ?? [],
             (array) ($layout['texts'][$event] ?? []),
         );
-        $appUrl = rtrim((string) config('app.frontend_url', config('app.url')), '/');
+        $appUrl = TenantUrls::frontend();
         [$actionUrl, $content] = $this->extractAction($text, $appUrl);
         $bodyIntro = trim(strip_tags((string) ($eventTexts['bodyIntro'] ?? '')));
         if ($bodyIntro !== '') {

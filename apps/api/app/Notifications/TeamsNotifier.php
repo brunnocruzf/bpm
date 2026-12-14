@@ -11,6 +11,7 @@ use App\Settings\SettingsRepository;
 use App\Settings\Types\TeamsSettings;
 use App\Support\AuditLogger;
 use App\Support\Masker;
+use App\Tenancy\TenantUrls;
 use Throwable;
 
 /**
@@ -114,6 +115,6 @@ class TeamsNotifier
 
     private function url(string $path): string
     {
-        return rtrim((string) config('app.frontend_url', config('app.url')), '/').$path;
+        return TenantUrls::frontend().$path;
     }
 }

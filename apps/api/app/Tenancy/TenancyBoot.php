@@ -15,9 +15,6 @@ use Throwable;
  */
 final class TenancyBoot
 {
-    /** Fase 2 (tenant_id obrigatório em todo o domínio) e RLS ainda não existem: ligar a chave é recusado. */
-    public const DATA_FOUNDATION_READY = false;
-
     private static bool $checked = false;
 
     public static function run(): void
@@ -35,10 +32,15 @@ final class TenancyBoot
 
         $violations = BootGuard::violations(
             $config,
-            self::DATA_FOUNDATION_READY,
+            $config->enabled && DataFoundation::ready(),
             $config->enabled && $config->strategy === 'shared+rls' && TenantRls::enforced(),
             ...self::tenantFacts($config),
         );
+
+        // G8: cookie de sessão com domínio pai vazaria a sessão entre tenants (cada tenant tem o próprio host)
+        if ($config->enabled && (string) config('session.domain') !== '') {
+            $violations[] = 'G8: SESSION_DOMAIN preenchido; com multiempresa o cookie deve ficar no host de cada tenant (deixe vazio).';
+        }
 
         if ($violations !== []) {
             throw new RuntimeException('Multiempresa recusada no boot: '.implode(' | ', $violations));
@@ -70,5 +72,6 @@ final class TenancyBoot
     public static function reset(): void
     {
         self::$checked = false;
+        DataFoundation::reset();
     }
 }

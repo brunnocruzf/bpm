@@ -8,7 +8,8 @@ import PlatformTenantsView from './PlatformTenantsView.vue'
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('@/auth', () => ({ auth: { getToken: async () => 'bpmsa_teste' } }))
 
-const meta = { multiTenantEnabled: false, baseDomain: 'tmsa.ind.br', reservedSlugs: ['www', 'api', 'admin'] }
+const meta = { multiTenantEnabled: false, baseDomain: 'tmsa.ind.br', reservedSlugs: ['www', 'api', 'admin'],
+  readiness: { dataFoundation: false, dataFoundationProblems: ['app_setting: tenant_id tem DEFAULT'], rlsEnforced: false, strategy: 'shared+rls', trustedProxiesRestricted: false, baseDomainSet: true } }
 const legacy = { id: 't0', slug: 'demo', name: 'Demonstração', status: 'active', strategy: 'shared', isLegacy: true, users: 12, createdAt: '2026-12-12T20:00:00Z',
   domains: [{ id: 'd0', hostname: 'bpm.btech.net.br', isPrimary: true, status: 'active', verifiedAt: '2026-12-12T20:01:00Z', releasedAt: null }] }
 const fresh = { id: 't1', slug: 'acme', name: 'Acme', status: 'provisioning', strategy: 'shared', isLegacy: false, users: 0, createdAt: '2026-12-13T10:00:00Z',
@@ -37,6 +38,8 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
         list = [legacy, { ...fresh, domains: [{ ...fresh.domains[0], status: 'active' }] }]
         return json({ data: list[1] })
       }
+      if (method === 'GET' && ['/identity-providers', '/exports', '/purge', '/support-access'].some((suffix) => u.endsWith(suffix))) return json({ data: [], meta: { selfApproval: false, maxMinutes: 480 } })
+      if (method === 'POST' && u.endsWith('/first-admin')) return json({ data: { activationUrl: 'https://acme.tmsa.ind.br/ativar?token=abc', expiresAt: '2026-12-20T10:00:00Z', user: { name: 'Ana Admin', email: 'ana@acme.com.br' } } }, 201)
       return json({ data: {} })
     }))
   })
@@ -124,5 +127,52 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
 
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ action: 'activate', force: false }])
     expect(w.find('[data-confirm]').exists()).toBe(false)
+  })
+
+  it('mostra no console o que falta para ligar a multiempresa', async () => {
+    const w = await open()
+
+    expect(w.find('[data-readiness]').exists()).toBe(true)
+    expect(w.find('[data-readiness]').text()).toContain('tenant_id')
+  })
+
+  it('cadastra o provedor de identidade e cria o primeiro administrador mostrando o link uma única vez', async () => {
+    const w = await open()
+    await w.find('[data-manage="acme"]').trigger('click')
+    await w.find('[data-tab="identity"]').trigger('click')
+    await flushPromises()
+
+    expect(calls.some((c) => c.method === 'GET' && c.url.endsWith('/platform/tenants/t1/identity-providers'))).toBe(true)
+    await w.find('#idp-tid').setValue('22222222-2222-2222-2222-222222222222')
+    await w.find('[data-panel="identity"] form').trigger('submit')
+    await flushPromises()
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/identity-providers'))?.body).toEqual({ externalTenantId: '22222222-2222-2222-2222-222222222222' })
+
+    await w.find('#adm-name').setValue('Ana Admin')
+    await w.find('#adm-email').setValue('ana@acme.com.br')
+    await w.find('#adm-user').setValue('ana.admin')
+    await w.find('[data-create-admin]').trigger('click')
+    await w.findAll('[data-panel="identity"] form')[1].trigger('submit')
+    await flushPromises()
+
+    expect(w.find('[data-admin-link]').text()).toContain('https://acme.tmsa.ind.br/ativar?token=abc')
+    expect(w.find('[data-admin-link]').text()).toContain('Não será mostrado novamente')
+  })
+
+  it('só oferece o arquivamento no encerramento e a exclusão definitiva só com o tenant arquivado', async () => {
+    list = [legacy, { ...fresh, status: 'decommissioning', domains: [{ ...fresh.domains[0], status: 'active' }] }]
+    const w = await open()
+    await w.find('[data-manage="acme"]').trigger('click')
+
+    expect(w.find('[data-archive]').exists()).toBe(true)
+    expect(w.find('[data-decommission]').exists()).toBe(false)
+    await w.find('[data-tab="lifecycle"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-purge-request]').exists()).toBe(false)
+    expect(w.find('[data-panel="lifecycle"]').text()).toContain('Disponível quando o tenant estiver arquivado')
+
+    await w.find('[data-export-delivery]').trigger('click')
+    await flushPromises()
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/platform/tenants/t1/exports'))?.body).toEqual({ profile: 'delivery' })
   })
 })

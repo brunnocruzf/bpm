@@ -8,6 +8,7 @@ use App\Models\BrandingAsset;
 use App\Models\User;
 use App\Settings\SettingType;
 use App\Support\ApiProblem;
+use App\Tenancy\TenantIdentity;
 
 /**
  * Identidade visual da organização TMSA (sem multi-tenancy): nome, logos/favicon (assets
@@ -33,8 +34,8 @@ class BrandingSettings extends SettingType
         $d = (array) config('bpm.branding.defaults');
 
         return [
-            'appName' => $d['appName'],
-            'orgName' => $d['orgName'],
+            'appName' => TenantIdentity::appName($d['appName']),
+            'orgName' => TenantIdentity::orgName(),
             'tagline' => $d['tagline'],
             'colors' => $d['colors'],
             'logos' => ['main' => null, 'compact' => null, 'favicon' => null],

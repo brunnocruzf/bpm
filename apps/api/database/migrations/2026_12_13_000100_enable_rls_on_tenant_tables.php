@@ -16,7 +16,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        // Row-Level Security (ADR-0042): ENABLE + política por tabela de tenant, só no PostgreSQL. SEM FORCE: o dono da tabela (o papel
+        // Row-Level Security (ADR-0045): ENABLE + política por tabela de tenant, só no PostgreSQL. SEM FORCE: o dono da tabela (o papel
         // da aplicação hoje) continua ignorando a política, então esta migração é inerte até o FORCE ser ligado de propósito
         // (php artisan bpm:tenancy rls-enforce), junto da multiempresa. Sem app.tenant_id a política não enxerga nenhuma linha.
         if (DB::getDriverName() !== 'pgsql') {

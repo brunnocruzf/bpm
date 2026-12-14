@@ -12,6 +12,7 @@ use App\Settings\SecretStore;
 use App\Settings\SettingType;
 use App\Support\ApiProblem;
 use App\Tenancy\LegacyTenant;
+use App\Tenancy\TenantIdentity;
 
 /**
  * Provedor de e-mail selecionável. Segredos (senha SMTP, credencial do app M365) ficam no
@@ -51,7 +52,7 @@ class EmailSettings extends SettingType
             'provider' => $local ? 'mailpit' : 'disabled',
             // o remetente da plataforma é só do tenant legado; outro tenant configura o dele (nunca sai como bpm@tmsa)
             'fromAddress' => LegacyTenant::isCurrent() ? (string) config('bpm.notifications.from', 'bpm@tmsa.local') : '',
-            'fromName' => (string) config('app.name'),
+            'fromName' => LegacyTenant::isCurrent() ? (string) config('app.name') : TenantIdentity::orgName(),
             'replyTo' => '',
             'timeout' => (int) config('bpm.mail.timeout', 15),
             'layout' => EmailLayout::defaults(),

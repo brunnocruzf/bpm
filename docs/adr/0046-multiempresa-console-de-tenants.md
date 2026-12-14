@@ -1,4 +1,4 @@
-# ADR-0043 — Multiempresa: console de tenants e domínios pela interface
+# ADR-0046 — Multiempresa: console de tenants e domínios pela interface
 
 - **Status:** proposto (2026-12-13). Continua sem substituir a ADR-0019.
 - **Relaciona:** ADR-0015/0022 (SuperAdmin e endereços), ADR-0032 (cadastro), ADR-0042 (RLS), `docs/multi-tenancy/ROADMAP_MULTI_TENANT.md` (seção 11, passos 1 e 2)

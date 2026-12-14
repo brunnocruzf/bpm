@@ -115,6 +115,32 @@ class FlowableRestClient
         return array_values((array) $response->json('data', []));
     }
 
+    /**
+     * Deployments do tenant (resumo para exportação).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listDeployments(): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/repository/deployments', $this->withTenant(['size' => 500])));
+        $this->assertOk($response, 'deployments');
+
+        return array_values(array_map(fn ($d) => ['id' => $d['id'] ?? null, 'name' => $d['name'] ?? null, 'deploymentTime' => $d['deploymentTime'] ?? null, 'tenantId' => $d['tenantId'] ?? null], (array) $response->json('data', [])));
+    }
+
+    /**
+     * Instâncias históricas do tenant (total e uma página), para o resumo da exportação.
+     *
+     * @return array{total: int, sample: list<array<string, mixed>>}
+     */
+    public function historicInstances(int $start, int $size): array
+    {
+        $response = $this->send(fn () => $this->http()->get('service/history/historic-process-instances', $this->withTenant(['start' => $start, 'size' => $size])));
+        $this->assertOk($response, 'historic-process-instances');
+
+        return ['total' => (int) $response->json('total', 0), 'sample' => array_values(array_map(fn ($i) => ['id' => $i['id'] ?? null, 'businessKey' => $i['businessKey'] ?? null, 'processDefinitionId' => $i['processDefinitionId'] ?? null, 'startTime' => $i['startTime'] ?? null, 'endTime' => $i['endTime'] ?? null], (array) $response->json('data', [])))];
+    }
+
     /** @return array<string,mixed>|null */
     public function getTask(string $taskId): ?array
     {

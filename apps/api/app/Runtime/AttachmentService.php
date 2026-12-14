@@ -10,7 +10,9 @@ use App\Storage\AttachmentStorage;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use App\Support\Masker;
+use App\Tenancy\TenantQuota;
 use App\Tenancy\TenantStorage;
+use App\Tenancy\TenantUrls;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
@@ -28,6 +30,7 @@ class AttachmentService
 
     public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null): Attachment
     {
+        TenantQuota::attempt('uploads', 3600);
         if ($task && ! Access::canWork($user, $task)) {
             throw ApiProblem::forbidden('Você não pode anexar arquivos nesta tarefa.');
         }
@@ -168,7 +171,7 @@ class AttachmentService
         $disposition = $disposition === 'attachment' ? 'attachment' : 'inline';
         AuditLogger::record('attachment.download_url', 'attachment', $a->id, ['disposition' => $disposition], $a->process_instance_id, $user);
 
-        return URL::temporarySignedRoute('attachments.download', now()->addMinutes((int) config('bpm.attachments.signed_url_minutes', 5)), ['attachment' => $a->id, 'disposition' => $disposition]);
+        return URL::temporarySignedRoute('attachments.download', now()->addMinutes((int) config('bpm.attachments.signed_url_minutes', 5)), ['attachment' => $a->id, 'disposition' => $disposition] + TenantUrls::signedParams());
     }
 
     public static function canPreviewInline(string $contentType): bool
