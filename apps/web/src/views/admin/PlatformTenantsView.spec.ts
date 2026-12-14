@@ -134,6 +134,8 @@ describe('PlatformTenantsView — console de tenants e domínios', () => {
 
     expect(w.find('[data-readiness]').exists()).toBe(true)
     expect(w.find('[data-readiness]').text()).toContain('tenant_id')
+    expect(w.find('[data-readiness]').text()).toContain('Hoje não vale')
+    expect(w.find('[data-readiness]').text()).toContain('1 de 4 atendidos')
   })
 
   it('cadastra o provedor de identidade e cria o primeiro administrador mostrando o link uma única vez', async () => {
