@@ -9,6 +9,7 @@ use App\Integrations\LookupRunner;
 use App\Models\BpmGroup;
 use App\Models\User;
 use App\Support\ApiProblem;
+use App\Support\SystemLabel;
 use DateTimeImmutable;
 use Illuminate\Support\Str;
 use Throwable;
@@ -87,7 +88,9 @@ class SubmissionProcessor
             if (! $source) {
                 continue;
             }
-            $system = (string) ($source['system'] ?? 'AX');
+            $system = (string) ($source['system'] ?? SystemLabel::API);
+            $the = SystemLabel::the($system);
+            $in = SystemLabel::in($system);
             try {
                 $result = $this->lookups->run($sourceKey, $value, $ctx->instance?->id);
             } catch (LookupAmbiguous $e) {
@@ -98,10 +101,10 @@ class SubmissionProcessor
                 if ($e->reason === 'not_configured') {
                     throw ApiProblem::unavailable("A consulta de \"{$c['label']}\" não está ativa no momento. Avise o administrador das integrações; seus dados não foram perdidos.");
                 }
-                throw ApiProblem::unavailable("Não foi possível consultar o $system para \"{$c['label']}\". Seus dados não foram perdidos; tente novamente em instantes.");
+                throw ApiProblem::unavailable("Não foi possível consultar {$the} para \"{$c['label']}\". Seus dados não foram perdidos; tente novamente em instantes.");
             }
             if ($result === null) {
-                $errors[$key][] = "\"$value\" não foi encontrado no $system.";
+                $errors[$key][] = "\"$value\" não foi encontrado {$in}.";
 
                 continue;
             }
@@ -446,7 +449,9 @@ class SubmissionProcessor
                 if (! $source) {
                     continue;
                 }
-                $system = (string) ($source['system'] ?? 'AX');
+                $system = (string) ($source['system'] ?? SystemLabel::API);
+                $the = SystemLabel::the($system);
+                $in = SystemLabel::in($system);
                 try {
                     $result = $this->lookups->run($sourceKey, $lookupValue, $ctx->instance?->id);
                 } catch (LookupAmbiguous $e) {
@@ -457,11 +462,11 @@ class SubmissionProcessor
                     if ($e->reason === 'not_configured') {
                         throw ApiProblem::unavailable("A consulta de \"{$lookup['label']}\" nÃ£o estÃ¡ ativa no momento. Avise o administrador das integraÃ§Ãµes; seus dados nÃ£o foram perdidos.");
                     }
-                    throw ApiProblem::unavailable("NÃ£o foi possÃ­vel consultar o $system para \"{$lookup['label']}\". Seus dados nÃ£o foram perdidos; tente novamente em instantes.");
+                    throw ApiProblem::unavailable("Não foi possível consultar {$the} para \"{$lookup['label']}\". Seus dados não foram perdidos; tente novamente em instantes.");
                 }
 
                 if ($result === null) {
-                    $errors["{$gridKey}[$i].{$lookupKey}"][] = "\"$lookupValue\" nÃ£o foi encontrado no $system.";
+                    $errors["{$gridKey}[$i].{$lookupKey}"][] = "\"$lookupValue\" não foi encontrado {$in}.";
 
                     continue;
                 }

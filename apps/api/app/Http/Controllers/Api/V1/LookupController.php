@@ -9,6 +9,7 @@ use App\Integrations\IntegrationUnavailable;
 use App\Integrations\LookupAmbiguous;
 use App\Integrations\LookupRunner;
 use App\Support\ApiProblem;
+use App\Support\SystemLabel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -33,7 +34,7 @@ class LookupController extends ApiController
             if ($e->reason === 'not_configured') {
                 throw ApiProblem::unavailable("A consulta \"{$def['label']}\" não está ativa no momento. Avise o administrador das integrações; seus dados não foram perdidos.");
             }
-            throw ApiProblem::unavailable('O '.($def['system'] ?? 'AX').' não respondeu. Tente novamente; seus dados não foram perdidos.');
+            throw ApiProblem::unavailable(ucfirst(SystemLabel::the((string) ($def['system'] ?? SystemLabel::API))).' não respondeu. Tente novamente; seus dados não foram perdidos.');
         }
 
         return response()->json([

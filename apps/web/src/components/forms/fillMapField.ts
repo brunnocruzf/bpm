@@ -8,6 +8,7 @@ import { createApp, defineComponent, h, reactive, type App } from 'vue'
 import { setSaveBlocked } from './builderWindow'
 import { fieldsFromSchema, type FieldInfo } from './conditions'
 import FillMapPanel from './FillMapPanel.vue'
+import { API_SYSTEM } from './systemLabel'
 import type { FillRow, SourceField } from './fillmap'
 
 export interface LookupSourceMeta { key: string; label: string; system?: string; fields: SourceField[] }
@@ -98,7 +99,7 @@ export function registerFillMapField(getSources: () => LookupSourceMeta[]) {
       const selfKey = String(self.rootValue?.key || self.options?.editComponent?.key || '')
       return {
         sources: source?.fields ?? [],
-        system: source?.system ?? 'AX',
+        system: source?.system ?? API_SYSTEM,
         fields: fieldsFromSchema(self.options?.editForm?.components ?? [], selfKey),
       }
     }

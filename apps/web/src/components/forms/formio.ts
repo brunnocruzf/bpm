@@ -20,6 +20,7 @@ import { FILLMAP_FIELD, registerFillMapField } from './fillMapField'
 import { addSections } from './sections'
 import { ACE_MESSAGES_PT, COMPONENT_TITLES_PT, FORMIO_MESSAGES_PT, translateEditForm } from './formio-pt'
 import { lookupQuery } from './lookupContext'
+import { API_SYSTEM, systemDataOf, systemIn } from './systemLabel'
 import { registerCalculatedField } from './calculatedField'
 import { generalEditFields, generalPalette, registerGeneralFields, setGeneralOptions } from './generalFields'
 
@@ -275,14 +276,14 @@ function registerAxLookup(meta: Meta | null) {
       const self = this as any
       const value = String(self.getValue() ?? '').trim()
       if (!value) return
-      const system = sources.find((s) => s.key === self.component.lookupSource)?.system ?? 'AX'
+      const system = sources.find((s) => s.key === self.component.lookupSource)?.system ?? API_SYSTEM
       status.className = 'tm-axlookup-status'
       status.textContent = `Consultando ${system}...`
       try {
         const res = await api<{ found: boolean; data: Record<string, any>; transport: string }>(`/lookups/${self.component.lookupSource}`, { query: { value, ...lookupQuery(self) } })
         if (!res.found) {
           status.className += ' warn'
-          status.textContent = `"${value}" não foi encontrado no ${system}.`
+          status.textContent = `"${value}" não foi encontrado ${systemIn(system)}.`
           return
         }
         for (const m of self.component.fillMap ?? []) {
@@ -290,7 +291,7 @@ function registerAxLookup(meta: Meta | null) {
           target?.setValue(res.data[m.from] ?? '')
         }
         status.className += ' ok'
-        status.textContent = `Dados do ${system} carregados (${res.transport}). O servidor confirma a consulta ao salvar.`
+        status.textContent = `${systemDataOf(system)} carregados (${res.transport}). O servidor confirma a consulta ao salvar.`
       } catch (e) {
         status.className += ' err'
         status.textContent = errorMessage(e)
