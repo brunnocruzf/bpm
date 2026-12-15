@@ -96,13 +96,24 @@ class EntraGroupImportTest extends TestCase
         $this->assertTrue(AuditEvent::where('action', 'identity.group_members_imported')->where('data->imported', 0)->exists());
     }
 
-    public function test_import_refuses_unmatched_entra_users(): void
+    public function test_import_skips_unmatched_entra_users_without_failing_the_batch(): void
     {
-        $this->entraUser(self::OID_ONE, 'Membro Um');
-        // o OID 6 existe no diretório fictício, mas não tem conta BPM com entra_oid correspondente
-        $this->as('admin')->postJson('/api/v1/admin/groups/'.self::GROUP_KEY.'/members/import-entra', ['entraUserIds' => [self::OID_ONE, self::OID_SIX]])
-            ->assertStatus(422)->assertJsonPath('code', 'entra_user_not_matched');
-        $this->assertSame(0, BpmGroupMembership::where('group_id', $this->group->id)->count(), 'nada é importado quando algum id não casa');
+        $user = $this->entraUser(self::OID_ONE, 'Membro Um');
+        // o OID 6 existe no diretório fictício, mas não tem conta BPM com entra_oid correspondente: pula, não falha o lote
+        $res = $this->as('admin')->postJson('/api/v1/admin/groups/'.self::GROUP_KEY.'/members/import-entra', ['entraUserIds' => [self::OID_ONE, self::OID_SIX]])
+            ->assertStatus(201)->assertJsonPath('requested', 2)->assertJsonPath('imported', 1);
+        $this->assertSame([['entraUserId' => self::OID_SIX, 'reason' => 'not_matched']], $res->json('skipped'));
+        $this->assertDatabaseHas('bpm_group_membership', ['group_id' => $this->group->id, 'user_id' => $user->id, 'source' => 'entra_import']);
+        $this->assertSame(1, BpmGroupMembership::where('group_id', $this->group->id)->count());
+    }
+
+    public function test_import_skips_inactive_matched_user(): void
+    {
+        $user = $this->entraUser(self::OID_ONE, 'Membro Um', ['is_active' => false, 'disabled_at' => now()]);
+        $res = $this->as('admin')->postJson('/api/v1/admin/groups/'.self::GROUP_KEY.'/members/import-entra', ['entraUserIds' => [self::OID_ONE]])
+            ->assertStatus(201)->assertJsonPath('requested', 1)->assertJsonPath('imported', 0);
+        $this->assertSame([['entraUserId' => self::OID_ONE, 'reason' => 'inactive']], $res->json('skipped'));
+        $this->assertDatabaseMissing('bpm_group_membership', ['group_id' => $this->group->id, 'user_id' => $user->id, 'source' => 'entra_import']);
     }
 
     public function test_preview_and_import_refuse_group_without_entra_id(): void

@@ -2607,7 +2607,7 @@ paths:
   /admin/groups/{key}/members/import-entra:
     parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
     post:
-      summary: "Importa membros matched do grupo do Entra como vínculos entra_import (idempotente; recalcula o acesso efetivo; 422 group_without_entra_id / entra_user_not_matched) (settings.manage)"
+      summary: "Importa os membros elegíveis do lote como vínculos entra_import (idempotente; recalcula o acesso efetivo; quem não é matched, tem auth_source não elegível ou está inativo é pulado e volta em 'skipped' com o motivo, sem falhar o lote; 422 group_without_entra_id) (settings.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [entraUserIds], properties: { entraUserIds: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid }, description: "Object IDs de usuários do Entra (devolvidos na prévia)" } } } } } }
       responses: { '201': { description: Imported }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '503': { $ref: '#/components/responses/Problem' } }
   /admin/groups/{key}/exclusions/{userId}:
