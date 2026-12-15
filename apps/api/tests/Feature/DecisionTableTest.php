@@ -11,11 +11,13 @@ use App\Forms\FormioBuilder as F;
 use App\Models\AuditEvent;
 use App\Models\DecisionEvaluation;
 use App\Models\ProcessCatalog;
+use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion as S;
 use App\Models\TaskProjection;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Support\FakeFlowable;
@@ -255,7 +257,7 @@ class DecisionTableTest extends TestCase
         $this->assertSame('', $problems($base + ['inputs' => $inputs, 'resultGroupMap' => ['Gestor' => 'CQ', 'Diretoria' => 'COMITE', 'Gerência' => 'GEF']]));
     }
 
-    public function test_gateway_sends_the_result_as_a_variable_and_the_timeline_shows_the_rule_when_the_path_is_taken(): void
+    private function gatewayDraft(): ProcessDefinitionVersion
     {
         $id = $this->createTable();
         $this->ensureIdentity();
@@ -277,7 +279,33 @@ class DecisionTableTest extends TestCase
                 ['diretoria', 'fim'], ['gerencia', 'fim'],
             ],
         ];
-        $version = B::create($spec, $this->dev('designer'))->latestVersion();
+
+        return B::create($spec, $this->dev('designer'))->latestVersion();
+    }
+
+    public function test_gateway_without_a_selected_rule_opens_but_fails_publication_validation(): void
+    {
+        $version = $this->gatewayDraft();
+        $stage = S::where('definition_version_id', $version->id)->where('stage_key', 'decidir')->sole();
+        $stage->update(['config' => ['decision' => ['mode' => 'decision_table']]]);
+
+        // SQLite aceita a string vazia que o PostgreSQL recusa em uma coluna UUID.
+        DB::listen(function ($query) {
+            if (str_contains($query->sql, 'decision_table')) {
+                $this->assertNotContains('', $query->bindings);
+            }
+        });
+        $this->as('designer')->getJson('/api/v1/definitions/compras/versions/1')
+            ->assertOk()->assertJsonPath('virtualFields.0.values', []);
+
+        $problems = (new FlowValidator)->validate(FlowGraph::load($version));
+        $this->assertContains('decision_table', array_column($problems, 'code'));
+    }
+
+    public function test_gateway_sends_the_result_as_a_variable_and_the_timeline_shows_the_rule_when_the_path_is_taken(): void
+    {
+        $version = $this->gatewayDraft();
+        $virtual = 'decisao_decidir';
         $problems = (new FlowValidator)->validate(FlowGraph::load($version));
         $this->assertSame([], array_column(array_filter($problems, fn ($p) => $p['severity'] === 'error'), 'message'));
         $this->engine = FakeFlowable::install();
