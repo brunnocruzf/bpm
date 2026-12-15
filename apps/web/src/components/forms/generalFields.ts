@@ -484,6 +484,7 @@ export function generalEditFields(type: string, fillMapField: Record<string, unk
   if (type === 'datagrid') {
     return [{
       type: 'datagrid', key: 'totals', label: 'Totais por coluna', weight: 3, input: true, addAnother: 'Adicionar total', tableView: false,
+      initEmpty: true,
       description: 'Mostra no rodapé da tabela a soma de uma coluna de número ou moeda.',
       components: [
         {

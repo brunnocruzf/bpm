@@ -77,6 +77,28 @@ describe('paleta de uso geral e campos de edição', () => {
 })
 
 describe('componentes renderizados', () => {
+  it('exige coluna só enquanto houver uma linha de total no Repetidor', async () => {
+    const el = document.body.appendChild(document.createElement('div'))
+    const form = await (lib.Formio as any).createForm(el, {
+      components: general.generalEditFields('datagrid', {}),
+    })
+    try {
+      const totals = form.getComponent('totals')
+      expect(totals.getValue()).toEqual([])
+      expect(form.checkValidity(form.data, true)).toBe(true)
+      const redraw = vi.spyOn(totals, 'redraw')
+      totals.addRow()
+      await redraw.mock.results.at(-1)?.value
+      expect(form.checkValidity(form.data, true)).toBe(false)
+      totals.removeRow(0)
+      await redraw.mock.results.at(-1)?.value
+      expect(totals.getValue()).toEqual([])
+      expect(form.checkValidity(form.data, true)).toBe(true)
+    } finally {
+      form.destroy()
+    }
+  })
+
   it('a tabela soma as colunas de `totals` no rodapé e atualiza ao digitar', async () => {
     const el = document.createElement('div')
     document.body.appendChild(el)
