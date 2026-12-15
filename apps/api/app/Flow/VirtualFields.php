@@ -23,7 +23,8 @@ final class VirtualFields
         $out = [];
         foreach ($g->ordered() as $s) {
             if ($s->stage_type === ProcessStageVersion::EXCLUSIVE_GATEWAY && ($s->configValue('decision.mode') === 'decision_table')) {
-                $table = DecisionTable::find((string) $s->configValue('decision.decisionTableId'));
+                $tableId = (string) $s->configValue('decision.decisionTableId');
+                $table = $tableId === '' ? null : DecisionTable::find($tableId);
                 $version = $table?->publishedVersion();
                 $results = $version ? app(DecisionTableService::class)->results($version->definition()) : [];
                 $out[DecisionRuntime::variableFor($s->stage_key)] = [
