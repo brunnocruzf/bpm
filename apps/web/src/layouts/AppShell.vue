@@ -165,7 +165,7 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
       </div>
       <footer class="tm-footer">
         <img v-if="footerLogo" :src="footerLogo" alt="" class="tm-footer-logo" />
-        <p class="tm-footer-copy">© {{ year }} Btech. Todos os direitos reservados.</p>
+        <p class="tm-footer-copy">© {{ year }} {{ brand.branding.orgName || 'TMSA' }}. Todos os direitos reservados.</p>
       </footer>
     </main>
   </div>
