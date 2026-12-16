@@ -520,6 +520,7 @@ export function builderOptions(opts: { packages?: readonly string[] } = {}) {
           yesNo,
           file: { title: 'Anexo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
           datagrid: nativeInfo('datagrid', 'Tabela'),
+          dynamicList: { title: 'Lista dinâmica (Repetidor)', key: 'dynamicList', icon: 'list-check', schema: { type: 'datagrid', label: 'Lista dinâmica', key: 'listaDinamica', input: true, addAnother: 'Adicionar linha', components: [ { type: 'textfield', key: 'coluna1', label: 'Coluna 1', input: true }, { type: 'textfield', key: 'coluna2', label: 'Coluna 2', input: true } ] } },
           tmsacalculated: { title: 'Campo calculado', key: 'tmsacalculated', icon: 'calculator', schema: { type: 'tmsacalculated', label: 'Campo calculado', key: 'campoCalculado', input: true, properties: { tmsaCalculated: 'true', tmsaCalculatedFormat: 'number', tmsaCalculatedDecimals: 2 }, calculation: null } },
         },
       },

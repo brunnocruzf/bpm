@@ -157,7 +157,17 @@ describe('construtor do Form.io em pt-BR', () => {
   it('a paleta: Básicos (aberto), Dados automáticos e um grupo por pacote, sem o grupo de recursos do Form.io e sem título em inglês', () => {
     const b = formio.builderOptions().builder as any
     expect(b.basic).toMatchObject({ title: 'Básicos', default: true })
-    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'tmsacalculated'])
+    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'dynamicList', 'tmsacalculated'])
+    expect(b.basic.components.dynamicList).toMatchObject({
+      title: 'Lista dinâmica (Repetidor)',
+      schema: {
+        type: 'datagrid', label: 'Lista dinâmica', key: 'listaDinamica', input: true, addAnother: 'Adicionar linha',
+        components: [
+          { type: 'textfield', key: 'coluna1', label: 'Coluna 1', input: true },
+          { type: 'textfield', key: 'coluna2', label: 'Coluna 2', input: true },
+        ],
+      },
+    })
     expect(Object.keys(b.auto.components)).toEqual(['autoUser', 'autoArea', 'autoDate', 'autoSequence'])
     expect(b.pkgAx.title).toBe('AX 2012')
     expect(Object.keys(b.pkgAx.components)).toEqual(['axlookup'])
