@@ -106,7 +106,7 @@ function fill(c: AiAgentConfig) {
   replaceKey.value = false
 }
 async function loadUsage() {
-  if (!config.value?.enabled || config.value.demo) { usage.value = null; return }
+  if (!config.value?.enabled) { usage.value = null; return }
   try { usage.value = await agentApi.usage() } catch { usage.value = null }
 }
 async function load() {
@@ -250,7 +250,7 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
         <div class="ag-row">
           <div>
             <b>Agente de BPMN <span class="tm-pill" :class="pill.tone"><i v-if="demo" class="pi pi-lock" aria-hidden="true" /> {{ pill.label }}</span></b>
-            <p v-if="demo">Nesta instância o agente não pode ser ligado.</p>
+            <p v-if="demo">Nesta instância o agente fica ligado com o provedor de teste, que responde sem rede e sem chave.</p>
             <p v-else-if="state === 'on'">O botão Agente aparece no editor para designers e administradores. Desligar é imediato e não apaga as conversas.</p>
             <p v-else-if="state === 'ready'">A conexão foi testada com sucesso. Ligue para liberar o botão Agente a designers e administradores.</p>
             <p v-else>Desligado por padrão. Para ligar, salve o provedor e a chave e faça um teste de conexão com sucesso.</p>
@@ -264,7 +264,7 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
 
     <div v-if="demo" class="ag-lock">
       <i class="pi pi-lock" aria-hidden="true" />
-      <div><b>O agente é sempre indisponível na instância de demonstração.</b><br />Nela o visitante entra como administrador, e uma chave de API real ficaria exposta a qualquer visitante. Mesmo que haja configuração salva, o botão Agente não aparece no editor desta instância.</div>
+      <div><b>Na instância de demonstração o agente usa só o provedor de teste.</b><br />Nela o visitante entra como administrador, e uma chave de API real ficaria exposta a qualquer visitante. Por isso a configuração é fixa e as respostas são simuladas: para ver cada tipo de proposta, escreva um marcador como <code>#mock:new_flow</code> no pedido (a lista está na documentação do agente).</div>
     </div>
 
     <section class="tm-panel" aria-labelledby="ag-mode-title" :class="{ 'ag-dim': locked }" :aria-hidden="locked ? 'true' : undefined" :inert="locked || undefined">
@@ -329,7 +329,7 @@ const canToggle = computed(() => !locked.value && !toggling.value && !dirty.valu
     </section>
 
     <AgentMetricsPanel
-      :demo="demo" :refresh-key="metricsKey" :apply-mode="config.applyMode ?? 'confirm'"
+      :refresh-key="metricsKey" :apply-mode="config.applyMode ?? 'confirm'"
       :cache-read-price="config.cacheReadPricePerMillion ?? null" :cache-write-price="config.cacheWritePricePerMillion ?? null"
       @price="goPrice()" @cache-price="goPrice('ag-pcr')"
     />

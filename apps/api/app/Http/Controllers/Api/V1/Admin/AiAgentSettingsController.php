@@ -22,7 +22,10 @@ class AiAgentSettingsController extends ApiController
     {
         $type = app(AiAgentSettings::class);
 
-        return response()->json(AiAgentSettings::config($this->settings->value($type), $this->settings->get($type->key())->version, AiAgentService::demo()));
+        // Na demonstração a tela mostra o valor efetivo (provedor de teste ligado), não o que estiver salvo.
+        $value = AiAgentService::demo() ? $this->agent->config() : $this->settings->value($type);
+
+        return response()->json(AiAgentSettings::config($value, $this->settings->get($type->key())->version, AiAgentService::demo()));
     }
 
     public function get(): JsonResponse
@@ -36,7 +39,7 @@ class AiAgentSettingsController extends ApiController
     {
         Gate::authorize(Permissions::SETTINGS_MANAGE);
         if (AiAgentService::demo()) {
-            throw ApiProblem::conflict('O agente não está disponível na instância de demonstração.', 'ai_demo_unavailable');
+            throw ApiProblem::conflict('Na demonstração o agente usa só o provedor de teste, e a configuração é fixa.', 'ai_demo_unavailable');
         }
         if (strlen((string) $request->getContent()) > 16 * 1024) {
             throw ApiProblem::validation(['body' => ['Payload inválido.']]);

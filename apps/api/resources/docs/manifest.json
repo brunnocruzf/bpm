@@ -28,6 +28,19 @@
         { "slug": "usar-no-fluxo", "title": "Usar uma regra no fluxo", "group": "Guias", "file": "regras-de-decisao/guia-usar-no-fluxo.md" },
         { "slug": "exemplo-alcada-de-aprovacao", "title": "Exemplo: alçada de aprovação por valor", "group": "Exemplos", "file": "regras-de-decisao/exemplo-alcada-de-aprovacao.md" }
       ]
+    },
+    {
+      "slug": "agente-ia",
+      "name": "Agente de IA",
+      "description": "O assistente do editor de fluxos: telas, processos, roteiro para explorar cada recurso e marcadores do provedor de teste.",
+      "icon": "pi-sparkles",
+      "pages": [
+        { "slug": "visao-geral", "title": "Visão geral", "group": "Primeiros passos", "file": "agente-ia/README.md" },
+        { "slug": "telas-e-processos", "title": "Telas e processos que usam o agente", "group": "Guias", "file": "agente-ia/guia-telas-e-processos.md" },
+        { "slug": "explorar-recursos", "title": "Explorar todos os recursos", "group": "Guias", "file": "agente-ia/guia-explorar-recursos.md" },
+        { "slug": "administrar", "title": "Administrar o agente", "group": "Guias", "file": "agente-ia/guia-administrar.md" },
+        { "slug": "marcadores-de-teste", "title": "Marcadores de teste (mock)", "group": "Referência", "file": "agente-ia/referencia-marcadores.md" }
+      ]
     }
   ],
   "images": ["integracoes/imagens"]

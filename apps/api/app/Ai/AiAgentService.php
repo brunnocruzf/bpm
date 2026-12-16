@@ -56,7 +56,17 @@ class AiAgentService
     /** @return array<string,mixed> valor efetivo de ai.agent */
     public function config(): array
     {
-        return $this->settings->value(app(AiAgentSettings::class));
+        $value = $this->settings->value(app(AiAgentSettings::class));
+        if (! self::demo()) {
+            return $value;
+        }
+
+        // Demonstração (ADR-0030, emenda de 2026-12-14): o agente fica ligado, mas SÓ com o provedor de teste (mock), que não usa
+        // rede nem chave. Provedor real, reserva, chave salva e aplicação automática ficam de fora, porque o visitante é administrador.
+        return array_replace($value, [
+            'enabled' => true, 'provider' => 'mock', 'baseUrl' => null, 'model' => 'mock', 'applyMode' => 'confirm', 'secretRef' => null,
+            'fallback' => AiAgentSettings::fallbackDefaults(),
+        ]);
     }
 
     public static function canUse(User $user): bool
@@ -70,7 +80,7 @@ class AiAgentService
     public function testConnection(User $by, string $target = 'primary'): array
     {
         if (self::demo()) {
-            throw ApiProblem::conflict('O agente não está disponível na instância de demonstração.', 'ai_demo_unavailable');
+            throw ApiProblem::conflict('Na instância de demonstração o agente usa só o provedor de teste, que não precisa de conexão.', 'ai_demo_unavailable');
         }
         $type = app(AiAgentSettings::class);
         $row = $this->settings->get($type->key());
@@ -190,7 +200,6 @@ class AiAgentService
         $lock = $version === null ? null : $this->locks->active($version);
         $blocked = match (true) {
             ! self::canUse($user) => 'forbidden',
-            self::demo() => 'demo_unavailable',
             ! $config['enabled'] => 'organization_disabled',
             default => null,
         };
@@ -496,7 +505,7 @@ class AiAgentService
     {
         $config = $this->config();
         $reason = match (true) {
-            ! $config['enabled'] || self::demo() || ! self::canUse($user) || ($config['applyMode'] ?? 'confirm') !== 'auto_low_risk' => 'organization_off',
+            ! $config['enabled'] || ! self::canUse($user) || ($config['applyMode'] ?? 'confirm') !== 'auto_low_risk' => 'organization_off',
             $this->autoApplyPreference($user) === 'never' => 'person_opted_out',
             default => self::autoApplyItemsReason((array) $conversation->proposal['items']),
         };
