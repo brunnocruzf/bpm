@@ -425,6 +425,7 @@ class StageService
                 'actionPlan' => in_array($config['actionPlan']['mode'] ?? null, ['capture', 'execute'], true)
                     ? ['mode' => $config['actionPlan']['mode'], 'field' => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', (string) ($config['actionPlan']['field'] ?? '')) ? $config['actionPlan']['field'] : 'acoes']
                     : null,
+                'systemTask' => ($config['systemTask'] ?? null) === true ?: null,
                 'assignment' => $this->assignmentConfig($config['assignment'] ?? null),
                 'separation' => RequesterSeparation::normalize($config['separation'] ?? null),
                 'allowPass' => ($config['allowPass'] ?? null) === true ?: null, // M13

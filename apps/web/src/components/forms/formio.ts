@@ -434,6 +434,17 @@ export function editFormOverrides(type: string) {
         ...hidden.map((k) => ({ key: k, ignore: true, ...(type === 'tmsacalculated' && k === 'calculation' ? { label: 'Fórmula' } : {}) })),
         ...(key === 'display' ? generalEditFields(type, FILLMAP_FIELD) : []),
         ...(key === 'api' ? [SENSITIVE_FIELD, SEARCHABLE_FIELD] : []),
+        ...(key === 'api' && ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'radio', 'select', 'datetime', 'day', 'time'].includes(type) ? [{
+          type: 'checkbox', input: true, key: 'properties.apiExposed', weight: 3,
+          label: 'Expor na API e nos webhooks',
+          description: 'Somente valores simples. Campos sensíveis ou de etapas com visibilidade restrita ficam ocultos.',
+          logic: SEARCHABLE_FIELD.logic.map(rule => ({
+            ...rule,
+            actions: rule.actions.map(action => action.name === 'ajuda'
+              ? { ...action, text: 'Campos sensíveis não podem ser expostos na API nem nos webhooks.' }
+              : action),
+          })),
+        }] : []),
         ...(key === 'conditional' ? [CONDITIONS_FIELD] : []),
       ],
     })),

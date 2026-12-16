@@ -5,6 +5,7 @@ namespace App\Audit;
 use App\Models\AuditEvent;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
+use App\Models\ServiceAccount;
 use App\Models\TaskProjection;
 use App\Models\User;
 use App\Support\Correlation;
@@ -50,7 +51,8 @@ class AuditService
 
         // contexto de sistema explícito (worker/engine) prevalece sobre o usuário da requisição
         /** @var User|null $actor */
-        $actor ??= AuditContext::systemActor() !== null ? null : Auth::user();
+        $service = app('request')->attributes->get(ServiceAccount::class);
+        $actor ??= AuditContext::systemActor() !== null ? null : ($service instanceof ServiceAccount ? $service->user : Auth::user());
         $bpm = $this->bpmContext($entityType, $entityId, $processInstanceId);
 
         $row = [
@@ -59,7 +61,7 @@ class AuditService
             'action' => $action,
             'outcome' => $outcome,
             'actor_id' => $actor?->id,
-            'actor_type' => $actor ? 'user' : 'system',
+            'actor_type' => $actor ? ($actor->auth_source === User::SOURCE_SERVICE ? 'service_account' : 'user') : 'system',
             'actor_name' => $actor ? $actor->name : (AuditContext::systemActor() ?? 'sistema'),
             'actor_oid' => $actor?->entra_oid,
             'actor_upn' => $actor ? ($actor->upn ?? $actor->username ?? null) : null,

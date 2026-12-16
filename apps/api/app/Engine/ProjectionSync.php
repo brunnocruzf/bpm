@@ -15,6 +15,7 @@ use App\Models\ProcessStageVersion;
 use App\Models\ProcessTransitionVersion;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
+use App\PublicApi\WebhookOutbox;
 use App\Runtime\AssignmentResolver;
 use App\Runtime\BusinessTimeCalculator;
 use App\Runtime\TaskReturn;
@@ -130,7 +131,9 @@ class ProjectionSync
                 $historic = $this->engine->historicTask((string) $task->engine_task_id);
                 $completed = $historic && ! empty($historic['endTime']) && empty($historic['deleteReason']);
                 $task->update(['status' => $completed ? TaskProjection::COMPLETED : TaskProjection::CANCELLED, 'completed_at' => now(), 'row_version' => $task->row_version + 1]);
-                if (! $completed) {
+                if ($completed) {
+                    app(WebhookOutbox::class)->publish('stage.completed', $instance, $task);
+                } else {
                     AuditContext::as('engine/reconciliador', fn () => AuditLogger::record('task.cancelled', 'task_projection', $task->id, ['reason' => $historic['deleteReason'] ?? 'removida do engine'], $instance->id));
                 }
             }
@@ -264,15 +267,25 @@ class ProjectionSync
         $terminated = $endStage?->stage_type === ProcessStageVersion::END && $endStage->configValue('terminate');
         $result = $historic['deleteReason'] && ! $terminated ? 'cancelado' : ($endStage?->configValue('result', 'concluido') ?? 'concluido');
 
-        $instance->update([
-            'status' => $result === 'cancelado' ? ProcessInstance::CANCELLED : ProcessInstance::COMPLETED,
-            'result' => $result,
-            'end_stage_key' => $endStage?->stage_key,
-            'ended_at' => CarbonImmutable::parse($historic['endTime']),
-        ]);
-        TaskProjection::where('process_instance_id', $instance->id)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])
-            ->update(['status' => TaskProjection::CANCELLED]);
-        AuditLogger::record('instance.ended', 'process_instance', $instance->id, ['result' => $result, 'endStage' => $endStage?->stage_key], $instance->id);
-        $this->notifier->instanceEnded($instance, (array) ($endStage?->configValue('notify', []) ?? []));
+        DB::transaction(function () use ($instance, $historic, $endStage, $result) {
+            $instance = ProcessInstance::whereKey($instance->id)->lockForUpdate()->firstOrFail();
+            if (in_array($instance->status, [ProcessInstance::COMPLETED, ProcessInstance::CANCELLED], true)) {
+                return;
+            }
+            $instance->update([
+                'status' => $result === 'cancelado' ? ProcessInstance::CANCELLED : ProcessInstance::COMPLETED,
+                'result' => $result,
+                'end_stage_key' => $endStage?->stage_key,
+                'ended_at' => CarbonImmutable::parse($historic['endTime']),
+            ]);
+            TaskProjection::where('process_instance_id', $instance->id)->whereIn('status', [TaskProjection::OPEN, TaskProjection::CLAIMED])
+                ->update(['status' => TaskProjection::CANCELLED]);
+            AuditLogger::record('instance.ended', 'process_instance', $instance->id, ['result' => $result, 'endStage' => $endStage?->stage_key], $instance->id);
+            $this->notifier->instanceEnded($instance, (array) ($endStage?->configValue('notify', []) ?? []));
+            app(WebhookOutbox::class)->publish(
+                $instance->status === ProcessInstance::CANCELLED ? 'instance.cancelled' : 'instance.completed',
+                $instance,
+            );
+        });
     }
 }

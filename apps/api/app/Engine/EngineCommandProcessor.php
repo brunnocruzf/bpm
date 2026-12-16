@@ -10,6 +10,7 @@ use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Notifications\Notifier;
+use App\PublicApi\WebhookOutbox;
 use App\Runtime\InstanceCancellation;
 use App\Support\AuditLogger;
 use App\Support\Correlation;
@@ -215,18 +216,21 @@ class EngineCommandProcessor
                     $instance = ProcessInstance::findOrFail($c->process_instance_id);
                     $instance->update(['engine_process_instance_id' => $result['processInstanceId'], 'status' => ProcessInstance::RUNNING]);
                     AuditLogger::record('engine.instance_started', 'process_instance', $instance->id, ['reconciled' => $result['reconciled'] ?? false], $instance->id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key]);
+                    app(WebhookOutbox::class)->publish('instance.started', $instance);
                     break;
                 case EngineCommand::COMPLETE:
                     $task = TaskProjection::findOrFail($c->task_projection_id);
                     $task->update(['status' => TaskProjection::COMPLETED, 'completed_at' => $task->completed_at ?? now(), 'row_version' => $task->row_version + 1]);
                     $instance = $task->instance;
                     AuditLogger::record('engine.task_completed', 'task_projection', $task->id, ['reconciled' => $result['reconciled'] ?? false], $task->process_instance_id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key]);
+                    app(WebhookOutbox::class)->publish('stage.completed', $instance, $task);
                     break;
                 case EngineCommand::CANCEL:
                     $instance = ProcessInstance::findOrFail($c->process_instance_id);
                     $instance->update(['cancelled_at' => now()]);
                     if (! empty($result['local'])) {
                         InstanceCancellation::closeLocally($instance);
+                        app(WebhookOutbox::class)->publish('instance.cancelled', $instance);
                     }
                     AuditLogger::record('instance.cancelled', 'process_instance', $instance->id, ['reason' => $instance->cancel_reason, 'reconciled' => $result['reconciled'] ?? false],
                         $instance->id, context: ['outbox_id' => $c->id, 'idempotency_key' => $c->idempotency_key, 'object_name' => $instance->number]);

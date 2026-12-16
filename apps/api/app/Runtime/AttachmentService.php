@@ -25,15 +25,15 @@ class AttachmentService
 {
     public function __construct(private readonly VirusScanner $scanner) {}
 
-    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null): Attachment
+    public function upload(UploadedFile $file, User $user, ?TaskProjection $task, ?string $fieldKey, ?string $supplierActionId = null, ?ProcessInstance $instance = null, ?string $publicFlowId = null): Attachment
     {
         if ($task && ! Access::canWork($user, $task)) {
             throw ApiProblem::forbidden('Você não pode anexar arquivos nesta tarefa.');
         }
-        if (! $task && ! $instance && ! $user->hasRole('initiator')) {
+        if (! $task && ! $instance && $publicFlowId === null && ! $user->hasRole('initiator')) {
             throw ApiProblem::forbidden();
         }
-        if ($instance && ! Access::canViewInstance($user, $instance)) {
+        if ($instance && $publicFlowId === null && ! Access::canViewInstance($user, $instance)) {
             throw ApiProblem::forbidden();
         }
 
@@ -98,6 +98,7 @@ class AttachmentService
             'supplier_action_id' => $supplierActionId,
             'field_key' => $fieldKey && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', $fieldKey) ? $fieldKey : null,
             'av_status' => $av,
+            'public_flow_id' => $publicFlowId,
         ]);
         AuditLogger::record('attachment.uploaded', 'attachment', $attachment->id, ['size' => $attachment->size, 'type' => $attachment->content_type, 'av' => $av], $task?->process_instance_id);
 
@@ -122,6 +123,10 @@ class AttachmentService
             }
             $allowed = ($instance && $a->process_instance_id === $instance->id)
                 || ($a->process_instance_id === null && $a->uploader_id === $user->id);
+
+            if ($user->auth_source === User::SOURCE_SERVICE) {
+                $allowed = $allowed && $a->uploader_id === $user->id && $a->getAttribute('public_flow_id') === $instance?->catalog_id;
+            }
 
             return $allowed ? self::canonical($a) : null;
         };

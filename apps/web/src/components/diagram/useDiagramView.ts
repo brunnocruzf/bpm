@@ -212,9 +212,7 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
     const element = registry()?.get(elementId)
     if (!c || !element) return false
     if (c.zoom() < READABLE_ZOOM) c.zoom(READABLE_ZOOM)
-    const vb = c.viewbox()
-    const inset = visibleInset() / vb.scale
-    c.viewbox({ x: element.x + element.width / 2 - inset - (vb.width - inset) / 2, y: element.y + element.height / 2 - vb.height / 2, width: vb.width, height: vb.height })
+    centerPoint(c, element.x + element.width / 2, element.y + element.height / 2)
     select(elementId)
     sync()
     return true
@@ -222,6 +220,42 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
   /** O tamanho do canvas mudou (painel abriu ou fechou, tela cheia): recalcula sem mexer no zoom. */
   function relayout(after?: () => void) {
     requestAnimationFrame(() => { canvas()?.resized(); after?.(); sync() })
+  }
+
+  // ---------- acompanhamento: centrar na execução ----------
+  /** Posiciona a viewbox com o ponto (x, y) no centro da área visível, após a margem do painel/raias. */
+  function centerPoint(c: any, x: number, y: number) {
+    const vb = c.viewbox()
+    const inset = visibleInset() / vb.scale
+    c.viewbox({ x: x - inset - (vb.width - inset) / 2, y: y - vb.height / 2, width: vb.width, height: vb.height })
+  }
+  /** Centra o desenho no conjunto de etapas ativas, sem selecionar nada (o acompanhamento não usa painel).
+   *  Um ativo: centro do elemento, em zoom de no mínimo 75%. Vários (ramos paralelos): enquadra o grupo,
+   *  saindo do zoom atual só o necessário para caber com folga. Sem ativo no desenho: devolve false e mantém. */
+  function centerOnActive(ids: string[]) {
+    const c = canvas()
+    if (!c || ids.length === 0) return false
+    const elements = ids.map((id) => safe(() => registry()?.get(id))).filter(Boolean)
+    if (elements.length === 0) return false
+    const before = c.viewbox()
+    const beforeInset = visibleInset() / before.scale
+    if (elements.length === 1) {
+      const element = elements[0]
+      if (c.zoom() < READABLE_ZOOM) c.zoom(READABLE_ZOOM)
+      centerPoint(c, element.x + element.width / 2, element.y + element.height / 2)
+    } else {
+      const left = Math.min(...elements.map((e: any) => e.x))
+      const top = Math.min(...elements.map((e: any) => e.y))
+      const right = Math.max(...elements.map((e: any) => e.x + e.width))
+      const bottom = Math.max(...elements.map((e: any) => e.y + e.height))
+      const usableWidth = before.width - beforeInset
+      // menor zoom que mostra o grupo com folga, sem exceder 100% (clampZoom aplica o piso de 25%)
+      const zoom = clampZoom(Math.min((usableWidth / (right - left + 80)), (before.height / (bottom - top + 80)), 1))
+      c.zoom(zoom)
+      centerPoint(c, (left + right) / 2, (top + bottom) / 2)
+    }
+    sync()
+    return true
   }
 
   // ---------- raias fixas ----------
@@ -344,7 +378,7 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
     canvasEl, wrapEl, rootEl,
     zoomPercent, minimapOpen, numbersOn, legendOn, fullscreen, narrow, pins, pinsVisible, selectedId, activeTool, paletteItems,
     attach, detach, fit, zoomIn, zoomOut, toggleMinimap, toggleNumbers, toggleLegend, toggleFullscreen,
-    select, goTo, reveal, relayout, clearHover, setErrorBadges, placeElement, searchItems,
+    select, goTo, reveal, relayout, centerOnActive, clearHover, setErrorBadges, placeElement, searchItems,
   }
 }
 

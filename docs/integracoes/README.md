@@ -24,6 +24,8 @@ Tudo é configurado em **Administração → Integrações e entregas**.
 
 ## Por onde começar
 
+Para abrir solicitações a partir de outro sistema ou receber eventos do BPM, consulte [API pública e webhooks](api-publica-e-webhooks.md).
+
 | Você é… | Comece por | Depois |
 |---|---|---|
 | Responsável por configurar integrações | [Criar uma integração](guia-criar-integracao.md) | [Mapeamentos e modo simulado](guia-mapeamentos-e-mock.md) |

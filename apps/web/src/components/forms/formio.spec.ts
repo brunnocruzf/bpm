@@ -304,6 +304,10 @@ describe('busca global: campo pesquisável x sensível (M11)', () => {
   it('a aba API tem "Pesquisável na busca global", bloqueado e desmarcado quando o campo é sensível', () => {
     const api = formio.editFormOverrides('textfield').find((t: any) => t.key === 'api') as any
     const searchable = api.components.find((c: any) => c.key === 'properties.tmsaSearchable')
+    const exposed = api.components.find((c: any) => c.key === 'properties.apiExposed')
+    expect(exposed.logic[0].trigger.javascript).toBe(formio.SENSITIVE_TRIGGER)
+    expect(exposed.logic[0].actions.map((a: any) => a.name)).toEqual(['bloquear', 'desmarcar', 'ajuda'])
+    expect(JSON.stringify(formio.editFormOverrides('file'))).not.toContain('properties.apiExposed')
     const sensitive = api.components.find((c: any) => c.key === 'properties.tmsaSensitive')
     expect(searchable.label).toBe('Pesquisável na busca global')
     expect(searchable.logic[0].trigger.javascript).toBe(formio.SENSITIVE_TRIGGER)
