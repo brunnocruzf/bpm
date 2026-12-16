@@ -129,6 +129,7 @@ describe('diálogos', () => {
   })
 
   it('parte em andamento mostra o passo e "Continuar"; concluída mostra "Refazer"', async () => {
+    profile.perms = new Set(['start', 'work', 'design'])
     api.state.mockResolvedValue(base({ state: 'in_progress', part: 2, step: '2.7', completedParts: [3] }))
     await tour.refresh()
     tour.dialog = 'parts'
