@@ -1,7 +1,7 @@
 {
     "openapi": "3.1.0",
     "info": {
-        "title": "BPM TMSA — API e webhooks",
+        "title": "BPM Btech — API e webhooks",
         "version": "1.0.0",
         "description": "API de integração por conta de serviço. Para webhooks, valide HMAC-SHA256 sobre timestamp, ponto e corpo bruto."
     },

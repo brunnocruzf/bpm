@@ -13,7 +13,7 @@ $schemas = array_filter($source['components']['schemas'], static fn (string $nam
 $public = [
     'openapi' => $source['openapi'],
     'info' => [
-        'title' => 'BPM TMSA — API e webhooks',
+        'title' => 'BPM Btech — API e webhooks',
         'version' => '1.0.0',
         'description' => 'API de integração por conta de serviço. Para webhooks, valide HMAC-SHA256 sobre timestamp, ponto e corpo bruto.',
     ],
