@@ -420,14 +420,14 @@ class DocsKnowledgeBaseTest extends TestCase
     {
         $first = app(DocsImporter::class)->run();
         $this->assertSame([], $first['warnings'], implode("\n", $first['warnings']));
-        $this->assertSame([2, 13, 0], [$first['collections'], $first['created'], $first['updated']]);
+        $this->assertSame([3, 18, 0], [$first['collections'], $first['created'], $first['updated']]);
         $this->assertSame(29, $first['images']);
 
         $second = app(DocsImporter::class)->run();
         $this->assertSame([0, 0, 0, 0], [$second['collections'], $second['created'], $second['updated'], $second['kept']]);
-        $this->assertSame(13, DocPage::count());
+        $this->assertSame(18, DocPage::count());
         $this->assertSame(29, DocAsset::count());
-        $this->assertSame(13, DocPageVersion::count());
+        $this->assertSame(18, DocPageVersion::count());
         $this->assertSame([], DocPage::all()->filter(fn ($p) => preg_match('/\A\s*#\s/', $p->body) === 1)->pluck('slug')->all(), 'o título da página é o campo título: nenhum texto abre com H1');
 
         // slugs atuais de Integrações continuam valendo; Regras de decisão tem os quatro

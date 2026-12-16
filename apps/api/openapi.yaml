@@ -7,13 +7,26 @@ info:
     e é acessado apenas pelo backend/worker. Erros seguem RFC 7807 (application/problem+json) com
     `correlationId`. Mutações críticas aceitam `Idempotency-Key` (obrigatória em POST /process-instances).
     Autorização no servidor por permissões (Gates): settings.manage, processes.manage, audit.read, audit.export,
-    reports.instance, reports.operational, reports.templates, data.sensitive. Segredos nunca são devolvidos.
+    reports.instance, reports.operational, reports.templates, data.sensitive. Chaves de serviço e segredos de webhook
+    são retornados apenas na criação do respectivo cadastro.
 servers:
   - url: /api/v1
+tags:
+  - name: Contrato
+    description: Contrato público OpenAPI consumido pelo Swagger UI
+  - name: Solicitações
+    description: Abertura idempotente, consulta de situação, campos expostos e linha do tempo
+  - name: Tarefas
+    description: Conclusão de tarefa de sistema pela API pública
+  - name: Anexos
+    description: Envio de arquivos por conta de serviço
+  - name: Eventos
+    description: Entrega de eventos de webhook (consumidor)
 security:
   - bearer: []
 components:
   securitySchemes:
+    serviceKey: {"type":"http","scheme":"bearer","description":"Chave de conta de serviço. Limite de 60 chamadas por conta por minuto."}
     bearer:
       type: http
       scheme: bearer
@@ -36,6 +49,15 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    PublicApiProblem: {"type":"object","properties":{"type":{"type":"string"},"title":{"type":"string"},"status":{"type":"integer"},"code":{"type":"string"},"detail":{"type":"string"},"correlationId":{"type":"string"},"errors":{"type":"object"}},"required":["type","title","status","code"]}
+    PublicSubmission: {"type":"object","properties":{"data":{"type":"object"}},"required":["data"]}
+    PublicInstance: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"number":{"type":"string"},"flowKey":{"type":"string"},"status":{"type":"string"},"startedAt":{"type":["string","null"],"format":"date-time"},"endedAt":{"type":["string","null"],"format":"date-time"}},"required":["id","number","flowKey","status","startedAt","endedAt"]}
+    PublicTask: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"instanceId":{"type":"string","format":"uuid"},"stageKey":{"type":"string"},"status":{"type":"string"},"systemTask":{"type":"boolean"},"dueAt":{"type":["string","null"],"format":"date-time"},"completedAt":{"type":["string","null"],"format":"date-time"}},"required":["id","instanceId","stageKey","status","systemTask","dueAt","completedAt"]}
+    PublicAttachment: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"size":{"type":"integer"},"type":{"type":"string"},"avStatus":{"type":"string"},"file":{"type":"object","properties":{"storage":{"type":"string"},"name":{"type":"string","format":"uuid"},"originalName":{"type":"string"},"size":{"type":"integer"},"type":{"type":"string"},"data":{"type":"object","properties":{"attachmentId":{"type":"string","format":"uuid"}},"required":["attachmentId"]}},"required":["storage","name","originalName","size","type","data"]}},"required":["id","name","size","type","avStatus","file"]}
+    PublicWebhookEvent: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"event":{"type":"string","enum":["instance.started","stage.completed","instance.completed","instance.cancelled","task.overdue"]},"occurredAt":{"type":["string","null"],"format":"date-time"},"instance":{"$ref":"#/components/schemas/PublicInstance"},"fields":{"type":"object","additionalProperties":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}},"task":{"$ref":"#/components/schemas/PublicTask"},"stageKey":{"type":"string"}},"required":["id","event","occurredAt","instance","fields"]}
+    ServiceAccount: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"scopes":{"type":"array","items":{"type":"string","enum":["instances.start","instances.read","tasks.complete","attachments.write"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"expiresAt":{"type":"string","format":"date-time"},"allowedIps":{"type":"array","items":{"type":"string"}},"revokedAt":{"type":["string","null"],"format":"date-time"}},"required":["id","name","scopes","flowKeys","expiresAt","allowedIps","revokedAt"]}
+    WebhookSubscription: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"url":{"type":"string","format":"uri"},"events":{"type":"array","items":{"type":"string","enum":["instance.started","stage.completed","instance.completed","instance.cancelled","task.overdue"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"enabled":{"type":"boolean"}},"required":["id","name","url","events","flowKeys","enabled"]}
+    WebhookDelivery: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"subscriptionId":{"type":"string","format":"uuid"},"event":{"type":"string","enum":["instance.started","stage.completed","instance.completed","instance.cancelled","task.overdue"]},"status":{"type":"string","enum":["pending","sending","delivered","dead"]},"attempts":{"type":"integer"},"httpStatus":{"type":["integer","null"]},"availableAt":{"type":["string","null"],"format":"date-time"},"createdAt":{"type":["string","null"],"format":"date-time"},"updatedAt":{"type":["string","null"],"format":"date-time"}},"required":["id","subscriptionId","event","status","attempts","httpStatus","availableAt","createdAt","updatedAt"]}
     Branding:
       type: object
       properties:
@@ -248,9 +270,9 @@ components:
       properties:
         offer: { type: string, enum: [dialog, strip, none], description: "O que o front mostra. dialog: pessoa nova sem registro; strip: conta criada antes da data de corte (BPM_TOUR_NEW_USER_FROM), faixa dispensável; none: dispensou, concluiu, adiou duas vezes, já em andamento ou contexto inelegível (modo seguro, sessão SuperAdmin, manutenção). Na demonstração funciona normalmente." }
         state: { type: string, enum: [not_started, in_progress, completed, dismissed] }
-        part: { type: [integer, 'null'], minimum: 0, maximum: 3 }
+        part: { type: [integer, 'null'], minimum: 0, maximum: 4 }
         step: { type: [string, 'null'], description: "Id do passo do roteiro (ex.: 2.4); o servidor só guarda a string." }
-        completedParts: { type: array, items: { type: integer, minimum: 0, maximum: 3 }, uniqueItems: true }
+        completedParts: { type: array, items: { type: integer, minimum: 0, maximum: 4 }, uniqueItems: true }
         snoozeCount: { type: integer, minimum: 0, maximum: 2 }
         example: { oneOf: [{ $ref: '#/components/schemas/TourExample' }, { type: 'null' }] }
         updatedAt: { type: [string, 'null'], format: date-time }
@@ -704,6 +726,7 @@ components:
                 rejectEndsNow: { type: boolean, description: "Qualquer reprovação decide 'reprovado' na hora" }
                 showWho: { type: boolean, description: "Cada aprovador vê quem já respondeu (nunca o voto antes da decisão). Padrão true" }
                 decisionField: { type: string, nullable: true, description: "Chave do campo de decisão; vazio = o primeiro campo de escolha obrigatório com Aprovar/Reprovar" }
+            systemTask: { type: boolean, description: 'N07. Permite conclusão pela API em etapa de usuário compatível.' }
             simpleApproval: { type: boolean, description: "M12: aprovação simples; a caixa de tarefas conclui várias tarefas desta etapa de uma vez. Só user_task. A marca só vale com um único campo obrigatório, uma escolha (radio ou select) com as opções Aprovar e Reprovar (ou Sim e Não), e sem plano de ação; 422 em config.simpleApproval ao marcar uma etapa que não atende; o salvamento do formulário desliga a marca e devolve warnings[]. Ausente = desligado" }
             allowPass: { type: boolean, description: "M13: o responsável pode passar a tarefa a um colega do mesmo grupo. Só user_task; ausente = desligado. Sem efeito com assignment (atribuição por regra, ADR-0020)" }
         form: { type: [object, 'null'], properties: { formKey: { type: string }, title: { type: string }, fieldCount: { type: integer } } }
@@ -1094,7 +1117,124 @@ components:
         validationMessage: { type: string }
         problems: { type: array, items: { type: string } }
         warnings: { type: array, items: { type: string } }
+webhooks:
+  event: {"post":{"tags":["Eventos"],"summary":"Evento do BPM","parameters":[{"name":"X-BPM-Delivery","in":"header","required":true,"schema":{"type":"string"}},{"name":"X-BPM-Timestamp","in":"header","required":true,"schema":{"type":"string"}},{"name":"X-BPM-Signature","in":"header","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicWebhookEvent"}}}},"responses":{"2XX":{"description":"Entrega aceita pelo consumidor"}}}}
 paths:
+  /public/openapi.json:
+    get:
+      operationId: "publicOpenApi"
+      tags: [Contrato]
+      summary: "Contrato público OpenAPI em JSON"
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: []
+  /public/flows/{key}/instances:
+    post:
+      operationId: "publicStartInstance"
+      tags: [Solicitações]
+      summary: "Abrir uma solicitação de forma idempotente"
+      parameters: [{"name":"key","in":"path","required":true,"schema":{"type":"string"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_.:-]{8,160}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicSubmission"}}}}
+      responses: {"202":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicInstance"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: [{"serviceKey":[]}]
+      description: "Requer instances.start e autorização para o fluxo. Valida o formulário de abertura no servidor."
+  /public/instances/{id}:
+    get:
+      operationId: "publicShowInstance"
+      tags: [Solicitações]
+      summary: "Consultar situação e campos expostos"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/PublicInstance"},{"type":"object","properties":{"fields":{"type":"object","additionalProperties":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}}},"required":["fields"]}]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: [{"serviceKey":[]}]
+      description: "Requer instances.read e autorização para o fluxo."
+  /public/instances/{id}/timeline:
+    get:
+      operationId: "publicInstanceTimeline"
+      tags: [Solicitações]
+      summary: "Consultar a linha do tempo de tarefas"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"page","in":"query","schema":{"type":"integer","minimum":1}}]
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PublicTask"}},"current_page":{"type":"integer"},"last_page":{"type":"integer"}},"required":["data","current_page","last_page"]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: [{"serviceKey":[]}]
+      description: "Requer instances.read e autorização para o fluxo. Etapas restritas são omitidas."
+  /public/tasks/{id}/complete:
+    post:
+      operationId: "publicCompleteTask"
+      tags: [Tarefas]
+      summary: "Concluir tarefa de sistema"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_.:-]{8,160}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicSubmission"}}}}
+      responses: {"202":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicTask"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: [{"serviceKey":[]}]
+      description: "Requer tasks.complete, autorização para o fluxo e etapa systemTask disponível."
+  /public/attachments:
+    post:
+      operationId: "publicUploadAttachment"
+      tags: [Anexos]
+      summary: "Enviar anexo"
+      requestBody: {"required":true,"content":{"multipart/form-data":{"schema":{"type":"object","properties":{"file":{"type":"string","format":"binary"},"flowKey":{"type":"string"},"instanceId":{"type":"string","format":"uuid"}},"required":["file"],"oneOf":[{"required":["flowKey"]},{"required":["instanceId"]}]}}}}
+      responses: {"201":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicAttachment"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      security: [{"serviceKey":[]}]
+      description: "Requer attachments.write e autorização para o fluxo. Informe flowKey para anexar na abertura ou instanceId para anexar a uma solicitação existente."
+  /admin/api-access/service-accounts:
+    get:
+      operationId: "listServiceAccounts"
+      summary: "Listar contas de serviço"
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/ServiceAccount"}}},"required":["data"]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+    post:
+      operationId: "createServiceAccount"
+      summary: "Criar conta e emitir a chave uma vez"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"scopes":{"type":"array","items":{"type":"string","enum":["instances.start","instances.read","tasks.complete","attachments.write"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"expiresAt":{"type":"string","format":"date-time"},"allowedIps":{"type":"array","items":{"type":"string"}}},"required":["name","scopes","flowKeys","expiresAt"]}}}}
+      responses: {"201":{"description":"Resposta","content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/ServiceAccount"},{"type":"object","properties":{"token":{"type":"string"}},"required":["token"]}]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/service-accounts/{id}:
+    patch:
+      operationId: "updateServiceAccount"
+      summary: "Editar conta de serviço"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"scopes":{"type":"array","items":{"type":"string","enum":["instances.start","instances.read","tasks.complete","attachments.write"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"expiresAt":{"type":"string","format":"date-time"},"allowedIps":{"type":"array","items":{"type":"string"}}},"required":[]}}}}
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ServiceAccount"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/service-accounts/{id}/revoke:
+    post:
+      operationId: "revokeServiceAccount"
+      summary: "Revogar chave de serviço"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ServiceAccount"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/webhook-subscriptions:
+    get:
+      operationId: "listWebhookSubscriptions"
+      summary: "Listar assinaturas"
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/WebhookSubscription"}}},"required":["data"]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+    post:
+      operationId: "createWebhookSubscription"
+      summary: "Criar assinatura e emitir o segredo uma vez"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string","format":"uri"},"events":{"type":"array","items":{"type":"string","enum":["instance.started","stage.completed","instance.completed","instance.cancelled","task.overdue"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"enabled":{"type":"boolean"}},"required":["name","url","events","flowKeys"]}}}}
+      responses: {"201":{"description":"Resposta","content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/WebhookSubscription"},{"type":"object","properties":{"secret":{"type":"string"}},"required":["secret"]}]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/webhook-subscriptions/{id}:
+    patch:
+      operationId: "updateWebhookSubscription"
+      summary: "Editar ou desativar assinatura"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string","format":"uri"},"events":{"type":"array","items":{"type":"string","enum":["instance.started","stage.completed","instance.completed","instance.cancelled","task.overdue"]}},"flowKeys":{"type":"array","items":{"type":"string"}},"enabled":{"type":"boolean"}},"required":[]}}}}
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WebhookSubscription"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/webhook-deliveries:
+    get:
+      operationId: "listWebhookDeliveries"
+      summary: "Consultar histórico paginado"
+      parameters: [{"name":"page","in":"query","schema":{"type":"integer","minimum":1}},{"name":"subscriptionId","in":"query","schema":{"type":"string","format":"uuid"}}]
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/WebhookDelivery"}},"current_page":{"type":"integer"},"last_page":{"type":"integer"}},"required":["data","current_page","last_page"]}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
+  /admin/api-access/webhook-deliveries/{id}/retry:
+    post:
+      operationId: "retryWebhookDelivery"
+      summary: "Reenfileirar entrega esgotada"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses: {"200":{"description":"Resposta","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WebhookDelivery"}}}},"default":{"description":"Erro RFC 7807","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/PublicApiProblem"}}}}}
+      description: "Requer settings.manage."
   /admin/catalog/areas:
     get:
       summary: Resumo das áreas (settings.manage)

@@ -1307,3 +1307,31 @@ export interface AiConversation {
   createdAt: string
   updatedAt: string
 }
+export interface ServiceAccount {
+  id: string
+  name: string
+  scopes: string[]
+  flowKeys: string[]
+  allowedIps: string[]
+  expiresAt: string
+  revokedAt: string | null
+}
+export interface WebhookSubscription {
+  id: string
+  name: string
+  url: string
+  flowKeys: string[]
+  events: string[]
+  enabled: boolean
+}
+export interface WebhookDelivery {
+  id: string
+  subscriptionId: string
+  event: string
+  status: 'pending' | 'sending' | 'dead' | 'delivered'
+  attempts: number
+  httpStatus: number | null
+  createdAt: string
+  updatedAt: string
+  availableAt: string
+}

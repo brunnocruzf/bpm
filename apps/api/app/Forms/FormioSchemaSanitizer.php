@@ -3,6 +3,7 @@
 namespace App\Forms;
 
 use App\Models\BpmGroup;
+use App\PublicApi\PublicPayload;
 use App\Runtime\InstanceSearch;
 use App\Support\ApiProblem;
 use App\Support\SensitiveData;
@@ -315,6 +316,9 @@ class FormioSchemaSanitizer
 
         if (isset($c['properties'])) {
             $c['properties'] = $this->sanitizeProperties((array) $c['properties'], $ref, $label);
+            if (PublicPayload::exposed($c) && ! PublicPayload::eligible($c)) {
+                $this->errors[$ref][] = "O campo \"$label\" é sensível ou de um tipo que não pode ser exposto na API.";
+            }
             // M11: valor de campo sensível nunca entra na busca global
             if (InstanceSearch::searchable($c) && SensitiveData::isSensitive($c)) {
                 $this->errors[$ref][] = "O campo \"$label\" é sensível e não pode ser pesquisável.";

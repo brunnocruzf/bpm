@@ -143,12 +143,22 @@ describe('Ações do executor', () => {
   it('liga "Permite devolver à etapa anterior" (M09), acima da de passar; desligado remove a chave', async () => {
     const wrapper = render()
     const boxes = wrapper.findAll('.o4-chk')
-    expect(boxes.map((b) => b.find('b').text())).toEqual(['Permite devolver à etapa anterior', 'O responsável pode passar a tarefa', 'Aprovação simples novo'])
+    expect(boxes.map((b) => b.find('b').text())).toEqual(['Tarefa de sistema', 'Permite devolver à etapa anterior', 'O responsável pode passar a tarefa', 'Aprovação simples novo'])
 
-    await boxes[0]!.find('input').setValue(true)
+    await boxes[1]!.find('input').setValue(true)
     expect(lastConfig(wrapper).allowReturn).toBe(true)
-    await boxes[0]!.find('input').setValue(false)
+    await boxes[1]!.find('input').setValue(false)
     expect('allowReturn' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
+  })
+
+  it('exige opção explícita para concluir pela API e permite remover a autorização', async () => {
+    const wrapper = render()
+    const input = wrapper.findAll('.o4-chk').find(l => l.text().includes('Tarefa de sistema'))!.get('input')
+    expect(input.element.checked).toBe(false)
+    await input.setValue(true)
+    expect(lastConfig(wrapper).systemTask).toBe(true)
+    await input.setValue(false)
+    expect(lastConfig(wrapper).systemTask).toBeUndefined()
   })
 
   it('liga "Aprovação simples" (M12); desligado remove a chave', async () => {

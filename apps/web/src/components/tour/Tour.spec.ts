@@ -121,7 +121,7 @@ describe('diálogos', () => {
     await tour.refresh()
     tour.dialog = 'parts'
     const w = dialogs()
-    expect(w.findAll('.tr-part')).toHaveLength(3)
+    expect(w.findAll('.tr-part')).toHaveLength(4)
     expect(text(w)).toContain('Para o seu perfil, a melhor ordem é 2 e 3.')
     expect(w.findAll('.tr-part')[0].text()).toContain('Para quem desenha fluxos')
     expect(w.findAll('.tr-part')[1].classes()).toContain('rec')

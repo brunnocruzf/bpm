@@ -220,3 +220,14 @@ Aceite do SPA conforme o registro de Design de 2026-12-11 em `roadmap-ia/tickets
 | Pacote com área desconhecida usa Outros | `ProcessPackageTest` | Implementado; execução registrada na entrega |
 
 Comandos: `php artisan test` (API) · `FLOWABLE_IT_URL=... php artisan test --testsuite=Integration` · `npm test` (web) · `node deploy/docker/tests/backup-e2e.mjs` · `node deploy/docker/tests/dr-linux-test.mjs <pasta> 28` · `deploy/docker/tests/docker-gate-test.sh`.
+
+## N07 — API pública e webhooks (2026-12-16)
+
+| Requisito | Evidência automatizada |
+|---|---|
+| N07-A — contas de serviço, escopos, validade, IP, limite, auditoria e revogação | PHPUnit Feature `PublicApiTest` (autenticação, autorização, revogação, limite por conta) |
+| N07-B — abertura, consulta, anexos e conclusão de tarefas de sistema | PHPUnit Feature `PublicApiTest` (formulário obrigatório, idempotência, linha do tempo, anexo e rejeição de etapa humana) |
+| N07-C — assinaturas, eventos, segurança da entrega e reenvio | PHPUnit Feature `PublicApiTest` (eventos confirmados com FakeFlowable, filtragem, HMAC, DNS simulado, backoff e dead-letter) |
+| N07-D — contrato público | PHPUnit Feature `PublicApiTest` (JSON público corresponde aos paths documentados no OpenAPI) |
+| N07-E — configuração e editor | Vitest `PublicApiSettings.spec.ts`, `StageSettings.spec.ts` e `formio.spec.ts` (chave única, revogação, reenvio, tarefa de sistema e bloqueio de campo sensível) |
+| N07-F — Swagger UI | Conferência manual em `/swagger.html` conforme `docs/integracoes/api-publica-e-webhooks.md`, com contrato público, credencial fictícia e resposta interceptada em teste |

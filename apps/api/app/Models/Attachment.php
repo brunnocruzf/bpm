@@ -13,7 +13,7 @@ class Attachment extends Model
     protected $table = 'attachment';
 
     protected $fillable = [
-        'disk', 'object_key', 'original_name', 'content_type', 'size', 'sha256', 'uploader_id', 'process_instance_id',
+        'disk', 'object_key', 'public_flow_id', 'original_name', 'content_type', 'size', 'sha256', 'uploader_id', 'process_instance_id',
         'task_projection_id', 'supplier_action_id', 'start_draft_id', 'field_key', 'av_status', 'retention_until',
     ];
 

@@ -16,7 +16,7 @@ defineExpose({ focus: () => el.value?.focus() })
 
 <template>
   <button
-    v-if="state.visible" ref="el" class="ag-fab" :class="{ on: open, nudge: !open && !state.disabled }" type="button" :aria-pressed="state.disabled ? undefined : open"
+    v-if="state.visible" ref="el" data-tour="agente-botao" class="ag-fab" :class="{ on: open, nudge: !open && !state.disabled }" type="button" :aria-pressed="state.disabled ? undefined : open"
     :aria-disabled="state.disabled ? 'true' : undefined" :aria-expanded="state.disabled ? undefined : open" aria-label="Agente" :aria-describedby="state.tip ? 'ag-btn-tip' : undefined"
     v-tooltip.left="state.tip || 'Abre o assistente de IA deste fluxo'" @click="click"
   >
