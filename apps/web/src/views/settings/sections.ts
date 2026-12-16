@@ -1,6 +1,7 @@
 export interface SettingsSection { name: string; slug: string; label: string; icon: string; description: string }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { name: 'settings-api-access', slug: 'api-access', label: 'API e webhooks', icon: 'pi-key', description: 'Contas de serviço, assinaturas e histórico de entregas.' },
   { name: 'settings-branding', slug: 'branding', label: 'Organização e identidade visual', icon: 'pi-palette', description: 'Nome, logos, favicon e cores com contraste acessível.' },
   { name: 'settings-auth-login', slug: 'identity/provider', label: 'Autenticação — login da aplicação', icon: 'pi-sign-in', description: 'Escolha o provedor de identidade (Microsoft Entra ID ou Google Workspace) e configure o login.' },
   { name: 'settings-auth-directory', slug: 'entra/directory-sync', label: 'Autenticação — usuários e grupos', icon: 'pi-users', description: 'De onde vêm as pessoas e os grupos: importação do provedor escolhido.' },

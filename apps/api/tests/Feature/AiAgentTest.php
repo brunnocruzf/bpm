@@ -103,15 +103,30 @@ class AiAgentTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_demo_instance_is_always_unavailable(): void
+    public function test_demo_instance_runs_the_agent_only_with_the_mock_provider(): void
     {
-        $this->enable();
+        // Nada foi configurado nem ligado: a demonstração liga o agente sozinha, e só com o provedor de teste (emenda da ADR-0030).
         config(['bpm.organization.key' => 'demo', 'bpm.auth.driver' => 'dev']);
-        $this->as('admin')->getJson('/api/v1/admin/settings/ai-agent')->assertJsonPath('demo', true);
-        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => false, 'provider' => 'mock', 'model' => 'mock-1'])->assertStatus(409);
+        $this->as('admin')->getJson('/api/v1/admin/settings/ai-agent')->assertOk()
+            ->assertJsonPath('demo', true)->assertJsonPath('enabled', true)->assertJsonPath('provider', 'mock')->assertJsonPath('secret.configured', false);
+        // a configuração é fixa: nem salvar nem testar conexão
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => true, 'provider' => 'anthropic', 'model' => 'claude-x', 'apiKey' => 'k'])->assertStatus(409)->assertJsonPath('code', 'ai_demo_unavailable');
         $this->as('admin')->postJson('/api/v1/admin/settings/ai-agent/test')->assertStatus(409);
-        $this->as('designer')->getJson(self::BASE.'/ai-agent/availability')->assertJsonPath('available', false)->assertJsonPath('reason', 'demo_unavailable');
-        $this->as('designer')->postJson(self::BASE.'/ai-agent/conversations', ['prompt' => 'oi'])->assertStatus(409);
+
+        $this->as('designer')->getJson(self::BASE.'/ai-agent/availability')->assertOk()
+            ->assertJsonPath('available', true)->assertJsonPath('reason', 'available')->assertJsonPath('provider', 'mock')->assertJsonPath('applyMode', 'confirm');
+        $this->as('designer')->postJson('/api/v1/me/ai-agent/consent')->assertNoContent();
+        $done = $this->ask('#mock:text_only Oi');
+        $this->assertSame('text_only', $done['status']);
+
+        // mesmo que alguém tenha salvo um provedor real antes de a base virar demonstração, a demonstração não o usa
+        config(['bpm.organization.key' => 'tmsa']);
+        $this->as('admin')->putJson('/api/v1/admin/settings/ai-agent', ['enabled' => false, 'provider' => 'anthropic', 'model' => 'claude-x', 'apiKey' => 'sk-real'])->assertOk();
+        config(['bpm.organization.key' => 'demo']);
+        $this->as('admin')->getJson('/api/v1/admin/settings/ai-agent')->assertJsonPath('provider', 'mock')->assertJsonPath('secret.configured', false);
+        Http::fake();
+        $this->ask('#mock:text_only Outra');
+        Http::assertNothingSent();
     }
 
     public function test_availability_reflects_the_server_decision(): void
@@ -320,10 +335,6 @@ class AiAgentTest extends TestCase
         $this->as('designer')->getJson('/api/v1/ai-agent/availability')->assertOk()
             ->assertJsonPath('explainAvailable', false)->assertJsonPath('explainReason', 'daily_limit_reached')->assertJsonPath('usedToday', 2);
         $this->as('designer')->postJson($url, $payload)->assertStatus(429);
-
-        config(['bpm.organization.key' => 'demo']);
-        $this->as('designer')->getJson('/api/v1/ai-agent/availability')->assertOk()->assertJsonPath('explainReason', 'demo_unavailable');
-        $this->as('designer')->postJson($url, $payload)->assertConflict()->assertJsonPath('code', 'ai_unavailable');
     }
 
     public function test_focus_validates_stages_fields_and_routes_and_audit_only_has_its_presence(): void

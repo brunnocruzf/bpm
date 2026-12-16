@@ -28,11 +28,14 @@ const view = useDiagramView({ layout, editing: () => false, autoMinimap: props.a
 
 // Posição e zoom da pessoa sobrevivem a uma atualização do mesmo desenho (etapa avançou); só um desenho novo reenquadra.
 let renderedXml: string | null = null
+// o conjunto de etapas ativas já centrado: mudou → centra de novo; igual → mantém a viewbox da pessoa
+let centeredActive = ''
 
 async function render() {
   if (!view.canvasEl.value || !props.xml) return
   const { default: NavigatedViewer } = await import('bpmn-js/lib/NavigatedViewer')
   const keptViewbox = viewer && renderedXml === props.xml ? safeViewbox(viewer) : null
+  const activeKey = props.active.join(',')
   viewer?.destroy()
   view.detach()
   viewer = new NavigatedViewer({ container: view.canvasEl.value, additionalModules: [diagramThemeModule, minimapModule], textRenderer: diagramTextRenderer, minimap: { open: false } })
@@ -62,6 +65,11 @@ async function render() {
     layout.value = result
     view.attach(viewer)
     if (keptViewbox) { try { canvas.viewbox(keptViewbox) } catch { /* mantém o enquadramento inicial */ } }
+    // decisão por mudança do conjunto ativo, não do XML: abriu com ativo, ou o conjunto mudou → centra na execução;
+    // igual ou sem ativo → mantém o enquadramento (fluxo inteiro na abertura, posição da pessoa entre polls)
+    const shouldCenter = props.active.length > 0 && (keptViewbox === null || centeredActive !== activeKey)
+    if (shouldCenter) view.centerOnActive(props.active)
+    centeredActive = activeKey
     renderedXml = props.xml
     viewer.get('eventBus').on('element.click', (e: any) => emit('select', e.element.id))
     error.value = ''

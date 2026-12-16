@@ -114,7 +114,8 @@ Fonte: roadmap do Traycer.
 | N10 | Portal do participante externo | bloqueado |
 | N16 | Agente de BPMN (IA): fechamento das fases 0 a 2 | API B01–B17 versionada em `5cd4754` em 2026-12-11 [C]. SPA F01–F07 e aceite integrado em acompanhamento na [matriz](docs/po159/matriz-requisitos-testes.md#agente-de-bpmn-n16--fechamento-das-fases-0-a-2). |
 | N30 | Tour guiado no primeiro acesso e no bloco Ajuda (exemplo Homologação de fornecedor; Fase 1: motor e Partes 0, 2 e 3; Fase 2: Parte 1) | andamento (tickets com Dev Back-end e Dev Front-end em 2026-11-30; D1 a D6 adotadas pelas recomendações) |
-| M20, M21, M23, M25, N07, N15 | Papéis por fluxo, 2º fator local, retenção/LGPD, menu conforme permissão, API pública/webhooks, SSO genérico | "nc" (sem onda) |
+| N07 | API pública e webhooks | Back-end e contrato público implementados em 16/12/2026. Interface em trilha própria. [Guia](docs/integracoes/api-publica-e-webhooks.md) |
+| M20, M21, M23, M25, N15 | Papéis por fluxo, 2º fator local, retenção/LGPD, menu conforme permissão, SSO genérico | "nc" (sem onda) |
 
 [V] M25 aparece como "nc" no roadmap, mas o commit `c0f460b` cita M25 entre os itens entregues no front. Confirmar o estado.
 
@@ -412,7 +413,10 @@ Ordenadas por impacto no desenho de processo ou na decisão de produto.
 
 | Data | Mudança | Fonte |
 |---|---|---|
+| 2026-12-16 | API de contas de serviço e webhooks N07 implementada no back-end. | [Contrato](apps/api/openapi.yaml) e [testes](apps/api/tests/Feature/PublicApiTest.php) |
+| 2026-12-16 | Reativação do N07 completo, com aprovação do protótipo antes do front-end. | Decisão do usuário e ticket Traycer roadmap-produto/n07-api-publica-e-webhooks/index.md |
 | 2026-11-15 | Criação a partir da descoberta no workspace | Seção 13 |
 | 2026-11-18 | N16 volta ao escopo e entra em implementação (F1+F2 com Dev Back e Dev Front); pendência de segurança/DPO registrada | Aprovação do usuário e tickets do Designer |
 | 2026-11-30 | N30 (tour guiado) entra em implementação, em duas fases, com exemplo isolado por pessoa; progresso no servidor | Aprovação do usuário do protótipo e tickets do Designer (design-ui-ux/tour-guiado-telas) |
 | 2026-12-11 | N16: API B01–B17 versionada e trilhas de aceite em aberto registradas. Fase 3 retirada do fechamento por decisão do usuário, substituindo a previsão de fase posterior na linha N16. | Commit `5cd4754`, roadmap Traycer `roadmap-ia` e tickets de fechamento 05, 06, 07, 09 e 10 |
+| 2026-12-14 | Catálogo corporativo de 15 fluxos reutilizáveis (`CatalogoCorporativo`, org `dinamize`; comando `bpm:catalogo:instalar`). Grupos genéricos, alçadas e SLAs provisórios [VALIDAR]; sem integração ERP/ponto. Ainda não instalado em ambiente real. | `apps/api/database/seeders/Blueprints/CatalogoCorporativo.php`, `tests/Feature/CatalogoCorporativoTest.php` |

@@ -1,43 +1,43 @@
-# Graph Report - bpmn  (2026-12-12)
+# Graph Report - bpmn  (2026-12-16)
 
 ## Corpus Check
-- 1260 files · ~946,149 words
+- 1289 files · ~987,982 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 52 file(s) not represented in the graph (top: (none) 19, .scss 10, .css 5)
 
 ## Summary
-- 13910 nodes · 35149 edges · 474 communities (319 shown, 155 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 2567 edges (avg confidence: 0.87)
+- 14348 nodes · 36075 edges · 486 communities (342 shown, 144 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 2623 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `08f406e9`
+- Built from commit: `117de76d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - PackageImporter
-- UsersWorkspace.vue
+- MigrationView.vue
 - Exemplo: alçada de aprovação por valor
 - api/types.ts
 - IntegrationLog.vue
 - NotificationBell.vue
 - ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger
 - FlowEditorView.vue
-- primevue
+- vitest
 - AdminDecisionTableDetailView.vue
-- RestoreRunner
-- router.ts
+- BackupTools
+- .notFound
 - MultiApprovalSettings.vue
 - GlobalSearch.vue
-- Illuminate\Http\JsonResponse
+- TaskView.vue
 - AdminGroupsView.vue
-- SuperAdminAuth
+- .record
 - environment
-- ProposalFormPreview.vue
+- DirectorySyncService.php
 - DocsService
-- vue-router
-- aiAgent.ts
+- api/types.ts
+- format.ts
 - AgentDrawer.vue
 - FillMapPanel.vue
 - FlowableRestClient
@@ -46,11 +46,11 @@
 - errorMessage
 - ConditionalPanel.vue
 - x-api-env
-- SettingType
-- Illuminate\Database\Eloquent\Model
 - vue
-- .record
-- InstanceMigrations.php
+- Illuminate\Database\Eloquent\Model
+- MonitorView.vue
+- IntegrationCatalogController
+- AdminIntegrationsView.vue
 - Illuminate\Http\Client\Request
 - IntegrationCatalogController.php
 - .take
@@ -59,91 +59,92 @@
 - api
 - FormJsonDialog.vue
 - DirectorySettings.vue
-- localDrafts.ts
+- ServiceAccount
 - DecisionTableService
-- DirectorySyncService.php
-- InstanceReportBuilder.php
+- InstanceComments.vue
+- BindingsPanel.vue
 - HistoryTab.vue
-- ProcessPackageTest.php
-- DraftTest
+- TestRunView.vue
+- .load
 - MappingWizard.vue
-- api/types.ts
+- router.ts
 - Illuminate\Database\Schema\Blueprint
-- BPM TMSA — contexto de produto, negócio e processos
+- UserPhotoService
 - DeadlineReminders.vue
-- .validation
-- useEditLock
+- ProcessStageVersion
+- NewFlowDialog.vue
 - DiagramTab.vue
 - AzureBlobAdapter
 - BpmnViewer.vue
 - DeleteAreaDialog.vue
-- AiAgentController
+- EntraAppTokenProvider
 - DefinitionVersionEvent
 - DirectorySyncRun
 - interactions.ts
 - IntegrationUnavailable
 - Ax2012Package
 - builderWindow.ts
-- TaskView.vue
-- BackupTools
+- AgentProposal.vue
+- RestoreRunner
 - StageSettings.vue
 - PdfWriter
-- api
+- AiTools.php
 - AgentMetricsPanel.vue
 - BackupJob
 - editing.ts
 - AgentFallbackPanel.vue
-- ExecutionsPanel.vue
-- OpenApiImportDialog.vue
-- ProcessStageVersion
-- .conflict
-- calculateDiagramLayout
+- TourExampleService.php
+- DraftHistoryTest.php
+- FlowGraph
+- AiAgentService
+- ProposalDiagram.vue
 - DocsKnowledgeEdit.vue
 - AiAgentSettings.vue
 - PerformanceMetrics.php
 - backup-e2e.mjs
-- PublishDialog.vue
-- NotificationMessage
+- ApiError
+- SmtpMailProvider
 - ReportScheduler
 - OperationalReports
 - AzureBlobClient
 - OperationalReports.php
 - FakeBackupTools
 - DocsKnowledgeBaseTest
-- PackageImporter.php
-- InstanceController
+- DocsService.php
+- Estudo de viabilidade e roadmap — BPM TMSA multi-tenant
 - TestScenarioTest
 - Credentials
-- DocsService.php
-- ReportController
+- DefinitionController.php
+- User
 - BpmnImporter.php
 - BusinessCalendarsSettings.vue
-- RuntimePresenter.php
-- TeamsNotifier
+- InstanceController
+- .load
 - KnowledgeHistoryDialog.vue
 - 🚨 Resolução do Erro "Bad Gateway" ao Acessar bpm.ims.ind.br
 - Status: ✅ Configurado para Acesso via DNS
-- HttpProvider
+- AiEvalRunner.php
 - ProcessPackageTest
 - DraftEditLockTest
 - ApiProblem
 - KnowledgeEditor.vue
-- BpmOperations
+- .serviceOperations
 - vue
 - DraftHistoryTest
 - package.json
 - StageVisibilitySettings.vue
 - BusinessCalendarController.php
 - Status: ✅ Ambiente rodando com sucesso
-- FormRenderer.vue
+- FlowEditorView.spec.ts
 - SecretStore
-- .notFound
+- Masker
+- EndpointWizard.vue
 - formio.spec.ts
 - .conflict
 - For1264FlowTest
 - GeneralPurposeComponentsTest
-- Illuminate\Http\Request
-- FlowEditorView.spec.ts
+- ConditionCompilerTest
+- api
 - FlowableRestClient.php
 - Exemplo: alçada de aprovação por valor
 - AiFormLayoutTest
@@ -153,178 +154,178 @@
 - SuperAdmin — acesso de emergência
 - 🔒 Verificação de Firewall - Porta 8089
 - BackupTest.php
-- HistoryText.php
+- VersionDiff
 - .install
-- http.ts
+- PublicApiSettings.vue
 - .validateValue
 - TaskAssignmentTest
 - flowable-rest
-- Agente BPM TMSA
+- AiFieldSpec
 - Runbook — operação do ambiente Docker (dev/POC)
 - 🚀 BPM IMS - QUICK START
-- IntegrationCatalogTest
+- AttachmentStorageSettings
 - UserNotificationCreated
 - Matriz requisito → teste
 - compilerOptions
-- NewFlowDialog.vue
+- InstanceMigration
 - StageVisibilityRuntimeTest
 - Backup e recuperação: processo de implementação
-- DraftTestController
-- console.php
+- StageList.vue
+- model.ts
 - IntegrationLog.php
 - UserPhotoTest
 - AiProposalValidator
 - BPM_PROJECT_CONTEXT.md
-- NotificationSender
-- EndpointWizard.vue
-- VersionDiff
-- devDependencies
+- TourHost.vue
+- PublishDialog.vue
+- OpenApiImportDialog.vue
+- TeamsNotifier
 - IntegrationEndpoint
 - RestIntegration
 - .count
-- StartDraftController
-- ApiController
-- BindingsPanel.vue
-- TabularWriter.php
-- SharedKeySigner
-- DecisionTableTest
+- TestScenarios
+- api.php
+- calculateDiagramLayout
+- AuditController.php
+- DirectoryController.php
+- DecisionTableTest.php
 - FormRenderer.vue
-- ProcessDefinitionVersion
+- AzureBlobException
 - Illuminate\Http\Response
 - compilerOptions
 - useDiagramView
 - StageVisibilityEditingTest
-- TestScenarios.php
-- InstanceController.php
+- ConnectionsPanel.vue
+- ProcessInstance
 - Notifier
-- Illuminate\Http\Response
+- SettingType
 - Illuminate\Database\Eloquent\Relations\BelongsTo
-- DocsKnowledgeLayout.vue
+- CatalogoCorporativo
 - api
 - CatalogAreas
-- TestCase
-- OperationGateway
+- ProcessStageVersion
+- KnowledgeCollectionDialog.vue
 - BPM TMSA
-- vue
+- formio.ts
 - fillMapField.spec.ts
 - postgres
 - storage
 - Ambiente de demonstração (visitante)
 - RuntimeException
-- User
-- StageNotificationTest
+- TaskProjection
+- ReportsTest
 - scripts
 - FormioSchemaSanitizerTest
 - .config
-- ConnectionsPanel.vue
+- PublicAccessController
 - carbone
 - DocsKnowledgePage.vue
 - Mapeamentos e modo simulado (MOCK)
 - require-dev
 - LaneGroupPicker.vue
 - SubmissionProcessor
-- api.ts
+- SharedKeySigner
 - IconPicker.vue
 - GroupUsage
 - mailpit
 - dr-restore.sh
-- InstanceSearch.php
+- catalogTabs.ts
 - Próximos passos das integrações nos formulários
 - Usar consultas nos formulários
 - CatalogView.vue
 - AiProposalValidator.php
 - Seleção por escopo
-- StageVisibility
+- Agente BPM TMSA
 - RoutingEditor.vue
-- AgentProposal.vue
+- useEditLock
 - composer.json
 - UserFactory.php
-- AttachmentStorageSettings
+- ExecutionsPanel.vue
 - Seleção por escopo
 - healthcheck
-- For023FlowTest
+- TargetPolicy
 - Criar uma integração
-- UserPhotoService
+- AiAgentController
 - BrandingTest
 - DocsKnowledgeHome.vue
 - AiFieldsTest
-- MigrationView.vue
-- LocalUserAuth
+- sync-docs.mjs
+- UserManagementController.php
 - useAgentChat
 - orgs.sh
-- sync-docs.mjs
+- AiContextBuilder.php
 - Etapa do tipo Integração
-- Criar um novo mapeamento
+- HistoryText.php
 - Backup e recuperação do BPM
-- .delete
+- AiAgentSettings
 - FormPackages
-- dr-linux-test.mjs
+- ProcessPackageTest.php
 - CLAUDE.md
 - AiAgentTest
 - config
-- fail
+- TourTest
 - .oxlintrc.json
 - DecisionAlcadaExampleTest
 - .collect
-- StageList.vue
+- Telas e processos que usam o agente
 - Backup e recuperação do BPM
-- Acompanhar e resolver problemas
+- docs/integracoes/README.md
+- AiRemovalImpact.php
 - conditionalField.spec.ts
-- calculateDiagramLayout
+- .isVisible
 - AiUsageMetrics
 - msal.ts
 - require
-- TarStream
-- EndpointsPanel.vue
-- Illuminate\Database\Migrations\Migration
-- TeamsSettings
+- PackageImportDialog.vue
+- DocsKnowledgeSearch.vue
+- Illuminate\Support\Facades\Schema
+- ADR-0030 — Agente de BPMN com IA
 - Contrast
-- Passo 3 — Completar cada endpoint
-- DirectoryController
+- dr-linux-test.mjs
+- Roteiro por recurso
 - psr-4
 - AiNewFlowTest
 - BPM TMSA — contexto de QA e qualidade de software
-- MultiApprovalTest
-- DecisionCellTest
+- DecisionTableController
+- DecisionCell
 - IntegrationRetryTest
-- FormPackagesTest
+- IntegrationRetryTest.php
 - decisionField.ts
-- ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger
+- EndpointsPanel.vue
 - CalculatedPanel.vue
 - 2026_11_13_000900_create_draft_test_scenarios.php
 - AiAssigneeTest
-- ReportJob
+- CallFlows.php
 - docker-gate-test.sh
 - Mapeamentos e modo simulado (MOCK)
 - FormioSchemaSanitizer
+- DraftTestTest
 - NotificationsCompleteTest
-- Integrações — visão geral
+- RetryPolicyFields.vue
 - gridTemplates.ts
-- KnowledgeCollectionDialog.vue
+- api.ts
 - autoload-dev
 - extra
 - tsconfig.json
 - AiStageSettingsTest
-- ProposalDiagram.vue
+- LocalIdentityTest
 - entrypoint.sh
 - entrypoint-no-migrate.sh
 - api/README.md
-- GraphException
-- RetryPolicyFields.vue
+- HttpGraphClient
+- DecisionTableVersion
 - CREDITOS.md
 - 01-databases.sh
 - generate.sh
 - Usar consultas nos formulários
-- AiAgentSettings
+- FormulaCompiler
 - DecisionAlcadaEndToEndTest
 - .oxfmtrc.json
 - StageConfigPreview.vue
-- RuntimeState
+- PlatformFiles
 - Backup e recuperação
-- GroupMembershipController.php
-- Illuminate\Support\Facades\Schema
-- AiFieldSpec.php
-- 2026_10_19_000100_add_manual_roles_to_users.php
+- Illuminate\Database\Migrations\Migration
+- GroupUsage.php
 - LookupContextTest
 - Instruções para agentes — BPM TMSA
 - AiContextCostTest
@@ -332,182 +333,195 @@
 - 2026_11_13_000200_add_cancellation_to_process_instance.php
 - Criar uma integração
 - MockProvider.php
-- 2026_11_06_000100_create_backup_tables.php
+- EmailLayoutRenderer
 - processo-de-implementacao.md
-- DirectoryController.php
+- TaskBatchTest
 - 2026_11_13_001300_create_report_schedule_tables_m16.php
-- .apply
-- EntraGraphDirectorySync
-- InstanceMigrationTest
-- DecisionTableController
-- For1264EndToEndTest
+- Illuminate\Http\Request
+- For023FlowTest
+- AgentFallbackPanel.spec.ts
+- AiEvalTest
+- IntegrationCatalogTest
 - Etapa do tipo Integração
 - AiDecisionVisibilityTest
 - AiFallbackTest
 - Criar um novo mapeamento
-- StageVisibilityTest
+- TaskReturnTest
 - 2026_10_14_000400_extend_notification_outbox.php
 - AiPersonalDataTest
 - 2026_10_14_000500_create_report_tables.php
-- PackageImportDialog.vue
+- catalogView.ts
 - 2026_10_14_000200_extend_audit_event.php
 - Acompanhar e resolver problemas
-- MappingWizard.spec.ts
+- DecisionTableService.php
 - For784EndToEndTest
 - Agente de BPMN (IA): guia do administrador
-- Mapa do código
-- AiThreadHistory
-- 2026_10_21_000100_add_activated_at_to_local_credentials.php
+- ReportRenderer
+- Marcadores de teste do provedor mock
+- TaskController
 - Passo 3 — Completar cada endpoint
-- UndoRedoBar.vue
-- AppServiceProvider.php
+- FlowCard.vue
+- RuntimeState
 - 2026_10_17_000100_create_integration_catalog.php
 - useDiagramView.ts
 - PdfWriter.php
 - AiSelfCorrectionTest
 - AiStageOpsTest
-- EmailSettings
-- 2026_10_21_000200_add_user_category_to_users.php
-- TaskBatchTest
+- EntraAuthSettings
+- 2026_10_13_000300_create_infrastructure_tables.php
+- InstanceReportBuilder.php
 - 2026_10_14_000100_create_settings_tables.php
-- 2026_11_12_000500_add_test_original_to_notification_outbox.php
+- PublicApiTest
 - AiToolsTest
-- scripts
-- ADR-0022 — Ambiente de demonstração isolado e endereços próprios de acesso
-- TestCase
+- InstanceCancelTest
+- CatalogTabs.vue
 - Integrações — visão geral
-- AuditView.vue
-- ADR-0026 — Onda 3: pacotes de formulário, AX opcional, comparar versões, pacote de processo e cenários de teste
-- DraftEditLocks
-- DecisionTableVersion
+- FormioSchema
+- TestScenarios.php
+- 2026_10_16_000100_create_integration_logs.php
 - 0001_01_01_000000_create_identity_tables.php
-- AiTools
-- AuditController.php
-- ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC)
-- 2026_11_13_000300_create_start_draft_table.php
-- 2026_10_20_000100_add_manager_relationship_to_users.php
-- LocalIdentityTest
-- ADR-0003 — Formulários com Form.io client-side, persistidos pela API TMSA
+- RuntimePresenter.php
+- TaskAccessMessagesTest
+- Illuminate\Http\JsonResponse
+- AiEvalCommand.php
+- VersionDiff.php
+- EngineCommand
+- Administrar o agente de IA
 - 2026_11_16_000500_add_stage_key_to_instance_search.php
-- 2026_11_13_002200_create_approval_round_tables_n11.php
-- .time
-- PublishSegregationTest
+- releaseDraftEdit
+- RetryPolicy
+- DraftEditLocks
 - manifest.json
-- DraftTestTest
-- .run
-- 2026_11_13_000800_create_task_escalation_table.php
-- PO 159 — Item Reprovado no Recebimento: modelo de trabalho
+- InstanceMigrationTest
+- 2026_11_12_000400_create_draft_test_tables.php
+- ADR-0031 — Tour guiado e exemplo isolado por pessoa
+- ADR-0003 — Formulários com Form.io client-side, persistidos pela API TMSA
 - 2026_11_17_000100_archive_and_pin_flows.php
-- UserManagementController.php
+- ManagedUserDetails.php
 - MockProvider
 - ADR-0014 — Configurações, segredos, permissões e identidade visual
-- OpenApiImporter
-- DocsKnowledgeSearch.vue
+- loadGroups
+- 2026_12_10_000300_add_ai_cache_and_context_metrics.php
 - ADR-0023 — Versionamento semântico das releases
-- EmailSettingsTest
-- 2026_11_13_002400_create_instance_migration_tables_n14.php
+- OperationGateway
 - 2026_10_18_000100_extend_local_identity_and_group_membership.php
-- DecisionDefinition
-- 2026_11_13_000700_create_business_calendar_tables.php
+- InstanceSearch
+- endpointSearch.ts
+- 14. Viabilidade técnica e custo operacional
 - AiFieldSpec
 - FlowIconTest
-- AiRemovalImpact.php
-- HtmlSanitizer.php
-- 2026_11_12_000600_add_simulations_to_draft_test.php
-- AiProvider
+- ADR-0008 — Revisão de licenças de dependências
+- Agente de IA: visão geral
+- MarkdownGuard
+- AiEvalRunner
+- Illuminate\Database\Eloquent\Relations\HasMany
 - 0001_01_01_000002_create_jobs_table.php
-- .isVisible
+- MockGraphClient
 - AreaMenu.vue
-- 2026_11_13_001200_create_instance_search_table_m11.php
-- AiEvalRunner.php
+- 2026_12_01_000100_scope_instance_number_unique_to_real.php
+- MultiApprovalEndToEndTest
 - OpenAiCompatibleProvider
-- 0001_01_01_000001_create_cache_table.php
+- 2026_12_10_000400_add_ai_self_correction.php
 - 2026_11_13_000500_add_sla_notification_markers_to_task_projection.php
-- ADR-0025 — Testar rascunho: execução real e isolada
-- ReportTemplate
+- 2026_10_21_000100_add_activated_at_to_local_credentials.php
+- loadRoleUsers
 - AuditEvent.php
-- FakeDns
+- DocPageVersion
 - EntraGroupImportTest
 - IdempotencyRecord
+- 2026_11_13_000800_create_task_escalation_table.php
 - SubmissionProcessorTest
-- InstanceSearch.php
-- ADR-0031 — Tour guiado e exemplo isolado por pessoa
+- ADR-0006 — Integração com Dynamics AX 2012 R3
+- agente-bpmn-ia.md
 - AdminGroupsArchiveTest
 - NotificationCenterTest
-- AiTools.php
-- StageVisibility
-- HttpGraphClient
+- Illuminate\Http\Response
+- 2026_11_12_000600_add_simulations_to_draft_test.php
+- 2026_11_13_002200_create_approval_round_tables_n11.php
 - AiArchivedGroupsTest
-- AiEvalTest
-- AnthropicProvider
-- DecisionTableService.php
-- DirectorySyncSettings
-- InstanceCancelTest
+- InstanceMigrationEndToEndTest
+- 0001_01_01_000001_create_cache_table.php
+- 2026_12_10_000200_add_ai_tool_metrics.php
+- 2026_10_19_000100_add_manual_roles_to_users.php
+- 2026_11_06_000100_create_backup_tables.php
 - RealtimeNotificationTest
 - 2026_10_13_000200_create_runtime_tables.php
-- DraftTestEndToEndTest
-- MultiApprovalEndToEndTest
-- DraftTestController.php
-- 2026_12_10_000600_add_ai_auto_apply.php
+- ADR-0019 — Uma instância por organização
+- DockerGate
+- 2026_12_09_000400_add_ai_fallback_flag.php
+- PublishSegregationTest
 - AgentText.vue
-- .render
+- EntraGraphDirectorySync
 - 2026_10_15_000100_create_local_auth_tables.php
-- 2026_12_01_000100_scope_instance_number_unique_to_real.php
-- 2026_12_10_000200_add_ai_tool_metrics.php
-- 2026_12_10_000400_add_ai_self_correction.php
-- IconPicker.spec.ts
-- editorGesture
-- For023
+- 2026_11_13_001100_create_user_notification_table.php
+- StageNotificationTest
 - 2026_11_13_002100_create_decision_table_tables_n13.php
+- vitest
+- 2026_12_09_000300_add_ai_agent_metrics.php
+- 2026_11_13_001400_create_instance_comment_table_n09.php
 - 2026_11_30_000100_create_tour_tables.php
-- serverUndo
-- Diagnóstico de runtime do BPM
+- HtmlSanitizer.php
+- 2026_10_20_000100_add_manager_relationship_to_users.php
 - 2026_10_21_000500_add_excluded_groups_to_users.php
-- 2026_10_21_000600_add_custom_mappings_to_integration_binding.php
-- 2026_11_12_000300_add_released_at_to_draft_edit_lock.php
+- ADR-0005 — Consistência distribuída: outbox, idempotência e reconciliação
+- 2026_10_21_000200_add_user_category_to_users.php
 - 2026_11_18_000100_create_ai_agent_tables.php
-- 2026_12_10_000500_add_ai_conversation_threads.php
+- 2026_11_04_000200_add_registration_number_to_users.php
 - 2026_12_11_000100_add_archived_to_bpm_groups.php
-- ADR-0001 — Laravel como API de produto e Flowable REST como engine BPMN separado
-- ADR-0011 — Relatórios: `ReportRenderer`, renderer nativo e avaliação do Carbone
-- ADR-0020 — Atribuição dinâmica de etapas ("Quem executa?")
-- ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer
-- Pendências de validação funcional e técnica (antes do aceite)
+- ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC)
+- Decisão
+- UndoRedoBar.vue
+- AppSettingRevision
 - Áreas do catálogo
-- EditIdleNotice.vue
+- ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer
+- env.d.ts
+- 2. Estado atual identificado no repositório
+- ReportTemplate
+- 13. Roadmap por fases
+- 6. Subdomínio, domínio e TLS
+- 9. Modelo de dados e migração do single-tenant
+- fmtDate
+- loadEntraMembers
+- 2026_11_13_000600_add_due_at_to_process_instance.php
+- 2026_11_13_002000_add_idempotency_and_retry_to_integration_endpoint_m18.php
+- aiAgent.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `User` - 580 edges
-2. `api()` - 271 edges
-3. `ProcessDefinitionVersion` - 255 edges
-4. `ProcessInstance` - 233 edges
-5. `TaskProjection` - 220 edges
-6. `ProcessStageVersion` - 212 edges
-7. `TestCase` - 211 edges
-8. `ApiProblem` - 206 edges
-9. `vue` - 204 edges
-10. `ProcessCatalog` - 150 edges
+1. `User` - 585 edges
+2. `api()` - 275 edges
+3. `ProcessDefinitionVersion` - 256 edges
+4. `ProcessInstance` - 243 edges
+5. `TaskProjection` - 229 edges
+6. `ProcessStageVersion` - 216 edges
+7. `TestCase` - 213 edges
+8. `ApiProblem` - 212 edges
+9. `vue` - 205 edges
+10. `ProcessCatalog` - 155 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `1. Login OIDC (SPA + resource server)` --references--> `EntraAuthConfig`  [INFERRED]
-  docs/adr/0013-entra-login-e-sincronizacao.md → apps/api/app/Auth/EntraAuthConfig.php
-- `8. Arquitetura e sistemas` --references--> `ProjectionSync`  [INFERRED]
-  BPM_PROJECT_CONTEXT.md → apps/api/app/Engine/ProjectionSync.php
-- `Notificação por etapa` --references--> `ProjectionSync`  [INFERRED]
-  docs/adr/0012-email-e-notificacoes.md → apps/api/app/Engine/ProjectionSync.php
 - `Contexto` --references--> `BpmnImporter`  [INFERRED]
   docs/adr/0020-atribuicao-dinamica-de-etapas.md → apps/api/app/Flow/BpmnImporter.php
-- `Validação de publicação` --references--> `FlowValidator`  [INFERRED]
-  docs/adr/0020-atribuicao-dinamica-de-etapas.md → apps/api/app/Flow/FlowValidator.php
+- `Segredos` --references--> `SecretStore`  [INFERRED]
+  docs/adr/0014-configuracoes-segredos-e-identidade-visual.md → apps/api/app/Settings/SecretStore.php
+- `Contexto compacto, cache de prompt e custo (2026-12-10)` --references--> `AiContextCompactor`  [INFERRED]
+  docs/adr/0030-agente-bpmn-ia.md → apps/api/app/Ai/AiContextCompactor.php
+- `6. Regras de negócio e políticas` --references--> `FlowAuthoringTest`  [INFERRED]
+  BPM_PROJECT_CONTEXT.md → apps/api/tests/Feature/FlowAuthoringTest.php
+- `Configurações tipadas e versionadas` --references--> `SettingType`  [INFERRED]
+  docs/adr/0014-configuracoes-segredos-e-identidade-visual.md → apps/api/app/Settings/SettingType.php
 
 ## Import Cycles
 - None detected.
 
-## Communities (474 total, 155 thin omitted)
+## Communities (486 total, 144 thin omitted)
 
-### Community 1 - "UsersWorkspace.vue"
-Cohesion: 0.02
-Nodes (127): SupplierActionInfo, emit, errors, form, notify, props, saving, submit() (+119 more)
+### Community 0 - "PackageImporter"
+Cohesion: 0.10
+Nodes (7): PackageController, {closure#2}(), PackageExporter, PackageFormat, PackageImporter, {closure#1}(), PackageReader
+
+### Community 1 - "MigrationView.vue"
+Cohesion: 0.04
+Nodes (48): CatalogItem, Migration, MigrationItemStatus, MigrationStatus, action, back, busy, change() (+40 more)
 
 ### Community 2 - "Exemplo: alçada de aprovação por valor"
 Cohesion: 0.05
@@ -518,8 +532,8 @@ Cohesion: 0.03
 Nodes (92): BackupEntry, BackupJobView, BackupScheduleConfig, BackupScope, BackupSettingsValue, BackupStatus, azure, emit (+84 more)
 
 ### Community 4 - "IntegrationLog.vue"
-Cohesion: 0.04
-Nodes (42): copied, entries, error, Explain, Fact, filters, KIND_ICON, LEVEL_ICON (+34 more)
+Cohesion: 0.05
+Nodes (41): copied, entries, error, Explain, Fact, filters, KIND_ICON, LEVEL_ICON (+33 more)
 
 ### Community 5 - "NotificationBell.vue"
 Cohesion: 0.05
@@ -531,23 +545,19 @@ Nodes (10): ADR-0006 — Integração com Dynamics AX 2012 R3, Atualização (ca
 
 ### Community 7 - "FlowEditorView.vue"
 Cohesion: 0.02
-Nodes (97): UndoArea, UndoState, problemAskState(), problemPrompt(), activityEvents, agentBase, agentButtonRef, agentFull (+89 more)
+Nodes (151): UndoArea, UndoState, emit, clearLocalDrafts(), deleteLocalDraft(), LOCAL_DRAFT_TTL_MS, LocalDraft, localDraftKey() (+143 more)
 
-### Community 8 - "primevue"
+### Community 8 - "vitest"
 Cohesion: 0.02
-Nodes (96): MaintenanceView, Meta, AuthModule, load(), ADR-0015, auth, AuthMethod, AuthMethods (+88 more)
+Nodes (86): Me, detail, facets, row(), setup(), stubMatchMedia(), api, av() (+78 more)
 
 ### Community 9 - "AdminDecisionTableDetailView.vue"
 Cohesion: 0.04
 Nodes (54): emit, emit, DecisionColumnType, DecisionTableDefaultRow, DecisionTableDetail, DecisionTableDiffChange, DecisionTableInputColumn, DecisionTableOutputColumn (+46 more)
 
-### Community 10 - "RestoreRunner"
-Cohesion: 0.13
-Nodes (5): BackupFailure, RestoreRunner, SecurityHeaders, {closure#26}(), {closure#28}()
-
-### Community 11 - "router.ts"
-Cohesion: 0.02
-Nodes (151): Me, newTextField(), render(), settle(), wrappers, api, mounted, nav (+143 more)
+### Community 11 - ".notFound"
+Cohesion: 0.07
+Nodes (8): GroupMembershipController, IntegrationLogController, RoleMembershipController, AdminController, ApiController, InstanceCommentController, TaskPassController, UserPhotoController
 
 ### Community 12 - "MultiApprovalSettings.vue"
 Cohesion: 0.12
@@ -557,57 +567,53 @@ Nodes (21): activeUsers, addUser(), chosen, emit, freeUsers, groupCount, moveUse
 Cohesion: 0.05
 Nodes (42): SearchResponse, SearchResult, active, activeId, allTo, close(), error, go() (+34 more)
 
-### Community 14 - "Illuminate\Http\JsonResponse"
-Cohesion: 0.08
-Nodes (6): AiAgentSettingsController, DefinitionController, DraftHistoryController, HealthController, MigrationController, TourController
+### Community 14 - "TaskView.vue"
+Cohesion: 0.04
+Nodes (53): SupplierActionInfo, active, complete(), current, done, emit, files, notes (+45 more)
 
 ### Community 15 - "AdminGroupsView.vue"
-Cohesion: 0.04
-Nodes (64): activeTab, addMembers(), addRoleMembers(), AUTH_SOURCE, candidateUsers, clearRoleFilters(), createGroup(), creatingGroup (+56 more)
+Cohesion: 0.02
+Nodes (71): activeTab, archivedCount, AUTH_SOURCE, candidateUsers, creatingGroup, dialogTitle, editing, entraAllSelected (+63 more)
 
-### Community 16 - "SuperAdminAuth"
-Cohesion: 0.06
-Nodes (17): AuthMethods, {closure#2}(), {closure#4}(), {closure#5}(), PasswordPolicy, {closure#1}(), SuperAdminAuth, TokenUserResolver (+9 more)
+### Community 16 - ".record"
+Cohesion: 0.02
+Nodes (79): AuditContext, AuditRetentionService, {closure#1}(), {closure#3}(), AuthMethods, EntraAuthConfig, EntraTokenValidator, {closure#2}() (+71 more)
 
 ### Community 17 - "environment"
 Cohesion: 0.10
 Nodes (67): environment, environment, APP_DEBUG, APP_ENV, APP_KEY, APP_NAME, APP_URL, BPM_AI_QUEUE_CONNECTION (+59 more)
 
-### Community 18 - "ProposalFormPreview.vue"
-Cohesion: 0.04
-Nodes (61): AiAssignee, AiChange, AiFieldPreview, AiFlowInfo, AiProposalItem, graph, Comp, current (+53 more)
+### Community 18 - "DirectorySyncService.php"
+Cohesion: 0.06
+Nodes (19): {closure#5}(), {closure#6}(), {closure#7}(), {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#15}() (+11 more)
 
-### Community 19 - "DocsService"
-Cohesion: 0.13
-Nodes (5): {closure#1}(), {closure#13}(), {closure#15}(), DocsService, DocCollection
+### Community 20 - "api/types.ts"
+Cohesion: 0.01
+Nodes (167): AiAutoApplyReason, AiCallFlowPair, AiCallFlowPreview, AiConditionLeg, AiConversationStatus, AiItemType, AiNotificationPreview, AiPreview (+159 more)
 
-### Community 20 - "vue-router"
-Cohesion: 0.03
-Nodes (60): Paged, SafeModeView, DUE_FILTERS, useGridFilters(), apply(), clear(), toggleSort(), AGE (+52 more)
-
-### Community 21 - "aiAgent.ts"
-Cohesion: 0.04
-Nodes (63): AiAgentPreferences, AiAgentUsage, AiApplyMode, AiAvailability, AiConnectionTest, AiConversation, AiFocus, AiMode (+55 more)
+### Community 21 - "format.ts"
+Cohesion: 0.02
+Nodes (127): InstanceApproval, MultiApprovalConfig, TaskApproval, TaskApprovalBrief, emit, errors, form, notify (+119 more)
 
 ### Community 22 - "AgentDrawer.vue"
 Cohesion: 0.03
-Nodes (63): accept(), adjust(), answerQuestion(), apply(), applyModeText, ASK_EXAMPLES, askEmpty, askOther() (+55 more)
+Nodes (76): accept(), adjust(), adjustLabel, answerQuestion(), apply(), applyModeText, ASK_EXAMPLES, askEmpty (+68 more)
 
 ### Community 23 - "FillMapPanel.vue"
-Cohesion: 0.06
-Nodes (51): addAll(), FillProblem, FillRow, isServerOnly(), isServerTarget(), KEY_PATTERN, MAX_FILL, norm() (+43 more)
+Cohesion: 0.07
+Nodes (52): FieldInfo, addAll(), FillProblem, FillRow, isServerOnly(), isServerTarget(), KEY_PATTERN, MAX_FILL (+44 more)
 
 ### Community 24 - "FlowableRestClient"
-Cohesion: 0.05
-Nodes (27): EngineCommandDispatcher, {closure#1}(), {closure#10}(), {closure#11}(), {closure#13}(), {closure#15}(), {closure#4}(), {closure#5}() (+19 more)
+Cohesion: 0.13
+Nodes (9): {closure#10}(), {closure#11}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#9}(), FlowableRestClient (+1 more)
 
 ### Community 25 - "BackupStorage"
 Cohesion: 0.08
-Nodes (14): BackupCatalog, BackupDestinationProbe, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}() (+6 more)
+Nodes (15): BackupCatalog, BackupDestinationProbe, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}() (+7 more)
 
 ### Community 27 - "errorMessage"
 Cohesion: 0.03
-Nodes (104): errorMessage(), setMaintenanceHandler(), setUnauthorizedHandler(), Branding, DecisionTableSummary, busy, canConfirm, confirm() (+96 more)
+Nodes (99): errorMessage(), Branding, DecisionTableSummary, busy, canConfirm, confirm(), emit, error (+91 more)
 
 ### Community 28 - "ConditionalPanel.vue"
 Cohesion: 0.06
@@ -617,132 +623,140 @@ Nodes (53): flowFields, addCondition(), atLimit, count, describedBy(), emit, fie
 Cohesion: 0.03
 Nodes (61): x-api-env, APP_DEBUG, APP_ENV, APP_KEY, APP_NAME, APP_URL, BPM_AI_QUEUE_CONNECTION, BPM_AI_REAL_PROVIDERS (+53 more)
 
-### Community 30 - "SettingType"
-Cohesion: 0.08
-Nodes (11): {closure#1}(), SettingsController, AppSetting, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}() (+3 more)
+### Community 30 - "vue"
+Cohesion: 0.03
+Nodes (55): primeicons@7.0.0, @primeuix/themes@2.0.3, setMaintenanceHandler(), setUnauthorizedHandler(), SettingStatus, AuthModule, load(), ADR-0015 (+47 more)
 
 ### Community 31 - "Illuminate\Database\Eloquent\Model"
-Cohesion: 0.06
-Nodes (7): ApprovalVote, DirectoryRoleMapping, DocPageDraft, InstanceSearchEntry, SecretEntry, StorageTarget, {closure#1}()
+Cohesion: 0.07
+Nodes (10): ApprovalVote, DirectoryRoleMapping, DocPageDraft, InstanceSearchEntry, SecretEntry, StorageTarget, TaskDraft, WebhookDelivery (+2 more)
 
-### Community 32 - "vue"
-Cohesion: 0.04
-Nodes (45): AiAgentFallback, EditState, ValidationProblem, api, cfg(), Dialog, mountPanel(), okTest (+37 more)
+### Community 32 - "MonitorView.vue"
+Cohesion: 0.07
+Nodes (29): Paged, DUE_FILTERS, useGridFilters(), apply(), clear(), toggleSort(), AGE, barMax (+21 more)
 
-### Community 33 - ".record"
-Cohesion: 0.05
-Nodes (30): ApprovalRounds, {closure#2}(), {closure#3}(), CallFlows, {closure#1}(), {closure#2}(), DecisionRuntime, {closure#1}() (+22 more)
-
-### Community 34 - "InstanceMigrations.php"
-Cohesion: 0.18
-Nodes (11): {closure#1}(), {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), InstanceMigrations (+3 more)
+### Community 34 - "AdminIntegrationsView.vue"
+Cohesion: 0.08
+Nodes (23): Connection, alerts, canConfig, canOps, Command, commands, connections, execFailures (+15 more)
 
 ### Community 35 - "Illuminate\Http\Client\Request"
 Cohesion: 0.05
-Nodes (25): {closure#1}(), {closure#10}(), {closure#11}(), {closure#2}(), {closure#4}(), {closure#8}(), {closure#9}(), {closure#2}() (+17 more)
+Nodes (24): {closure#1}(), {closure#10}(), {closure#11}(), {closure#2}(), {closure#4}(), {closure#8}(), {closure#9}(), {closure#2}() (+16 more)
 
 ### Community 36 - "IntegrationCatalogController.php"
 Cohesion: 0.08
-Nodes (5): {closure#14}(), {closure#15}(), {closure#22}(), RetryPolicy, IntegrationExecution
+Nodes (7): {closure#14}(), {closure#15}(), {closure#22}(), {closure#8}(), {closure#3}(), IntegrationBinding, IntegrationExecution
 
 ### Community 38 - "Illuminate\Database\Eloquent\Builder"
-Cohesion: 0.06
-Nodes (27): {closure#3}(), {closure#4}(), {closure#5}(), {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}() (+19 more)
+Cohesion: 0.08
+Nodes (24): {closure#3}(), {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}(), {closure#16}() (+16 more)
 
 ### Community 39 - "StagesWorkspace.vue"
 Cohesion: 0.06
 Nodes (27): loadPublishedDecisionTable(), publishedView(), loadDecisionTableDetail(), activeDecisionTable, builderKey, closeDrawer(), collapsed, decisionTableId (+19 more)
 
 ### Community 40 - "api"
-Cohesion: 0.02
-Nodes (105): BatchResult, TaskDetail, TaskSummary, UserView, UserViews, busy, canSubmit, decision (+97 more)
+Cohesion: 0.03
+Nodes (102): BatchResult, TaskDetail, TaskSummary, UserView, UserViews, busy, canSubmit, decision (+94 more)
 
 ### Community 41 - "FormJsonDialog.vue"
-Cohesion: 0.07
-Nodes (40): children(), CleanSchema, CODE_KEYS, countFields(), DATE_KEYS, FormJsonError, formJsonFileName(), formJsonText() (+32 more)
+Cohesion: 0.06
+Nodes (43): ace-builds@1.45.2, loadAce(), children(), CleanSchema, CODE_KEYS, countFields(), DATE_KEYS, FormJsonError (+35 more)
 
 ### Community 42 - "DirectorySettings.vue"
 Cohesion: 0.05
 Nodes (42): SyncRun, activeRun, addMapping(), allGroupOptions, CHECKLIST, confirmAll, detail, emit (+34 more)
 
-### Community 43 - "localDrafts.ts"
-Cohesion: 0.13
-Nodes (17): clearLocalDrafts(), deleteLocalDraft(), LOCAL_DRAFT_TTL_MS, LocalDraft, localDraftKey(), readLocalDraft(), run(), saveLocalDraft() (+9 more)
+### Community 43 - "ServiceAccount"
+Cohesion: 0.22
+Nodes (4): {closure#1}(), {closure#3}(), ServiceApiController, ServiceAccount
 
 ### Community 44 - "DecisionTableService"
-Cohesion: 0.16
+Cohesion: 0.15
 Nodes (5): {closure#1}(), {closure#4}(), DecisionTableService, DecisionTable, Regras de decisão e visibilidade (B15, 2026-12-11)
 
-### Community 45 - "DirectorySyncService.php"
-Cohesion: 0.06
-Nodes (17): {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#15}(), {closure#16}(), {closure#17}(), {closure#19}() (+9 more)
+### Community 45 - "InstanceComments.vue"
+Cohesion: 0.05
+Nodes (41): attachmentBlob(), attachmentPreviewType(), previewTypes, AttachmentInfo, CommentPerson, InstanceComment, InstanceCommentsResponse, preview (+33 more)
 
-### Community 46 - "InstanceReportBuilder.php"
-Cohesion: 0.11
-Nodes (10): {closure#10}(), {closure#13}(), {closure#2}(), {closure#3}(), {closure#5}(), {closure#7}(), {closure#8}(), InstanceReportBuilder (+2 more)
+### Community 46 - "BindingsPanel.vue"
+Cohesion: 0.08
+Nodes (26): afterChange(), candidates, customOps, deleting, detail, editing, emit, endpoints (+18 more)
 
 ### Community 47 - "HistoryTab.vue"
-Cohesion: 0.02
-Nodes (97): FormSchema, HistoryDetail, HistoryEntry, HistoryItem, HistoryPage, HistoryRef, RestorePreview, adjustLabel (+89 more)
+Cohesion: 0.03
+Nodes (70): FormSchema, HistoryDetail, HistoryPage, HistoryRef, RestorePreview, area, canUndo, context (+62 more)
 
-### Community 48 - "ProcessPackageTest.php"
-Cohesion: 0.05
-Nodes (4): SimpleApproval, StageNotificationController, NotificationTemplate, {closure#1}()
+### Community 48 - "TestRunView.vue"
+Cohesion: 0.04
+Nodes (57): DraftTestEmail, DraftTestIntegration, DraftTestTask, DraftTestWouldAssign, emit, PrepareStatus, props, choice (+49 more)
+
+### Community 49 - ".load"
+Cohesion: 0.09
+Nodes (9): DraftTestPresenter, {closure#11}(), {closure#3}(), DraftTestService, {closure#2}(), DraftTestController, {closure#4}(), DraftTest (+1 more)
 
 ### Community 50 - "MappingWizard.vue"
 Cohesion: 0.05
 Nodes (36): addOutput(), allowed, buildOutputs(), camel(), candidates, detail, emit, endpointFilter (+28 more)
 
-### Community 51 - "api/types.ts"
-Cohesion: 0.01
-Nodes (186): AiAutoApplyReason, AiCallFlowPair, AiCallFlowPreview, AiConditionLeg, AiConversationStatus, AiItemType, AiNotificationPreview, AiPreview (+178 more)
+### Community 51 - "router.ts"
+Cohesion: 0.02
+Nodes (117): vue-router@^5.4.0, newTextField(), render(), settle(), wrappers, api, mounted, nav (+109 more)
 
 ### Community 52 - "Illuminate\Database\Schema\Blueprint"
 Cohesion: 0.05
-Nodes (44): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#1}() (+36 more)
+Nodes (40): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#1}() (+32 more)
 
-### Community 53 - "BPM TMSA — contexto de produto, negócio e processos"
-Cohesion: 0.08
-Nodes (24): 10. Restrições e requisitos não funcionais, 11. Métricas e controles de processo, 12. Riscos, dependências, decisões e pendências, 13. Fontes consultadas, 14. Perguntas abertas e nível de confiança, 15. Histórico deste documento, 1. Metadados e manutenção, 2. Resumo do produto e objetivo de negócio (+16 more)
+### Community 53 - "UserPhotoService"
+Cohesion: 0.18
+Nodes (4): UserPhotoService, {closure#1}(), UserPhoto, {closure#9}()
 
 ### Community 54 - "DeadlineReminders.vue"
 Cohesion: 0.10
 Nodes (24): current, emit, error, fmtHours(), hasDeadline, isBusiness, load(), loading (+16 more)
 
-### Community 55 - ".validation"
-Cohesion: 0.04
-Nodes (33): AiProposalApplier, {closure#1}(), {closure#2}(), AssignmentRule, FlowCatalogService, {closure#1}(), FormSchemaService, {closure#1}() (+25 more)
+### Community 55 - "ProcessStageVersion"
+Cohesion: 0.02
+Nodes (33): AiProposalApplier, {closure#1}(), {closure#2}(), {closure#6}(), {closure#1}(), MultiApproval, CallFlowConfig, AssignmentRule (+25 more)
 
-### Community 56 - "useEditLock"
-Cohesion: 0.32
-Nodes (17): setEditSession(), useEditLock(), acquire(), adopt(), attach(), handleError(), keepEditing(), markLost() (+9 more)
+### Community 56 - "NewFlowDialog.vue"
+Cohesion: 0.05
+Nodes (42): AGENT_EXAMPLES, agentAv, agentErrorDetail, agentLoadFailed, agentLoading, agentOptionDisabled, agentOver, agentPrompt (+34 more)
 
 ### Community 57 - "DiagramTab.vue"
 Cohesion: 0.07
 Nodes (45): Version, items, laneGroupKey(), addDiagramBadges(), applyEdits(), applyMarkers(), base(), closeDetails() (+37 more)
 
+### Community 58 - "AzureBlobAdapter"
+Cohesion: 0.13
+Nodes (3): {closure#4}(), {closure#2}(), AzureBlobAdapter
+
 ### Community 59 - "BpmnViewer.vue"
-Cohesion: 0.07
-Nodes (29): bpmn-js@^18.31.0, xmlCacheKey(), addConnectionClass(), classForEnd(), diagramTextRenderer, diagramThemeModule, insertHeadAfterShape(), isTerminate() (+21 more)
+Cohesion: 0.08
+Nodes (26): bpmn-js@^18.31.0, xmlCacheKey(), addConnectionClass(), classForEnd(), diagramTextRenderer, diagramThemeModule, insertHeadAfterShape(), isTerminate() (+18 more)
 
 ### Community 60 - "DeleteAreaDialog.vue"
 Cohesion: 0.02
-Nodes (103): ALL_AREAS, areaApi, AreaCounts, AreaDeleteResult, AreaFailure, AreaFlow, AreaRenameResult, AreaSummary (+95 more)
+Nodes (102): ALL_AREAS, areaApi, AreaCounts, AreaDeleteResult, AreaFailure, AreaFlow, AreaRenameResult, AreaSummary (+94 more)
+
+### Community 61 - "EntraAppTokenProvider"
+Cohesion: 0.09
+Nodes (6): {closure#5}(), EntraAppTokenProvider, GraphException, GraphMailProvider, {closure#1}(), {closure#2}()
 
 ### Community 62 - "DefinitionVersionEvent"
 Cohesion: 0.06
-Nodes (22): {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), DraftHistory, DraftStateApplier, {closure#1}(), {closure#10}() (+14 more)
+Nodes (22): {closure#2}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), DraftHistory, DraftStateApplier, {closure#1}() (+14 more)
 
 ### Community 63 - "DirectorySyncRun"
 Cohesion: 0.13
 Nodes (5): DirectorySyncRun, DirectorySyncTest, {closure#1}(), FakeGraph, Customizações fase 2 (`.github/copilot/references/BPMN_TMSA_customs_1.md`)
 
 ### Community 64 - "interactions.ts"
-Cohesion: 0.08
-Nodes (31): Stage, Transition, UserFieldInfo, assigneeText(), Box, buildStageDetails(), deadlineText(), DetailOrigin (+23 more)
+Cohesion: 0.07
+Nodes (32): AssignmentMode, Stage, Transition, UserFieldInfo, assigneeText(), Box, buildStageDetails(), deadlineText() (+24 more)
 
 ### Community 65 - "IntegrationUnavailable"
-Cohesion: 0.19
+Cohesion: 0.17
 Nodes (6): {closure#2}(), {closure#5}(), IntegrationUnavailable, RestCaller, IntegrationConnection, {closure#1}()
 
 ### Community 66 - "Ax2012Package"
@@ -753,21 +767,25 @@ Nodes (8): Ax2012Package, {closure#1}(), {closure#3}(), MockAxTransport, Unconfi
 Cohesion: 0.10
 Nodes (33): blockers, builderComponentTemplate(), builderEditFormTemplate(), clearRemoveConfirm(), Confirmer, countChildren(), DEFAULT_INFO, dialogTemplate() (+25 more)
 
-### Community 68 - "TaskView.vue"
-Cohesion: 0.04
-Nodes (53): TaskColleague, canSend, colleagues, emit, errors, justification, length, notify (+45 more)
+### Community 68 - "AgentProposal.vue"
+Cohesion: 0.09
+Nodes (23): all, allSelected, bulkBox, bulkItems, count, countsLine, done, emit (+15 more)
+
+### Community 69 - "RestoreRunner"
+Cohesion: 0.12
+Nodes (4): BackupFailure, RestoreRunner, {closure#26}(), {closure#28}()
 
 ### Community 70 - "StageSettings.vue"
 Cohesion: 0.05
-Nodes (53): AssignmentMode, StageType, activeDecisionTable, assignmentFields, assignmentMode, assignmentModes, changeableTypes, cloneRules() (+45 more)
+Nodes (52): StageType, activeDecisionTable, assignmentFields, assignmentMode, assignmentModes, changeableTypes, cloneRules(), commitEscalation() (+44 more)
 
 ### Community 71 - "PdfWriter"
-Cohesion: 0.15
-Nodes (5): NativeReportRenderer, Metrics, {closure#5}(), PdfWriter, Decisão
+Cohesion: 0.18
+Nodes (3): Metrics, {closure#5}(), PdfWriter
 
-### Community 72 - "api"
-Cohesion: 0.02
-Nodes (125): api(), AiAgentMetrics, DraftTest, DraftTestEmail, DraftTestIntegration, DraftTestState, DraftTestSummary, DraftTestTask (+117 more)
+### Community 72 - "AiTools.php"
+Cohesion: 0.22
+Nodes (3): {closure#2}(), {closure#4}(), {closure#7}()
 
 ### Community 73 - "AgentMetricsPanel.vue"
 Cohesion: 0.05
@@ -782,100 +800,84 @@ Cohesion: 0.09
 Nodes (20): ALLOWED_CONTEXT_PAD, ALLOWED_REPLACE, CONTEXT_PAD_TEXTS, diagramEditModule, ELEMENT_TYPES, Ends, guardConnection(), isInLaneHead() (+12 more)
 
 ### Community 76 - "AgentFallbackPanel.vue"
-Cohesion: 0.04
-Nodes (47): AiAgentConfig, ack, apiKey, askKey, baseUrl, cancelEdit(), canSave, canTest (+39 more)
+Cohesion: 0.05
+Nodes (39): ack, apiKey, askKey, baseUrl, cancelEdit(), canSave, canTest, canToggle (+31 more)
 
-### Community 77 - "ExecutionsPanel.vue"
-Cohesion: 0.08
-Nodes (25): attemptText(), details, filters, items, load(), loading, next, notify (+17 more)
+### Community 77 - "TourExampleService.php"
+Cohesion: 0.19
+Nodes (4): TourProgress, TourExampleService, TourService, {closure#14}()
 
-### Community 78 - "OpenApiImportDialog.vue"
-Cohesion: 0.07
-Nodes (26): apply(), applying, counts, emit, error, explain, file, filter (+18 more)
+### Community 79 - "FlowGraph"
+Cohesion: 0.12
+Nodes (6): BpmnLayout, FlowGraph, FlowValidator, Quem executa: cinco modos (2026-12-10), Resultado da validação no contexto e dados pessoais no pedido (2026-12-10), Subprocesso, e-mail da etapa, devolução e aprovação por várias pessoas (B14, 2026-12-10)
 
-### Community 79 - "ProcessStageVersion"
-Cohesion: 0.03
-Nodes (29): AiContextBuilder, {closure#3}(), {closure#6}(), {closure#24}(), {closure#1}(), MultiApproval, CallFlowConfig, {closure#12}() (+21 more)
+### Community 80 - "AiAgentService"
+Cohesion: 0.05
+Nodes (18): AiAgentService, {closure#12}(), {closure#16}(), {closure#19}(), {closure#4}(), {closure#5}(), {closure#7}(), {closure#8}() (+10 more)
 
-### Community 80 - ".conflict"
-Cohesion: 0.03
-Nodes (21): AiAgentService, {closure#12}(), {closure#16}(), {closure#19}(), {closure#4}(), {closure#5}(), {closure#7}(), {closure#8}() (+13 more)
-
-### Community 81 - "calculateDiagramLayout"
-Cohesion: 0.11
-Nodes (20): DiagramLayoutResult, fixtures, layoutFromXml(), measure(), Segment, segments(), applyLayoutToDefinitions(), cache (+12 more)
+### Community 81 - "ProposalDiagram.vue"
+Cohesion: 0.02
+Nodes (86): AiAssignee, AiChange, AiFieldPreview, AiFlowInfo, AiProposalItem, badgeAt(), badgeW(), Box (+78 more)
 
 ### Community 82 - "DocsKnowledgeEdit.vue"
 Cohesion: 0.04
-Nodes (59): deletePage(), discardDraft(), publishPage(), saveDraft(), refreshCollection(), applyFieldErrors(), banner, baseline (+51 more)
+Nodes (55): deletePage(), discardDraft(), publishPage(), saveDraft(), refreshCollection(), applyFieldErrors(), banner, baseline (+47 more)
 
 ### Community 83 - "AiAgentSettings.vue"
 Cohesion: 0.04
-Nodes (63): fmtPrice(), parsePrice(), apiKey, applyMode, askKey, baseUrl, canTest, canToggle (+55 more)
+Nodes (66): settingsState(), fmtPrice(), parsePrice(), apiKey, applyMode, askKey, baseUrl, canTest (+58 more)
 
 ### Community 84 - "PerformanceMetrics.php"
-Cohesion: 0.07
-Nodes (6): {closure#18}(), {closure#19}(), {closure#24}(), {closure#27}(), {closure#9}(), {closure#5}()
+Cohesion: 0.06
+Nodes (8): {closure#14}(), {closure#18}(), {closure#19}(), {closure#24}(), {closure#27}(), {closure#9}(), PerformanceMetrics, {closure#5}()
 
 ### Community 85 - "backup-e2e.mjs"
 Cohesion: 0.16
 Nodes (26): api(), artisan(), cleanup(), compose(), deploy, disasterRecovery(), dockerExec(), engineInstances() (+18 more)
 
-### Community 86 - "PublishDialog.vue"
-Cohesion: 0.06
-Nodes (30): MigrationCheck, check, checkError, confirm(), Diff, diff, DiffItem, DiffKind (+22 more)
+### Community 86 - "ApiError"
+Cohesion: 0.03
+Nodes (82): ApiError, apiKeepalive(), EditState, Problem, ReturnTarget, TaskColleague, problem(), edit() (+74 more)
 
-### Community 87 - "NotificationMessage"
-Cohesion: 0.04
-Nodes (22): {closure#1}(), NotificationController, GraphMailProvider, MailException, MailProvider, MailProviderFactory, MailResult, OutgoingMail (+14 more)
+### Community 87 - "SmtpMailProvider"
+Cohesion: 0.09
+Nodes (5): MailProvider, MailResult, OutgoingMail, SmtpMailProvider, {closure#1}()
 
 ### Community 88 - "ReportScheduler"
-Cohesion: 0.06
-Nodes (15): BackupSchedule, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), ReportScheduleController, BusinessCalendar (+7 more)
-
-### Community 90 - "AzureBlobClient"
-Cohesion: 0.12
-Nodes (9): AzureBlobClient, AzureBlobException, {closure#1}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}() (+1 more)
+Cohesion: 0.07
+Nodes (14): BackupSchedule, {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), ReportScheduleController, BusinessCalendar, ReportSchedule (+6 more)
 
 ### Community 91 - "OperationalReports.php"
 Cohesion: 0.08
 Nodes (3): {closure#18}(), {closure#19}(), {closure#2}()
 
-### Community 93 - "DocsKnowledgeBaseTest"
+### Community 94 - "DocsService.php"
+Cohesion: 0.09
+Nodes (12): {closure#1}(), {closure#11}(), {closure#13}(), {closure#15}(), {closure#17}(), {closure#2}(), {closure#3}(), {closure#5}() (+4 more)
+
+### Community 95 - "Estudo de viabilidade e roadmap — BPM TMSA multi-tenant"
 Cohesion: 0.06
-Nodes (17): AiEvalCommand, DocsImportCommand, {closure#1}(), DocsImporter, LeadingHeading, MarkdownGuard, DocsKnowledgeBaseTest, Achados (+9 more)
+Nodes (34): 10.1 Fluxo de provisionamento, 10.2 Estados, 10. Provisionamento, operação e ciclo de vida, 12. Backup, recuperação e observabilidade, 15. Decisões pendentes e perguntas para a TMSA, 16. Referências técnicas, 17. Revisão de consistência, 1.1 Veredito (+26 more)
 
-### Community 94 - "PackageImporter.php"
-Cohesion: 0.05
-Nodes (5): {closure#6}(), {closure#1}(), Keys, {closure#3}(), ConditionCompilerTest
-
-### Community 95 - "InstanceController"
-Cohesion: 0.11
-Nodes (5): InstanceController, {closure#1}(), TaskBatchController, TaskController, Idempotency
-
-### Community 98 - "DocsService.php"
+### Community 98 - "DefinitionController.php"
 Cohesion: 0.08
-Nodes (13): {closure#4}(), {closure#11}(), {closure#14}(), {closure#17}(), {closure#2}(), {closure#3}(), {closure#5}(), {closure#6}() (+5 more)
+Nodes (10): FlowDeletionService, {closure#3}(), FlowPresenter, {closure#1}(), {closure#12}(), {closure#13}(), {closure#4}(), {closure#5}() (+2 more)
 
-### Community 99 - "ReportController"
-Cohesion: 0.17
-Nodes (3): {closure#2}(), ReportController, ReportTemplateService
+### Community 99 - "User"
+Cohesion: 0.03
+Nodes (44): {closure#1}(), FlowIcons, {closure#2}(), {closure#2}(), {closure#3}(), {closure#2}(), {closure#3}(), {closure#7}() (+36 more)
 
 ### Community 101 - "BusinessCalendarsSettings.vue"
 Cohesion: 0.08
 Nodes (27): askDelete(), blockedId, Calendar, calendars, canSave, confirm, defaultLocked, editing (+19 more)
 
-### Community 102 - "RuntimePresenter.php"
-Cohesion: 0.02
-Nodes (34): CallPresenter, {closure#1}(), AttachmentController, {closure#6}(), {closure#6}(), {closure#7}(), TaskReturnController, Attachment (+26 more)
-
-### Community 103 - "TeamsNotifier"
-Cohesion: 0.11
-Nodes (8): GenerateReport, ProcessEngineCommand, RefreshUserPhoto, RunDirectorySync, SendNotification, SendTeamsNotification, SyncInstanceProjection, TeamsNotifier
+### Community 102 - "InstanceController"
+Cohesion: 0.14
+Nodes (4): InstanceController, {closure#1}(), TaskBatchController, Idempotency
 
 ### Community 104 - "KnowledgeHistoryDialog.vue"
-Cohesion: 0.07
-Nodes (37): emit, hunks, props, who, current, currentText, diff, emit (+29 more)
+Cohesion: 0.12
+Nodes (21): emit, hunks, props, who, diff, fullDiff, diff, emit (+13 more)
 
 ### Community 105 - "🚨 Resolução do Erro "Bad Gateway" ao Acessar bpm.ims.ind.br"
 Cohesion: 0.08
@@ -885,25 +887,29 @@ Nodes (23): 🎯 Acesso Temporário (Enquanto DNS é corrigido), 🎯 Causa Raiz
 Cohesion: 0.09
 Nodes (22): 1. Via Navegador (Acesso Web), 2. Via API (Localhost), 3. Verificar Status dos Containers, Acessar o Container da API (Conforme Solicitado), Acesso Principal, Arquivo `.env.ims`, 🔐 BPM IMS - Acesso via Rede Externa, Comandos de Gerenciamento Rápido (+14 more)
 
+### Community 107 - "AiEvalRunner.php"
+Cohesion: 0.04
+Nodes (13): AiFocus, AiPrompt, AiProviderException, AiToolLoop, {closure#1}(), AiTools, {closure#6}(), AiEvalScriptedProvider (+5 more)
+
 ### Community 110 - "ApiProblem"
-Cohesion: 0.03
-Nodes (22): AuditRetentionService, {closure#1}(), {closure#3}(), Permissions, {closure#1}(), PublicController, AssignCorrelationId, VerifyLocalCookieCsrf (+14 more)
+Cohesion: 0.02
+Nodes (43): Permissions, {closure#11}(), {closure#3}(), {closure#1}(), {closure#2}(), {closure#9}(), {closure#3}(), {closure#2}() (+35 more)
 
 ### Community 111 - "KnowledgeEditor.vue"
 Cohesion: 0.06
 Nodes (38): send(), alt, altOpen, bubble, chooseImage(), create(), editor, emit (+30 more)
 
-### Community 112 - "BpmOperations"
-Cohesion: 0.14
-Nodes (4): BpmOperations, IntegrationPackages, M17 — AX como pacote de integração, Integrações REST (catálogo / API do AX)
+### Community 112 - ".serviceOperations"
+Cohesion: 0.11
+Nodes (8): BpmOperations, IntegrationPackages, ADR-0026 — Onda 3: pacotes de formulário, AX opcional, comparar versões, pacote de processo e cenários de teste, M03 — comparar versões, M04 — cenários de teste, M05 — pacotes de formulário ativáveis, M17 — AX como pacote de integração, N06 — pacote de processo (.bpmpkg)
 
 ### Community 113 - "vue"
 Cohesion: 0.02
-Nodes (117): SettingView, TeamsSettingValue, items, LABEL, load(), Msg, notify, retry() (+109 more)
+Nodes (99): SettingView, TeamsSettingValue, items, LABEL, load(), Msg, notify, retry() (+91 more)
 
 ### Community 115 - "package.json"
-Cohesion: 0.06
-Nodes (46): dependencies, bootstrap@^5.3.8, bootstrap-icons@^1.13.2, diagram-js-minimap@^5.6.0, flatpickr@^4.6.13, @fontsource-variable/inter@5.3.0, @fontsource-variable/manrope@5.3.0, @lucide/vue@1.89.0 (+38 more)
+Cohesion: 0.03
+Nodes (91): dependencies, bootstrap@^5.3.8, bootstrap-icons@^1.13.2, diagram-js-minimap@^5.6.0, flatpickr@^4.6.13, @fontsource-variable/inter@5.3.0, @fontsource-variable/manrope@5.3.0, @lucide/vue@1.89.0 (+83 more)
 
 ### Community 116 - "StageVisibilitySettings.vue"
 Cohesion: 0.07
@@ -917,37 +923,37 @@ Nodes (5): BusinessCalendarController, {closure#1}(), {closure#2}(), {closure#3}
 Cohesion: 0.10
 Nodes (20): Acessar API container, Acesso à Aplicação, API Flowable, Banco de Dados, BPM IMS - Ambiente Configurado na Porta 8089, Comandos Úteis, Configurações de Acesso, Containers em Execução (+12 more)
 
-### Community 119 - "FormRenderer.vue"
-Cohesion: 0.15
-Nodes (18): registerAxLookup(), CEP_UNAVAILABLE, Choice, CONSENT_NOTE, DISPLAY, MANAGED, options, PersonOption (+10 more)
+### Community 119 - "FlowEditorView.spec.ts"
+Cohesion: 0.08
+Nodes (18): bar, confirmDialog, diagramApi, diagramLife, edit(), flow, local, notify (+10 more)
 
 ### Community 120 - "SecretStore"
-Cohesion: 0.09
-Nodes (7): {closure#5}(), EntraAppTokenProvider, {closure#1}(), {closure#2}(), SecretStore, {closure#1}(), {closure#19}()
+Cohesion: 0.06
+Nodes (12): SecretStore, DirectorySyncSettings, EmailSettings, ReportSettings, {closure#1}(), {closure#19}(), ADR-0012 — Provedor de e-mail, outbox de notificações e notificação por etapa, Consequências (+4 more)
 
-### Community 122 - ".notFound"
-Cohesion: 0.14
-Nodes (4): GroupMembershipController, RoleMembershipController, InstanceCommentController, UserPhotoController
+### Community 121 - "Masker"
+Cohesion: 0.05
+Nodes (12): AuditCatalog, AuditDiff, AuditService, ConditionCompiler, {closure#1}(), {closure#15}(), {closure#5}(), AppServiceProvider (+4 more)
+
+### Community 122 - "EndpointWizard.vue"
+Cohesion: 0.07
+Nodes (27): confirmWrite, connection, current, emit, errors, form, infer(), inputParams (+19 more)
 
 ### Community 123 - "formio.spec.ts"
 Cohesion: 0.11
 Nodes (20): ACE_MESSAGES_PT, COMPONENT_TITLES_PT, currencyLabel(), EDIT_FORM_PT, EDIT_FORM_UNTRANSLATED, FORMIO_MESSAGES_PT, TEXT_KEYS, translateEditForm() (+12 more)
 
 ### Community 125 - "For1264FlowTest"
-Cohesion: 0.14
-Nodes (3): up(), For1264, For1264FlowTest
+Cohesion: 0.10
+Nodes (4): up(), For1264, For1264FlowTest, For1264EndToEndTest
 
-### Community 127 - "Illuminate\Http\Request"
-Cohesion: 0.09
-Nodes (15): DocsAdminController, {closure#1}(), {closure#10}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}() (+7 more)
-
-### Community 128 - "FlowEditorView.spec.ts"
-Cohesion: 0.08
-Nodes (18): bar, confirmDialog, diagramApi, diagramLife, edit(), flow, local, notify (+10 more)
+### Community 128 - "api"
+Cohesion: 0.02
+Nodes (113): api(), AiAgentConfig, AiAgentMetrics, DraftTest, DraftTestState, DraftTestSummary, HistoryItem, SafeModeView (+105 more)
 
 ### Community 129 - "FlowableRestClient.php"
-Cohesion: 0.11
-Nodes (27): {closure#1}(), {closure#2}(), {closure#3}(), {closure#1}(), {closure#10}(), {closure#11}(), {closure#12}(), {closure#13}() (+19 more)
+Cohesion: 0.13
+Nodes (24): {closure#1}(), {closure#10}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}(), {closure#16}() (+16 more)
 
 ### Community 130 - "Exemplo: alçada de aprovação por valor"
 Cohesion: 0.05
@@ -969,13 +975,13 @@ Nodes (19): 10. Operar a conta, 11. Restrição na borda (produção), 12. Audit
 Cohesion: 0.11
 Nodes (18): 1. Porta em Escuta ✅, 2. Firewall Status ✅, 3. Conectividade Localhost ✅, 4. Conectividade via IP Público ✅, 🔍 Análise de Regras de Firewall, Chain FORWARD, Chain INPUT, Chain OUTPUT (+10 more)
 
-### Community 139 - ".install"
+### Community 137 - "BackupTest.php"
 Cohesion: 0.06
-Nodes (4): M14DeadlineTest, RequesterSeparationTest, TaskAccessMessagesTest, TourTest
+Nodes (5): {closure#1}(), {closure#2}(), {closure#1}(), BackupSettings, exportImage()
 
-### Community 140 - "http.ts"
-Cohesion: 0.02
-Nodes (131): attachmentBlob(), attachmentPreviewType(), previewTypes, apiBlob(), ApiError, apiKeepalive(), BASE, newId() (+123 more)
+### Community 140 - "PublicApiSettings.vue"
+Cohesion: 0.07
+Nodes (29): ServiceAccount, WebhookDelivery, WebhookSubscription, accounts, busy, change(), confirm, copied (+21 more)
 
 ### Community 142 - "TaskAssignmentTest"
 Cohesion: 0.10
@@ -985,9 +991,9 @@ Nodes (6): AttachmentStorageSettingsTest, {closure#4}(), {closure#5}(), For784Fl
 Cohesion: 0.14
 Nodes (14): depends_on, flowable-rest, postgres, storage, build, condition, depends_on, deploy (+6 more)
 
-### Community 144 - "Agente BPM TMSA"
-Cohesion: 0.12
-Nodes (16): Agente BPM TMSA, Antes de alterar qualquer coisa, Arquitetura em uma tela, Comandos após alterações, Códigos de erro recorrentes, Git, Integrações reais: nunca sem autorização, Limites e pendências conhecidas (+8 more)
+### Community 144 - "AiFieldSpec"
+Cohesion: 0.15
+Nodes (3): {closure#4}(), AiFieldSpec, {closure#29}()
 
 ### Community 145 - "Runbook — operação do ambiente Docker (dev/POC)"
 Cohesion: 0.11
@@ -997,81 +1003,101 @@ Nodes (19): Armazenamento de anexos (Azure Blob), Auditoria e retenção, Backup
 Cohesion: 0.11
 Nodes (17): Acessar Container API, 🔐 Acesso Rápido, 🚀 BPM IMS - QUICK START, 🛠️ Comandos Essenciais, 🔧 Configurações Importantes, Credenciais Internas, 📁 Estrutura de Arquivos, Login SuperAdmin (+9 more)
 
+### Community 147 - "AttachmentStorageSettings"
+Cohesion: 0.16
+Nodes (3): AttachmentStorageSettings, {closure#22}(), {closure#1}()
+
 ### Community 148 - "UserNotificationCreated"
-Cohesion: 0.12
-Nodes (7): UserNotificationCreated, ADR-0028 — Notificações em tempo real (WebSocket com Reverb), Contexto, Decisão, Desligar, Fora do escopo, Riscos e limites
+Cohesion: 0.13
+Nodes (6): UserNotificationCreated, ADR-0028 — Notificações em tempo real (WebSocket com Reverb), Contexto, Decisão, Desligar, Fora do escopo
 
 ### Community 149 - "Matriz requisito → teste"
-Cohesion: 0.07
-Nodes (19): Barreiras, Diagnóstico de runtime do BPM, Procedimento, Referências obrigatórias, Resultado, FlowAuthoringTest, RuntimeTest, ADR-0005 — Consistência distribuída: outbox, idempotência e reconciliação (+11 more)
+Cohesion: 0.08
+Nodes (15): Barreiras, Diagnóstico de runtime do BPM, Procedimento, Referências obrigatórias, Resultado, FlowAuthoringTest, RuntimeTest, Barreiras (+7 more)
 
 ### Community 150 - "compilerOptions"
 Cohesion: 0.12
 Nodes (16): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, lib, module, moduleDetection, noEmit, noFallthroughCasesInSwitch (+8 more)
 
-### Community 151 - "NewFlowDialog.vue"
-Cohesion: 0.05
-Nodes (45): AGENT_EXAMPLES, agentAv, agentErrorDetail, agentLoadFailed, agentLoading, agentOptionDisabled, agentOver, agentPrompt (+37 more)
+### Community 151 - "InstanceMigration"
+Cohesion: 0.14
+Nodes (12): {closure#1}(), MigrationController, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}() (+4 more)
 
 ### Community 153 - "Backup e recuperação: processo de implementação"
 Cohesion: 0.12
 Nodes (17): Antes de mexer no módulo, Arquitetura, Auditoria, Backup, Backup e recuperação: processo de implementação, Comandos, Como foi conduzido, Fluxos (+9 more)
 
-### Community 155 - "console.php"
-Cohesion: 0.03
-Nodes (9): {closure#3}(), {closure#4}(), BrandingAssetService, BrandingAsset, VirusScanner, BackupSettings, AttachmentStorage, {closure#20}() (+1 more)
+### Community 154 - "StageList.vue"
+Cohesion: 0.11
+Nodes (15): StageAddType, ValidationProblem, STAGE_ADD, ACTIONS_KEY, dragKey, emit, { flows: publishedFlows, load: loadFlows }, ICONS (+7 more)
+
+### Community 155 - "model.ts"
+Cohesion: 0.11
+Nodes (20): DiagramLayoutResult, fixtures, layoutFromXml(), measure(), Segment, segments(), applyLayoutToDefinitions(), cache (+12 more)
 
 ### Community 156 - "IntegrationLog.php"
 Cohesion: 0.08
-Nodes (8): {closure#16}(), IntegrationLogController, {closure#1}(), SettingValidation, {closure#12}(), {closure#14}(), {closure#15}(), IntegrationLog
+Nodes (9): {closure#16}(), SettingValidation, {closure#12}(), {closure#14}(), {closure#15}(), IntegrationLog, IntegrationErrors, Decisão (+1 more)
 
 ### Community 158 - "AiProposalValidator"
-Cohesion: 0.07
-Nodes (5): AiProposalRejected, AiProposalValidator, {closure#29}(), AiStageSpec, {closure#1}()
+Cohesion: 0.08
+Nodes (4): AiProposalRejected, AiProposalValidator, AiStageSpec, {closure#1}()
 
 ### Community 159 - "BPM_PROJECT_CONTEXT.md"
-Cohesion: 0.07
-Nodes (14): Instruções para apps/api, Flowable REST (engine BPMN), BPM TMSA — SPA (Vue 3), ADR-0002 — Stack e versões fixadas, ADR-0010 — Trilha de auditoria funcional (append-only, tipada e correlacionada), Alternativas consideradas, Consequências, ADR-0019 — Uma instância por organização (+6 more)
+Cohesion: 0.04
+Nodes (31): Instruções para apps/api, Flowable REST (engine BPMN), BPM TMSA — SPA (Vue 3), ADR-0001 — Laravel como API de produto e Flowable REST como engine BPMN separado, Consequências, Decisão, Validação na POC, ADR-0002 — Stack e versões fixadas (+23 more)
 
-### Community 161 - "EndpointWizard.vue"
-Cohesion: 0.06
-Nodes (29): confirmWrite, connection, current, emit, errors, form, infer(), inputParams (+21 more)
+### Community 160 - "TourHost.vue"
+Cohesion: 0.05
+Nodes (45): announce, blockers, bubble, bubbleStyle, centered, header, isTyping(), key() (+37 more)
 
-### Community 163 - "devDependencies"
-Cohesion: 0.06
-Nodes (35): devDependencies, eslint@^10.12.0, jsdom@^30.1.2, oxfmt@^0.78.0, oxlint@^1.93.0, sass@^1.105.1, @types/node@^24.13.3, typescript@~6.0.2 (+27 more)
+### Community 161 - "PublishDialog.vue"
+Cohesion: 0.02
+Nodes (106): apiBlob(), BASE, newId(), RequestOptions, saveBlob(), AuditEventRow, MigrationCheck, ReportJobView (+98 more)
+
+### Community 162 - "OpenApiImportDialog.vue"
+Cohesion: 0.08
+Nodes (24): apply(), applying, counts, emit, error, explain, file, filter (+16 more)
 
 ### Community 164 - "IntegrationEndpoint"
-Cohesion: 0.06
-Nodes (8): {closure#4}(), {closure#6}(), IntegrationCatalogController, {closure#1}(), {closure#15}(), {closure#5}(), {closure#6}(), IntegrationEndpoint
+Cohesion: 0.08
+Nodes (6): {closure#1}(), {closure#15}(), {closure#5}(), {closure#6}(), OpenApiImporter, {closure#18}()
 
 ### Community 165 - "RestIntegration"
-Cohesion: 0.15
-Nodes (4): JsonPaths, {closure#1}(), {closure#2}(), RestIntegration
+Cohesion: 0.11
+Nodes (6): {closure#4}(), JsonPaths, {closure#1}(), {closure#2}(), RestIntegration, IntegrationEndpoint
 
 ### Community 166 - ".count"
-Cohesion: 0.11
-Nodes (7): {closure#2}(), {closure#3}(), {closure#7}(), {closure#1}(), HistoryText, {closure#3}(), {closure#5}()
-
-### Community 168 - "ApiController"
-Cohesion: 0.04
-Nodes (13): ApiController, AuthorizesFormContext, DirectoryPeopleController, {closure#1}(), FormPeopleController, LookupController, MaintenanceController, NotificationCenterController (+5 more)
-
-### Community 169 - "BindingsPanel.vue"
-Cohesion: 0.07
-Nodes (28): afterChange(), candidates, customOps, deleting, detail, editing, emit, endpoints (+20 more)
-
-### Community 171 - "SharedKeySigner"
 Cohesion: 0.20
-Nodes (6): SharedKeySigner, SharedKeySignerTest, ADR-0018 — Armazenamento de anexos configurável (Azure Blob Storage), Consequências, Contexto, Decisão
+Nodes (3): {closure#1}(), HistoryText, {closure#1}()
+
+### Community 167 - "TestScenarios"
+Cohesion: 0.07
+Nodes (11): {closure#1}(), ScenarioPresenter, {closure#6}(), TestScenarios, {closure#1}(), {closure#2}(), TestScenarioController, DraftTestScenario (+3 more)
+
+### Community 168 - "api.php"
+Cohesion: 0.05
+Nodes (10): AuthorizesFormContext, DirectoryPeopleController, {closure#1}(), FormPeopleController, LookupController, MaintenanceController, NotificationCenterController, SearchController (+2 more)
+
+### Community 169 - "calculateDiagramLayout"
+Cohesion: 0.18
+Nodes (18): calculateDiagramLayout(), addBucket(), astar(), blocked(), boxScore(), doRoute(), firstBeyond(), hitsShape() (+10 more)
+
+### Community 170 - "AuditController.php"
+Cohesion: 0.08
+Nodes (9): AuditController, {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#8}(), {closure#9}() (+1 more)
+
+### Community 171 - "DirectoryController.php"
+Cohesion: 0.22
+Nodes (3): {closure#1}(), {closure#4}(), DirectoryController
 
 ### Community 173 - "FormRenderer.vue"
 Cohesion: 0.16
 Nodes (13): fileService(), PT_BR, setUploadContext(), clone(), create(), el, emit, getData() (+5 more)
 
-### Community 174 - "ProcessDefinitionVersion"
-Cohesion: 0.02
-Nodes (36): {closure#3}(), {closure#1}(), {closure#3}(), {closure#1}(), {closure#2}(), {closure#3}(), FlowDeletionService, FlowFactory (+28 more)
+### Community 174 - "AzureBlobException"
+Cohesion: 0.15
+Nodes (8): AzureBlobException, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}()
 
 ### Community 175 - "Illuminate\Http\Response"
 Cohesion: 0.24
@@ -1082,56 +1108,56 @@ Cohesion: 0.14
 Nodes (13): compilerOptions, allowArbitraryExtensions, erasableSyntaxOnly, noFallthroughCasesInSwitch, noUnusedLocals, noUnusedParameters, paths, skipLibCheck (+5 more)
 
 ### Community 177 - "useDiagramView"
-Cohesion: 0.13
-Nodes (28): clampZoom(), findFreeSpot(), isStructure(), relatedIds(), revealViewbox(), fakeViewer(), setup(), useDiagramView() (+20 more)
+Cohesion: 0.12
+Nodes (31): clampZoom(), findFreeSpot(), isStructure(), relatedIds(), revealViewbox(), fakeViewer(), setup(), Viewbox (+23 more)
 
-### Community 179 - "TestScenarios.php"
-Cohesion: 0.05
-Nodes (14): {closure#1}(), ScenarioPresenter, {closure#2}(), {closure#6}(), TestScenarios, {closure#1}(), {closure#2}(), TestScenarioController (+6 more)
+### Community 179 - "ConnectionsPanel.vue"
+Cohesion: 0.09
+Nodes (23): allowedHosts, blank(), connectionHosts, creating, editing, emit, errors, form (+15 more)
 
-### Community 180 - "InstanceController.php"
-Cohesion: 0.06
-Nodes (12): ApprovalPresenter, {closure#3}(), {closure#4}(), {closure#1}(), {closure#4}(), {closure#9}(), ApprovalRound, TaskDraft (+4 more)
+### Community 180 - "ProcessInstance"
+Cohesion: 0.03
+Nodes (26): ApprovalPresenter, {closure#3}(), {closure#4}(), ApprovalRounds, CallPresenter, DecisionRuntime, {closure#1}(), {closure#4}() (+18 more)
 
 ### Community 181 - "Notifier"
-Cohesion: 0.05
-Nodes (20): {closure#6}(), BackupScheduler, {closure#12}(), {closure#11}(), {closure#6}(), InAppNotifier, Notifier, RecipientResolver (+12 more)
+Cohesion: 0.04
+Nodes (30): NotificationController, AdvanceScenarioRuns, GenerateReport, ProcessEngineCommand, RefreshUserPhoto, RunDirectorySync, SendNotification, SendTeamsNotification (+22 more)
 
-### Community 182 - "Illuminate\Http\Response"
-Cohesion: 0.12
-Nodes (5): DocAssetService, DocsController, DraftEditLockController, Controller, DocAsset
+### Community 182 - "SettingType"
+Cohesion: 0.08
+Nodes (11): {closure#1}(), BrandingAssetService, SettingsController, AppSetting, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}() (+3 more)
 
 ### Community 183 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
 Cohesion: 0.05
-Nodes (8): {closure#2}(), BpmGroupMembership, BusinessCalendarHoliday, InstanceComment, ReportScheduleRun, StartDraft, TaskEscalation, {closure#3}()
+Nodes (5): BusinessCalendarHoliday, DocShortcut, ReportScheduleRun, StartDraft, TaskEscalation
 
-### Community 184 - "DocsKnowledgeLayout.vue"
-Cohesion: 0.08
-Nodes (19): activePage, collapsed, collectionSlug, { isAdmin }, missing, query, route, router (+11 more)
+### Community 184 - "CatalogoCorporativo"
+Cohesion: 0.07
+Nodes (26): CatalogoCorporativo, CatalogoCorporativoTest, 10. Restrições e requisitos não funcionais, 11. Métricas e controles de processo, 12. Riscos, dependências, decisões e pendências, 13. Fontes consultadas, 14. Perguntas abertas e nível de confiança, 15. Histórico deste documento (+18 more)
 
 ### Community 185 - "api"
 Cohesion: 0.15
 Nodes (15): build, image, networks, restart, secrets, volumes, APP_VERSION, build (+7 more)
 
 ### Community 186 - "CatalogAreas"
-Cohesion: 0.10
-Nodes (8): CatalogAreas, {closure#1}(), {closure#2}(), {closure#4}(), {closure#5}(), CatalogAreaController, CategoriesSettings, CatalogAreasTest
+Cohesion: 0.09
+Nodes (9): CatalogAreas, {closure#1}(), {closure#2}(), {closure#4}(), {closure#5}(), CatalogAreaController, CategoriesSettings, CatalogAreasTest (+1 more)
 
-### Community 187 - "TestCase"
-Cohesion: 0.03
-Nodes (24): ProjectionSync, {closure#1}(), {closure#2}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), FlowBlueprint (+16 more)
+### Community 187 - "ProcessStageVersion"
+Cohesion: 0.02
+Nodes (33): FlowBlueprint, PublishService, VersionService, FormioBuilder, AuditEvent, BrandingAsset, ProcessCatalog, UserNotification (+25 more)
 
-### Community 188 - "OperationGateway"
-Cohesion: 0.16
-Nodes (5): {closure#8}(), {closure#2}(), {closure#3}(), OperationGateway, IntegrationBinding
+### Community 188 - "KnowledgeCollectionDialog.vue"
+Cohesion: 0.15
+Nodes (18): busy, confirmDelete(), confirmingDelete, editing(), emit, errors, form, general (+10 more)
 
 ### Community 189 - "BPM TMSA"
 Cohesion: 0.10
 Nodes (20): 1. Pré-requisitos, 2. Clonar o projeto, 3. Configurar o ambiente e os segredos locais, 4. Conferir a configuração e implantar, 5. Validar os serviços por HTTP, 6. Validar o ambiente funcionalmente, 7. Configurar o SuperAdmin local (opcional), 8. Atualizar, parar e preservar dados (+12 more)
 
-### Community 190 - "vue"
-Cohesion: 0.06
-Nodes (41): ace-builds@1.45.2, @formio/js@^5.7.0, setSaveBlocked(), CALCULATED_FIELD, formatCalculation(), registerCalculatedField(), CONDITIONS_FIELD, registerConditionsField() (+33 more)
+### Community 190 - "formio.ts"
+Cohesion: 0.05
+Nodes (57): @formio/js@^5.7.0, Meta, setSaveBlocked(), CALCULATED_FIELD, Calculation, formatCalculation(), registerCalculatedField(), CONDITIONS_FIELD (+49 more)
 
 ### Community 191 - "fillMapField.spec.ts"
 Cohesion: 0.20
@@ -1146,20 +1172,16 @@ Cohesion: 0.17
 Nodes (12): RUSTFS_ACCESS_KEY, RUSTFS_ADDRESS, RUSTFS_CONSOLE_ENABLE, RUSTFS_SECRET_KEY, RUSTFS_VOLUMES, storage, deploy, environment (+4 more)
 
 ### Community 194 - "Ambiente de demonstração (visitante)"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (18): 1. Como os visitantes entram, 2. O que fica isolado, 3. Implantar, 4. Ligar a base oficial à demonstração, 5. Verificar o isolamento, 6. Operação, 7. Segurança e limites, 8. Por que a demonstração não fica dentro de `/demo` do mesmo endereço (+10 more)
 
 ### Community 195 - "RuntimeException"
-Cohesion: 0.12
-Nodes (3): AiContextTooLarge, EngineUnavailable, ReportRenderException
+Cohesion: 0.11
+Nodes (5): AiContextTooLarge, {closure#8}(), EngineRejected, EngineUnavailable, ReportRenderException
 
-### Community 196 - "User"
-Cohesion: 0.04
-Nodes (31): {closure#1}(), {closure#2}(), {closure#7}(), {closure#1}(), {closure#2}(), {closure#3}(), TourProgress, User (+23 more)
-
-### Community 197 - "StageNotificationTest"
-Cohesion: 0.09
-Nodes (5): IntegrationLogTest, ReportScheduleTest, StageNotificationTest, TaskPassTest, Logs das integrações (e-mail e Entra ID)
+### Community 196 - "TaskProjection"
+Cohesion: 0.06
+Nodes (17): {closure#1}(), {closure#2}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#2}(), TaskReturnController (+9 more)
 
 ### Community 198 - "scripts"
 Cohesion: 0.18
@@ -1169,21 +1191,17 @@ Nodes (11): scripts, analyse, dev, lint, post-autoload-dump, post-create-project
 Cohesion: 0.16
 Nodes (4): DemoEnvironmentTest, HealthTest, LoginMethodsTest, Tela de login — Entra ID, usuário local, visitante e SuperAdmin (ADR-0015/0022; guia `docs/acesso/README.md`)
 
-### Community 201 - "ConnectionsPanel.vue"
-Cohesion: 0.08
-Nodes (24): allowedHosts, blank(), connectionHosts, creating, editing, emit, errors, form (+16 more)
-
 ### Community 202 - "carbone"
 Cohesion: 0.18
 Nodes (11): deploy, environment, image, networks, profiles, restart, volumes, CARBONE_AUTHENTICATION (+3 more)
 
 ### Community 203 - "DocsKnowledgePage.vue"
-Cohesion: 0.08
-Nodes (29): markdown-it@15.0.3, DocHeading, ImageResolver, LinkResolver, plainText(), RenderedDoc, renderMarkdown(), rewriteImages() (+21 more)
+Cohesion: 0.09
+Nodes (27): DocHeading, ImageResolver, LinkResolver, plainText(), RenderedDoc, renderMarkdown(), rewriteImages(), rewriteLinks() (+19 more)
 
 ### Community 204 - "Mapeamentos e modo simulado (MOCK)"
-Cohesion: 0.18
-Nodes (11): A aba Mapeamentos, Consulta: código do fornecedor → contato, Dados fictícios devolvidos, Exemplos para as operações prontas, Gravação: diário de transferência no AX, Leia também, Ligar uma operação pronta a um serviço real, Mapeamentos e modo simulado (MOCK) (+3 more)
+Cohesion: 0.11
+Nodes (19): A aba Mapeamentos, Consulta: código do fornecedor → contato, Criar um novo mapeamento, Dados fictícios devolvidos, Depois de salvar, Etapa 1 — Identificação, Etapa 2 — Endpoint, Etapa 3 — Entrada (+11 more)
 
 ### Community 205 - "require-dev"
 Cohesion: 0.20
@@ -1194,20 +1212,16 @@ Cohesion: 0.21
 Nodes (11): LaneGroup, choose(), chooseFirst(), emit, input, items, normalize(), outside() (+3 more)
 
 ### Community 207 - "SubmissionProcessor"
-Cohesion: 0.04
-Nodes (16): AutoFieldResolver, FieldCatalog, ProcessedSubmission, SubmissionContext, {closure#1}(), SubmissionProcessor, {closure#1}(), EmployeeDirectory (+8 more)
-
-### Community 208 - "api.ts"
-Cohesion: 0.08
-Nodes (31): add(), busy, emit, general, loading, newRow(), options, props (+23 more)
+Cohesion: 0.05
+Nodes (14): AutoFieldResolver, FieldCatalog, ProcessedSubmission, SubmissionContext, {closure#1}(), SubmissionProcessor, {closure#1}(), EmployeeDirectory (+6 more)
 
 ### Community 209 - "IconPicker.vue"
-Cohesion: 0.07
-Nodes (42): component, props, byId, DEFAULT_FLOW_ICON, FLOW_ICON_GROUPS, FLOW_ICONS, FlowIconEntry, FlowIconGroup (+34 more)
+Cohesion: 0.06
+Nodes (47): component, props, byId, DEFAULT_FLOW_ICON, FLOW_ICON_GROUPS, FLOW_ICONS, FlowIconEntry, FlowIconGroup (+39 more)
 
 ### Community 210 - "GroupUsage"
-Cohesion: 0.09
-Nodes (5): {closure#1}(), GroupGuard, GroupUsage, AdminController, {closure#8}()
+Cohesion: 0.12
+Nodes (3): {closure#1}(), GroupGuard, GroupUsage
 
 ### Community 211 - "mailpit"
 Cohesion: 0.20
@@ -1216,6 +1230,10 @@ Nodes (10): MP_MAX_MESSAGES, MP_SMTP_RELAY_HOST, deploy, environment, image, net
 ### Community 212 - "dr-restore.sh"
 Cohesion: 0.36
 Nodes (8): abspath(), auth_header(), az_get(), check_sha(), compose(), fetch(), list_blobs(), dr-restore.sh script
+
+### Community 213 - "catalogTabs.ts"
+Cohesion: 0.19
+Nodes (15): buildingText(), countByTab(), instancesText(), inTab(), isBuilding(), isPublished(), parseTab(), never (+7 more)
 
 ### Community 214 - "Próximos passos das integrações nos formulários"
 Cohesion: 0.20
@@ -1226,32 +1244,36 @@ Cohesion: 0.20
 Nodes (10): Como funciona para quem preenche, Exemplo: processo de item reprovado no recebimento, Informações de cada consulta pronta, Limitações atuais, Mostrar o resultado nas próximas etapas, O que acontece ao enviar o formulário, Passo 1 — Prepare os campos que serão preenchidos, Passo 2 — Adicione o componente Consulta AX (+2 more)
 
 ### Community 216 - "CatalogView.vue"
-Cohesion: 0.02
-Nodes (110): CatalogItem, canDelete, canEdit, emit, f, origin, props, session (+102 more)
+Cohesion: 0.04
+Nodes (40): archivedRows, areaAdmin, canEdit, canImport, catalog, category, colCount, confirm (+32 more)
 
 ### Community 217 - "AiProposalValidator.php"
 Cohesion: 0.05
-Nodes (4): {closure#13}(), {closure#32}(), {closure#6}(), {closure#9}()
+Nodes (5): {closure#13}(), {closure#24}(), {closure#32}(), {closure#6}(), {closure#9}()
 
 ### Community 218 - "Seleção por escopo"
 Cohesion: 0.22
 Nodes (8): API Laravel, Critério de conclusão, Docker e infraestrutura, Documentação e contratos, Escalada de risco, Frontend Vue, Seleção por escopo, Validação de release do BPM
 
+### Community 219 - "Agente BPM TMSA"
+Cohesion: 0.12
+Nodes (16): Agente BPM TMSA, Antes de alterar qualquer coisa, Arquitetura em uma tela, Comandos após alterações, Códigos de erro recorrentes, Git, Integrações reais: nunca sem autorização, Limites e pendências conhecidas (+8 more)
+
 ### Community 220 - "RoutingEditor.vue"
 Cohesion: 0.10
 Nodes (19): Condition, ConditionRule, allFields, conditionFields, decisionKeys, dirty, emit, field() (+11 more)
 
-### Community 221 - "AgentProposal.vue"
-Cohesion: 0.06
-Nodes (31): all, allSelected, bulkBox, bulkItems, count, countsLine, done, emit (+23 more)
+### Community 221 - "useEditLock"
+Cohesion: 0.32
+Nodes (17): setEditSession(), useEditLock(), acquire(), adopt(), attach(), handleError(), keepEditing(), markLost() (+9 more)
 
 ### Community 222 - "composer.json"
 Cohesion: 0.22
 Nodes (8): description, keywords, license, minimum-stability, name, prefer-stable, $schema, type
 
-### Community 224 - "AttachmentStorageSettings"
-Cohesion: 0.14
-Nodes (4): AttachmentStorageSettings, {closure#2}(), {closure#22}(), {closure#1}()
+### Community 224 - "ExecutionsPanel.vue"
+Cohesion: 0.07
+Nodes (30): attemptText(), details, filters, items, load(), loading, next, notify (+22 more)
 
 ### Community 225 - "Seleção por escopo"
 Cohesion: 0.22
@@ -1261,97 +1283,89 @@ Nodes (8): API Laravel, Critério de conclusão, Docker e infraestrutura, Docume
 Cohesion: 0.53
 Nodes (10): healthcheck, healthcheck, healthcheck, interval, retries, start_period, test, timeout (+2 more)
 
-### Community 228 - "Criar uma integração"
-Cohesion: 0.22
-Nodes (9): Antes de começar, Criar uma integração, Escolha a forma de entrar no sistema, Ligar a conexão e liberar gravações, Passo 1 — Cadastrar a conexão, Passo 2 — Importar os serviços do Swagger, Passo 4 — Ligar e usar, Preencha os campos (+1 more)
+### Community 227 - "TargetPolicy"
+Cohesion: 0.08
+Nodes (10): HostResolver, TargetPolicy, HostPolicy, WebhookSender, WebhookTarget, FakeDns, Decisão, 11.1 Controles (+2 more)
 
-### Community 229 - "UserPhotoService"
-Cohesion: 0.18
-Nodes (4): UserPhotoService, {closure#1}(), UserPhoto, {closure#9}()
+### Community 228 - "Criar uma integração"
+Cohesion: 0.13
+Nodes (15): Antes de começar, Criar uma integração, Escolha a forma de entrar no sistema, Etapa 1 — Dados do serviço, Etapa 2 — Parâmetros de entrada, Etapa 3 — Parâmetros de saída, Etapa 4 — Segurança e uso, Etapa 5 — Resumo (+7 more)
 
 ### Community 231 - "DocsKnowledgeHome.vue"
-Cohesion: 0.09
-Nodes (25): createPage(), getHome(), failed, home, loadHome(), loadTree(), refreshHome(), resetKnowledgeNav() (+17 more)
+Cohesion: 0.06
+Nodes (35): activePage, collapsed, collectionSlug, { isAdmin }, missing, query, route, router (+27 more)
 
 ### Community 232 - "AiFieldsTest"
-Cohesion: 0.13
+Cohesion: 0.10
 Nodes (4): AiFieldsTest, {closure#3}(), {closure#5}(), {closure#7}()
 
-### Community 233 - "MigrationView.vue"
-Cohesion: 0.08
-Nodes (31): Migration, MigrationItemStatus, MigrationStatus, ACTIVE_STATUSES, ITEM_STATE, migrationState(), requesterName(), error (+23 more)
+### Community 233 - "sync-docs.mjs"
+Cohesion: 0.14
+Nodes (10): apiRoot, files, folders, manifest, repoDocs, target, files(), sources (+2 more)
 
-### Community 234 - "LocalUserAuth"
-Cohesion: 0.08
-Nodes (5): LocalUserAuth, {closure#14}(), UserManagementController, AuthController, ManagedUserDetails
+### Community 234 - "UserManagementController.php"
+Cohesion: 0.05
+Nodes (6): LocalUserAuth, {closure#16}(), {closure#2}(), UserManagementController, AuthController, ManagedUserDetails
 
 ### Community 235 - "useAgentChat"
-Cohesion: 0.08
-Nodes (35): api, av(), conv(), items, mounted, render(), withProposal(), POLL_MS (+27 more)
+Cohesion: 0.15
+Nodes (24): byTurn(), threadOf(), useAgentChat(), accept(), apply(), ask(), cancel(), confirmPersonalData() (+16 more)
 
 ### Community 236 - "orgs.sh"
 Cohesion: 0.57
 Nodes (7): backup(), compose(), each(), env_file(), orgs(), reset_demo(), orgs.sh script
 
-### Community 237 - "sync-docs.mjs"
-Cohesion: 0.14
-Nodes (11): apiRoot, files, folders, manifest, repoDocs, target, vite-plugin-vue-devtools@9.0.0-rc.3, @vitejs/plugin-vue@^6.0.8 (+3 more)
-
 ### Community 238 - "Etapa do tipo Integração"
 Cohesion: 0.25
 Nodes (8): Como a etapa é executada, Etapa do tipo Integração, Mostrar o resultado na etapa seguinte, Onde acompanhar, Passo 1 — Adicionar a etapa, Passo 2 — Configurar, Quando algo dá errado, Quando o BPM não sabe se gravou
-
-### Community 239 - "Criar um novo mapeamento"
-Cohesion: 0.25
-Nodes (8): Criar um novo mapeamento, Depois de salvar, Etapa 1 — Identificação, Etapa 2 — Endpoint, Etapa 3 — Entrada, Etapa 4 — Saída, Etapa 5 — Resumo e ativação, Onde o novo mapeamento aparece
 
 ### Community 240 - "Backup e recuperação do BPM"
 Cohesion: 0.29
 Nodes (6): Antes de agir, Backup e recuperação do BPM, Barreiras de segurança, Referências obrigatórias, Resultado, Testes por mudança
 
-### Community 241 - ".delete"
-Cohesion: 0.31
-Nodes (4): {closure#11}(), {closure#3}(), {closure#3}(), {closure#13}()
-
-### Community 243 - "dr-linux-test.mjs"
+### Community 241 - "AiAgentSettings"
 Cohesion: 0.21
-Nodes (19): agentOnline(), api(), cleanup(), deploy, docker(), inside(), keep, main() (+11 more)
+Nodes (3): {closure#1}(), {closure#2}(), AiAgentSettings
+
+### Community 242 - "FormPackages"
+Cohesion: 0.11
+Nodes (3): FormPackages, FormPackagesSettings, FormPackagesTest
+
+### Community 245 - "AiAgentTest"
+Cohesion: 0.08
+Nodes (5): AiThreadHistory, ProcessAiConversation, AiAgentTest, {closure#6}(), Fio de conversa, foco e modo explicar (B12, 2026-12-10)
 
 ### Community 246 - "config"
 Cohesion: 0.29
 Nodes (7): pestphp/pest-plugin, php-http/discovery, config, allow-plugins, optimize-autoloader, preferred-install, sort-packages
-
-### Community 247 - "fail"
-Cohesion: 0.09
-Nodes (35): addStage(), afterDelete(), agent, applyHistoryResult(), applyVersion(), autosave(), confirmPublish(), copyFrom() (+27 more)
 
 ### Community 248 - ".oxlintrc.json"
 Cohesion: 0.25
 Nodes (7): categories, correctness, env, builtin, plugins, rules, $schema
 
 ### Community 250 - ".collect"
-Cohesion: 0.08
-Nodes (9): {closure#1}(), {closure#2}(), GroupRefs, {closure#1}(), {closure#4}(), {closure#1}(), TaskReturnTest, {closure#1}() (+1 more)
+Cohesion: 0.10
+Nodes (7): GroupRefs, {closure#1}(), {closure#4}(), {closure#1}(), {closure#1}(), VersionDiffTest, DraftTestEndToEndTest
 
-### Community 251 - "StageList.vue"
-Cohesion: 0.12
-Nodes (14): StageAddType, STAGE_ADD, ACTIONS_KEY, dragKey, emit, { flows: publishedFlows, load: loadFlows }, ICONS, numbers (+6 more)
+### Community 251 - "Telas e processos que usam o agente"
+Cohesion: 0.13
+Nodes (14): Mapa das telas, O que muda na demonstração, Processo 10: aplicação automática de baixo risco (opcional), Processo 11: administrar, limitar e medir, Processo 1: primeiro uso (ciência), Processo 2: pedido, proposta, revisão, aplicação e Desfazer, Processo 3: explicar um problema de validação, Processo 4: montar um fluxo novo (+6 more)
 
 ### Community 252 - "Backup e recuperação do BPM"
 Cohesion: 0.29
 Nodes (6): Antes de agir, Backup e recuperação do BPM, Barreiras de segurança, Referências obrigatórias, Resultado, Testes por mudança
 
-### Community 254 - "Acompanhar e resolver problemas"
-Cohesion: 0.29
-Nodes (7): Acompanhar e resolver problemas, Auditoria, Execuções: o histórico de cada chamada, Pontos de atenção, Problemas comuns e o que fazer, Reconciliar uma gravação com resultado incerto, Visão geral: está tudo funcionando?
+### Community 253 - "docs/integracoes/README.md"
+Cohesion: 0.11
+Nodes (17): API pública e webhooks, Assinar e receber webhooks, Campos expostos, Manutenção do contrato, Testar no Swagger UI, Acompanhar e resolver problemas, Auditoria, Execuções: o histórico de cada chamada (+9 more)
 
 ### Community 255 - "conditionalField.spec.ts"
 Cohesion: 0.24
 Nodes (7): flush(), FormioModule, forms, formSchema, hosts, openEditForm(), pick()
 
-### Community 256 - "calculateDiagramLayout"
-Cohesion: 0.18
-Nodes (18): calculateDiagramLayout(), addBucket(), astar(), blocked(), boxScore(), doRoute(), firstBeyond(), hitsShape() (+10 more)
+### Community 256 - ".isVisible"
+Cohesion: 0.22
+Nodes (6): ConditionalEvaluator, ADR-0029 — Visibilidade da etapa, Consequências, Contexto, Decisão, Validação de publicação
 
 ### Community 257 - "AiUsageMetrics"
 Cohesion: 0.13
@@ -1365,49 +1379,69 @@ Nodes (7): @azure/msal-browser@^5.25.0, loadMsal(), buildConfig(), initMsal(), s
 Cohesion: 0.29
 Nodes (7): require, firebase/php-jwt, laravel/framework, laravel/reverb, laravel/tinker, league/flysystem-aws-s3-v3, php
 
-### Community 261 - "EndpointsPanel.vue"
-Cohesion: 0.13
-Nodes (19): confirm, current, emit, filters, load(), loading, notify, page (+11 more)
+### Community 260 - "PackageImportDialog.vue"
+Cohesion: 0.11
+Nodes (20): PackageApplyResult, PackagePreview, apply(), applying, canApply, close(), emit, file (+12 more)
 
-### Community 262 - "Illuminate\Database\Migrations\Migration"
-Cohesion: 0.06
-Nodes (10): {closure#1}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#2}() (+2 more)
+### Community 261 - "DocsKnowledgeSearch.vue"
+Cohesion: 0.14
+Nodes (14): search(), collection, error, highlight(), { home, loadHome }, loading, Part, plain() (+6 more)
 
-### Community 265 - "Passo 3 — Completar cada endpoint"
-Cohesion: 0.33
-Nodes (6): Etapa 1 — Dados do serviço, Etapa 2 — Parâmetros de entrada, Etapa 3 — Parâmetros de saída, Etapa 4 — Segurança e uso, Etapa 5 — Resumo, Passo 3 — Completar cada endpoint
+### Community 262 - "Illuminate\Support\Facades\Schema"
+Cohesion: 0.05
+Nodes (12): {closure#1}(), {closure#1}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}(), {closure#1}(), {closure#2}() (+4 more)
+
+### Community 263 - "ADR-0030 — Agente de BPMN com IA"
+Cohesion: 0.12
+Nodes (14): ADR-0030 — Agente de BPMN com IA, Consequências, Contexto, Contexto compacto, cache de prompt e custo (2026-12-10), Fluxo novo a partir de uma descrição (2026-12-10), Grupos arquivados fora das propostas novas (08, 2026-12-11), Implementação (F1 e F2, 2026-11-19), Integração, espera, descrição e prazo (2026-12-10) (+6 more)
+
+### Community 265 - "dr-linux-test.mjs"
+Cohesion: 0.21
+Nodes (19): agentOnline(), api(), cleanup(), deploy, docker(), inside(), keep, main() (+11 more)
+
+### Community 266 - "Roteiro por recurso"
+Cohesion: 0.14
+Nodes (13): A. Ciclo básico da proposta, B. Explicar e se corrigir, Boas práticas, C. Formulários, D. Etapas e comportamento, E. Quem executa, regras e visibilidade, Explorar todos os recursos do agente, F. Remoção com impacto (+5 more)
 
 ### Community 267 - "psr-4"
 Cohesion: 0.40
 Nodes (5): autoload, psr-4, App\\, Database\\Factories\\, Database\\Seeders\\
 
 ### Community 270 - "BPM TMSA — contexto de QA e qualidade de software"
-Cohesion: 0.13
-Nodes (14): 10. Defeitos, riscos e histórico, 12. Recomendações priorizadas (propostas, não decisões), 13. Fontes consultadas, 14. Perguntas abertas e confiança, 15. Histórico deste documento, 1. Metadados e escopo, 2. Produto sob a ótica de qualidade, 3. Arquitetura e componentes testáveis (+6 more)
+Cohesion: 0.08
+Nodes (16): AuthorizationAndAuditTest, 10. Defeitos, riscos e histórico, 11. Acessibilidade, segurança, desempenho e confiabilidade, 12. Recomendações priorizadas (propostas, não decisões), 13. Fontes consultadas, 14. Perguntas abertas e confiança, 15. Histórico deste documento, 1. Metadados e escopo (+8 more)
 
-### Community 272 - "DecisionCellTest"
-Cohesion: 0.13
+### Community 272 - "DecisionCell"
+Cohesion: 0.15
 Nodes (3): DecisionCell, DecisionEvaluator, DecisionCellTest
+
+### Community 274 - "IntegrationRetryTest.php"
+Cohesion: 0.14
+Nodes (3): {closure#12}(), {closure#4}(), {closure#5}()
 
 ### Community 275 - "decisionField.ts"
 Cohesion: 0.22
 Nodes (11): VirtualField, decision, mine, props, APPROVE, Comp, decisionFieldOf(), norm() (+3 more)
 
-### Community 276 - "ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger"
-Cohesion: 0.17
-Nodes (10): ADR-0006 — Integração com Dynamics AX 2012 R3, Atualização (catálogo de integrações REST — ADR-0016), Decisão, Operações catalogadas, Próximos passos, ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger, Alternativas consideradas para usar o Swagger, Atualização (host declarado pela conexão) (+2 more)
+### Community 276 - "EndpointsPanel.vue"
+Cohesion: 0.13
+Nodes (19): confirm, current, emit, filters, load(), loading, notify, page (+11 more)
 
 ### Community 277 - "CalculatedPanel.vue"
-Cohesion: 0.07
-Nodes (36): Calculation, addField(), addFunction(), addNumber(), addOperator(), ArithmeticOp, astFromTokens(), clear() (+28 more)
+Cohesion: 0.08
+Nodes (35): addField(), addFunction(), addNumber(), addOperator(), ArithmeticOp, astFromTokens(), clear(), columnOptions (+27 more)
 
 ### Community 278 - "2026_11_13_000900_create_draft_test_scenarios.php"
 Cohesion: 0.29
 Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
 ### Community 279 - "AiAssigneeTest"
-Cohesion: 0.18
-Nodes (3): AiAssigneeTest, {closure#2}(), {closure#7}()
+Cohesion: 0.13
+Nodes (5): AiAssigneeTest, {closure#2}(), {closure#3}(), {closure#5}(), {closure#7}()
+
+### Community 280 - "CallFlows.php"
+Cohesion: 0.27
+Nodes (4): CallFlows, {closure#1}(), {closure#2}(), InstanceLink
 
 ### Community 281 - "docker-gate-test.sh"
 Cohesion: 0.60
@@ -1417,17 +1451,17 @@ Nodes (4): check(), cleanup(), MSYS_NO_PATHCONV, docker-gate-test.sh script
 Cohesion: 0.18
 Nodes (11): A aba Mapeamentos, Consulta: código do fornecedor → contato, Dados fictícios devolvidos, Exemplos para as operações prontas, Gravação: diário de transferência no AX, Leia também, Ligar uma operação pronta a um serviço real, Mapeamentos e modo simulado (MOCK) (+3 more)
 
-### Community 286 - "Integrações — visão geral"
-Cohesion: 0.40
-Nodes (5): Cuidados que o BPM já toma por você, Integrações — visão geral, Palavras que aparecem nas telas, Por onde começar, Resumo do caminho
+### Community 286 - "RetryPolicyFields.vue"
+Cohesion: 0.17
+Nodes (14): load(), DEFAULT_RETRY_CODES, defaultRetryPolicy(), RETRY_CODES, RETRY_WAITS, RetryPolicy, retrySummary(), emit (+6 more)
 
 ### Community 287 - "gridTemplates.ts"
 Cohesion: 0.38
 Nodes (11): addLabel(), cardLabel(), datagridForm(), datagridHtml(), esc(), header(), minRows(), removeDisabled() (+3 more)
 
-### Community 288 - "KnowledgeCollectionDialog.vue"
-Cohesion: 0.15
-Nodes (18): busy, confirmDelete(), confirmingDelete, editing(), emit, errors, form, general (+10 more)
+### Community 288 - "api.ts"
+Cohesion: 0.06
+Nodes (46): current, currentText, emit, error, load(), loading, props, restore() (+38 more)
 
 ### Community 290 - "autoload-dev"
 Cohesion: 0.67
@@ -1437,41 +1471,41 @@ Nodes (3): autoload-dev, psr-4, Tests\\
 Cohesion: 0.67
 Nodes (3): extra, laravel, dont-discover
 
-### Community 294 - "ProposalDiagram.vue"
-Cohesion: 0.08
-Nodes (16): badgeAt(), badgeW(), Box, callText(), COLORS, emit, focusCondition, focusItem (+8 more)
+### Community 294 - "LocalIdentityTest"
+Cohesion: 0.13
+Nodes (3): DevUserSeeder, LocalIdentityTest, Contas locais e gestão de usuários (ADR-0017)
 
-### Community 300 - "RetryPolicyFields.vue"
-Cohesion: 0.17
-Nodes (14): load(), DEFAULT_RETRY_CODES, defaultRetryPolicy(), RETRY_CODES, RETRY_WAITS, RetryPolicy, retrySummary(), emit (+6 more)
+### Community 299 - "HttpGraphClient"
+Cohesion: 0.25
+Nodes (5): HttpGraphClient, 1. Login OIDC (SPA + resource server), 2. Importação/sincronização (backend, app-only, somente leitura), ADR-0013 — Entra ID: login da aplicação × sincronização do diretório (Graph), Consequências
+
+### Community 300 - "DecisionTableVersion"
+Cohesion: 0.23
+Nodes (3): DecisionDefinition, {closure#1}(), DecisionTableVersion
 
 ### Community 304 - "Usar consultas nos formulários"
 Cohesion: 0.20
 Nodes (10): Como funciona para quem preenche, Exemplo: processo de item reprovado no recebimento, Informações de cada consulta pronta, Limitações atuais, Mostrar o resultado nas próximas etapas, O que acontece ao enviar o formulário, Passo 1 — Prepare os campos que serão preenchidos, Passo 2 — Adicione o componente Consulta AX (+2 more)
 
-### Community 310 - "AiAgentSettings"
-Cohesion: 0.13
-Nodes (4): {closure#1}(), {closure#2}(), AiAgentSettings, ReportSettings
+### Community 310 - "FormulaCompiler"
+Cohesion: 0.29
+Nodes (3): FormulaCompiler, FormulaCompilerTest, Campos com a paleta completa (2026-12-10)
 
 ### Community 313 - "StageConfigPreview.vue"
 Cohesion: 0.10
 Nodes (24): AiMultiApprovalPreview, AiPropValues, allowReturn, approval, approvalChange, approvalRows(), approversText(), call (+16 more)
 
-### Community 314 - "RuntimeState"
-Cohesion: 0.14
-Nodes (4): {closure#1}(), RuntimeState, HoldDuringRestore, SafeModeGate
-
 ### Community 315 - "Backup e recuperação"
 Cohesion: 0.22
 Nodes (8): Antes de começar, Backup e recuperação, O que cada nível copia, Quando algo dá errado, Restaurar um backup, Revisar e liberar, Se o servidor for perdido, Testar um backup
 
-### Community 316 - "GroupMembershipController.php"
-Cohesion: 0.12
-Nodes (14): {closure#1}(), {closure#10}(), {closure#11}(), {closure#12}(), {closure#3}(), {closure#5}(), {closure#6}(), {closure#7}() (+6 more)
-
-### Community 317 - "Illuminate\Support\Facades\Schema"
+### Community 317 - "Illuminate\Database\Migrations\Migration"
 Cohesion: 0.05
-Nodes (11): {closure#1}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}(), {closure#1}(), {closure#1}(), {closure#1}() (+3 more)
+Nodes (11): {closure#1}(), {closure#2}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}(), {closure#1}(), {closure#1}() (+3 more)
+
+### Community 319 - "GroupUsage.php"
+Cohesion: 0.17
+Nodes (3): {closure#3}(), {closure#4}(), {closure#5}()
 
 ### Community 321 - "Instruções para agentes — BPM TMSA"
 Cohesion: 0.40
@@ -1485,21 +1519,25 @@ Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 Cohesion: 0.22
 Nodes (9): Antes de começar, Criar uma integração, Escolha a forma de entrar no sistema, Ligar a conexão e liberar gravações, Passo 1 — Cadastrar a conexão, Passo 2 — Importar os serviços do Swagger, Passo 4 — Ligar e usar, Preencha os campos (+1 more)
 
-### Community 328 - "processo-de-implementacao.md"
-Cohesion: 0.09
-Nodes (18): Depois de recuperar, O que o roteiro faz, O que você precisa, Passo a passo, Recuperação do BPM em um servidor novo, ADR-0021 — Backup e recuperação, Consequências, Contexto (+10 more)
-
-### Community 329 - "DirectoryController.php"
+### Community 327 - "EmailLayoutRenderer"
 Cohesion: 0.10
-Nodes (8): {closure#1}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), DirectoryGroup, DirectorySyncCursor
+Nodes (3): EmailLayout, EmailLayoutRenderer, EmailSettingsTest
 
-### Community 331 - ".apply"
-Cohesion: 0.19
-Nodes (4): PackageController, PackageFormat, {closure#1}(), PackageReader
+### Community 328 - "processo-de-implementacao.md"
+Cohesion: 0.07
+Nodes (23): Depois de recuperar, O que o roteiro faz, O que você precisa, Passo a passo, Recuperação do BPM em um servidor novo, ADR-0021 — Backup e recuperação, Consequências, Contexto (+15 more)
 
-### Community 332 - "EntraGraphDirectorySync"
-Cohesion: 0.15
-Nodes (7): {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), EntraGraphDirectorySync, GraphClient
+### Community 331 - "Illuminate\Http\Request"
+Cohesion: 0.07
+Nodes (21): DocAssetService, DocsAdminController, Controller, DocAsset, DocCollection, {closure#1}(), {closure#3}(), {closure#1}() (+13 more)
+
+### Community 333 - "AgentFallbackPanel.spec.ts"
+Cohesion: 0.18
+Nodes (8): AiAgentFallback, api, cfg(), Dialog, mountPanel(), okTest, reload, save
+
+### Community 334 - "AiEvalTest"
+Cohesion: 0.20
+Nodes (3): AiEvalTest, Avaliação (`bpm:ai-eval`), Como acrescentar um caso
 
 ### Community 336 - "Etapa do tipo Integração"
 Cohesion: 0.25
@@ -1513,9 +1551,9 @@ Nodes (8): Criar um novo mapeamento, Depois de salvar, Etapa 1 — Identificaç�
 Cohesion: 0.29
 Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
-### Community 344 - "PackageImportDialog.vue"
-Cohesion: 0.11
-Nodes (20): PackageApplyResult, PackagePreview, apply(), applying, canApply, close(), emit, file (+12 more)
+### Community 344 - "catalogView.ts"
+Cohesion: 0.25
+Nodes (7): emit, OPTIONS, CATALOG_VIEW_COOKIE, CatalogViewMode, readCatalogView(), writeCatalogView(), setView()
 
 ### Community 345 - "2026_10_14_000200_extend_audit_event.php"
 Cohesion: 0.33
@@ -1525,9 +1563,9 @@ Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 Cohesion: 0.29
 Nodes (7): Acompanhar e resolver problemas, Auditoria, Execuções: o histórico de cada chamada, Pontos de atenção, Problemas comuns e o que fazer, Reconciliar uma gravação com resultado incerto, Visão geral: está tudo funcionando?
 
-### Community 348 - "MappingWizard.spec.ts"
-Cohesion: 0.16
-Nodes (12): compact(), endpointHaystack(), endpointMatches(), plain(), connection, filterNote, matching, connection (+4 more)
+### Community 348 - "DecisionTableService.php"
+Cohesion: 0.24
+Nodes (3): {closure#2}(), {closure#3}(), {closure#5}()
 
 ### Community 349 - "For784EndToEndTest"
 Cohesion: 0.15
@@ -1535,27 +1573,27 @@ Nodes (4): up(), up(), up(), For784EndToEndTest
 
 ### Community 350 - "Agente de BPMN (IA): guia do administrador"
 Cohesion: 0.08
-Nodes (25): Agente de BPMN (IA): guia do administrador, Aplicação automática de mudanças de texto, Campos do formulário, Como configurar (Configurações → Agente de BPMN (IA)), Contexto compacto, cache e custo, Conversa com memória, foco e modo explicar, Criar fluxo novo, Dados pessoais no pedido (+17 more)
+Nodes (26): Agente de BPMN (IA): guia do administrador, Aplicação automática de mudanças de texto, Campos do formulário, Como configurar (Configurações → Agente de BPMN (IA)), Contexto compacto, cache e custo, Conversa com memória, foco e modo explicar, Criar fluxo novo, Dados pessoais no pedido (+18 more)
 
-### Community 351 - "Mapa do código"
-Cohesion: 0.03
-Nodes (30): AuditCatalog, AuditContext, AuditDiff, AuditService, EntraAuthConfig, EntraTokenValidator, ConditionCompiler, {closure#1}() (+22 more)
+### Community 351 - "ReportRenderer"
+Cohesion: 0.09
+Nodes (10): CarboneReportRenderer, NativeReportRenderer, RenderedArtifact, ReportRenderer, ADR-0011 — Relatórios: `ReportRenderer`, renderer nativo e avaliação do Carbone, Alternativas avaliadas, Avaliação (registro), Carbone — licença (+2 more)
 
-### Community 352 - "AiThreadHistory"
-Cohesion: 0.12
-Nodes (3): AiThreadHistory, PersonalDataDetector, Fio de conversa, foco e modo explicar (B12, 2026-12-10)
+### Community 352 - "Marcadores de teste do provedor mock"
+Cohesion: 0.18
+Nodes (10): Edição e conversa, Estados do pedido, Etapas e comportamento, Fluxo novo, reserva e aplicação automática, Formulários, Limites que valem também para o mock, Marcadores de teste do provedor mock, Quem executa, regras e visibilidade (+2 more)
 
 ### Community 355 - "Passo 3 — Completar cada endpoint"
 Cohesion: 0.33
 Nodes (6): Etapa 1 — Dados do serviço, Etapa 2 — Parâmetros de entrada, Etapa 3 — Parâmetros de saída, Etapa 4 — Segurança e uso, Etapa 5 — Resumo, Passo 3 — Completar cada endpoint
 
-### Community 356 - "UndoRedoBar.vue"
-Cohesion: 0.40
-Nodes (4): emit, props, redoTip, undoTip
-
-### Community 357 - "AppServiceProvider.php"
+### Community 356 - "FlowCard.vue"
 Cohesion: 0.20
-Nodes (4): AppServiceProvider, {closure#1}(), {closure#2}(), {closure#3}()
+Nodes (7): canEdit, deployed, emit, f, props, session, version
+
+### Community 357 - "RuntimeState"
+Cohesion: 0.08
+Nodes (10): {closure#1}(), BackupScheduler, RuntimeState, AssignCorrelationId, HoldDuringRestore, SafeModeGate, SecurityHeaders, ServiceAccountAuth (+2 more)
 
 ### Community 358 - "2026_10_17_000100_create_integration_catalog.php"
 Cohesion: 0.25
@@ -1565,187 +1603,235 @@ Nodes (5): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#
 Cohesion: 0.06
 Nodes (35): GLYPHS, creates, Entry, props, tools, props, complete(), emit (+27 more)
 
-### Community 363 - "EmailSettings"
-Cohesion: 0.17
-Nodes (7): EmailSettings, ADR-0012 — Provedor de e-mail, outbox de notificações e notificação por etapa, Consequências, Notificação por etapa, Outbox de notificações, Provedores, Segurança
+### Community 363 - "EntraAuthSettings"
+Cohesion: 0.09
+Nodes (4): PublicController, SessionController, {closure#1}(), EntraAuthSettings
+
+### Community 364 - "2026_10_13_000300_create_infrastructure_tables.php"
+Cohesion: 0.22
+Nodes (6): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}()
+
+### Community 365 - "InstanceReportBuilder.php"
+Cohesion: 0.21
+Nodes (5): {closure#10}(), {closure#13}(), {closure#2}(), {closure#5}(), InstanceReportBuilder
 
 ### Community 366 - "2026_10_14_000100_create_settings_tables.php"
 Cohesion: 0.29
 Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
-### Community 369 - "scripts"
-Cohesion: 0.29
-Nodes (7): scripts, build, build:docker, dev, preview, test, typecheck
-
-### Community 370 - "ADR-0022 — Ambiente de demonstração isolado e endereços próprios de acesso"
-Cohesion: 0.40
-Nodes (4): ADR-0022 — Ambiente de demonstração isolado e endereços próprios de acesso, Consequências, Contexto, Decisão
-
-### Community 371 - "TestCase"
-Cohesion: 0.02
-Nodes (19): AiPrompt, DraftSnapshot, {closure#6}(), {closure#3}(), BpmGroup, {closure#10}(), {closure#4}(), {closure#6}() (+11 more)
+### Community 371 - "CatalogTabs.vue"
+Cohesion: 0.31
+Nodes (8): buttons, CatalogTab, emit, onKey(), props, select(), tabForKey(), TABS
 
 ### Community 372 - "Integrações — visão geral"
 Cohesion: 0.40
 Nodes (5): Cuidados que o BPM já toma por você, Integrações — visão geral, Palavras que aparecem nas telas, Por onde começar, Resumo do caminho
 
-### Community 373 - "AuditView.vue"
-Cohesion: 0.11
-Nodes (16): AuditEventRow, catalog, clear(), detail, events, exporting, filterBy(), filters (+8 more)
+### Community 373 - "FormioSchema"
+Cohesion: 0.05
+Nodes (10): {closure#3}(), FormioSchema, {closure#6}(), ResultsController, FormSubmission, {closure#4}(), {closure#4}(), {closure#11}() (+2 more)
 
-### Community 374 - "ADR-0026 — Onda 3: pacotes de formulário, AX opcional, comparar versões, pacote de processo e cenários de teste"
-Cohesion: 0.40
-Nodes (4): ADR-0026 — Onda 3: pacotes de formulário, AX opcional, comparar versões, pacote de processo e cenários de teste, M03 — comparar versões, M05 — pacotes de formulário ativáveis, N06 — pacote de processo (.bpmpkg)
+### Community 374 - "TestScenarios.php"
+Cohesion: 0.08
+Nodes (9): {closure#1}(), {closure#2}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#8}(), {closure#9}(), {closure#11}() (+1 more)
 
-### Community 375 - "DraftEditLocks"
-Cohesion: 0.14
-Nodes (4): {closure#1}(), DraftEditLocks, DraftEditLock, {closure#12}()
+### Community 376 - "2026_10_16_000100_create_integration_logs.php"
+Cohesion: 0.25
+Nodes (5): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}()
 
-### Community 379 - "AuditController.php"
-Cohesion: 0.16
-Nodes (6): AuditController, {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}()
+### Community 378 - "RuntimePresenter.php"
+Cohesion: 0.04
+Nodes (19): AttachmentController, Attachment, {closure#3}(), {closure#7}(), {closure#8}(), AttachmentService, {closure#4}(), {closure#7}() (+11 more)
 
-### Community 380 - "ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC)"
-Cohesion: 0.50
-Nodes (4): ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC), Contexto, Decisão, Pendências
+### Community 380 - "Illuminate\Http\JsonResponse"
+Cohesion: 0.07
+Nodes (9): AiAgentSettingsController, {closure#8}(), {closure#9}(), DefinitionController, DraftEditLockController, FlowController, HealthController, {closure#2}() (+1 more)
 
-### Community 381 - "2026_11_13_000300_create_start_draft_table.php"
-Cohesion: 0.33
-Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
+### Community 381 - "AiEvalCommand.php"
+Cohesion: 0.12
+Nodes (5): DocsImportCommand, {closure#1}(), {closure#4}(), DocsImporter, LeadingHeading
 
-### Community 383 - "LocalIdentityTest"
-Cohesion: 0.15
-Nodes (3): DevUserSeeder, LocalIdentityTest, Contas locais e gestão de usuários (ADR-0017)
+### Community 383 - "EngineCommand"
+Cohesion: 0.08
+Nodes (16): EngineCommandDispatcher, {closure#1}(), {closure#12}(), {closure#13}(), {closure#15}(), EngineCommandProcessor, {closure#1}(), {closure#9}() (+8 more)
 
-### Community 384 - "ADR-0003 — Formulários com Form.io client-side, persistidos pela API TMSA"
+### Community 384 - "Administrar o agente de IA"
+Cohesion: 0.22
+Nodes (8): Administrar o agente de IA, Ambiente com provedor real, Aplicação das propostas, Demonstração: configuração fixa, Medição e avaliação, Operação, Provedor reserva, Se algo não funciona
+
+### Community 386 - "releaseDraftEdit"
+Cohesion: 0.25
+Nodes (8): releaseDraftEdit(), focusPin(), load(), openMore(), releaseEdit(), togglePin(), tourExampleItem(), unarchive()
+
+### Community 388 - "DraftEditLocks"
+Cohesion: 0.10
+Nodes (7): {closure#1}(), DraftEditLocks, {closure#1}(), MigrationCheck, DraftEditLock, ProcessDefinitionVersion, {closure#12}()
+
+### Community 390 - "InstanceMigrationTest"
+Cohesion: 0.23
+Nodes (5): InstanceMigrationTest, ADR-0025 — Testar rascunho: execução real e isolada, Consequências, Contexto, Decisão
+
+### Community 391 - "2026_11_12_000400_create_draft_test_tables.php"
+Cohesion: 0.22
+Nodes (6): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}()
+
+### Community 392 - "ADR-0031 — Tour guiado e exemplo isolado por pessoa"
+Cohesion: 0.29
+Nodes (5): HomologacaoExemplo, ADR-0031 — Tour guiado e exemplo isolado por pessoa, Consequências, Contexto, Decisão
+
+### Community 393 - "ADR-0003 — Formulários com Form.io client-side, persistidos pela API TMSA"
 Cohesion: 0.22
 Nodes (9): ADR-0003 — Formulários com Form.io client-side, persistidos pela API TMSA, Atualização (2026-11-10): condições de exibição, Atualização (2026-11-10): edição de JSON no construtor, Atualização (2026-11-10): janelas do construtor, Campos sensíveis (relatórios), Consequências, CSP e `unsafe-eval`, Decisão (+1 more)
-
-### Community 386 - "2026_11_13_002200_create_approval_round_tables_n11.php"
-Cohesion: 0.29
-Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
-
-### Community 387 - ".time"
-Cohesion: 0.12
-Nodes (6): AuthorizationAndAuditTest, EntraAuthTest, EntraLoginSettingsTest, {closure#3}(), Como trabalhar, 11. Acessibilidade, segurança, desempenho e confiabilidade
-
-### Community 392 - "2026_11_13_000800_create_task_escalation_table.php"
-Cohesion: 0.33
-Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
-
-### Community 393 - "PO 159 — Item Reprovado no Recebimento: modelo de trabalho"
-Cohesion: 0.33
-Nodes (5): Fornecedor como usuário, Mapeamento atividade → etapa, PO 159 — Item Reprovado no Recebimento: modelo de trabalho, Raias (grupos), Resultados de encerramento
 
 ### Community 394 - "2026_11_17_000100_archive_and_pin_flows.php"
 Cohesion: 0.33
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
-### Community 395 - "UserManagementController.php"
-Cohesion: 0.05
-Nodes (9): {closure#16}(), {closure#2}(), {closure#1}(), {closure#3}(), {closure#5}(), AuthSession, DirectoryMembership, LocalCredential (+1 more)
+### Community 395 - "ManagedUserDetails.php"
+Cohesion: 0.10
+Nodes (7): {closure#1}(), {closure#3}(), {closure#5}(), AuthSession, DirectoryMembership, LocalCredential, LocalIdentityToken
 
 ### Community 397 - "ADR-0014 — Configurações, segredos, permissões e identidade visual"
-Cohesion: 0.11
-Nodes (14): ADR-0004 — Identidade: Microsoft Entra ID (MSAL + JWT validado no Laravel), Atualização (customizações fase 2), Pendências, ADR-0014 — Configurações, segredos, permissões e identidade visual, Configurações tipadas e versionadas, Consequências, Identidade visual, Logs das integrações (atualização) (+6 more)
+Cohesion: 0.12
+Nodes (12): ADR-0004 — Identidade: Microsoft Entra ID (MSAL + JWT validado no Laravel), Atualização (customizações fase 2), Pendências, ADR-0014 — Configurações, segredos, permissões e identidade visual, Configurações tipadas e versionadas, Consequências, Identidade visual, Segredos (+4 more)
 
-### Community 399 - "DocsKnowledgeSearch.vue"
-Cohesion: 0.14
-Nodes (14): search(), collection, error, highlight(), { home, loadHome }, loading, Part, plain() (+6 more)
+### Community 398 - "loadGroups"
+Cohesion: 0.23
+Nodes (12): addMembers(), confirmArchive(), confirmDelete(), createGroup(), importEntraMembers(), loadGroups(), openMembers(), problemItems() (+4 more)
+
+### Community 399 - "2026_12_10_000300_add_ai_cache_and_context_metrics.php"
+Cohesion: 0.29
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
 ### Community 400 - "ADR-0023 — Versionamento semântico das releases"
 Cohesion: 0.33
 Nodes (5): ADR-0023 — Versionamento semântico das releases, Consequências, Contexto, Decisão, Validação (2026-11-09)
 
-### Community 403 - "2026_10_18_000100_extend_local_identity_and_group_membership.php"
+### Community 401 - "OperationGateway"
+Cohesion: 0.32
+Nodes (3): {closure#6}(), {closure#2}(), OperationGateway
+
+### Community 402 - "2026_10_18_000100_extend_local_identity_and_group_membership.php"
 Cohesion: 0.29
 Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
-### Community 405 - "2026_11_13_000700_create_business_calendar_tables.php"
-Cohesion: 0.29
-Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+### Community 403 - "InstanceSearch"
+Cohesion: 0.19
+Nodes (3): InstanceSearch, {closure#3}(), InstanceSearchTest
 
-### Community 411 - "AiProvider"
-Cohesion: 0.15
-Nodes (3): {closure#1}(), AiEvalScriptedProvider, AiProvider
+### Community 404 - "endpointSearch.ts"
+Cohesion: 0.23
+Nodes (10): compact(), endpointHaystack(), endpointMatches(), plain(), connection, filterNote, matching, RetryMode (+2 more)
+
+### Community 405 - "14. Viabilidade técnica e custo operacional"
+Cohesion: 0.25
+Nodes (8): 14.1 Veredito, 14.2 Estratégia por release, 14.3 Riscos principais, 14.4 Custos operacionais adicionais, 14.5 O que ainda precisa ser medido antes de estimar custo em dinheiro, 14.6 Opções de implantação e sinais de upgrade, 14.7 O que **não** resolve o problema sozinho, 14. Viabilidade técnica e custo operacional
+
+### Community 408 - "ADR-0008 — Revisão de licenças de dependências"
+Cohesion: 0.20
+Nodes (10): Achados, ADR-0008 — Revisão de licenças de dependências, Atualização (armazenamento de anexos em Azure Blob — ADR-0018), Atualização (Base de conhecimento: editor — 2026-11-16), Atualização (customizações fase 2), Atualização (editor de JSON do Form.io — 2026-11-10), Atualização (foto do Entra ID — ADR-0013), Atualização (portal de documentação de integrações) (+2 more)
+
+### Community 409 - "Agente de IA: visão geral"
+Cohesion: 0.33
+Nodes (5): Agente de IA: visão geral, Dois modos de funcionamento, Em uma página, Garantias que valem sempre, Por onde começar
+
+### Community 411 - "AiEvalRunner"
+Cohesion: 0.07
+Nodes (10): AiContextCompactor, {closure#2}(), {closure#3}(), {closure#7}(), AiEvalFlowBuilder, AiEvalRunner, ProviderFactory, AiEvalCommand (+2 more)
+
+### Community 412 - "Illuminate\Database\Eloquent\Relations\HasMany"
+Cohesion: 0.07
+Nodes (4): {closure#3}(), DirectoryGroup, SupplierAction, {closure#2}()
 
 ### Community 413 - "0001_01_01_000002_create_jobs_table.php"
 Cohesion: 0.33
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
-### Community 414 - ".isVisible"
-Cohesion: 0.22
-Nodes (6): ConditionalEvaluator, ADR-0029 — Visibilidade da etapa, Consequências, Contexto, Decisão, Validação de publicação
+### Community 414 - "MockGraphClient"
+Cohesion: 0.15
+Nodes (3): {closure#2}(), MockGraphClient, {closure#1}()
 
 ### Community 415 - "AreaMenu.vue"
 Cohesion: 0.24
 Nodes (13): areaAdmin, close(), items(), lastArea, move(), off(), onKey(), onOutside() (+5 more)
 
-### Community 416 - "2026_11_13_001200_create_instance_search_table_m11.php"
+### Community 416 - "2026_12_01_000100_scope_instance_number_unique_to_real.php"
+Cohesion: 0.29
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+
+### Community 419 - "2026_12_10_000400_add_ai_self_correction.php"
+Cohesion: 0.29
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+
+### Community 422 - "loadRoleUsers"
+Cohesion: 0.20
+Nodes (10): addRoleMembers(), clearRoleFilters(), loadRoles(), loadRoleUsers(), onRoleSearchInput(), onTabKeydown(), openRoleMembers(), refreshRoleAfterChange() (+2 more)
+
+### Community 427 - "2026_11_13_000800_create_task_escalation_table.php"
 Cohesion: 0.33
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
-### Community 421 - "ADR-0025 — Testar rascunho: execução real e isolada"
-Cohesion: 0.40
-Nodes (4): ADR-0025 — Testar rascunho: execução real e isolada, Consequências, Contexto, Decisão
+### Community 428 - "SubmissionProcessorTest"
+Cohesion: 0.15
+Nodes (3): EntraLoginSettingsTest, SubmissionProcessorTest, Como trabalhar
 
-### Community 430 - "ADR-0031 — Tour guiado e exemplo isolado por pessoa"
-Cohesion: 0.17
-Nodes (9): HomologacaoExemplo, ADR-0031 — Tour guiado e exemplo isolado por pessoa, Consequências, Contexto, Decisão, O exemplo do tour, Progresso por pessoa, Retenção e remoção (+1 more)
+### Community 429 - "ADR-0006 — Integração com Dynamics AX 2012 R3"
+Cohesion: 0.15
+Nodes (11): ADR-0006 — Integração com Dynamics AX 2012 R3, Atualização (catálogo de integrações REST — ADR-0016), Decisão, Operações catalogadas, Próximos passos, ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger, Alternativas consideradas para usar o Swagger, Atualização (host declarado pela conexão) (+3 more)
 
-### Community 433 - "AiTools.php"
-Cohesion: 0.22
-Nodes (3): {closure#2}(), {closure#4}(), {closure#7}()
+### Community 430 - "agente-bpmn-ia.md"
+Cohesion: 0.29
+Nodes (5): O exemplo do tour, Parte 4: Recursos de IA, Progresso por pessoa, Retenção e remoção, Tour guiado: o que é, o que o exemplo faz e o que não faz
 
-### Community 435 - "HttpGraphClient"
-Cohesion: 0.25
-Nodes (5): HttpGraphClient, 1. Login OIDC (SPA + resource server), 2. Importação/sincronização (backend, app-only, somente leitura), ADR-0013 — Entra ID: login da aplicação × sincronização do diretório (Graph), Consequências
+### Community 433 - "Illuminate\Http\Response"
+Cohesion: 0.10
+Nodes (4): DocsController, {closure#1}(), StartDraftController, TourController
 
-### Community 437 - "AiEvalTest"
-Cohesion: 0.20
-Nodes (3): AiEvalTest, Avaliação (`bpm:ai-eval`), Como acrescentar um caso
+### Community 435 - "2026_11_13_002200_create_approval_round_tables_n11.php"
+Cohesion: 0.29
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
-### Community 439 - "DecisionTableService.php"
-Cohesion: 0.24
-Nodes (3): {closure#2}(), {closure#3}(), {closure#5}()
+### Community 439 - "2026_12_10_000200_add_ai_tool_metrics.php"
+Cohesion: 0.29
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
 ### Community 443 - "2026_10_13_000200_create_runtime_tables.php"
 Cohesion: 0.22
 Nodes (6): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}()
 
-### Community 447 - "2026_12_10_000600_add_ai_auto_apply.php"
-Cohesion: 0.25
-Nodes (5): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}()
+### Community 444 - "ADR-0019 — Uma instância por organização"
+Cohesion: 0.40
+Nodes (4): ADR-0019 — Uma instância por organização, Consequências, Contexto, Decisão
+
+### Community 445 - "DockerGate"
+Cohesion: 0.27
+Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), DockerGate
 
 ### Community 448 - "AgentText.vue"
 Cohesion: 0.39
 Nodes (5): blocks, plain(), props, TextBlock, textBlocks()
 
+### Community 449 - "EntraGraphDirectorySync"
+Cohesion: 0.16
+Nodes (7): {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), EntraGraphDirectorySync, GraphClient
+
 ### Community 450 - "2026_10_15_000100_create_local_auth_tables.php"
 Cohesion: 0.29
 Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
 
-### Community 451 - "2026_12_01_000100_scope_instance_number_unique_to_real.php"
-Cohesion: 0.29
-Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+### Community 452 - "StageNotificationTest"
+Cohesion: 0.09
+Nodes (5): IntegrationLogTest, ReportScheduleTest, StageNotificationTest, TaskPassTest, Logs das integrações (e-mail e Entra ID)
 
-### Community 452 - "2026_12_10_000200_add_ai_tool_metrics.php"
-Cohesion: 0.29
-Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+### Community 453 - "2026_11_13_002100_create_decision_table_tables_n13.php"
+Cohesion: 0.33
+Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
-### Community 453 - "2026_12_10_000400_add_ai_self_correction.php"
-Cohesion: 0.29
-Nodes (4): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}()
+### Community 454 - "vitest"
+Cohesion: 0.20
+Nodes (19): editorExtensions(), cleanEscapes(), compactTables(), comparable(), editorMarkdown(), isLossless(), loadMarkdown(), reader (+11 more)
 
-### Community 454 - "IconPicker.spec.ts"
-Cohesion: 0.43
-Nodes (5): keyed(), make(), mounted, openIt(), toggle()
-
-### Community 455 - "editorGesture"
-Cohesion: 0.29
-Nodes (7): editorGesture(), agentFocusStage(), agentHistory(), newVersion(), seeTests(), selectStage(), switchTab()
-
-### Community 457 - "2026_11_13_002100_create_decision_table_tables_n13.php"
+### Community 455 - "2026_12_09_000300_add_ai_agent_metrics.php"
 Cohesion: 0.33
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
@@ -1753,53 +1839,69 @@ Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 Cohesion: 0.33
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
-### Community 459 - "serverUndo"
-Cohesion: 0.47
-Nodes (6): applyLocalForm(), doRedo(), doUndo(), onUndoError(), onUndoKey(), serverUndo()
+### Community 462 - "ADR-0005 — Consistência distribuída: outbox, idempotência e reconciliação"
+Cohesion: 0.50
+Nodes (4): ADR-0005 — Consistência distribuída: outbox, idempotência e reconciliação, Atualização (customizações fase 2), Fluxo, Idempotência na borda
 
-### Community 460 - "Diagnóstico de runtime do BPM"
+### Community 467 - "ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC)"
+Cohesion: 0.50
+Nodes (4): ADR-0007 — Storage de anexos: S3-compatível (RustFS em dev/POC), Contexto, Decisão, Pendências
+
+### Community 468 - "Decisão"
+Cohesion: 0.50
+Nodes (4): ADR-0018 — Armazenamento de anexos configurável (Azure Blob Storage), Consequências, Contexto, Decisão
+
+### Community 470 - "UndoRedoBar.vue"
+Cohesion: 0.40
+Nodes (4): emit, props, redoTip, undoTip
+
+### Community 473 - "ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer"
 Cohesion: 0.33
-Nodes (5): Barreiras, Diagnóstico de runtime do BPM, Procedimento, Referências obrigatórias, Resultado
+Nodes (5): ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer, Consequências, Contexto, Decisão (fase A), Decisão (fase B: histórico, desfazer e voltar a um ponto)
 
-### Community 467 - "ADR-0001 — Laravel como API de produto e Flowable REST como engine BPMN separado"
-Cohesion: 0.40
-Nodes (4): ADR-0001 — Laravel como API de produto e Flowable REST como engine BPMN separado, Consequências, Decisão, Validação na POC
+### Community 474 - "env.d.ts"
+Cohesion: 0.18
+Nodes (10): ace-builds/src-noconflict/ace, ace-builds/src-noconflict/mode-html, ace-builds/src-noconflict/mode-json, ace-builds/src-noconflict/theme-xcode, bpmn-js/lib/Modeler, bpmn-js/lib/NavigatedViewer, diagram-js-minimap, ImportMeta (+2 more)
 
-### Community 468 - "ADR-0011 — Relatórios: `ReportRenderer`, renderer nativo e avaliação do Carbone"
-Cohesion: 0.40
-Nodes (5): ADR-0011 — Relatórios: `ReportRenderer`, renderer nativo e avaliação do Carbone, Alternativas avaliadas, Avaliação (registro), Carbone — licença, Consequências
+### Community 476 - "2. Estado atual identificado no repositório"
+Cohesion: 0.50
+Nodes (4): 2.2 Lacunas — o que **não** existe, 2.3 Chaves únicas globais que quebram em schema compartilhado, 2.4 Precisa de decisão (não dá para inferir do código), 2. Estado atual identificado no repositório
 
-### Community 469 - "ADR-0020 — Atribuição dinâmica de etapas ("Quem executa?")"
-Cohesion: 0.40
-Nodes (4): ADR-0020 — Atribuição dinâmica de etapas ("Quem executa?"), Consequências, Contexto, Validação de publicação
+### Community 478 - "13. Roadmap por fases"
+Cohesion: 0.20
+Nodes (10): 13. Roadmap por fases, Caminho crítico e dependências, Fase 0 — Descoberta e decisões · S-M · risco baixo, Fase 1 — Arquitetura e prova de conceito · M · risco médio, Fase 2 — Fundação de dados · L-XL · risco **alto** · caminho crítico, Fase 3 — Isolamento de runtime e serviços · L · risco alto · caminho crítico, Fase 4 — Administração e provisionamento · L · risco médio, Fase 5 — Homologação e segurança · M-L · risco médio · **bloqueia produção** (+2 more)
 
-### Community 470 - "ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer"
-Cohesion: 0.40
-Nodes (4): ADR-0024 — Edição exclusiva do rascunho, histórico e desfazer, Consequências, Contexto, Decisão (fase B: histórico, desfazer e voltar a um ponto)
+### Community 483 - "6. Subdomínio, domínio e TLS"
+Cohesion: 0.25
+Nodes (8): 6.1 Caminho da requisição, 6.2 DNS, 6.3 TLS, 6.4 Reverse proxy, 6.5 Tabela `tenant_domain`, 6.6 Casos de borda, 6.7 Domínio próprio do cliente, 6. Subdomínio, domínio e TLS
 
-### Community 471 - "Pendências de validação funcional e técnica (antes do aceite)"
-Cohesion: 0.40
-Nodes (5): Integrações AX 2012 R3, Negócio / processo (oficina com donos das raias), Pendências de validação funcional e técnica (antes do aceite), Plataforma, Segurança, identidade e dados
+### Community 485 - "9. Modelo de dados e migração do single-tenant"
+Cohesion: 0.50
+Nodes (4): 9.1 Schema alvo (novas entidades), 9.2 Plano de migração, 9.3 Importar um segundo tenant de teste, 9. Modelo de dados e migração do single-tenant
+
+### Community 493 - "aiAgent.ts"
+Cohesion: 0.04
+Nodes (56): AiAgentPreferences, AiAgentUsage, AiApplyMode, AiAvailability, AiConnectionTest, AiConversation, AiFocus, AiMode (+48 more)
 
 ## Knowledge Gaps
-- **22 isolated node(s):** `RFC-7807`, `ADR-0028`, `ADR-0029`, `ADR-0005`, `ADR-0030` (+17 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5215 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **155 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **22 isolated node(s):** `ADR-0028`, `@vue/tsconfig/tsconfig.dom.json`, `ADR-0003`, `ADR-0028`, `ADR-0030` (+17 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5426 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **144 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `useAgentChat()` connect `useAgentChat` to `AgentProposal.vue`, `errorMessage`, `aiAgent.ts`, `FlowEditorView.vue`?**
-  _High betweenness centrality (0.295) - this node is a cross-community bridge._
-- **Are the 64 inferred relationships involving `api()` (e.g. with `AgentMetricsPanel.spec.ts` and `metricsCalls()`) actually correct?**
-  _`api()` has 64 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `RFC-7807`, `ADR-0028`, `ADR-0029` to the rest of the system?**
+- **Why does `useAgentChat()` connect `useAgentChat` to `AgentProposal.vue`, `FlowEditorView.vue`, `vitest`, `aiAgent.ts`, `errorMessage`?**
+  _High betweenness centrality (0.268) - this node is a cross-community bridge._
+- **Are the 66 inferred relationships involving `api()` (e.g. with `AgentMetricsPanel.spec.ts` and `metricsCalls()`) actually correct?**
+  _`api()` has 66 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `ADR-0028`, `@vue/tsconfig/tsconfig.dom.json`, `ADR-0003` to the rest of the system?**
   _22 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `UsersWorkspace.vue` be split into smaller, more focused modules?**
-  _Cohesion score 0.019268313385960446 - nodes in this community are weakly interconnected._
-- **Why does `Resultado da validação no contexto e dados pessoais no pedido (2026-12-10)` connect `ProcessStageVersion` to `useAgentChat`, `.validation`?**
-  _High betweenness centrality (0.295) - this node is a cross-community bridge._
-- **Should `Exemplo: alçada de aprovação por valor` be split into smaller, more focused modules?**
-  _Cohesion score 0.047619047619047616 - nodes in this community are weakly interconnected._
-- **Why does `confirmPersonalData()` connect `useAgentChat` to `ProcessStageVersion`?**
-  _High betweenness centrality (0.295) - this node is a cross-community bridge._
+- **Should `PackageImporter` be split into smaller, more focused modules?**
+  _Cohesion score 0.09856035437430787 - nodes in this community are weakly interconnected._
+- **Why does `Resultado da validação no contexto e dados pessoais no pedido (2026-12-10)` connect `FlowGraph` to `useAgentChat`, `ADR-0030 — Agente de BPMN com IA`?**
+  _High betweenness centrality (0.268) - this node is a cross-community bridge._
+- **Should `MigrationView.vue` be split into smaller, more focused modules?**
+  _Cohesion score 0.04463276836158192 - nodes in this community are weakly interconnected._
+- **Why does `confirmPersonalData()` connect `useAgentChat` to `FlowGraph`?**
+  _High betweenness centrality (0.268) - this node is a cross-community bridge._

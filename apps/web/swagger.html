@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>API pública | Swagger UI</title>
+    <style>
+      body { margin: 0; background: #f7f9fb }
+      header { background: #075762; color: white; padding: 16px 5%; font: 1rem/1.5 system-ui }
+      header a { color: white }
+      header p { margin: 8px 0 0 }
+      #swagger-ui .opblock-summary-path { overflow-wrap: anywhere; min-width: 0 }
+      #swagger-ui .opblock-get .opblock-summary-method { background: #215d98 }
+      #swagger-ui .opblock-post .opblock-summary-method { background: #076654 }
+      #swagger-ui .btn.authorize { color: #075762; border-color: #075762 }
+      #swagger-ui .btn.authorize svg { fill: #075762 }
+      @media (max-width: 600px) {
+        #swagger-ui .opblock-summary-control { flex-wrap: wrap; gap: 6px }
+        #swagger-ui .opblock-summary-path { font-size: 13px }
+        #swagger-ui .dialog-ux .modal-ux { width: 96% }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>API pública</strong> · <a href="/api/v1/public/openapi.json">Contrato OpenAPI</a>
+      <p>Em <b>Authorize</b>, informe apenas a chave da conta de serviço. Use <b>Try it out</b> e <b>Execute</b> para enviar a requisição.</p>
+      <p><b>Atenção</b> — As operações alteram dados neste ambiente. Use dados de teste e evite compartilhar capturas com a chave.</p>
+    </header>
+    <main id="swagger-ui"></main>
+    <script type="module" src="/src/swagger.js"></script>
+  </body>
+</html>

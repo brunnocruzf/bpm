@@ -94,10 +94,6 @@ class AiNewFlowTest extends TestCase
         $this->ask('#mock:new_flow Monte o fluxo');
         $this->ask('#mock:text_only Outro pedido');
         $this->as('designer')->getJson($url)->assertJsonPath('available', false)->assertJsonPath('reason', 'daily_limit_reached')->assertJsonPath('usedToday', 2);
-
-        // demonstração isolada
-        config(['bpm.organization.key' => 'demo', 'bpm.auth.driver' => 'dev']);
-        $this->as('designer')->getJson($url)->assertJsonPath('reason', 'demo_unavailable');
     }
 
     public function test_availability_without_a_draft_never_mentions_the_draft_reasons(): void

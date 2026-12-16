@@ -12,6 +12,7 @@ use App\Models\BpmGroup;
 use App\Models\EngineCommand;
 use App\Models\FormSubmission;
 use App\Models\ProcessInstance;
+use App\Models\ProcessStageVersion;
 use App\Models\TaskDraft;
 use App\Models\TaskProjection;
 use App\Models\User;
@@ -166,12 +167,12 @@ class TaskService
     }
 
     /** @param array<string,mixed> $data */
-    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false, array $audit = []): TaskProjection
+    public function complete(User $user, TaskProjection $task, array $data, ?int $rowVersion, bool $asTester = false, array $audit = [], bool $asService = false): TaskProjection
     {
         if (! $asTester) {
             $this->refuseRequester($user, $task, 'complete');
         }
-        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester, $audit) {
+        [$task, $command] = DB::transaction(function () use ($user, $task, $data, $rowVersion, $asTester, $audit, $asService) {
             $task = TaskProjection::whereKey($task->id)->lockForUpdate()->firstOrFail();
             if (! in_array($task->status, [TaskProjection::OPEN, TaskProjection::CLAIMED], true)) {
                 throw ApiProblem::conflict('Esta tarefa já foi concluída ou está em processamento.', 'task_unavailable');
@@ -180,7 +181,7 @@ class TaskService
                 throw ApiProblem::conflict('A tarefa foi alterada desde que você a abriu. Recarregue a página.', 'stale_task', ['rowVersion' => $task->row_version]);
             }
             // o testador do "Testar rascunho" conclui qualquer etapa da sua solicitação de teste
-            if (! $asTester && ! Access::canWork($user, $task)) {
+            if (! $asTester && ! $asService && ! Access::canWork($user, $task)) {
                 $block = Access::workBlock($user, $task);
                 throw ApiProblem::forbidden($block['message'] ?? 'Você não pode concluir esta tarefa.', $block['code'] ?? 'task_work_forbidden');
             }
@@ -190,6 +191,13 @@ class TaskService
                 throw ApiProblem::conflict('O cancelamento desta solicitação foi pedido; a etapa não precisa mais ser concluída.', 'instance_cancelling');
             }
             $stage = $task->stage()->with('form')->firstOrFail();
+            if ($asService && ($user->auth_source !== User::SOURCE_SERVICE || $instance->is_test
+                || $stage->stage_type !== ProcessStageVersion::USER_TASK
+                || $stage->configValue('systemTask') !== true || $stage->configValue('visibility') !== null
+                || $stage->configValue('multiApproval') !== null || $stage->configValue('simpleApproval')
+                || ($task->assignee_id !== null && $task->assignee_id !== $user->id))) {
+                throw ApiProblem::forbidden('Esta etapa não está disponível para conclusão pela API.', 'system_task_required');
+            }
             if (! $stage->form) {
                 throw ApiProblem::conflict('Etapa sem formulário associado.', 'form_missing');
             }

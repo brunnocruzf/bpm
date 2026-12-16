@@ -1,6 +1,6 @@
 /**
  * Roteiro do Tour guiado (N30). Textos do Designer (roteiro-dos-baloes); `data-tour` são ganchos estáveis, nunca o texto da tela.
- * Partes 1, 2 e 3. Os passos 0.1 a 0.3 são diálogos do motor.
+ * Partes 1, 2, 3 e 4 (recursos de IA). Os passos 0.1 a 0.3 são diálogos do motor.
  */
 import type { PartId, TourPart, TourStep } from './types'
 
@@ -70,6 +70,25 @@ const part3: TourStep[] = [
   { id: '3.10', kind: 'explicar', end: true, title: 'O que você viu', text: 'Você conheceu a administração: usuários e grupos, integrações, regras de decisão, configurações e a Base de conhecimento.' },
 ]
 
+const part4: TourStep[] = [
+  { id: '4.1', kind: 'agir', target: 'menu-catalogo', title: 'Clique em Catálogo de fluxos', text: 'Nesta parte você usa o **agente de IA** no exemplo. Aqui, ele responde em **modo de teste**: as respostas são simuladas, não saem da rede e não precisam de chave. Em uma organização com provedor real, o uso é igual.', term: { name: 'Agente de IA', text: 'um assistente que lê o rascunho e propõe mudanças em etapas, rotas e campos. Ele só propõe: quem aplica é você.' }, gesture: { click: 'menu-catalogo' } },
+  { id: '4.2', kind: 'agir', target: 'catalogo-exemplo-abrir', title: 'Abra o Homologação de fornecedor', text: 'Clique em **Editar fluxo** na linha marcada com **Exemplo do tour**. Tudo o que o agente propuser fica só na sua cópia.', gesture: { route: { name: 'flow-editor' } } },
+  { id: '4.3', kind: 'agir', target: ['editor-nova-versao', 'editor-retomar', 'editor-barra'], title: 'Crie ou retome o rascunho', text: 'O agente só trabalha em **rascunho**. Clique em **Nova versão** (ou abra o rascunho que já existe). Se já está com a edição, use **Já fiz**.', why: 'Uma versão publicada nunca é alterada pelo agente.', gesture: { event: 'draft-ready' }, workspace: true },
+  { id: '4.4', kind: 'explicar', target: 'agente-botao', side: 'left', title: 'O botão Agente de IA', text: 'Fica no canto do editor, em qualquer aba. Só aparece para quem desenha fluxos, e só se a organização ligou o agente. Se o limite do dia acabou, o botão avisa.', workspace: true },
+  { id: '4.5', kind: 'agir', target: 'agente-botao', side: 'left', title: 'Abra o agente', text: 'Clique em **Agente de IA** para abrir o painel ao lado do editor.', gesture: { click: 'agente-botao' }, workspace: true },
+  { id: '4.6', kind: 'explicar', target: ['agente-consentimento', 'agente-painel'], side: 'left', title: 'O que o agente recebe', text: 'No primeiro uso há um aviso, uma vez por pessoa: o agente recebe o seu pedido e a definição do rascunho, e **nunca** solicitações, respostas de formulário, anexos nem dados de pessoas. Se o aviso aparecer, leia e clique em **Entendi, continuar**.', why: 'Você sabe o que sai do sistema antes do primeiro pedido.', workspace: true },
+  { id: '4.7', kind: 'explicar', target: 'agente-pedido', side: 'left', title: 'Escreva o pedido em português', text: 'Descreva o que quer, como falaria a um colega. Há um limite de caracteres e de pedidos por dia. Clique em **Preencher com exemplo** para escrever um pedido fictício: ele **não é enviado** até você clicar em Enviar.', hint: 'Não escreva dados pessoais no pedido.', action: { id: 'fill-example', label: 'Preencher com exemplo' }, slow: true, wait: { title: 'Falta aceitar o aviso', text: 'Clique em **Entendi, continuar** no painel do agente. O campo do pedido aparece em seguida.' }, workspace: true },
+  { id: '4.8', kind: 'agir', target: 'agente-enviar', side: 'top', title: 'Envie o pedido', text: 'Clique em **Enviar**. O agente lê o rascunho e prepara uma proposta; isso leva alguns segundos e você pode continuar usando o editor.', gesture: { click: 'agente-enviar' }, workspace: true },
+  { id: '4.9', kind: 'explicar', target: 'agente-proposta-acoes', side: 'top', title: 'A proposta chegou, e nada foi aplicado', text: 'A proposta é uma lista de mudanças. Cada item vem **marcado ou desmarcado**: você escolhe o que aplicar, vê o efeito no diagrama e no formulário e pode descartar tudo ou pedir ajuste.', term: { name: 'Proposta', text: 'a lista de mudanças que o agente sugere. Nada muda no rascunho antes de você aplicar.' }, why: 'Quem decide é sempre uma pessoa.', slow: true, wait: { title: 'O agente está preparando a proposta', text: 'Em modo de teste isso leva poucos segundos. Se demorar, espere ou use **Tentar de novo**.' }, workspace: true },
+  { id: '4.10', kind: 'explicar', target: 'agente-painel', side: 'left', title: 'Revise item a item', text: 'Clique num item para ver onde ele cai. Itens de remoção chegam **desmarcados** e mostram antes o que depende deles. Se o rascunho mudou desde o pedido, a proposta fica desatualizada e o agente pede para gerar de novo.', workspace: true },
+  { id: '4.11', kind: 'agir', target: 'agente-aplicar', side: 'top', title: 'Aplique o que escolheu', text: 'Com os itens marcados, clique em **Aplicar selecionadas**. O servidor valida de novo cada item antes de gravar.', gesture: { click: 'agente-aplicar' }, workspace: true },
+  { id: '4.12', kind: 'explicar', target: 'agente-desfazer', side: 'top', title: 'Um único Desfazer', text: 'Tudo o que o agente aplicou vira **um evento** no histórico do rascunho, e **Desfazer** reverte esse evento inteiro. Não precisa ter medo de experimentar.', slow: true, wait: { title: 'Aplicando', text: 'O servidor está gravando as mudanças no rascunho.' }, workspace: true },
+  { id: '4.13', kind: 'explicar', target: 'editor-abas', title: 'Veja o resultado no editor', text: 'Volte às abas **Etapas**, **Formulários** e **Diagrama BPMN**: a etapa e o campo propostos já estão no rascunho. Na aba **Histórico** o evento aparece como feito pelo agente. Lembre que o exemplo não pode ser publicado.', workspace: true },
+  { id: '4.14', kind: 'explicar', target: 'agente-botao', side: 'left', title: 'O que mais o agente faz', text: 'Além de montar etapas, ele **explica** por que a validação acusa um problema, configura prazos, integrações e "quem executa", cria **campos** e **remove** etapas mostrando antes o impacto. No Catálogo, **Novo fluxo** também oferece montar um fluxo inteiro a partir de uma descrição.', workspace: true },
+  { id: '4.15', kind: 'explicar', target: 'menu-base-conhecimento', side: 'right', title: 'Onde consultar depois', text: 'Na **Base de conhecimento** há o guia **Agente de IA**: cada tela e processo que usa o agente e os **marcadores de teste** (como #mock:new_flow) que mostram cada tipo de proposta sem provedor real.' },
+  { id: '4.16', kind: 'explicar', end: true, title: 'O que você viu', text: 'Você abriu o agente, enviou um pedido, revisou a proposta, aplicou e soube que o Desfazer reverte tudo.' },
+]
+
 export const PARTS: TourPart[] = [
   {
     id: 1, title: 'Desenhar um fluxo', minutes: 12, needsDesign: true,
@@ -88,6 +107,12 @@ export const PARTS: TourPart[] = [
     seen: ['Viu onde ficam pessoas, grupos e papéis', 'Viu as conexões, as regras de decisão e as configurações da organização', 'Sabe onde consultar a Base de conhecimento'],
     steps: part3,
   },
+  {
+    id: 4, title: 'Recursos de IA', minutes: 8, needsDesign: true, needsAgent: true,
+    summary: 'Abra o agente no exemplo, peça uma mudança, revise a proposta, aplique e desfaça.',
+    seen: ['Abriu o agente e soube o que ele recebe', 'Enviou um pedido e revisou a proposta item a item', 'Aplicou mudanças em um único evento e viu que o Desfazer reverte tudo'],
+    steps: part4,
+  },
 ]
 
 export const partById = (id: number): TourPart | undefined => PARTS.find((p) => p.id === id)
@@ -95,5 +120,5 @@ export const partById = (id: number): TourPart | undefined => PARTS.find((p) => 
 export const allSteps = (): TourStep[] => PARTS.flatMap((p) => p.steps)
 export const stepIdPart = (id: string): PartId | null => {
   const n = Number(id.split('.')[0])
-  return n === 1 || n === 2 || n === 3 ? n : null
+  return n === 1 || n === 2 || n === 3 || n === 4 ? n : null
 }

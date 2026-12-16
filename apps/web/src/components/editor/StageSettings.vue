@@ -453,6 +453,10 @@ function userFieldLabel(key: string) {
         </div>
         <div v-if="!isOpening && !isMulti" class="tm-field o4-exec" data-tour="etapa-acoes">
           <label>Ações do executor</label>
+          <label v-if="!isMulti && !isOpening" class="o4-chk">
+            <input type="checkbox" :checked="config.systemTask === true" :disabled="!editable" @change="setConfig('systemTask', ($event.target as HTMLInputElement).checked || undefined)" />
+            <span><b>Tarefa de sistema</b><small>Permite que contas de serviço autorizadas concluam esta tarefa pela API.</small></span>
+          </label>
           <label class="o4-chk">
             <input type="checkbox" :checked="!!config.allowReturn" :disabled="!editable" @change="setConfig('allowReturn', ($event.target as HTMLInputElement).checked || undefined)" />
             <span><b>Permite devolver à etapa anterior</b><small>Quem executa pode devolver a solicitação a uma etapa humana já concluída, com um motivo.</small></span>
