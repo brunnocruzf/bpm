@@ -14,6 +14,7 @@ use App\Jobs\SyncInstanceProjection;
 use App\Models\ProcessInstance;
 use App\Models\ProcessStageVersion;
 use App\Notifications\Notifier;
+use App\PublicApi\WebhookOutbox;
 use App\Support\AuditLogger;
 use App\Support\Masker;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +75,7 @@ class ExternalJobWorker
                     AuditLogger::record('integration.completed', 'process_stage_version', $stage->id, ['operation' => $stage->configValue('operation'), 'outputs' => array_keys($outputs)], $instance->id);
                 });
                 $this->engine->completeJob((string) $job['id'], $workerId, $outputs + $decisions);
+                $this->publishCompletion($instance, $stage, $job);
                 // A continuação no Flowable é assíncrona: sincroniza depois e libera o reconciliador.
                 $instance->forceFill(['synced_at' => null])->saveQuietly();
                 SyncInstanceProjection::dispatch($instance->id)->onQueue('engine')->delay(now()->addSeconds(3));
@@ -90,6 +92,13 @@ class ExternalJobWorker
         }
 
         return count($jobs);
+    }
+
+    /** @param array<string,mixed> $job */
+    private function publishCompletion(ProcessInstance $instance, ProcessStageVersion $stage, array $job): void
+    {
+        DB::transaction(fn () => app(WebhookOutbox::class)->publish('stage.completed', $instance,
+            stage: $stage, executionId: (string) ($job['correlationId'] ?? $job['id'])));
     }
 
     /**
@@ -113,6 +122,7 @@ class ExternalJobWorker
                 $variables = app(DecisionRuntime::class)->gatewayVariables($locked) + app(ApprovalRounds::class)->variablesFor($locked);
             });
             $this->engine->completeJob((string) $job['id'], $workerId, $result['outputs'] + $variables);
+            $this->publishCompletion($instance, $stage, $job);
             $instance->forceFill(['synced_at' => null])->saveQuietly();
             SyncInstanceProjection::dispatch($instance->id)->onQueue('engine')->delay(now()->addSeconds(3));
         } catch (Throwable $e) {

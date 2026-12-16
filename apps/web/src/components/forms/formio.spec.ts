@@ -157,7 +157,17 @@ describe('construtor do Form.io em pt-BR', () => {
   it('a paleta: Básicos (aberto), Dados automáticos e um grupo por pacote, sem o grupo de recursos do Form.io e sem título em inglês', () => {
     const b = formio.builderOptions().builder as any
     expect(b.basic).toMatchObject({ title: 'Básicos', default: true })
-    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'tmsacalculated'])
+    expect(Object.keys(b.basic.components).filter((k) => b.basic.components[k])).toEqual(['textfield', 'textarea', 'number', 'datetime', 'select', 'yesNo', 'file', 'datagrid', 'dynamicList', 'tmsacalculated'])
+    expect(b.basic.components.dynamicList).toMatchObject({
+      title: 'Lista dinâmica (Repetidor)',
+      schema: {
+        type: 'datagrid', label: 'Lista dinâmica', key: 'listaDinamica', input: true, addAnother: 'Adicionar linha',
+        components: [
+          { type: 'textfield', key: 'coluna1', label: 'Coluna 1', input: true },
+          { type: 'textfield', key: 'coluna2', label: 'Coluna 2', input: true },
+        ],
+      },
+    })
     expect(Object.keys(b.auto.components)).toEqual(['autoUser', 'autoArea', 'autoDate', 'autoSequence'])
     expect(b.pkgAx.title).toBe('Integração')
     expect(Object.keys(b.pkgAx.components)).toEqual(['axlookup'])
@@ -304,6 +314,10 @@ describe('busca global: campo pesquisável x sensível (M11)', () => {
   it('a aba API tem "Pesquisável na busca global", bloqueado e desmarcado quando o campo é sensível', () => {
     const api = formio.editFormOverrides('textfield').find((t: any) => t.key === 'api') as any
     const searchable = api.components.find((c: any) => c.key === 'properties.tmsaSearchable')
+    const exposed = api.components.find((c: any) => c.key === 'properties.apiExposed')
+    expect(exposed.logic[0].trigger.javascript).toBe(formio.SENSITIVE_TRIGGER)
+    expect(exposed.logic[0].actions.map((a: any) => a.name)).toEqual(['bloquear', 'desmarcar', 'ajuda'])
+    expect(JSON.stringify(formio.editFormOverrides('file'))).not.toContain('properties.apiExposed')
     const sensitive = api.components.find((c: any) => c.key === 'properties.tmsaSensitive')
     expect(searchable.label).toBe('Pesquisável na busca global')
     expect(searchable.logic[0].trigger.javascript).toBe(formio.SENSITIVE_TRIGGER)

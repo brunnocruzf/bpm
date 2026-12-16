@@ -20,8 +20,9 @@ use Throwable;
  * fiscal, não conformidade e controle de documentos).
  *
  * Instalado pelo comando `bpm:catalogo:instalar --tenant=<slug>`, dentro do contexto do tenant: grupos, fluxos e versões
- * nascem só nele, e os outros tenants não são tocados. A instalação é idempotente: se o fluxo já existe e o blueprint
- * mudou, publica uma nova versão (instâncias abertas seguem na versão em que começaram).
+ * nascem só nele, e os outros tenants não são tocados. Pelo DatabaseSeeder, roda nas organizações listadas em
+ * ORGANIZATIONS (ADR-0019). A instalação é idempotente: se o fluxo já existe e o blueprint mudou, publica uma nova
+ * versão (instâncias abertas seguem na versão em que começaram).
  *
  * Premissas [VALIDAR] (modelo genérico; cada empresa ajusta pelo editor, não por este arquivo):
  *  - raias são GRUPOS genéricos (GROUPS). O administrador associa os grupos do Entra ou adiciona membros; nenhum membro
@@ -41,6 +42,9 @@ use Throwable;
  */
 final class CatalogoCorporativo
 {
+    /** Organizações (BPM_ORGANIZATION_KEY) em que o catálogo é instalado pelo DatabaseSeeder. */
+    public const ORGANIZATIONS = ['dinamize'];
+
     /** Alçadas em reais: o valor precisa ser MAIOR que o limite para exigir a aprovação [VALIDAR]. */
     public const LIMITE_COMPRA_APROVADORES = 10000;
 
@@ -85,6 +89,11 @@ final class CatalogoCorporativo
             self::viagem(), self::vaga(), self::onboarding(), self::desligamento(), self::acessoSistema(), self::incidenteTi(),
             self::contrato(), self::notaFiscal(), self::naoConformidade(), self::controleDocumentos(),
         ];
+    }
+
+    public static function enabled(): bool
+    {
+        return in_array((string) config('bpm.organization.key'), self::ORGANIZATIONS, true);
     }
 
     /**

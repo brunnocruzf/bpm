@@ -69,6 +69,8 @@ class User extends Model implements AuthenticatableContract
 
     public const SOURCE_GOOGLE = 'google';
 
+    public const SOURCE_SERVICE = 'service_account';
+
     /** Classificação administrativa da conta (não concede papéis nem grupos); distinta do userType do Entra. */
     public const CATEGORY_SUPPLIER = 'supplier';
 

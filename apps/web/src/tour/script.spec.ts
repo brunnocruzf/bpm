@@ -14,6 +14,16 @@ describe('roteiro do tour', () => {
     for (const id of ids) expect(id).toMatch(/^\d{1,2}\.\d{1,2}[a-z]?$/)
   })
 
+  it('a Parte 4 (agente de IA) tem 16 passos, exige o perfil de desenho e o agente ligado, e só o aplicar altera o exemplo', () => {
+    const p = partById(4)!
+    expect(p.steps).toHaveLength(16)
+    expect(p.needsDesign).toBe(true)
+    expect(p.needsAgent).toBe(true)
+    // o clique que grava algo é o de aplicar, e é a pessoa quem o faz
+    expect(p.steps.filter((s) => s.gesture?.click === 'agente-aplicar').map((s) => s.id)).toEqual(['4.11'])
+    expect(p.steps.find((s) => s.id === '4.8')!.gesture?.click).toBe('agente-enviar')
+  })
+
   it('Parte 2 tem 18 passos e a Parte 3 tem 10 (mais o passo de quem não tem administração)', () => {
     expect(partById(2)!.steps).toHaveLength(18)
     expect(partById(3)!.steps.filter((s) => s.id !== '3.0')).toHaveLength(10)
@@ -25,7 +35,7 @@ describe('roteiro do tour', () => {
       expect(s.text.length).toBeGreaterThan(10)
       if (!s.end) expect(s.target, `passo ${s.id} sem alvo`).toBeTruthy()
     }
-    expect(allSteps().filter((s) => s.end).map((s) => s.id)).toEqual(['2.18', '3.10'])
+    expect(allSteps().filter((s) => s.end).map((s) => s.id)).toEqual(['2.18', '3.10', '4.16'])
   })
 
   it('"Próximo" só existe em explicar: passo de ação tem gesto (ou é o 2.4, que termina em "Já fiz")', () => {
@@ -46,8 +56,8 @@ describe('roteiro do tour', () => {
     }
   })
 
-  it('só o passo 2.4 oferece preenchimento, com dados fictícios', () => {
-    expect(allSteps().filter((s) => s.action).map((s) => s.id)).toEqual(['2.4'])
+  it('só os passos 2.4 e 4.7 oferecem preenchimento, com dados fictícios', () => {
+    expect(allSteps().filter((s) => s.action).map((s) => s.id)).toEqual(['2.4', '4.7'])
   })
 
   it('os passos de menu da Parte 3 exigem a tela correspondente (D6)', () => {

@@ -9,6 +9,8 @@ const api = vi.hoisted(() => ({ state: vi.fn(), saveProgress: vi.fn(), snooze: v
 vi.mock('./tourApi', () => ({ tourApi: api }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
+const agent = vi.hoisted(() => ({ availabilityGlobal: vi.fn() }))
+vi.mock('@/composables/aiAgent', () => ({ agentApi: agent }))
 const auth = vi.hoisted(() => ({ superAdmin: null as null | object }))
 vi.mock('@/auth', () => ({ auth: { superAdminSession: () => auth.superAdmin } }))
 
@@ -367,6 +369,40 @@ describe('motor: pausa, saída, retomada e fim', () => {
     await tour.startPart(3, true, '3.10')
     await flush()
     expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 3, finished: true }))
+  })
+
+  it('Parte 4 (IA): com o agente ligado e perfil de desenho, é a última parte e só ela conclui o tour', async () => {
+    profile.perms = new Set(['start', 'work', 'design'])
+    agent.availabilityGlobal.mockResolvedValue({ available: true, reason: 'available' })
+    api.state.mockResolvedValue(base({ state: 'in_progress', part: 3, step: '3.9' }))
+    await tour.refresh()
+    tour.openParts()
+    await flush()
+    expect(tour.partStatus(4)).toBe('not_started')
+    await tour.startPart(3, true, '3.10')
+    await flush()
+    expect(api.saveProgress.mock.calls.at(-1)![0]).not.toHaveProperty('finished')
+    router.currentRoute.value = { name: 'flow-editor', params: { flowKey: 'ex' } }
+    await tour.startPart(4, true, '4.16')
+    await flush()
+    expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 4, step: '4.16', finished: true }))
+  })
+
+  it('Parte 4 (IA): agente desligado na organização aparece como indisponível e a Parte 3 volta a concluir o tour', async () => {
+    profile.perms = new Set(['start', 'work', 'design'])
+    agent.availabilityGlobal.mockResolvedValue({ available: false, reason: 'organization_disabled' })
+    api.state.mockResolvedValue(base({ state: 'in_progress', part: 3, step: '3.9' }))
+    await tour.refresh()
+    tour.openParts()
+    await flush()
+    expect(tour.partStatus(4)).toBe('agent_off')
+    await tour.startPart(3, true, '3.10')
+    await flush()
+    expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 3, finished: true }))
+  })
+
+  it('Parte 4 (IA): sem o perfil de desenho fica bloqueada', () => {
+    expect(tour.partStatus(4)).toBe('locked')
   })
 
   it('tela estreita: só a Parte 3 em modo leitura, sem destaque nem gesto', async () => {

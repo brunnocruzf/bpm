@@ -88,7 +88,7 @@ class TourTest extends TestCase
         $this->as('gef')->getJson('/api/v1/me/tour')->assertJsonPath('step', null); // cada pessoa tem o seu
 
         foreach ([
-            ['part' => 4, 'step' => '1.1', 'completedParts' => []],
+            ['part' => 5, 'step' => '1.1', 'completedParts' => []],
             ['part' => 1, 'step' => 'Meu CNPJ é 11.222.333/0001-81', 'completedParts' => []],
             ['part' => 1, 'step' => '1.1', 'completedParts' => [0, 0]],
             ['part' => 1, 'step' => '1.1', 'completedParts' => [], 'typed' => 'Empresa Exemplo Ltda'],

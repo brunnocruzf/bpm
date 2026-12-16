@@ -3,7 +3,7 @@ import type { Permission } from '@/permissions'
 
 export type StepKind = 'explicar' | 'agir' | 'observar'
 export type Side = 'right' | 'left' | 'bottom' | 'top'
-export type PartId = 1 | 2 | 3
+export type PartId = 1 | 2 | 3 | 4
 
 /** O que a pessoa faz para concluir um passo de ação. O tour nunca clica por ela. */
 export interface Gesture {
@@ -63,6 +63,8 @@ export interface TourPart {
   count?: number
   /** só pessoas com perfil de desenho */
   needsDesign?: boolean
+  /** só se o agente de IA estiver ligado na organização (disponibilidade devolvida pelo servidor) */
+  needsAgent?: boolean
   steps: TourStep[]
 }
 

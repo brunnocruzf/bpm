@@ -27,6 +27,8 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
+use App\PublicApi\WebhookOutbox;
+use App\PublicApi\WebhookSender;
 use App\Reports\ReportScheduler;
 use App\Reports\ReportService;
 use App\Runtime\SlaWatch;
@@ -419,6 +421,13 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
     $this->info('Estado atual: '.app(RuntimeState::class)->mode());
 })->purpose('Retoma pelo diário uma restauração interrompida');
 
+Artisan::command('bpm:webhooks', function (WebhookOutbox $outbox, WebhookSender $sender, RuntimeState $state) {
+    if (! $state->holdsIntegrations()) {
+        $outbox->recordOverdue();
+        $sender->run();
+    }
+})->purpose('Detecta tarefas vencidas e processa a fila de webhooks públicos');
+
 TenantSchedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
@@ -450,6 +459,8 @@ Artisan::command('bpm:google-user {email : E-mail do Workspace} {--name= : Nome 
     $this->info("Conta cadastrada: {$email}. O vínculo com a conta Google acontece no primeiro acesso.");
 })->purpose('Cadastra uma conta do Google Workspace para o login Google (D4: quem não está cadastrado não entra)');
 
+// Webhooks públicos (N07): a fila, os endpoints e as contas de serviço pertencem a um tenant, então o comando roda por tenant.
+TenantSchedule::command('bpm:webhooks')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:reconcile')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:notifications')->everyThirtySeconds()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:sla-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
