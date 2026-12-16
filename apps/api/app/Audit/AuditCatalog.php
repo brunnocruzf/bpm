@@ -88,6 +88,10 @@ final class AuditCatalog
         // Engine
         'engine.deployed' => ['engine', 'Deploy confirmado pelo engine'],
         'engine.instance_started' => ['engine', 'Instância iniciada no engine'],
+        'public_api.request' => ['integration', 'Chamada da API pública'],
+        'public_api.account_changed' => ['integration', 'Conta de serviço alterada'],
+        'public_api.webhook_changed' => ['integration', 'Assinatura de webhook alterada'],
+        'public_api.delivery_retried' => ['integration', 'Reenvio de webhook solicitado'],
         'engine.task_completed' => ['engine', 'Conclusão confirmada pelo engine'],
         'engine.command_failed' => ['engine', 'Comando do engine falhou'],
         'engine.command_retry' => ['engine', 'Comando do engine reprocessado'],

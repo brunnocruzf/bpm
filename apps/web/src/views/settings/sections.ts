@@ -1,6 +1,7 @@
 export interface SettingsSection { name: string; slug: string; label: string; icon: string; description: string }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { name: 'settings-api-access', slug: 'api-access', label: 'API e webhooks', icon: 'pi-key', description: 'Contas de serviço, assinaturas e histórico de entregas.' },
   { name: 'settings-branding', slug: 'branding', label: 'Organização e identidade visual', icon: 'pi-palette', description: 'Nome, logos, favicon e cores com contraste acessível.' },
   { name: 'settings-entra-auth', slug: 'entra/auth', label: 'Entra ID — login da aplicação', icon: 'pi-sign-in', description: 'SPA (MSAL + PKCE) e validação do access token na API.' },
   { name: 'settings-entra-directory', slug: 'entra/directory-sync', label: 'Entra ID — usuários e grupos', icon: 'pi-users', description: 'Importação via Microsoft Graph (app-only, somente leitura).' },

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\GroupMembershipController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationCatalogController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationLogController;
 use App\Http\Controllers\Api\V1\Admin\NotificationController;
+use App\Http\Controllers\Api\V1\Admin\PublicAccessController;
 use App\Http\Controllers\Api\V1\Admin\RoleMembershipController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ReportScheduleController;
 use App\Http\Controllers\Api\V1\ResultsController;
 use App\Http\Controllers\Api\V1\SearchController;
+use App\Http\Controllers\Api\V1\ServiceApiController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\StageNotificationController;
 use App\Http\Controllers\Api\V1\StartDraftController;
@@ -53,6 +55,7 @@ use App\Http\Controllers\Api\V1\UserPhotoController;
 use App\Http\Controllers\Api\V1\UserViewController;
 use App\Http\Controllers\Api\V1\VersionDiffController;
 use App\Http\Middleware\SafeModeGate;
+use App\Http\Middleware\ServiceAccountAuth;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -102,7 +105,33 @@ Route::prefix('v1')->group(function () {
     // Download por URL assinada de curta duração (sem bearer).
     Route::get('files/{attachment}', [AttachmentController::class, 'download'])->middleware('signed')->name('attachments.download');
 
+    Route::get('public/openapi.json', fn () => response(file_get_contents(resource_path('public-api/openapi.json')), 200, [
+        'Content-Type' => 'application/json',
+        'X-Content-Type-Options' => 'nosniff',
+    ]))->middleware('throttle:60,1');
+
+    Route::prefix('public')->middleware(ServiceAccountAuth::class)
+        ->controller(ServiceApiController::class)->group(function () {
+            Route::post('flows/{key}/instances', 'start');
+            Route::get('instances/{id}', 'show')->whereUuid('id');
+            Route::get('instances/{id}/timeline', 'timeline')->whereUuid('id');
+            Route::post('attachments', 'attach');
+            Route::post('tasks/{id}/complete', 'complete')->whereUuid('id');
+        });
+
     Route::middleware(['auth:api', 'throttle:api', SafeModeGate::class])->group(function () {
+        Route::prefix('admin/api-access')->middleware('can:settings.manage')
+            ->controller(PublicAccessController::class)->group(function () {
+                Route::get('service-accounts', 'accounts');
+                Route::post('service-accounts', 'createAccount');
+                Route::patch('service-accounts/{id}', 'updateAccount')->whereUuid('id');
+                Route::post('service-accounts/{id}/revoke', 'revokeAccount')->whereUuid('id');
+                Route::get('webhook-subscriptions', 'subscriptions');
+                Route::post('webhook-subscriptions', 'createSubscription');
+                Route::patch('webhook-subscriptions/{id}', 'updateSubscription')->whereUuid('id');
+                Route::get('webhook-deliveries', 'deliveries');
+                Route::post('webhook-deliveries/{id}/retry', 'retryDelivery')->whereUuid('id');
+            });
         Route::get('me', [SessionController::class, 'me']);
         Route::get('me/views', [UserViewController::class, 'index']);
         Route::post('me/views', [UserViewController::class, 'store']);

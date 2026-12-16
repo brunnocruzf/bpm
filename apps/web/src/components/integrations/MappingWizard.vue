@@ -3,7 +3,7 @@
  * Novo mapeamento (ou edição de um mapeamento personalizado) em etapas:
  * 1 Identificação · 2 Endpoint · 3 Entrada · 4 Saída · 5 Resumo.
  * O mapeamento cria uma operação do BPM ("map:<chave>"): consulta nos formulários (fonte do componente
- * Consulta AX) ou etapa automática do fluxo (integração executada). A definição sai do próprio de/para:
+ * Consulta API) ou etapa automática do fluxo (integração executada). A definição sai do próprio de/para:
  * a entrada diz de onde vem cada parâmetro do endpoint; a saída diz quais dados voltam para o BPM.
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -238,7 +238,7 @@ const outErr = (i: number) => {
             <label class="kind" :class="{ on: form.kind === 'lookup', locked: !isNew }">
               <input v-model="form.kind" type="radio" value="lookup" :disabled="!isNew" />
               <i class="pi pi-search" aria-hidden="true" />
-              <span><strong>Consulta no formulário</strong><small>O usuário digita um valor, clica em <em>Consultar</em> e o formulário é preenchido. Aparece no componente <em>Consulta AX</em>.</small></span>
+              <span><strong>Consulta no formulário</strong><small>O usuário digita um valor, clica em <em>Consultar</em> e o formulário é preenchido. Aparece no componente <em>Consulta API</em>.</small></span>
             </label>
             <label class="kind" :class="{ on: form.kind === 'task', locked: !isNew }">
               <input v-model="form.kind" type="radio" value="task" :disabled="!isNew" />
@@ -331,7 +331,7 @@ const outErr = (i: number) => {
         <template v-else-if="step === 3">
           <h2>Quais informações voltam para o BPM?</h2>
           <p class="tm-hint" style="margin-top:0">
-            <template v-if="form.kind === 'lookup'">Marque o que poderá preencher o formulário. A chave e o rótulo aparecem em <em>Dado do AX</em> no componente <em>Consulta AX</em>.</template>
+            <template v-if="form.kind === 'lookup'">Marque o que poderá preencher o formulário. A chave e o rótulo aparecem em <em>Dado da API</em> no componente <em>Consulta API</em>.</template>
             <template v-else>Marque o que será gravado nos dados do processo. Para exibir numa etapa seguinte, crie no formulário um campo somente leitura com a mesma chave.</template>
           </p>
           <p v-if="!detail" class="tm-empty">Escolha o endpoint na etapa Endpoint.</p>
@@ -365,7 +365,7 @@ const outErr = (i: number) => {
             <dt>Endpoint</dt><dd><template v-if="detail"><span class="tm-pill" :class="METHOD_TONE[detail.method]">{{ detail.method }}</span> {{ detail.name }} ({{ selectedEndpoint?.connection.name }})</template><template v-else>—</template></dd>
             <dt>Entrada</dt><dd><span v-for="(v, t) in form.inputMap" :key="t" class="pair"><code>{{ String(t).replace(/^body:/, '') }}</code> ⇐ {{ v === 'input:value' ? 'valor digitado' : v.startsWith('const:') ? `fixo “${v.slice(6)}”` : `dado ${v.slice(6)}` }}</span><template v-if="!Object.keys(form.inputMap).length">—</template></dd>
             <dt>Saída</dt><dd><span v-for="o in usedOutputs" :key="o.path" class="pair"><code>{{ o.key }}</code> ({{ o.label }}) ⇐ {{ o.path }}</span><template v-if="!usedOutputs.length">—</template></dd>
-            <dt>Onde usar</dt><dd>{{ form.kind === 'lookup' ? 'Editor de formulários → componente Consulta AX → Fonte da consulta.' : 'Editor do fluxo → etapa do tipo Integração → Integração executada.' }}</dd>
+            <dt>Onde usar</dt><dd>{{ form.kind === 'lookup' ? 'Editor de formulários → componente Consulta API → Fonte da consulta.' : 'Editor do fluxo → etapa do tipo Integração → Integração executada.' }}</dd>
           </dl>
           <label class="check activate"><input v-model="form.enabled" type="checkbox" /> <span><strong>Ativar mapeamento</strong> — passa a chamar o endpoint real. Inativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} não funciona (mapeamentos novos não têm dados simulados).</span></label>
           <div v-if="Object.keys(errors).length" class="tm-note err"><i class="pi pi-times-circle" aria-hidden="true" /><span><span v-for="(m, k) in errors" :key="k" style="display:block">{{ m[0] }}</span></span></div>

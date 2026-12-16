@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Conexões com sistemas externos (ex.: API do Dynamics AX 2012 — apidax): URL base, ambiente,
+ * Conexões com sistemas externos (ex.: API REST do ERP): URL base, ambiente,
  * autenticação (credencial somente escrita, no cofre), documento OpenAPI e liberação de escritas.
  */
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -24,7 +24,7 @@ const errors = ref<Record<string, string[]>>({})
 const importFor = ref<Connection | null>(null)
 
 const blank = () => ({
-  key: '', name: '', system: 'AX2012', baseUrl: '', environment: 'homologacao', enabled: false, timeoutSeconds: 15, authType: 'bearer_token',
+  key: '', name: '', system: 'API', baseUrl: '', environment: 'homologacao', enabled: false, timeoutSeconds: 15, authType: 'bearer_token',
   authConfig: {
     prefix: 'Bearer', testPath: '', loginPath: '/v1/User/login', userName: '', userField: 'userName', passwordField: 'password', tokenPath: '', tokenTtlMinutes: 50,
     headerName: 'X-API-Key', tokenUrl: '', clientId: '', scope: '',
@@ -47,9 +47,9 @@ async function load() {
 function openNew(preset = false) {
   Object.assign(form, blank())
   if (preset) {
-    // sugestão para a API do AX 2012 (Swagger em https://apidax.tmsa.ind.br/swagger/index.html)
-    // autenticação da apidax: Authorization: Bearer <token> (o token é colado no campo de credencial)
-    Object.assign(form, { key: 'apidax', name: 'API Dynamics AX 2012 (apidax)', system: 'AX2012', baseUrl: 'https://apidax.tmsa.ind.br', openapiUrl: 'https://apidax.tmsa.ind.br/swagger/v1/swagger.json',
+    // sugestão para a API padrão (Swagger em https://api.tmsa.net.br/swagger/index.html)
+    // autenticação da API: Authorization: Bearer <token> (o token é colado no campo de credencial)
+    Object.assign(form, { key: 'api', name: 'API (conexão padrão)', system: 'API', baseUrl: 'https://api.tmsa.net.br', openapiUrl: 'https://api.tmsa.net.br/swagger/v1/swagger.json',
       authType: 'bearer_token', authConfig: { ...blank().authConfig, prefix: 'Bearer', testPath: '/v1/Financeiro/Moeda' } })
   }
   errors.value = {}
@@ -134,12 +134,12 @@ defineExpose({ load })
     <div class="tm-panel-head">
       <div><div class="tm-panel-title">Conexões</div><div class="tm-panel-caption">Sistema, URL base, ambiente e autenticação. A credencial fica no cofre (somente escrita) e é usada apenas pelo servidor.</div></div>
       <div class="tm-actions">
-        <button v-if="!items.some((c) => c.key === 'apidax')" class="tm-btn small" @click="openNew(true)"><i class="pi pi-bolt" aria-hidden="true" /> Conexão da API do AX (apidax)</button>
+        <button v-if="!items.some((c) => c.key === 'api')" class="tm-btn small" @click="openNew(true)"><i class="pi pi-bolt" aria-hidden="true" /> Conexão da API</button>
         <button class="tm-btn small primary" @click="openNew()"><i class="pi pi-plus" aria-hidden="true" /> Nova conexão</button>
       </div>
     </div>
     <div class="tm-panel-body">
-      <p v-if="!items.length" class="tm-empty">Nenhuma conexão. Comece pela “Conexão da API do AX (apidax)” e importe os endpoints do Swagger.</p>
+      <p v-if="!items.length" class="tm-empty">Nenhuma conexão. Comece pela “Conexão da API” e importe os endpoints do Swagger.</p>
       <div class="cards">
         <article v-for="c in items" :key="c.id" class="card" :class="{ off: !c.enabled }">
           <header>
@@ -170,7 +170,7 @@ defineExpose({ load })
       </div>
       <p class="tm-hint" style="margin-top:10px">
         <template v-if="connectionHosts">
-          O host das URLs de cada conexão (base, OpenAPI e token) é liberado pela própria conexão, inclusive na rede interna (como <code>apidax.tmsa.ind.br</code>), se usar https e o nome completo.
+          O host das URLs de cada conexão (base, OpenAPI e token) é liberado pela própria conexão, inclusive na rede interna (como <code>api.tmsa.net.br</code>), se usar https e o nome completo.
           Só com <code>BPM_INTEGRATION_ALLOWED_HOSTS</code>: http, IP digitado, nome sem domínio, <code>.internal</code>/<code>.local</code> e a rede do próprio servidor do BPM.
         </template>
         <template v-else>
@@ -183,13 +183,13 @@ defineExpose({ load })
 
   <Dialog :visible="creating" modal :header="editing ? `Editar conexão — ${editing.name}` : 'Nova conexão'" :style="{ width: 'min(860px, 96vw)' }" @update:visible="(v) => (creating = v)">
     <div class="grid2">
-      <div class="tm-field"><label for="c-key">Identificador</label><input id="c-key" v-model="form.key" :disabled="!!editing" placeholder="apidax" /><div v-if="err('key')" class="tm-hint err">{{ err('key') }}</div></div>
+      <div class="tm-field"><label for="c-key">Identificador</label><input id="c-key" v-model="form.key" :disabled="!!editing" placeholder="api" /><div v-if="err('key')" class="tm-hint err">{{ err('key') }}</div></div>
       <div class="tm-field"><label for="c-name">Nome</label><input id="c-name" v-model="form.name" /><div v-if="err('name')" class="tm-hint err">{{ err('name') }}</div></div>
-      <div class="tm-field"><label for="c-sys">Sistema</label><input id="c-sys" v-model="form.system" placeholder="AX2012, Senior, ..." /></div>
+      <div class="tm-field"><label for="c-sys">Sistema</label><input id="c-sys" v-model="form.system" placeholder="ERP, CRM, ..." /></div>
       <div class="tm-field"><label for="c-env">Ambiente</label><select id="c-env" v-model="form.environment"><option v-for="(l, k) in ENV_LABEL" :key="k" :value="k">{{ l }}</option></select></div>
     </div>
-    <div class="tm-field"><label for="c-url">URL base</label><input id="c-url" v-model="form.baseUrl" placeholder="https://apidax.tmsa.ind.br" /><div v-if="err('baseUrl')" class="tm-hint err">{{ err('baseUrl') }}</div></div>
-    <div class="tm-field"><label for="c-oa">URL do documento OpenAPI (swagger.json)</label><input id="c-oa" v-model="form.openapiUrl" placeholder="https://apidax.tmsa.ind.br/swagger/v1/swagger.json" />
+    <div class="tm-field"><label for="c-url">URL base</label><input id="c-url" v-model="form.baseUrl" placeholder="https://api.tmsa.net.br" /><div v-if="err('baseUrl')" class="tm-hint err">{{ err('baseUrl') }}</div></div>
+    <div class="tm-field"><label for="c-oa">URL do documento OpenAPI (swagger.json)</label><input id="c-oa" v-model="form.openapiUrl" placeholder="https://api.tmsa.net.br/swagger/v1/swagger.json" />
       <div class="tm-hint">Use o JSON (ex.: <code>/swagger/v1/swagger.json</code>), não a página <code>/swagger/index.html</code>.</div></div>
     <div class="grid2">
       <div class="tm-field"><label for="c-auth">Método de autenticação</label><select id="c-auth" v-model="form.authType"><option v-for="(l, k) in AUTH_LABEL" :key="k" :value="k">{{ l }}</option></select></div>
@@ -227,7 +227,7 @@ defineExpose({ load })
       <div class="tm-field"><label for="c-s">{{ SECRET_LABEL[form.authType] }} — somente escrita</label>
         <input id="c-s" v-model="form.secret" type="password" autocomplete="new-password" :placeholder="editing?.credential.configured ? '•••••• (definida — preencha para substituir)' : form.authType === 'bearer_token' ? 'cole o token (com ou sem “Bearer ”)' : ''" />
         <div class="tm-hint">Guardado criptografado no cofre; nunca volta para a tela nem para os logs.</div></div>
-      <div class="tm-field"><label for="c-sf">Ou segredo montado</label><input id="c-sf" v-model="form.secretFileRef" placeholder="file:apidax_token" /><div v-if="err('secretFileRef')" class="tm-hint err">{{ err('secretFileRef') }}</div></div>
+      <div class="tm-field"><label for="c-sf">Ou segredo montado</label><input id="c-sf" v-model="form.secretFileRef" placeholder="file:api_token" /><div v-if="err('secretFileRef')" class="tm-hint err">{{ err('secretFileRef') }}</div></div>
     </div>
     <div class="tm-field"><label for="c-tpath">Caminho de verificação (GET leve usado no “Testar conexão”)</label>
       <input id="c-tpath" v-model="form.authConfig.testPath" placeholder="/v1/Financeiro/Moeda" />

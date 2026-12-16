@@ -44,6 +44,7 @@ Para trocar de perfil: avatar → **Sair** (volta para `/demo`) → escolher out
 | E-mail | Provedor configurado | Mailpit: nada sai do servidor |
 | AX | Conforme a configuração | MOCK |
 | Backup | Agente de backup | Desligado (sem acesso ao Docker) |
+| Agente de IA | Provedor configurado pelo administrador | **Ligado com o provedor mock** (sem rede, sem chave; ADR-0032). Precisa do worker da fila `ai` |
 
 ## 3. Implantar
 

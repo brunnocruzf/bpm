@@ -37,19 +37,19 @@ class InstanceService
     ) {}
 
     /** @param array<string,mixed> $data */
-    public function start(User $user, string $flowKey, array $data): ProcessInstance
+    public function start(User $user, string $flowKey, array $data, ?string $serviceFlowId = null): ProcessInstance
     {
-        return DB::transaction(fn () => $this->startLocked($user, $flowKey, $data));
+        return DB::transaction(fn () => $this->startLocked($user, $flowKey, $data, $serviceFlowId));
     }
 
     /** @param array<string,mixed> $data */
-    private function startLocked(User $user, string $flowKey, array $data): ProcessInstance
+    private function startLocked(User $user, string $flowKey, array $data, ?string $serviceFlowId = null): ProcessInstance
     {
         $catalog = ProcessCatalog::where('key', $flowKey)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
         $catalog->assertVisibleTo($user); // exemplo do tour: só o dono
         $catalog->assertAcceptsRequests();
         $version = $catalog->publishedVersion;
-        if (! Access::canStart($user, $catalog)) {
+        if ($serviceFlowId === null ? ! Access::canStart($user, $catalog) : ($catalog->id !== $serviceFlowId || $catalog->status !== 'active')) {
             throw ApiProblem::forbidden('Você não pode iniciar este fluxo.');
         }
         if (! $version) {

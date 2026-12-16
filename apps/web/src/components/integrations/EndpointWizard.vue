@@ -270,7 +270,7 @@ const paramErr = (i: number) => errors.value[`params.${i}`]?.[0]
           </dl>
           <h2 style="margin-top:16px">Consulta nos formulários</h2>
           <template v-if="!isWrite">
-            <label class="check"><input v-model="form.lookup.expose" type="checkbox" /> <span>Disponibilizar como fonte de consulta no editor de formulários (componente “Consulta AX/API”)</span></label>
+            <label class="check"><input v-model="form.lookup.expose" type="checkbox" /> <span>Disponibilizar como fonte de consulta no editor de formulários (componente “Consulta API”)</span></label>
             <template v-if="form.lookup.expose">
               <div class="g3">
                 <div class="tm-field"><label for="l-label">Rótulo no editor</label><input id="l-label" v-model="form.lookup.label" :placeholder="form.name" /></div>
@@ -282,7 +282,7 @@ const paramErr = (i: number) => errors.value[`params.${i}`]?.[0]
                 <div v-if="form.responseFields.length" class="fieldpick">
                   <label v-for="f in form.responseFields" :key="f.path" class="check"><input v-model="form.lookup.fields" type="checkbox" :value="f.path" /> <span>{{ f.label }} <code>{{ f.path }}</code><span v-if="f.sensitive" class="tm-pill red" style="margin-left:4px">sensível</span></span></label>
                 </div>
-                <!-- endpoints do AX chegam sem saída: o Swagger não documenta as respostas -->
+                <!-- endpoints da API chegam sem saída: o Swagger não documenta as respostas -->
                 <div v-else class="tm-note warn" style="margin-top:0" role="note">
                   <i class="pi pi-exclamation-triangle" aria-hidden="true" />
                   <span><strong>Este endpoint ainda não tem campos de saída</strong> — o Swagger da API não descreve a resposta, então não há o que escolher aqui.

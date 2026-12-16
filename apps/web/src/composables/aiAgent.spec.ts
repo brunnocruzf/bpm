@@ -45,7 +45,8 @@ describe('estado da configuração do agente', () => {
   it('teste que falhou: aparece como falha', () => expect(settingsState(cfg({ lastConnectionTest: { ...ok, ok: false, code: 'timeout' } }))).toBe('failed'))
   it('ligado e demonstração', () => {
     expect(settingsState(cfg({ enabled: true, lastConnectionTest: ok }))).toBe('on')
-    expect(settingsState(cfg({ enabled: true, demo: true }))).toBe('unavailable')
+    expect(settingsState(cfg({ enabled: true, demo: true }))).toBe('demo')
+    expect(settingsState(cfg({ enabled: false, demo: true }))).toBe('unavailable')
   })
   it('testando tem prioridade sobre o resto', () => expect(settingsState(cfg({ lastConnectionTest: ok }), true)).toBe('testing'))
 })

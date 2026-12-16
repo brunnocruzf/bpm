@@ -24,6 +24,8 @@ use App\Models\StartDraft;
 use App\Models\UserNotification;
 use App\Notifications\NotificationSender;
 use App\Notifications\Notifier;
+use App\PublicApi\WebhookOutbox;
+use App\PublicApi\WebhookSender;
 use App\Reports\ReportScheduler;
 use App\Reports\ReportService;
 use App\Runtime\SlaWatch;
@@ -394,6 +396,14 @@ Artisan::command('bpm:backup-recover', function (RestoreRunner $restores) {
     $this->info('Estado atual: '.app(RuntimeState::class)->mode());
 })->purpose('Retoma pelo diário uma restauração interrompida');
 
+Artisan::command('bpm:webhooks', function (WebhookOutbox $outbox, WebhookSender $sender, RuntimeState $state) {
+    if (! $state->holdsIntegrations()) {
+        $outbox->recordOverdue();
+        $sender->run();
+    }
+})->purpose('Detecta tarefas vencidas e processa a fila de webhooks públicos');
+
+Schedule::command('bpm:webhooks')->everyThirtySeconds()->withoutOverlapping(3)->onOneServer()->runInBackground();
 Schedule::command('bpm:outbox')->everyTenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:external-jobs')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:migrations')->everyFifteenSeconds()->withoutOverlapping()->onOneServer();

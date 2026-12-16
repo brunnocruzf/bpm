@@ -3,11 +3,12 @@
  * Gaveta do Agente de BPMN (F2, boards 08 e 10 a 20). Só reflete o estado que a API devolve: o servidor decide
  * disponibilidade, limite e se uma proposta ainda pode ser aplicada. Nada é aplicado sem a pessoa marcar os itens.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AiConversation, AiMode, HistoryResult } from '@/api/types'
 import { PROVIDER_LABEL, PROVIDER_SHORT, SEVERITY_LABEL, personalDataLabels } from '@/composables/aiAgent'
 import { fmtTime } from '@/composables/format'
 import type { AgentChat, AgentPrefill, AgentThreadSummary } from '@/composables/useAgentChat'
+import { FILL_EXAMPLE, TOUR_AGENT_PROMPT, tourBus } from '@/tour/bus'
 import AgentProposal from './AgentProposal.vue'
 import AgentText from './AgentText.vue'
 
@@ -210,6 +211,10 @@ async function accept() {
   focusField()
 }
 function useExample(text: string) { prompt.value = text; focusField() }
+/** Tour (Parte 4): "Preencher com exemplo" escreve um pedido fictício; quem envia é a pessoa. */
+const fillForTour = () => { if (!props.chat.consentRequired.value) { prompt.value = TOUR_AGENT_PROMPT; focusField() } }
+tourBus.addEventListener(FILL_EXAMPLE, fillForTour)
+onBeforeUnmount(() => tourBus.removeEventListener(FILL_EXAMPLE, fillForTour))
 /** o pedido de fluxo novo continua fluxo novo ao tentar de novo, gerar de novo ou propor correção */
 const originOf = (c: AiConversation) => (c.origin === 'new_flow' ? { origin: 'new_flow' as const } : {})
 async function retry(c: AiConversation) { if (c.prompt) await props.chat.ask(c.prompt, originOf(c)) }
@@ -266,7 +271,7 @@ defineExpose({ focusField })
 </script>
 
 <template>
-  <aside ref="root" class="ag-drawer" role="region" aria-label="Agente de BPMN" @keydown="onKey">
+  <aside ref="root" data-tour="agente-painel" class="ag-drawer" role="region" aria-label="Agente de BPMN" @keydown="onKey">
     <header class="ag-dhead">
       <div class="ic" aria-hidden="true"><i class="pi pi-sparkles" /></div>
       <div class="ag-dtitle"><h2>Agente de BPMN</h2><small :title="`${flowName} · ${versionLabel}`">{{ flowName }} · {{ versionLabel }}</small></div>
@@ -281,7 +286,7 @@ defineExpose({ focusField })
 
     <!-- primeiro uso: uma vez por pessoa -->
     <div v-if="chat.consentRequired.value" class="ag-dbody">
-      <div class="ag-first">
+      <div class="ag-first" data-tour="agente-consentimento">
         <h3>Antes de usar o agente</h3>
         <p>O agente de BPMN monta etapas, rotas e campos a partir do que você escrever. Ele só propõe: você revisa, escolhe o que aplicar e pode desfazer pelo histórico do rascunho.</p>
         <div class="ag-two">
@@ -289,7 +294,7 @@ defineExpose({ focusField })
           <div class="n"><b>O que ele nunca recebe</b>Solicitações, respostas de formulário, anexos, dados de pessoas, e-mails ou senhas.</div>
         </div>
         <p>Os pedidos vão para <b>{{ providerName }}</b>, o provedor escolhido pela sua organização em Configurações. Não escreva dados pessoais nos pedidos.</p>
-        <button data-first class="tm-btn primary" type="button" @click="accept"><i class="pi pi-check" aria-hidden="true" /> Entendi, continuar</button>
+        <button data-first data-tour="agente-aceitar" class="tm-btn primary" type="button" @click="accept"><i class="pi pi-check" aria-hidden="true" /> Entendi, continuar</button>
         <small class="tm-muted">Este aviso aparece uma vez por pessoa.</small>
       </div>
     </div>
@@ -420,14 +425,14 @@ defineExpose({ focusField })
               :focus-id="chat.preview.value?.conversationId === c.id ? chat.preview.value.itemId : null"
               @toggle="(id, on) => chat.toggle(c.id, id, on)" @show="(id) => chat.showItem(c.id, c.proposal!.items.find((i) => i.id === id)!)"
             >
-              <div class="ag-pbtns">
+              <div class="ag-pbtns" data-tour="agente-proposta-acoes">
                 <template v-if="c.status === 'stale'">
                   <button class="tm-btn small primary" type="button" :disabled="chat.busy.value || limit" @click="regenerate(c)"><i class="pi pi-refresh" aria-hidden="true" /> Gerar de novo</button>
                   <button class="tm-btn small" type="button" @click="chat.discard(c.id)">Descartar</button>
                   <button class="tm-btn small" type="button" disabled aria-disabled="true">Aplicar selecionadas</button>
                 </template>
                 <template v-else>
-                  <button class="tm-btn small primary" type="button" :disabled="!chat.selectedCount(c.id) || chat.busy.value" @click="apply(c)"><i :class="chat.busy.value ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true" /> Aplicar selecionadas ({{ chat.selectedCount(c.id) }})</button>
+                  <button class="tm-btn small primary" type="button" data-tour="agente-aplicar" :disabled="!chat.selectedCount(c.id) || chat.busy.value" @click="apply(c)"><i :class="chat.busy.value ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true" /> Aplicar selecionadas ({{ chat.selectedCount(c.id) }})</button>
                   <button class="tm-btn small" type="button" @click="chat.discard(c.id)">Descartar</button>
                   <button class="tm-link-btn ag-nowrap" type="button" :disabled="limit" @click="adjust(c)">Pedir ajuste</button>
                 </template>
@@ -520,7 +525,7 @@ defineExpose({ focusField })
             </div>
             <AgentProposal :conversation="c" :selected="[]" applied locked :undone="!!chat.undone[c.id]">
               <div v-if="!chat.undone[c.id] && c.applied.historyEntryId" class="ag-pbtns">
-                <button class="tm-btn small" type="button" :disabled="chat.busy.value" @click="undo(c)"><i class="pi pi-undo" aria-hidden="true" /> Desfazer o que o agente aplicou</button>
+                <button class="tm-btn small" type="button" data-tour="agente-desfazer" :disabled="chat.busy.value" @click="undo(c)"><i class="pi pi-undo" aria-hidden="true" /> Desfazer o que o agente aplicou</button>
                 <button class="tm-btn small" type="button" @click="emit('history', c.applied.historyEntryId)"><i class="pi pi-history" aria-hidden="true" /> Ver no histórico</button>
               </div>
             </AgentProposal>
@@ -626,13 +631,13 @@ defineExpose({ focusField })
         </div>
         <label class="tm-sr-only" for="ag-prompt">Pedido ao agente</label>
         <textarea
-          id="ag-prompt" ref="field" v-model="prompt" class="ag-ta" rows="3" :disabled="limit || showThreads" :aria-invalid="over" aria-describedby="ag-count ag-warn"
+          id="ag-prompt" ref="field" v-model="prompt" data-tour="agente-pedido" class="ag-ta" rows="3" :disabled="limit || showThreads" :aria-invalid="over" aria-describedby="ag-count ag-warn"
           :placeholder="placeholder" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"
         />
         <div class="ag-frow">
           <span id="ag-count" :class="{ over }">{{ prompt.length.toLocaleString('pt-BR') }} / {{ max.toLocaleString('pt-BR') }}</span>
           <span v-if="av" class="sp">Pedidos de hoje: {{ av.usedToday }} de {{ av.dailyLimit }}</span><span v-else class="sp" />
-          <button class="tm-btn small primary" type="button" :disabled="!canSend" @click="send"><i :class="chat.busy.value ? 'pi pi-spin pi-spinner' : 'pi pi-send'" aria-hidden="true" /> Enviar</button>
+          <button class="tm-btn small primary" type="button" data-tour="agente-enviar" :disabled="!canSend" @click="send"><i :class="chat.busy.value ? 'pi pi-spin pi-spinner' : 'pi pi-send'" aria-hidden="true" /> Enviar</button>
         </div>
         <p id="ag-warn" class="ag-warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>Não escreva dados pessoais. O pedido e a definição deste rascunho vão para {{ sentTo }}.</span></p>
       </footer>

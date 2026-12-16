@@ -8,6 +8,7 @@ use App\Models\BpmGroup;
 use App\Models\ProcessCatalog;
 use App\Models\User;
 use App\Reports\ReportTemplateService;
+use Database\Seeders\Blueprints\CatalogoCorporativo;
 use Database\Seeders\Blueprints\DemoFlows;
 use Database\Seeders\Blueprints\For023;
 use Database\Seeders\Blueprints\For1264;
@@ -49,7 +50,9 @@ class DatabaseSeeder extends Seeder
             $this->call(DevUserSeeder::class);
         }
         app(ReportTemplateService::class)->ensureDefaults();
-        if (! $tmsa && ! $for784) {
+        // Catálogo corporativo (15 fluxos reutilizáveis): só nas organizações de CatalogoCorporativo::ORGANIZATIONS (dinamize).
+        $catalogo = CatalogoCorporativo::enabled();
+        if (! $tmsa && ! $for784 && ! $catalogo) {
             return;
         }
 
@@ -74,6 +77,9 @@ class DatabaseSeeder extends Seeder
             if (! ProcessCatalog::where('key', 'aprovacao_frete_especial')->exists()) {
                 FlowBlueprint::create(DemoFlows::freteEspecial(), $owner, false);
             }
+        }
+        if ($catalogo) {
+            CatalogoCorporativo::install();
         }
         // Instalação nova: a migration do FOR-784 rodou antes de existir usuário (idempotente).
         if ($for784) {
