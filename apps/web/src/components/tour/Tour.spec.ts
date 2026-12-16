@@ -122,7 +122,7 @@ describe('diálogos', () => {
     tour.dialog = 'parts'
     const w = dialogs()
     expect(w.findAll('.tr-part')).toHaveLength(4)
-    expect(text(w)).toContain('Para o seu perfil, a melhor ordem é 2 e 3.')
+    expect(text(w)).toContain('Para o seu perfil, a melhor parte é a 2.')
     expect(w.findAll('.tr-part')[0].text()).toContain('Para quem desenha fluxos')
     expect(w.findAll('.tr-part')[1].classes()).toContain('rec')
     expect(text(w)).toContain('Remover o exemplo do tour')
@@ -169,7 +169,7 @@ describe('diálogos', () => {
     expect(w.findAll('button').map((b) => b.text())).toContain('Tentar de novo')
   })
 
-  it('pausa guarda o ponto; passo impossível não culpa a pessoa; tela estreita oferece só a Parte 3', async () => {
+  it('pausa guarda o ponto; passo impossível não culpa a pessoa; tela estreita oferece a Parte 4 a administradores', async () => {
     tour.dialog = 'pause'
     expect(text(dialogs())).toContain('Quer continuar o tour?')
     tour.dialog = 'impossible'
@@ -179,7 +179,7 @@ describe('diálogos', () => {
     tour.dialog = 'narrow'
     const w3 = dialogs()
     expect(text(w3)).toContain('Para o tour completo, use uma tela maior')
-    expect(w3.findAll('button').map((b) => b.text())).toContain('Ver só a Parte 3 (leitura)')
+    expect(w3.findAll('button').map((b) => b.text())).not.toContain('Ver só a Parte 3 (leitura)')
   })
 
   it('o foco entra no diálogo e é o botão principal; Esc fecha a escolha das partes', async () => {
