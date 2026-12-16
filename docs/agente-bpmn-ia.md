@@ -2,7 +2,7 @@
 
 O agente ajuda quem desenha fluxos a montar etapas, rotas, condições, "quem executa" e campos de formulário a partir de um pedido em texto. Por padrão, toda proposta exige revisão e confirmação. Cada aplicação vira um único evento do histórico e pode ser revertida com um único Desfazer. Decisões em [ADR-0030](adr/0030-agente-bpmn-ia.md).
 
-## Situação atual: só o provedor de teste
+## Situação atual: só o provedor de teste (e a demonstração roda com ele)
 
 Provedores reais (Anthropic e compatíveis com a API da OpenAI) ficam **bloqueados** até a aprovação de DPO e Segurança (pendências 17 e 28 de [pendencias-validacao.md](pendencias-validacao.md)). Enquanto `BPM_AI_REAL_PROVIDERS` não for `true`, o teste de conexão de um provedor real responde `409 ai_provider_not_approved` e nenhuma chamada externa acontece. O provedor **mock** é determinístico e não usa rede: serve à homologação e à stack local.
 
@@ -16,7 +16,7 @@ Não configure nem teste chave real antes das aprovações.
 4. Salve com o agente desligado e use **Testar conexão**. O teste é mínimo, sem dado de fluxo, com limite de 15 segundos. Falhas voltam com um código: `credential_invalid`, `target_blocked`, `timeout`, `throttled` ou `provider_error`.
 5. Só então ligue. Ligar exige um teste bem-sucedido **dos valores salvos**: mudar provedor, endereço, modelo ou chave invalida o teste.
 
-Desligar é imediato e não apaga nada. Na instância de demonstração o agente fica sempre indisponível, mesmo com configuração salva.
+Desligar é imediato e não apaga nada. **Na instância de demonstração o agente fica ligado, mas só com o provedor mock**: a configuração é fixa (tela somente leitura), não há chave, reserva nem aplicação automática, e qualquer configuração real salva antes é ignorada ([ADR-0032](adr/0032-agente-ia-na-demonstracao.md)). O visitante entra como administrador, por isso uma chave real continua proibida ali.
 
 ## O que é enviado ao provedor
 
@@ -142,7 +142,7 @@ O agente também monta um **fluxo inteiro** a partir de uma descrição. O camin
 - **Descrição e ícone do fluxo**: o agente só preenche o que estiver **vazio**, nunca sobrescreve o que a pessoa definiu (descrição de até 240 caracteres e um ícone da lista do sistema). O nome e a área nunca mudam. Como descrição e ícone ficam no cadastro do fluxo, o **Desfazer não os reverte** (o item da proposta avisa).
 - **Resposta cortada**: se o provedor interrompe a resposta no limite de tokens, o pedido volta como "A resposta veio incompleta. Peça um fluxo menor ou tente de novo." (e não como falha do provedor).
 - **Depois de aplicar**: o servidor roda o validador do fluxo e devolve o resultado. O que a pessoa ainda precisa fechar (grupo de contingência, condição, grupo de um resultado etc.) aparece como aviso em cada item.
-- **Disponibilidade antes de existir um rascunho**: `GET /ai-agent/availability` responde `forbidden`, `demo_unavailable`, `organization_disabled`, `daily_limit_reached` ou `available`, com o uso do dia, o limite, o tamanho máximo do pedido e se a ciência ainda é exigida.
+- **Disponibilidade antes de existir um rascunho**: `GET /ai-agent/availability` responde `forbidden`, `organization_disabled`, `daily_limit_reached` ou `available`, com o uso do dia, o limite, o tamanho máximo do pedido e se a ciência ainda é exigida.
 - **Provedor de teste**: `#mock:new_flow` devolve um fluxo de compra completo (etapa reaproveitada, decisão por valor, campos de vários tipos, grupos existentes, descrição e ícone).
 - **Fora desta entrega**: criar o fluxo a partir de arquivo, documento ou imagem, escolher nome ou área, criar grupos, publicar.
 
@@ -202,7 +202,7 @@ Com um só provedor, uma indisponibilidade, um limite de chamadas ou uma lentid�
 - **Configuração** (Configurações → Agente de BPMN (IA) → Provedor reserva): provedor, endereço (se compatível com OpenAI), modelo e chave de API **somente escrita**, guardada numa referência própria (a do principal não é reaproveitada). A reserva **nasce desligada** e só liga depois de um **teste de conexão bem-sucedido dos valores salvos dela**. Mudar provedor, endereço, modelo ou chave da reserva invalida o teste dela. O teste da reserva é independente do teste do principal (`POST /admin/settings/ai-agent/test` com `target=fallback`).
 - **Quando entra em ação:** só quando o principal falha por problema do **provedor**: erro do provedor, tempo esgotado ou limite de chamadas. **Não** entra para chave inválida (isso esconderia chave errada do principal) nem para destino bloqueado (é configuração do servidor). Há **uma única tentativa** na reserva por pedido; se ela também falhar, vale a última falha.
 - **O que aparece:** a conversa mostra qual provedor respondeu (`provider` e `model` são os de quem respondeu, e `usedFallback` é verdadeiro); o pedido conta uma tentativa a mais (`attempts = 2`) e conta para o limite diário como qualquer resposta válida. A auditoria registra `ai.fallback_used` ("O agente usou o provedor reserva") com o provedor do principal, o código da falha e o provedor da reserva, nunca o texto do pedido.
-- **Mesmas travas do principal:** política de destinos (`BPM_INTEGRATION_ALLOWED_HOSTS`), `BPM_AI_REAL_PROVIDERS` (reserva real também fica bloqueada até a liberação) e indisponibilidade na instância de demonstração.
+- **Mesmas travas do principal:** política de destinos (`BPM_INTEGRATION_ALLOWED_HOSTS`), `BPM_AI_REAL_PROVIDERS` (reserva real também fica bloqueada até a liberação) e, na instância de demonstração, o agente usa só o mock e não há reserva.
 - **Provedor de teste:** os marcadores `#mock:primary_down` (o principal simulado cai e a reserva simulada responde) e `#mock:both_down` (as duas caem) mostram a tela sem provedor real.
 
 ## Medição (Configurações → Agente de BPMN (IA))
@@ -246,3 +246,7 @@ Um pedido que contém `#mock:<estado>` devolve esse estado: `preparing` (fica em
 Em Configurações do agente, administradores com permissão de configuração podem escolher a aplicação automática de baixo risco. A opção vem desligada. Ela só vale para propostas formadas por mudanças de rótulo, descrição ou texto de exemplo de um campo, nome ou descrição de etapa e observações. Uma proposta com pendências, novos erros de validação ou um rascunho em edição por outra pessoa exige revisão.
 
 Cada pessoa pode manter a confirmação na sua preferência pessoal; o painel de preferências mostra o modo escolhido pela organização mesmo para quem optou por confirmar sempre (`organizationApplyMode` em `GET`/`PUT /me/ai-agent/preferences`). Uma mudança aplicada automaticamente aparece no histórico com essa indicação e pode ser desfeita pelo mesmo controle usado nas mudanças manuais. As métricas mostram a taxa de Desfazer de cada modo separadamente.
+
+## Guias para quem usa
+
+A Base de conhecimento (menu → Base de conhecimento → **Agente de IA**) traz o guia de uso do agente: visão geral, **telas e processos**, o roteiro para **explorar todos os recursos** com os pedidos prontos, a administração e a referência dos **marcadores de teste**. Os arquivos ficam em `apps/api/resources/docs/agente-ia/`. A **Parte 4 do tour guiado** ("Recursos de IA") leva a pessoa pelo ciclo pedido, revisão, aplicação e Desfazer; ver [tour-guiado.md](tour-guiado.md).

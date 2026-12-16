@@ -93,11 +93,11 @@ export const TEST_FAILURE: Record<AiTestCode, { title: string; todo: string }> =
 
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`
 
-export type AgentSettingsState = 'off' | 'testing' | 'failed' | 'ready' | 'on' | 'unavailable'
+export type AgentSettingsState = 'off' | 'testing' | 'failed' | 'ready' | 'on' | 'unavailable' | 'demo'
 /** Estado da configuração para o selo do menu e o bloco de topo (boards 01 a 06). */
 export function settingsState(config: AiAgentConfig | null, testing = false): AgentSettingsState {
   if (!config) return 'off'
-  if (config.demo) return 'unavailable'
+  if (config.demo) return config.enabled ? 'demo' : 'unavailable'
   if (testing) return 'testing'
   if (config.enabled) return 'on'
   const t = config.lastConnectionTest
@@ -111,6 +111,7 @@ export const STATE_PILL: Record<AgentSettingsState, { label: string; tone: strin
   ready: { label: 'Pronto para ligar', tone: 'amber' },
   on: { label: 'Ligado', tone: 'green' },
   unavailable: { label: 'Indisponível', tone: 'neutral' },
+  demo: { label: 'Ligado (provedor de teste)', tone: 'green' },
 }
 
 // ---------- botão "Agente" no editor (board 09) ----------

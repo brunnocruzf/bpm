@@ -25,3 +25,15 @@ O exemplo **não faz**:
 
 ## Retenção e remoção
 O exemplo e as solicitações dele são apagados quando a pessoa usa "Remover o exemplo do tour", reinicia o tour, conclui o tour inteiro ou fica `BPM_TOUR_EXAMPLE_RETENTION_DAYS` (14) dias sem usá-lo (job diário `bpm:tour-cleanup`, 03:55). As instâncias são encerradas no motor pela REST. **A auditoria (append-only) mantém os eventos**; só criar e remover o exemplo geram eventos próprios (`tour.example_created`, `tour.example_removed`), além das ações normais marcadas como tour. Se o exemplo foi apagado, o tour pede para recriar, sem erro.
+
+## Parte 4: Recursos de IA
+
+A Parte 4 (≈ 8 minutos, 16 passos) apresenta o **agente de IA** no mesmo exemplo das Partes 1 e 2. Decisões em [ADR-0032](adr/0032-agente-ia-na-demonstracao.md).
+
+- **Quem vê**: quem tem perfil de desenho **e** o agente ligado na organização (na demonstração está sempre ligado, com o provedor mock). Sem o perfil a parte aparece bloqueada; com o agente desligado aparece como "Agente desligado". O servidor informa a disponibilidade (`GET /ai-agent/availability`).
+- **Roteiro**: abrir o exemplo e criar ou retomar o rascunho (4.1 a 4.3), localizar e abrir o botão **Agente de IA** (4.4 e 4.5), o aviso de primeiro uso (4.6), escrever e enviar o pedido (4.7 e 4.8), revisar a proposta (4.9 e 4.10), aplicar (4.11), o Desfazer único (4.12), o resultado no editor (4.13), o que mais o agente faz (4.14) e onde consultar depois (4.15). Fim em 4.16.
+- **Preencher com exemplo (4.7)**: escreve o pedido fictício "Depois da etapa Avaliar documentação, adicione uma etapa de revisão do gestor com um campo Parecer." no campo do agente. **Não envia**: quem envia é a pessoa. O pedido não leva marcador, então vale tanto para o mock quanto para um provedor real.
+- **O que o tour aciona**: o clique em **Enviar** e em **Aplicar selecionadas** é sempre da pessoa. Só o exemplo do tour é alterado, e ele nunca é publicado.
+- **Fim do tour**: o servidor conclui o tour (e apaga o exemplo) quando termina a **última parte que a pessoa pode fazer**: a Parte 4 para quem desenha fluxos e tem o agente ligado, a Parte 3 nos demais casos. Terminar a Parte 3 antes da 4 mantém o tour em andamento e o exemplo disponível.
+- **API**: `PUT /me/tour/progress` aceita `part` de 0 a 4 e até 5 partes concluídas.
+- **Alvos**: `agente-botao`, `agente-painel`, `agente-consentimento`, `agente-aceitar`, `agente-pedido`, `agente-enviar`, `agente-proposta-acoes`, `agente-aplicar` e `agente-desfazer`.

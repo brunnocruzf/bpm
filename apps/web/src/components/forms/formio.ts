@@ -434,6 +434,17 @@ export function editFormOverrides(type: string) {
         ...hidden.map((k) => ({ key: k, ignore: true, ...(type === 'tmsacalculated' && k === 'calculation' ? { label: 'Fórmula' } : {}) })),
         ...(key === 'display' ? generalEditFields(type, FILLMAP_FIELD) : []),
         ...(key === 'api' ? [SENSITIVE_FIELD, SEARCHABLE_FIELD] : []),
+        ...(key === 'api' && ['textfield', 'textarea', 'number', 'currency', 'checkbox', 'radio', 'select', 'datetime', 'day', 'time'].includes(type) ? [{
+          type: 'checkbox', input: true, key: 'properties.apiExposed', weight: 3,
+          label: 'Expor na API e nos webhooks',
+          description: 'Somente valores simples. Campos sensíveis ou de etapas com visibilidade restrita ficam ocultos.',
+          logic: SEARCHABLE_FIELD.logic.map(rule => ({
+            ...rule,
+            actions: rule.actions.map(action => action.name === 'ajuda'
+              ? { ...action, text: 'Campos sensíveis não podem ser expostos na API nem nos webhooks.' }
+              : action),
+          })),
+        }] : []),
         ...(key === 'conditional' ? [CONDITIONS_FIELD] : []),
       ],
     })),
@@ -509,6 +520,7 @@ export function builderOptions(opts: { packages?: readonly string[] } = {}) {
           yesNo,
           file: { title: 'Anexo', key: 'file', icon: 'file-earmark-arrow-up', schema: { type: 'file', label: 'Anexo', key: 'anexo', input: true, storage: 'tmsa', multiple: true, fileMaxSize: '20MB' } },
           datagrid: nativeInfo('datagrid', 'Tabela'),
+          dynamicList: { title: 'Lista dinâmica (Repetidor)', key: 'dynamicList', icon: 'list-check', schema: { type: 'datagrid', label: 'Lista dinâmica', key: 'listaDinamica', input: true, addAnother: 'Adicionar linha', components: [ { type: 'textfield', key: 'coluna1', label: 'Coluna 1', input: true }, { type: 'textfield', key: 'coluna2', label: 'Coluna 2', input: true } ] } },
           tmsacalculated: { title: 'Campo calculado', key: 'tmsacalculated', icon: 'calculator', schema: { type: 'tmsacalculated', label: 'Campo calculado', key: 'campoCalculado', input: true, properties: { tmsaCalculated: 'true', tmsaCalculatedFormat: 'number', tmsaCalculatedDecimals: 2 }, calculation: null } },
         },
       },

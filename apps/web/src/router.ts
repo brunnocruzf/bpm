@@ -65,6 +65,7 @@ const routes: RouteRecordRaw[] = [
           { path: 'publishing', name: 'settings-publishing', component: () => import('./views/settings/PublishingSettings.vue') },
           { path: 'form-packages', name: 'settings-form-packages', component: () => import('./views/settings/FormPackagesSettings.vue') },
           { path: 'teams', name: 'settings-teams', component: () => import('./views/settings/TeamsSettings.vue') },
+          { path: 'api-access', name: 'settings-api-access', component: () => import('./views/settings/PublicApiSettings.vue') },
           { path: 'ai-agent', name: 'settings-ai-agent', component: () => import('./views/settings/AiAgentSettings.vue') },
           { path: 'calendars', name: 'settings-calendars', component: () => import('./views/settings/BusinessCalendarsSettings.vue') },
         ],

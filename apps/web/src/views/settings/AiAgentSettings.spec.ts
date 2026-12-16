@@ -132,10 +132,10 @@ describe('Configurações do Agente de BPMN (IA)', () => {
     expect(w.text()).toContain('BPM_INTEGRATION_ALLOWED_HOSTS')
   })
 
-  it('demonstração: indisponível, com explicação, sem poder ligar nem salvar', async () => {
-    const w = await render({ demo: true, enabled: false })
-    expect(w.text()).toContain('Indisponível')
-    expect(w.text()).toContain('O agente é sempre indisponível na instância de demonstração.')
+  it('demonstração: ligado só com o provedor de teste, com explicação, sem poder ligar nem salvar', async () => {
+    const w = await render({ demo: true, enabled: true, provider: 'mock', model: 'mock' })
+    expect(w.text()).toContain('Ligado (provedor de teste)')
+    expect(w.text()).toContain('Na instância de demonstração o agente usa só o provedor de teste.')
     expect(w.find<HTMLInputElement>('input[role="switch"]').element.disabled).toBe(true)
     expect(w.find('.ag-dim').exists()).toBe(true)
   })
@@ -230,10 +230,9 @@ describe('Medição e preço (F01)', () => {
     expect(document.activeElement).toBe(w.find('#ag-pin').element)
     w.unmount()
   })
-  it('na demonstração a medição só mostra o aviso e não chama a API', async () => {
-    const w = await render({ demo: true })
-    expect(w.text()).toContain('Na demonstração o agente não responde.')
-    expect(vi.mocked(api).mock.calls.some(([p]) => p === '/admin/settings/ai-agent/metrics')).toBe(false)
+  it('na demonstração a medição não mostra o aviso de agente mudo, porque o provedor de teste responde', async () => {
+    const w = await render({ demo: true, enabled: true, provider: 'mock', model: 'mock' })
+    expect(w.text()).not.toContain('Na demonstração o agente não responde.')
   })
 })
 

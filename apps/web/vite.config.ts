@@ -33,6 +33,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(fileURLToPath(new URL('.', import.meta.url)), 'index.html'),
+        swagger: resolve(fileURLToPath(new URL('.', import.meta.url)), 'swagger.html'),
         redirect: resolve(fileURLToPath(new URL('.', import.meta.url)), 'redirect.html'),
       },
     },

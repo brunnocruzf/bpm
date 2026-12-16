@@ -18,8 +18,8 @@ function markdownFiles(dir: string): string[] {
 describe('ida e volta do editor visual com os guias importados (só espaços podem mudar)', () => {
   const files = markdownFiles(ROOT)
 
-  it('encontra os 13 guias importados', () => {
-    expect(files.length).toBe(13)
+  it('encontra os 18 guias importados', () => {
+    expect(files.length).toBe(18)
   })
 
   // na segunda volta o editor muda a estrutura de lista aninhada com imagem ou texto depois (item numerado): só Markdown

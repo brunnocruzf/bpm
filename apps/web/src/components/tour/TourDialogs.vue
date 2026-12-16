@@ -27,8 +27,8 @@ function stepsOf(id: PartId) {
 }
 const recommended = computed<PartId>(() => {
   const done = tour.server?.completedParts ?? []
-  const order: PartId[] = withDesign.value ? [1, 2, 3] : [2, 3]
-  return order.find((id) => !done.includes(id) && tour.partStatus(id) !== 'soon') ?? 2
+  const order: PartId[] = withDesign.value ? [1, 2, 3, 4] : [2, 3]
+  return order.find((id) => !done.includes(id) && tour.partStatus(id) !== 'soon' && tour.partStatus(id) !== 'agent_off') ?? 2
 })
 
 watch(key, async (now, before) => {
@@ -121,17 +121,21 @@ const startNext = (id: PartId) => tour.startPart(id)
     <!-- escolha das partes -->
     <section v-else-if="key === 'parts'" class="tr-dialog w920" role="dialog" aria-modal="true" aria-labelledby="tr-h">
       <h2 id="tr-h">Escolha por onde começar</h2>
-      <p>Cada parte dura de 6 a 12 minutos e pode ser pausada. {{ withDesign ? 'A ordem sugerida é 1, 2 e 3.' : 'Para o seu perfil, a melhor ordem é 2 e 3.' }}</p>
+      <p>Cada parte dura de 6 a 12 minutos e pode ser pausada. {{ withDesign ? 'A ordem sugerida é 1, 2, 3 e 4.' : 'Para o seu perfil, a melhor ordem é 2 e 3.' }}</p>
       <div class="tr-parts">
-        <article v-for="p in PARTS" :key="p.id" class="tr-part" :class="{ rec: recommended === p.id && tour.partStatus(p.id) !== 'locked' && tour.partStatus(p.id) !== 'soon', off: tour.partStatus(p.id) === 'locked' || tour.partStatus(p.id) === 'soon' }" :aria-labelledby="`tr-part-${p.id}`">
+        <article v-for="p in PARTS" :key="p.id" class="tr-part" :class="{ rec: recommended === p.id && tour.partStatus(p.id) !== 'locked' && tour.partStatus(p.id) !== 'soon' && tour.partStatus(p.id) !== 'agent_off', off: tour.partStatus(p.id) === 'locked' || tour.partStatus(p.id) === 'soon' || tour.partStatus(p.id) === 'agent_off' }" :aria-labelledby="`tr-part-${p.id}`">
           <span class="n" aria-hidden="true">{{ p.id }}</span>
           <h3 :id="`tr-part-${p.id}`">{{ p.title }}</h3>
           <span class="meta">≈ {{ p.minutes }} min · {{ stepsOf(p.id) }} passos</span>
           <p v-if="tour.partStatus(p.id) === 'locked'">Para quem desenha fluxos. Você não tem esse perfil, então esta parte não aparece para você. Se precisar, peça ao administrador.</p>
+          <p v-else-if="tour.partStatus(p.id) === 'agent_off'">O agente de IA está desligado nesta organização. Peça ao administrador para ligá-lo em Configurações.</p>
           <p v-else-if="p.id === 3 && !withDesign && !tour.stepsFor(3).some((s) => s.id === '3.1')">Mostra só o que o seu perfil pode abrir. Existe uma área só para administradores, explicada em uma frase.</p>
           <p v-else>{{ p.summary }}</p>
           <template v-if="tour.partStatus(p.id) === 'soon'">
             <span class="st"><i class="pi pi-clock" aria-hidden="true" /> Em breve</span>
+          </template>
+          <template v-else-if="tour.partStatus(p.id) === 'agent_off'">
+            <span class="st"><i class="pi pi-lock" aria-hidden="true" /> Agente desligado</span>
           </template>
           <template v-else-if="tour.partStatus(p.id) === 'locked'">
             <span class="st"><i class="pi pi-lock" aria-hidden="true" /> Para quem desenha fluxos</span>
@@ -164,6 +168,7 @@ const startNext = (id: PartId) => tour.startPart(id)
       <div class="tr-b-foot" style="margin-top:4px">
         <button v-if="finishedPart.id === 1" data-autofocus class="tm-btn primary" type="button" @click="startNext(2)">Fazer a Parte 2</button>
         <button v-if="finishedPart.id === 2" data-autofocus class="tm-btn primary" type="button" @click="startNext(3)">Fazer a Parte 3</button>
+        <button v-if="finishedPart.id === 3 && tour.partStatus(4) === 'not_started'" class="tm-btn primary" type="button" @click="startNext(4)">Fazer a Parte 4 (recursos de IA)</button>
         <button class="tm-btn" :class="{ primary: finishedPart.id !== 2 }" :data-autofocus="finishedPart.id !== 2 ? '' : undefined" type="button" @click="go({ name: 'catalog' })">Ir ao Catálogo</button>
         <button v-if="!inKnowledge" class="tm-btn" type="button" @click="go({ name: 'docs-knowledge-home' })">Abrir a Base de conhecimento</button>
       </div>
