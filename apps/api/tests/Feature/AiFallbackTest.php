@@ -287,6 +287,10 @@ class AiFallbackTest extends TestCase
         config(['bpm.organization.key' => 'demo', 'bpm.auth.driver' => 'dev']);
         $this->as('admin')->putJson(self::SETTINGS, ['enabled' => false, 'provider' => 'mock', 'model' => 'mock-1', 'fallback' => ['enabled' => false]])->assertStatus(409);
         $this->as('admin')->postJson(self::SETTINGS.'/test', ['target' => 'fallback'])->assertStatus(409);
-        $this->as('designer')->postJson(self::BASE.'/ai-agent/conversations', ['prompt' => '#mock:primary_down oi'])->assertStatus(409);
+        // ADR-0032 (emenda): a demonstração roda o agente, só com o provedor de teste e sem reserva. A porta aceita
+        // a conversa; com a reserva desligada, o principal simulado fora do ar vira falha da conversa, sem reserva.
+        $c = $this->ask('#mock:primary_down oi');
+        $this->assertSame(['provider_unavailable', false], [$c['status'], $c['usedFallback']]);
+        $this->assertSame(0, $this->fallbackEvents());
     }
 }

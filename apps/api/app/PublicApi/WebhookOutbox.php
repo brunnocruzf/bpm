@@ -7,7 +7,7 @@ use App\Models\ProcessStageVersion;
 use App\Models\TaskProjection;
 use App\Models\WebhookSubscription;
 use App\Runtime\StageVisibility;
-use App\Tenancy\TenantStamp;
+use App\Tenancy\TenantDB;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -44,9 +44,8 @@ final class WebhookOutbox
 
         foreach ($subscriptions as $subscription) {
             $id = (string) Str::uuid();
-            DB::table('webhook_delivery')->insertOrIgnore([
+            TenantDB::table('webhook_delivery')->insertOrIgnore(TenantDB::stamp([
                 'id' => $id,
-                'tenant_id' => app(TenantStamp::class)->id(),
                 'subscription_id' => $subscription->id,
                 'catalog_id' => $instance->catalog_id,
                 'event' => $event,
@@ -57,7 +56,7 @@ final class WebhookOutbox
                 'available_at' => now(),
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
         }
     }
 

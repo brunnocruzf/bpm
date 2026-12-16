@@ -33,11 +33,12 @@ class TenantUniqueKeysTest extends TestCase
         'process_definition_version: catalog_id+version', 'process_instance: catalog_id+number', 'process_stage_version: definition_version_id+element_id',
         'process_stage_version: definition_version_id+stage_key', 'process_transition_version: definition_version_id+element_id',
         'report_schedule_run: report_schedule_id+scheduled_for', 'task_escalation: task_projection_id+level',
+        'webhook_delivery: subscription_id+event_key',
         // amarradas a um usuário (que já é do tenant)
-        'local_credentials: user_id', 'process_catalog: tour_owner_id', 'report_job: requested_by+idempotency_key', 'start_draft: user_id+catalog_id',
+        'local_credentials: user_id', 'process_catalog: tour_owner_id', 'report_job: requested_by+idempotency_key', 'service_account: user_id', 'start_draft: user_id+catalog_id',
         'task_draft: task_projection_id+user_id', 'user_view: user_id+screen+name',
         // segredo aleatório
-        'auth_sessions: token_hash', 'local_identity_token: token_hash',
+        'auth_sessions: token_hash', 'local_identity_token: token_hash', 'service_account: token_hash',
         // identificadores do engine: revalidar com tenantId do Flowable na Fase 3
         'instance_link: child_instance_id', 'process_instance: engine_process_instance_id', 'task_projection: engine_task_id',
     ];

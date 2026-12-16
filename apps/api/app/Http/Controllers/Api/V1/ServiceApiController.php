@@ -11,7 +11,7 @@ use App\Runtime\AttachmentService;
 use App\Runtime\InstanceService;
 use App\Runtime\StageVisibility;
 use App\Runtime\TaskService;
-use App\Tenancy\TenantStamp;
+use App\Tenancy\TenantDB;
 use App\Support\ApiProblem;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -121,7 +121,7 @@ class ServiceApiController
                 || $locked->allowed_ips !== $account->allowed_ips) {
                 throw ApiProblem::forbidden('Credencial alterada durante a requisição.', 'service_account_changed');
             }
-            $previous = DB::table('public_api_request')->where($identity)->first();
+            $previous = TenantDB::table('public_api_request')->where($identity)->first();
             if ($previous) {
                 if (! hash_equals($previous->fingerprint, $fingerprint)) {
                     throw ApiProblem::conflict('A chave já foi usada para outra operação ou conteúdo.', 'idempotency_conflict');
@@ -130,7 +130,7 @@ class ServiceApiController
                 return $previous->resource_id;
             }
             $id = $run();
-            DB::table('public_api_request')->insert($identity + ['tenant_id' => app(TenantStamp::class)->id(), 'fingerprint' => $fingerprint, 'resource_id' => $id]);
+            TenantDB::table('public_api_request')->insert(TenantDB::stamp($identity + ['fingerprint' => $fingerprint, 'resource_id' => $id]));
 
             return $id;
         });
