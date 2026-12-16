@@ -62,6 +62,9 @@ return new class extends Migration
             $table->index(['status', 'available_at']);
         });
 
+        Schema::table('attachment', fn (Blueprint $table) => $table->uuid('public_flow_id')->nullable());
+        Schema::table('task_projection', fn (Blueprint $table) => $table->timestampTz('webhook_overdue_at')->nullable());
+
         if (DB::getDriverName() === 'pgsql') {
             $expr = "(tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid or current_setting('app.rls_bypass', true) = 'on')";
             foreach (['service_account', 'public_api_request', 'webhook_subscription', 'webhook_delivery'] as $table) {
