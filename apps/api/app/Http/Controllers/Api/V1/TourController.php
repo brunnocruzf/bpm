@@ -28,10 +28,10 @@ class TourController extends ApiController
             throw ApiProblem::validation(['body' => ['O tour só grava parte, passo e partes concluídas.']]); // nunca texto digitado
         }
         $data = Validator::make($input, [
-            'part' => ['required', 'integer', 'between:0,3'],
+            'part' => ['required', 'integer', 'between:0,4'],
             'step' => ['required', 'string', 'max:8', 'regex:/^\d{1,2}\.\d{1,2}[a-z]?$/'],
-            'completedParts' => ['present', 'array', 'max:4'],
-            'completedParts.*' => ['integer', 'between:0,3', 'distinct'],
+            'completedParts' => ['present', 'array', 'max:5'],
+            'completedParts.*' => ['integer', 'between:0,4', 'distinct'],
             'finished' => ['sometimes', 'boolean'],
         ])->validate();
 
