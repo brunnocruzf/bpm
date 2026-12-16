@@ -10,13 +10,14 @@ import { auth } from '@/auth'
 import { canOpen } from '@/permissions'
 import { useSession } from '@/stores/session'
 import { useNotify } from '@/composables/notify'
+import { agentApi } from '@/composables/aiAgent'
 import { PARTS, partById } from './script'
 import { EDITOR_GESTURE, OPEN_MENU, REFRESH, tourBus } from './bus'
 import { tourApi } from './tourApi'
 import type { Gesture, PartId, TourState, TourStep } from './types'
 
 export type DialogKey = 'offer' | 'welcome1' | 'welcome2' | 'preparing' | 'parts' | 'partEnd' | 'pause' | 'impossible' | 'narrow'
-export type PartStatus = 'soon' | 'locked' | 'not_started' | 'in_progress' | 'completed'
+export type PartStatus = 'soon' | 'locked' | 'agent_off' | 'not_started' | 'in_progress' | 'completed'
 
 const LOCATE_MS = 6000
 const OBSERVE_MS = 30000
@@ -61,6 +62,15 @@ export const useTour = defineStore('tour', () => {
   const pendingPart = ref<PartId | null>(null)
   const busy = ref(false)
   const confirmRemove = ref(false)
+  /** o agente de IA está ligado para esta pessoa? (null = ainda não perguntado: a parte aparece e o passo se explica sozinho) */
+  const agentOn = ref<boolean | null>(null)
+  async function loadAgent() {
+    if (!canDesign.value) return
+    try {
+      const a = await agentApi.availabilityGlobal()
+      agentOn.value = !(a.reason === 'organization_disabled' || a.reason === 'forbidden')
+    } catch { /* sem resposta: não esconde a parte */ }
+  }
   let initialized = false
   /** o roteador entra pelo AppShell (attach): o motor não importa o módulo do roteador */
   let router: Router = null as unknown as Router
@@ -72,6 +82,7 @@ export const useTour = defineStore('tour', () => {
   /** modo seguro, sessão SuperAdmin ou manutenção: o tour não abre */
   const eligible = computed(() => !session.me?.safeMode && !auth.superAdminSession())
   const canDesign = computed(() => session.can('design'))
+  const canAdmin = computed(() => session.can('admin'))
   const canSeeRoute = (name: string) => {
     try { return canOpen(session.can, router.resolve({ name })) } catch { return false }
   }
@@ -82,10 +93,16 @@ export const useTour = defineStore('tour', () => {
     return true
   }
   /** passos da parte para esta pessoa (D6: só o que o perfil abre) */
-  const stepsFor = (id: PartId): TourStep[] => (partById(id)?.steps ?? []).filter(stepAllowed)
+  const stepsFor = (id: PartId): TourStep[] => {
+    const p = partById(id)
+    if (p?.needsAdmin && !canAdmin.value) return []
+    return (p?.steps ?? []).filter(stepAllowed)
+  }
 
   // ---------- leitura ----------
   const part = computed(() => (partId.value ? partById(partId.value) ?? null : null))
+  /** Partes que editam o exemplo no editor (1: desenhar; 3: agente de IA): os alvos genéricos do editor só valem no fluxo do exemplo. */
+  const editorPart = computed(() => partId.value === 1 || partId.value === 3)
   const step = computed<TourStep | null>(() => steps.value[index.value] ?? null)
   const total = computed(() => steps.value.length)
   const number = computed(() => index.value + 1)
@@ -100,7 +117,9 @@ export const useTour = defineStore('tour', () => {
     if (!p) return 'soon'
     // quem não desenha vê o motivo (perfil) antes do "em breve"
     if (p.needsDesign && !canDesign.value) return 'locked'
+    if (p.needsAdmin && !canAdmin.value) return 'locked'
     if (p.soon) return 'soon'
+    if (p.needsAgent && agentOn.value === false) return 'agent_off'
     if (server.value?.completedParts.includes(id)) return 'completed'
     if (server.value?.part === id && server.value.step) return 'in_progress'
     return 'not_started'
@@ -114,7 +133,7 @@ export const useTour = defineStore('tour', () => {
   }
   const resume = computed(() => {
     const id = server.value?.part
-    if (!id || (id !== 1 && id !== 2 && id !== 3) || partStatus(id) !== 'in_progress') return null
+    if (!id || (id !== 1 && id !== 2 && id !== 3 && id !== 4) || partStatus(id) !== 'in_progress') return null
     const info = resumeInfo(id)
     return info ? { part: id as PartId, ...info } : null
   })
@@ -129,6 +148,7 @@ export const useTour = defineStore('tour', () => {
     initialized = true
     if (!eligible.value) return
     await refresh()
+    void loadAgent()
     const offer = server.value?.offer
     if (offer === 'dialog' && !sessionStorage.getItem('tour.offered')) {
       try { sessionStorage.setItem('tour.offered', '1') } catch { /* sem sessionStorage: oferece de novo no próximo carregamento */ }
@@ -159,9 +179,10 @@ export const useTour = defineStore('tour', () => {
     if (!eligible.value) return
     if (isNarrow()) { dialog.value = 'narrow'; return }
     void refresh()
+    void loadAgent()
     dialog.value = server.value?.state === 'not_started' && !server.value.example ? 'welcome1' : 'parts'
   }
-  function openParts() { dialog.value = 'parts' }
+  function openParts() { void loadAgent(); dialog.value = 'parts' }
   const closeDialog = () => { dialog.value = null }
 
   async function prepareExample(next: PartId | null) {
@@ -201,10 +222,11 @@ export const useTour = defineStore('tour', () => {
   async function startPart(id: PartId, skipPrepare = false, from?: string, resuming = false) {
     const p = partById(id)
     if (!p || p.soon) return
-    if (isNarrow() && id !== 3) { dialog.value = 'narrow'; return }
+    if (isNarrow() && id !== 4) { dialog.value = 'narrow'; return }
     if (p.needsDesign && !canDesign.value) return
-    // as Partes 1 e 2 agem sobre o exemplo; a Parte 3 só olha
-    if (id !== 3 && !skipPrepare && (!example.value || example.value.status !== 'ready')) { await prepareExample(id); return }
+    if (p.needsAdmin && !canAdmin.value) return
+    // as Partes 1, 2 e 3 usam o exemplo; a Parte 4 só olha
+    if (id !== 4 && !skipPrepare && (!example.value || example.value.status !== 'ready')) { await prepareExample(id); return }
     const list = stepsFor(id)
     if (!list.length) return
     readOnly.value = false
@@ -219,17 +241,18 @@ export const useTour = defineStore('tour', () => {
     confirmRemove.value = false
     await runStep(1)
   }
-  /** Modo leitura (tela estreita): só a Parte 3, sem destaque nem gestos. */
+  /** Modo leitura (tela estreita): só a Parte 4, sem destaque nem gestos. */
   function startReading() {
+    if (!canAdmin.value) return
     readOnly.value = true
-    partId.value = 3
-    steps.value = stepsFor(3)
+    partId.value = 4
+    steps.value = stepsFor(4)
     index.value = 0
     running.value = true
     dialog.value = null
     target.value = null
     phase.value = 'active'
-    void persist(3, steps.value[0]?.id ?? null)
+    void persist(4, steps.value[0]?.id ?? null)
   }
   async function resumeTour() {
     const r = resume.value
@@ -241,7 +264,7 @@ export const useTour = defineStore('tour', () => {
 
   function resumeIndex(list: TourStep[], at: number): number {
     for (let i = at; i >= 0; i--) {
-      if (partId.value === 1 && i >= 2 && !inExampleEditor()) continue
+      if (editorPart.value && i >= 2 && !inExampleEditor()) continue
       const s = list[i]
       if (s.end || !s.target || findTarget(s)) return i
     }
@@ -254,7 +277,7 @@ export const useTour = defineStore('tour', () => {
 
   function arm(s: TourStep) {
     disarm()
-    if (partId.value === 1 && index.value >= 2) {
+    if (editorPart.value && index.value >= 2) {
       disarmers.push(router.afterEach(() => {
         if (!inExampleEditor()) { index.value = 0; void runStep() }
       }))
@@ -277,7 +300,7 @@ export const useTour = defineStore('tour', () => {
       disarmers.push(() => document.removeEventListener('click', on, true))
     }
     if (g.route) disarmers.push(router.afterEach((to) => {
-      if (matchesRoute(to, g.route!) && (partId.value !== 1 || (!!example.value?.flowKey && to.params.flowKey === example.value.flowKey))) void gestureDone(s)
+      if (matchesRoute(to, g.route!) && (!editorPart.value || (!!example.value?.flowKey && to.params.flowKey === example.value.flowKey))) void gestureDone(s)
     }))
   }
 
@@ -315,7 +338,7 @@ export const useTour = defineStore('tour', () => {
   async function runStep(direction: 1 | -1 = 1) {
     disarm()
     // Alvos genéricos do editor nunca podem guiar alterações em outro fluxo, inclusive na retomada.
-    if (partId.value === 1 && index.value >= 2 && !inExampleEditor()) index.value = 0
+    if (editorPart.value && index.value >= 2 && !inExampleEditor()) index.value = 0
     const mine = ++token
     const s = step.value
     if (!s) { await finishPart(); return }
@@ -383,8 +406,15 @@ export const useTour = defineStore('tour', () => {
     if (server.value) server.value = { ...server.value, completedParts: done }
     try {
       // o servidor exige o id do passo: o último da parte
-      const last = steps.value[steps.value.length - 1]?.id ?? (id === 2 ? '2.18' : '3.10')
-      const res = await tourApi.saveProgress({ part: id, step: last, completedParts: done, ...(id === 3 ? { finished: true } : {}) })
+      const last = steps.value[steps.value.length - 1]?.id ?? ({ 2: '2.18', 3: '3.16', 4: '4.10' } as Record<number, string>)[id] ?? '1.22'
+      // o tour termina na última parte disponível para esta pessoa
+      const lastAvailable = canAdmin.value
+        ? 4
+        : agentOn.value === true && canDesign.value
+          ? 3
+          : 2
+      const finished = id === lastAvailable
+      const res = await tourApi.saveProgress({ part: id, step: last, completedParts: done, ...(finished ? { finished: true } : {}) })
       if (res) server.value = { ...server.value, ...res } as TourState
     } catch { /* regravado depois */ }
     dialog.value = 'partEnd'
@@ -434,8 +464,8 @@ export const useTour = defineStore('tour', () => {
 
   return {
     server, dialog, stripOpen, partId, steps, index, running, phase, target, readOnly, skipped, observingSince, prepare, busy, confirmRemove,
-    eligible, canDesign, groupName, textOf, part, step, total, number, pct, active, example, exampleVisible, resume,
-    partStatus, resumeInfo, stepsFor,
+    eligible, canDesign, canAdmin, groupName, textOf, part, step, total, number, pct, active, example, exampleVisible, resume,
+    partStatus, resumeInfo, stepsFor, agentOn,
     attach, init, refresh, snooze, dismiss, begin, openParts, closeDialog, prepareExample, cancelPrepare, startPart, startReading, resumeTour,
     markDone, skipStep, back, pause, continueTour, exit, redoPart, removeExample, retryStep, runStep, advance,
     PARTS,

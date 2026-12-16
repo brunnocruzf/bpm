@@ -9,6 +9,8 @@ const api = vi.hoisted(() => ({ state: vi.fn(), saveProgress: vi.fn(), snooze: v
 vi.mock('./tourApi', () => ({ tourApi: api }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('@/composables/notify', () => ({ useNotify: () => notify }))
+const agent = vi.hoisted(() => ({ availabilityGlobal: vi.fn() }))
+vi.mock('@/composables/aiAgent', () => ({ agentApi: agent }))
 const auth = vi.hoisted(() => ({ superAdmin: null as null | object }))
 vi.mock('@/auth', () => ({ auth: { superAdminSession: () => auth.superAdmin } }))
 
@@ -88,12 +90,13 @@ describe('oferta do tour', () => {
 })
 
 describe('roteiro por perfil (D6)', () => {
-  it('sem administração: a Parte 3 começa em "Existe uma área só para administradores" e só visita o que o menu mostra', () => {
-    expect(tour.stepsFor(3).map((s) => s.id)).toEqual(['3.0', '3.9', '3.10'])
+  it('sem o papel de administrador: a Parte 4 fica bloqueada', () => {
+    expect(tour.partStatus(4)).toBe('locked')
+    expect(tour.stepsFor(4)).toEqual([])
   })
   it('administrador: os dez passos, sem o aviso de quem não administra', () => {
     profile.perms = new Set(['admin', 'settings'])
-    expect(tour.stepsFor(3).map((s) => s.id)).toEqual(['3.1', '3.2', '3.3', '3.4', '3.5', '3.6', '3.7', '3.8', '3.9', '3.10'])
+    expect(tour.stepsFor(4).map((s) => s.id)).toEqual(['4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10'])
   })
   it('2.17 só aparece para quem abre Relatórios ou Auditoria', () => {
     expect(tour.stepsFor(2).map((s) => s.id)).not.toContain('2.17')
@@ -356,28 +359,53 @@ describe('motor: pausa, saída, retomada e fim', () => {
     expect(api.createExample).toHaveBeenCalled()
   })
 
-  it('fim da Parte 2: grava a parte como concluída e abre o resumo; a Parte 3 conclui o tour', async () => {
+  it('fim da Parte 2: grava a parte como concluída e abre o resumo', async () => {
     api.state.mockResolvedValue(base({ state: 'in_progress', part: 2, step: '2.17' }))
     await tour.refresh()
     await tour.startPart(2, true, '2.18')
     await flush()
     expect(tour.dialog).toBe('partEnd')
-    expect(api.saveProgress).toHaveBeenLastCalledWith({ part: 2, step: '2.18', completedParts: [2] })
+    expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 2, step: '2.18', completedParts: [2], finished: true }))
     expect(tour.partStatus(2)).toBe('completed')
-    await tour.startPart(3, true, '3.10')
-    await flush()
-    expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 3, finished: true }))
   })
 
-  it('tela estreita: só a Parte 3 em modo leitura, sem destaque nem gesto', async () => {
+  it('Parte 3 (IA): com o agente ligado e perfil de desenho, é a última parte para quem não administra', async () => {
+    profile.perms = new Set(['start', 'work', 'design'])
+    agent.availabilityGlobal.mockResolvedValue({ available: true, reason: 'available' })
+    api.state.mockResolvedValue(base({ state: 'not_started', part: null, step: null }))
+    await tour.refresh()
+    tour.openParts()
+    await flush()
+    expect(tour.partStatus(3)).toBe('not_started')
+    expect(tour.partStatus(4)).toBe('locked')
+    router.currentRoute.value = { name: 'flow-editor', params: { flowKey: 'ex' } }
+    await tour.startPart(3, true, '3.16')
+    await flush()
+    expect(api.saveProgress).toHaveBeenLastCalledWith(expect.objectContaining({ part: 3, step: '3.16', finished: true }))
+  })
+
+  it('Parte 3 (IA): agente desligado na organização aparece como indisponível', async () => {
+    profile.perms = new Set(['start', 'work', 'design'])
+    agent.availabilityGlobal.mockResolvedValue({ available: false, reason: 'organization_disabled' })
+    api.state.mockResolvedValue(base({ state: 'in_progress', part: 3, step: '3.9' }))
+    await tour.refresh()
+    tour.openParts()
+    await flush()
+    expect(tour.partStatus(3)).toBe('agent_off')
+  })
+
+  it('Parte 3 (IA): sem o perfil de desenho fica bloqueada', () => {
+    expect(tour.partStatus(3)).toBe('locked')
+  })
+
+  it('tela estreita: administrador pode ver a Parte 4 em modo leitura, sem destaque nem gesto', async () => {
+    profile.perms = new Set(['start', 'work', 'admin'])
     window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 759px'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
     tour.begin()
     expect(tour.dialog).toBe('narrow')
-    await tour.startPart(2, true)
-    expect(tour.dialog).toBe('narrow')
     tour.startReading()
     expect(tour.readOnly).toBe(true)
-    expect(tour.partId).toBe(3)
+    expect(tour.partId).toBe(4)
     expect(tour.target).toBeNull()
   })
 

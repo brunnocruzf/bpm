@@ -3,7 +3,7 @@ import type { Permission } from '@/permissions'
 
 export type StepKind = 'explicar' | 'agir' | 'observar'
 export type Side = 'right' | 'left' | 'bottom' | 'top'
-export type PartId = 1 | 2 | 3
+export type PartId = 1 | 2 | 3 | 4
 
 /** O que a pessoa faz para concluir um passo de ação. O tour nunca clica por ela. */
 export interface Gesture {
@@ -38,7 +38,7 @@ export interface TourStep {
   routes?: string[]
   /** só aparece se a pessoa tiver ao menos uma destas permissões */
   can?: Permission[]
-  /** só para quem NÃO abre nenhuma destas telas (Parte 3 sem administração) */
+  /** só para quem NÃO abre nenhuma destas telas */
   withoutRoutes?: string[]
   /** o alvo pode demorar a existir (dados do motor): espera até 30 s e pede à tela que recarregue a cada 4 s */
   slow?: boolean
@@ -63,6 +63,10 @@ export interface TourPart {
   count?: number
   /** só pessoas com perfil de desenho */
   needsDesign?: boolean
+  /** só pessoas com o papel de administrador */
+  needsAdmin?: boolean
+  /** só se o agente de IA estiver ligado na organização (disponibilidade devolvida pelo servidor) */
+  needsAgent?: boolean
   steps: TourStep[]
 }
 
