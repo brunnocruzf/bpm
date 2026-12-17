@@ -205,6 +205,7 @@ Route::prefix('v1')->group(function () {
             Route::get('edit-lock', [DraftEditLockController::class, 'show']);
             Route::post('edit-lock', [DraftEditLockController::class, 'acquire']);
             Route::delete('edit-lock', [DraftEditLockController::class, 'destroy']);
+            Route::post('edit-lock/watch', [DraftEditLockController::class, 'watch']);
             Route::post('edit-lock/renew', [DraftEditLockController::class, 'renew']);
             Route::post('edit-lock/release', [DraftEditLockController::class, 'release']);
             Route::get('people/{userId}/photo', [DraftEditLockController::class, 'photo'])->whereUuid('userId');

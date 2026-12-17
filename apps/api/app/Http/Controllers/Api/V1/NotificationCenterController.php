@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
 use App\Models\UserNotification;
@@ -75,13 +76,17 @@ class NotificationCenterController extends ApiController
             ->when($onlyUnread, fn ($q) => $q->whereNull('read_at'))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::SCAN)->get();
         $instances = ProcessInstance::whereIn('id', $rows->pluck('process_instance_id')->unique())->get()->keyBy('id');
+        $versions = ProcessDefinitionVersion::with('catalog')->whereIn('id', $rows->pluck('definition_version_id')->filter()->unique())->get()->keyBy('id');
         // ADR-0029: o aviso de uma tarefa de etapa que o usuário deixou de ver (a visibilidade por campo muda com os dados) some
         $hidden = StageVisibility::hiddenKeysFor($user, $instances);
         $stageOf = $hidden === [] ? collect() : TaskProjection::whereIn('id', $rows->pluck('task_projection_id')->filter()->unique())->pluck('stage_key', 'id');
         $access = [];
 
-        return $rows->filter(function (UserNotification $n) use ($instances, $user, &$access, $hidden, $stageOf) {
+        return $rows->filter(function (UserNotification $n) use ($instances, $versions, $user, &$access, $hidden, $stageOf) {
             $instance = $instances->get($n->process_instance_id);
+            if ($n->definition_version_id !== null) {
+                return $versions->has($n->definition_version_id);
+            }
             if ($instance === null || ! ($access[$instance->id] ??= Access::canViewInstance($user, $instance))) {
                 return false;
             }
@@ -98,15 +103,17 @@ class NotificationCenterController extends ApiController
     {
         $user = $this->user();
         $tasks = TaskProjection::whereIn('id', $rows->pluck('task_projection_id')->filter()->unique())->get()->keyBy('id');
+        $versions = ProcessDefinitionVersion::with('catalog')->whereIn('id', $rows->pluck('definition_version_id')->filter()->unique())->get()->keyBy('id');
 
-        return $rows->map(function (UserNotification $n) use ($tasks, $user) {
+        return $rows->map(function (UserNotification $n) use ($tasks, $versions, $user) {
             $task = $n->task_projection_id ? $tasks->get($n->task_projection_id) : null;
             $toTask = $task && $task->isActive() && Access::canWork($user, $task);
 
+            $version = $n->definition_version_id ? $versions->get($n->definition_version_id) : null;
             return [
                 'id' => $n->id, 'type' => $n->type, 'title' => $n->title, 'subtitle' => $n->subtitle,
                 'reference' => ['kind' => $toTask ? 'task' : 'instance', 'taskId' => $n->task_projection_id, 'instanceId' => $n->process_instance_id],
-                'url' => $toTask ? '/tasks/'.$task->id : '/instances/'.$n->process_instance_id,
+                'url' => $version ? '/flows/'.$version->catalog?->key.'/edit' : ($toTask ? '/tasks/'.$task->id : '/instances/'.$n->process_instance_id),
                 'readAt' => $n->read_at?->toIso8601String(), 'createdAt' => $n->created_at?->toIso8601String(),
             ];
         })->all();

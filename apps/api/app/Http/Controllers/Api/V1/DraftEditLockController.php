@@ -75,6 +75,14 @@ class DraftEditLockController extends ApiController
         return response()->noContent();
     }
 
+    public function watch(Request $request, string $key, string $v): Response
+    {
+        $version = $this->version($key, $v);
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $data['enabled'] ? $this->locks->watch($version, $this->user()) : $this->locks->unwatch($version, $this->user());
+        return response()->noContent();
+    }
+
     /** POST .../edit-lock/release — o mesmo, com o sessionId no corpo (navigator.sendBeacon ao fechar a aba). */
     public function release(Request $request, string $key, string $v): Response
     {

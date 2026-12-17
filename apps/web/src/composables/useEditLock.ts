@@ -120,6 +120,7 @@ export function useEditLock(base: Ref<string | null>, hooks: { onFreed?: () => v
     if (next?.holder) freed.value = false
     wasHeld = heldByOther
     edit.value = next
+    if (typeof (next as EditState | null)?.watching === 'boolean') notifyWhenFree.value = !!next?.watching
     if (base.value) {
       if (next?.mine) tabEdits.add(base.value)
       else tabEdits.delete(base.value)
@@ -153,6 +154,12 @@ export function useEditLock(base: Ref<string | null>, hooks: { onFreed?: () => v
     if (initial) adopt(initial)
     if (canEdit) await acquire()
     else if (!initial) await refresh()
+  }
+
+  async function setNotifyWhenFree(enabled: boolean) {
+    notifyWhenFree.value = enabled
+    if (!base.value) return
+    try { await api(`${base.value}/edit-lock/watch`, { method: 'POST', body: { enabled } }) } catch { /* o aviso local continua funcionando */ }
   }
 
   async function acquire(takeover = false) {
@@ -276,5 +283,5 @@ export function useEditLock(base: Ref<string | null>, hooks: { onFreed?: () => v
     idleWarning.value = false
   })
 
-  return { sessionId, edit, mode, mine, lost, freed, notifyWhenFree, idleWarning, idleLeftMin, busy, attach, acquire, refresh, observe, handleError, noteActivity, keepEditing, release, releaseKeepViewing }
+  return { sessionId, edit, mode, mine, lost, freed, notifyWhenFree, idleWarning, idleLeftMin, busy, attach, acquire, refresh, observe, handleError, noteActivity, keepEditing, release, releaseKeepViewing, setNotifyWhenFree }
 }

@@ -8,6 +8,8 @@ use App\Identity\UserPhotoService;
 use App\Models\DraftEditLock;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\User;
+use App\Models\DraftEditWatch;
+use App\Models\UserNotification;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
 use Illuminate\Support\Carbon;
@@ -46,7 +48,7 @@ class DraftEditLocks
             return null;
         }
 
-        return $this->describe($this->active($version), $viewer, $sessionId);
+        return [...$this->describe($this->active($version), $viewer, $sessionId), 'watching' => DraftEditWatch::where('definition_version_id', $version->id)->where('user_id', $viewer->id)->exists()];
     }
 
     /** @return array<string,mixed> */
@@ -180,6 +182,7 @@ class DraftEditLocks
             return;
         }
         $lock->delete();
+        $this->notifyWatchers($version);
         AuditLogger::record('draft.edit_released', 'process_definition_version', $version->id, ['reason' => 'released'], null, $user, context: $this->context($version));
         app(DraftHistory::class)->note($version, $user, 'edit_released', 'Liberou a edição do rascunho.');
     }
@@ -195,6 +198,29 @@ class DraftEditLocks
         AuditLogger::record('draft.edit_released', 'process_definition_version', $version->id, ['reason' => $reason, 'holder_user_id' => $lock->user_id], null, $by, context: $this->context($version));
         if ($reason === 'published') {
             app(DraftHistory::class)->note($version, $by, 'published', 'Publicou a versão '.$version->version.'; a edição foi encerrada.');
+        }
+    }
+
+    public function watch(ProcessDefinitionVersion $version, User $user): void
+    {
+        DraftEditWatch::firstOrCreate(['definition_version_id' => $version->id, 'user_id' => $user->id]);
+    }
+
+    public function unwatch(ProcessDefinitionVersion $version, User $user): void
+    {
+        DraftEditWatch::where('definition_version_id', $version->id)->where('user_id', $user->id)->delete();
+    }
+
+    private function notifyWatchers(ProcessDefinitionVersion $version): void
+    {
+        $key = 'draft-free:'.$version->id.':'.now()->timestamp;
+        foreach (DraftEditWatch::where('definition_version_id', $version->id)->get() as $watch) {
+            UserNotification::firstOrCreate(['dedupe_key' => $key.':'.$watch->user_id], [
+                'user_id' => $watch->user_id, 'type' => 'draft_edit_released', 'title' => 'Rascunho liberado para edição',
+                'subtitle' => 'O fluxo '.$version->catalog()->value('name').' está disponível para edição.',
+                'definition_version_id' => $version->id, 'expires_at' => now('UTC')->addDays((int) config('bpm.notifications.center_days', 90)),
+            ]);
+            $watch->delete();
         }
     }
 
@@ -239,6 +265,7 @@ class DraftEditLocks
                 $n++;
                 if ($version) {
                     $this->auditExpired($lock, $version);
+                    $this->notifyWatchers($version);
                 }
             }
         }
