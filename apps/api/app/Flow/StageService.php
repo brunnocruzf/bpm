@@ -436,6 +436,7 @@ class StageService
             ], fn ($v) => $v !== null),
             Stage::SERVICE_TASK => array_filter([
                 'operation' => array_key_exists((string) ($config['operation'] ?? ''), StageCatalog::serviceOperations()) ? $config['operation'] : null,
+                'inputMap' => $this->serviceTaskInputMap((string) ($config['operation'] ?? ''), $config['inputMap'] ?? null),
                 'callFlow' => CallFlowConfig::normalize($config['callFlow'] ?? null), // N12
                 'visibility' => StageVisibility::normalize($config['visibility'] ?? null), // ADR-0029
             ], fn ($v, $k) => $k === 'operation' || $v !== null, ARRAY_FILTER_USE_BOTH),
@@ -450,6 +451,28 @@ class StageService
             ], fn ($v) => $v !== null),
             default => [],
         };
+    }
+
+    /** @return array<string,string>|null */
+    private function serviceTaskInputMap(string $operation, mixed $map): ?array
+    {
+        if ($map === null || $map === []) {
+            return null;
+        }
+        if (! is_array($map)) {
+            throw ApiProblem::validation(['config.inputMap' => ['O de/para da integração deve ser uma lista de entradas da operação.']]);
+        }
+        $inputs = StageCatalog::serviceOperations()[$operation]['inputs'] ?? [];
+        $normalized = [];
+        foreach ($map as $input => $field) {
+            if (! is_string($input) || ! in_array($input, $inputs, true)
+                || ! is_string($field) || preg_match('/^[A-Za-z][A-Za-z0-9_]{0,62}$/', $field) !== 1) {
+                throw ApiProblem::validation(['config.inputMap' => ['O de/para da integração contém uma entrada ou campo inválido.']]);
+            }
+            $normalized[$input] = $field;
+        }
+
+        return $normalized;
     }
 
     /** ADR-0029: a visibilidade malformada vira 422 no editor (a importação de pacote descarta o que não vale). @param array<string,mixed> $config */

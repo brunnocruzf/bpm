@@ -413,6 +413,7 @@ Ordenadas por impacto no desenho de processo ou na decisão de produto.
 
 | Data | Mudança | Fonte |
 |---|---|---|
+| 2026-12-17 | Editor de integração de fluxo exibe campos dos formulários das etapas humanas anteriores e salva o de/para de entrada em `config.inputMap`; o worker resolve os valores durante a execução. `integration_binding.input_map` mantém seu contrato REST existente. | [Editor](apps/web/src/components/editor/StagesWorkspace.vue), [worker](apps/api/app/Engine/ExternalJobWorker.php), [ADR-0016](docs/adr/0016-catalogo-de-integracoes-rest.md), [testes](apps/api/tests/Feature/ExternalJobWorkerTest.php) |
 | 2026-12-16 | API de contas de serviço e webhooks N07 implementada no back-end. | [Contrato](apps/api/openapi.yaml) e [testes](apps/api/tests/Feature/PublicApiTest.php) |
 | 2026-12-16 | Reativação do N07 completo, com aprovação do protótipo antes do front-end. | Decisão do usuário e ticket Traycer roadmap-produto/n07-api-publica-e-webhooks/index.md |
 | 2026-11-15 | Criação a partir da descoberta no workspace | Seção 13 |

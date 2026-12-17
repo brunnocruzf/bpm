@@ -61,7 +61,15 @@ class ExternalJobWorker
             }
 
             try {
-                $input = array_intersect_key($instance->data ?? [], array_flip($operation['inputs']));
+                $data = $instance->data ?? [];
+                $stageInputMap = (array) $stage->configValue('inputMap', []);
+                $input = [];
+                foreach ($operation['inputs'] as $inputKey) {
+                    $sourceKey = (string) ($stageInputMap[$inputKey] ?? $inputKey);
+                    if (array_key_exists($sourceKey, $data)) {
+                        $input[$inputKey] = $data[$sourceKey];
+                    }
+                }
                 $key = implode(':', [$instance->id, $stage->element_id, $job['correlationId'] ?? $job['id']]);
                 $result = $this->gateway->execute($operation['axOperation'], $input, $key, $instance->id);
                 $outputs = array_intersect_key($result, array_flip($operation['outputs']));

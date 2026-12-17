@@ -12,6 +12,7 @@ use App\Models\AuditEvent;
 use App\Models\IntegrationConnection;
 use App\Models\IntegrationEndpoint;
 use App\Models\IntegrationExecution;
+use App\Models\ProcessStageVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -506,7 +507,13 @@ class IntegrationCatalogTest extends TestCase
         ]]])->assertOk();
         $v = $this->as('designer')->postJson("$base/stages", ['type' => 'service_task', 'after' => 'etapa_1'])->assertCreated()->json('version');
         $taskKey = collect($v['stages'])->firstWhere('type', 'service_task')['key'];
-        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem']])->assertOk();
+        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem', 'inputMap' => 'inválido']])
+            ->assertStatus(422)->assertJsonValidationErrors(['config.inputMap'], 'errors');
+        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem', 'inputMap' => ['entradaInvalida' => 'codigoItem']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['config.inputMap'], 'errors');
+        $this->as('designer')->patchJson("$base/stages/$taskKey", ['config' => ['operation' => 'map:criarOrdem', 'inputMap' => ['numeroPedido' => 'codigoItem']]])->assertOk();
+        $stage = ProcessStageVersion::where('definition_version_id', $v['id'])->where('stage_key', $taskKey)->firstOrFail();
+        $this->assertSame(['numeroPedido' => 'codigoItem'], $stage->configValue('inputMap'));
         $ops = collect($this->as('admin')->getJson($url)->json('data'))->keyBy('operation');
         // 2 formulários: o deste fluxo e o rascunho que deu contexto à consulta acima (M19)
         $this->assertSame(['forms' => 2, 'stages' => 0], $ops['map:fornecedorPorCnpj']['usage']);

@@ -5,7 +5,14 @@ import StageSettings from './StageSettings.vue'
 
 vi.mock('@/stores/session', () => ({
   useSession: () => ({
-    meta: { groups: [{ key: 'PONTO_GESTOR', name: 'Gestor — Ponto' }], serviceOperations: [], endResults: [] },
+    meta: {
+      groups: [{ key: 'PONTO_GESTOR', name: 'Gestor — Ponto' }],
+      serviceOperations: [
+        { key: 'ax:antes', label: 'Integração anterior', inputs: ['pedido'], outputs: [], active: true },
+        { key: 'ax:depois', label: 'Integração seguinte', inputs: ['numero'], outputs: [], active: true },
+      ],
+      endResults: [],
+    },
     groupName: (k: string | null | undefined) => (k === 'PONTO_GESTOR' ? 'Gestor — Ponto' : k ?? '—'),
   }),
 }))
@@ -231,6 +238,27 @@ describe('Chamar fluxo (N12)', () => {
     expect(wrapper.find('#cf-flow').exists()).toBe(true)
     expect(wrapper.text()).toContain('Depois de chamar')
     expect(wrapper.text()).not.toContain('Operação')
+  })
+})
+
+describe('Operação da integração', () => {
+  const integration = (config: Record<string, unknown> = {}): Stage => ({ ...stage(config), key: 'integrar', type: 'service_task' })
+
+  it('remove o de/para antigo ao trocar a operação', async () => {
+    const wrapper = render({ operation: 'ax:antes', inputMap: { pedido: 'numeroSolicitacao' } }, { stage: integration({ operation: 'ax:antes', inputMap: { pedido: 'numeroSolicitacao' } }) })
+
+    await wrapper.find('#st-op').setValue('ax:depois')
+
+    expect(lastConfig(wrapper)).toEqual({ operation: 'ax:depois' })
+  })
+
+  it('preserva o de/para quando a operação não muda', async () => {
+    const inputMap = { pedido: 'numeroSolicitacao' }
+    const wrapper = render({ operation: 'ax:antes', inputMap }, { stage: integration({ operation: 'ax:antes', inputMap }) })
+
+    await wrapper.find('#st-op').setValue('ax:antes')
+
+    expect(lastConfig(wrapper)).toEqual({ operation: 'ax:antes', inputMap })
   })
 })
 
