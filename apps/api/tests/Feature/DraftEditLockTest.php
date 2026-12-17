@@ -7,6 +7,7 @@ use App\Models\AuditEvent;
 use App\Models\DraftEditLock;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
+use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Support\FakeFlowable;
@@ -74,6 +75,21 @@ class DraftEditLockTest extends TestCase
         $this->in('designer', self::A)->deleteJson(self::BASE.'/edit-lock')->assertNoContent();
         $this->take('admin', self::B)->assertOk();
         $this->rename('admin', self::B)->assertOk();
+    }
+
+    public function test_watching_a_locked_draft_creates_a_central_notification_when_released(): void
+    {
+        $this->take('designer', self::A)->assertOk();
+        $this->in('admin', self::B)->postJson(self::BASE.'/edit-lock/watch', ['enabled' => true])->assertNoContent();
+
+        $this->in('designer', self::A)->deleteJson(self::BASE.'/edit-lock')->assertNoContent();
+
+        $notification = UserNotification::where('user_id', $this->dev('admin')->id)->first();
+        $this->assertNotNull($notification);
+        $this->assertSame('draft_edit_released', $notification->type);
+        $this->assertSame(ProcessDefinitionVersion::first()->id, $notification->definition_version_id);
+        $this->assertNull($notification->process_instance_id);
+        $this->as('admin')->getJson('/api/v1/me/notifications')->assertOk()->assertJsonFragment(['type' => 'draft_edit_released']);
     }
 
     public function test_same_user_in_another_tab_sees_it_and_can_continue_there(): void

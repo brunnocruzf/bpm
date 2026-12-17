@@ -242,6 +242,7 @@ export interface EditState {
   mine: boolean
   sameUserOtherSession: boolean
   canTakeOver: boolean
+  watching?: boolean
 }
 
 /** Áreas do histórico de um rascunho (as Configurações do fluxo ficam de fora). */
