@@ -412,10 +412,24 @@ code { font-size: 10px; background: #eef2f5; padding: 1px 4px; border-radius: 4p
   .ed.stages > .ed-builder { grid-column: 1 / -1; border-top: 1px solid #d6dee6; }
   .ed .scroll { max-height: 70vh; }
 }
+@container (max-width: 1280px) {
+  .ed { height: auto; }
+  .ed.stages, .ed.stages.collapsed { grid-template-columns: 240px minmax(0, 1fr); }
+  .ed.stages.collapsed { grid-template-columns: 56px minmax(0, 1fr); }
+  .ed.stages > .ed-config { border-right: 0; }
+  .ed.stages > .ed-builder { grid-column: 1 / -1; border-top: 1px solid #d6dee6; }
+  .ed .scroll { max-height: 70vh; }
+}
 @media (max-width: 900px) {
   .ed.forms, .ed.forms.collapsed { grid-template-columns: 1fr; }
   .ed.forms > .tm-panel { border-right: 0; }
   .ed.forms > .ed-list { border-bottom: 1px solid #d6dee6; }
+}
+@container (max-width: 760px) {
+  .ed.stages, .ed.stages.collapsed { grid-template-columns: 1fr; }
+  .ed.stages > .tm-panel { border-right: 0; }
+  .ed.stages > .ed-list, .ed.stages > .ed-config { border-bottom: 1px solid #d6dee6; }
+  .ed.stages > .ed-builder { border-top: 0; }
 }
 @media (max-width: 760px) {
   .ed.stages, .ed.stages.collapsed { grid-template-columns: 1fr; }

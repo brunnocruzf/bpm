@@ -100,7 +100,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-side-item i.tm-side-chevron { margin-left: auto; font-size: 10px; }
 .tm-side-count { margin-left: auto; border-radius: 12px; padding: 2px 7px; font-size: 10px; background: #eef2f5; color: #68798a; }
 .tm-side-footer { margin-top: auto; padding: 14px 10px 2px; color: #8794a0; font-size: 11px; line-height: 1.6; border-top: 1px solid var(--line); }
-.tm-main { min-width: 0; margin-left: 236px; padding: 28px 32px 48px; }
+.tm-main { min-width: 0; margin-left: 236px; padding: 28px 32px 48px; container-type: inline-size; }
 /* gaveta do Agente de BPMN aberta no editor: com espaço (1700 px ou mais) a página reserva a faixa à direita; abaixo disso a gaveta sobrepõe o editor, com sombra */
 @media (min-width: 1700px) { .tm-main.agent-open { margin-right: 440px; } }
 /* gaveta sobrepondo o editor: a prévia da proposta (diagrama e formulário) deixa a faixa da gaveta livre para não ficar cortada por baixo dela */
