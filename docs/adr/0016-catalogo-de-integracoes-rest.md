@@ -61,6 +61,7 @@ exposto na configuração, em URLs e em logs.
    correlation ID) com pedido/resposta mascarados; explicação de cada código (`IntegrationErrors`).
 7. **Permissões**: configuração `settings.manage`; execuções também `processes.manage` e `audit.read`;
    reconciliação `processes.manage`. Tudo auditado (`integration.*`).
+8. **De/para na etapa do fluxo**: o editor apresenta as entradas da operação selecionada e os campos dos formulários das etapas humanas anteriores. A etapa persiste `config.inputMap` como alias da operação → chave do campo nos dados do processo; o worker resolve esse mapa antes de chamar a operação. Esse mapa da etapa é separado do `integration_binding.input_map`, que continua compondo o pedido REST com fontes `input:<chave>` e `body:<caminho>`.
 
 ## Atualização (host declarado pela conexão)
 

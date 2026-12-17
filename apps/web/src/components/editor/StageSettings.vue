@@ -114,6 +114,12 @@ function setConfig(key: string, value: unknown) {
   config.value = { ...config.value, [key]: value }
   saveConfig()
 }
+function setServiceOperation(operation: string) {
+  const next: Record<string, any> = { ...config.value, operation: operation || null }
+  if (operation !== config.value.operation) delete next.inputMap
+  config.value = next
+  saveConfig()
+}
 // ADR-0029: sem a chave a etapa é visível para todos; "Todos" tira a chave em vez de gravar um valor
 function setVisibility(value: StageVisibility | null) {
   if (value) return setConfig('visibility', value)
@@ -493,7 +499,7 @@ function userFieldLabel(key: string) {
       <template v-else-if="stage.type === 'service_task'">
         <div class="tm-field">
           <label for="st-op">Integração executada</label>
-          <select id="st-op" :value="config.operation ?? ''" :disabled="!editable" @change="setConfig('operation', ($event.target as HTMLSelectElement).value || null)">
+          <select id="st-op" :value="config.operation ?? ''" :disabled="!editable" @change="setServiceOperation(($event.target as HTMLSelectElement).value)">
             <option value="">Selecione...</option>
             <option v-for="op in session.meta?.serviceOperations" :key="op.key" :value="op.key">{{ op.label }}{{ op.active === false ? ' (inativa)' : '' }}</option>
           </select>
