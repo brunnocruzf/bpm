@@ -29,7 +29,7 @@ export interface EndpointRow {
   connection: { id: string; key: string; name: string; system: string; enabled: boolean; allowWrites: boolean; environment: string }
   /** M18: política de idempotência e repetição (cabeçalho de idempotência e repetição por código) */
   idempotencyHeader?: string | null; retry?: RetryPolicy; retryMode?: RetryMode
-  lookupExposed: boolean; boundTo: string | null; hasResponseFields: boolean; paramsCount: number; warningsCount: number; updatedAt: string | null
+  lookupExposed: boolean; boundTo: string | null; hasResponseFields: boolean; responseFieldsCount?: number; paramsCount: number; warningsCount: number; updatedAt: string | null
 }
 
 export interface Endpoint extends EndpointRow {

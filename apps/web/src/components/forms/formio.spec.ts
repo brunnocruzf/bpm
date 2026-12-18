@@ -267,6 +267,31 @@ describe('construtor do Form.io em pt-BR', () => {
     expect(el.querySelector('label')?.textContent?.trim()).toBe('Data')
     form.destroy()
   })
+
+  it('setupFormio atualiza fontes de Consulta AX e CEP (api: e map:) em chamadas subsequentes', () => {
+    formio.setupFormio({
+      lookupSources: [
+        { key: 'tpr', label: 'TPR', system: 'AX', fields: [{ key: 'nome', label: 'Nome' }] },
+        { key: 'api:ViaCep', label: 'ViaCEP legado', system: 'CEP', fields: [{ key: 'rua', label: 'Rua' }] },
+        { key: 'map:consultaCep', label: 'CEP mapeado', system: 'CEP', fields: [{ key: 'rua', label: 'Rua' }] },
+      ],
+      groups: [],
+    } as any)
+
+    const findSelect = (node: any, key: string): any => {
+      if (Array.isArray(node)) return node.map((n) => findSelect(n, key)).find(Boolean)
+      if (node?.key === key && node.type === 'select') return node
+      return node?.components ? findSelect(node.components, key) : null
+    }
+    const axSelect = findSelect(editForm('axlookup').components, 'lookupSource')
+    expect(axSelect.data.values.map((v: any) => v.value)).toEqual(['tpr', 'api:ViaCep', 'map:consultaCep'])
+
+    const cepSelect = findSelect(editForm('cep').components, 'lookupSource')
+    expect(cepSelect.data.values.map((v: any) => v.value)).toEqual(['api:ViaCep', 'map:consultaCep'])
+
+    // restaura metadados iniciais para outros testes
+    formio.setupFormio({ lookupSources: sources, groups: [] } as any)
+  })
 })
 
 describe('destino da Consulta API', () => {
