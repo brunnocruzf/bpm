@@ -14,19 +14,19 @@ describe('roteiro do tour', () => {
     for (const id of ids) expect(id).toMatch(/^\d{1,2}\.\d{1,2}[a-z]?$/)
   })
 
-  it('a Parte 4 (agente de IA) tem 16 passos, exige o perfil de desenho e o agente ligado, e só o aplicar altera o exemplo', () => {
-    const p = partById(4)!
+  it('a Parte 3 (agente de IA) tem 16 passos, exige o perfil de desenho e o agente ligado, e só o aplicar altera o exemplo', () => {
+    const p = partById(3)!
     expect(p.steps).toHaveLength(16)
     expect(p.needsDesign).toBe(true)
     expect(p.needsAgent).toBe(true)
     // o clique que grava algo é o de aplicar, e é a pessoa quem o faz
-    expect(p.steps.filter((s) => s.gesture?.click === 'agente-aplicar').map((s) => s.id)).toEqual(['4.11'])
-    expect(p.steps.find((s) => s.id === '4.8')!.gesture?.click).toBe('agente-enviar')
+    expect(p.steps.filter((s) => s.gesture?.click === 'agente-aplicar').map((s) => s.id)).toEqual(['3.11'])
+    expect(p.steps.find((s) => s.id === '3.8')!.gesture?.click).toBe('agente-enviar')
   })
 
-  it('Parte 2 tem 18 passos e a Parte 3 tem 10 (mais o passo de quem não tem administração)', () => {
+  it('Parte 2 tem 18 passos e a Parte 3 tem 16 passos de IA', () => {
     expect(partById(2)!.steps).toHaveLength(18)
-    expect(partById(3)!.steps.filter((s) => s.id !== '3.0')).toHaveLength(10)
+    expect(partById(3)!.steps).toHaveLength(16)
   })
 
   it('todo passo tem título e texto; só o fim de parte fica sem alvo', () => {
@@ -35,7 +35,7 @@ describe('roteiro do tour', () => {
       expect(s.text.length).toBeGreaterThan(10)
       if (!s.end) expect(s.target, `passo ${s.id} sem alvo`).toBeTruthy()
     }
-    expect(allSteps().filter((s) => s.end).map((s) => s.id)).toEqual(['2.18', '3.10', '4.16'])
+    expect(allSteps().filter((s) => s.end).map((s) => s.id)).toEqual(['2.18', '3.16', '4.10'])
   })
 
   it('"Próximo" só existe em explicar: passo de ação tem gesto (ou é o 2.4, que termina em "Já fiz")', () => {
@@ -56,14 +56,14 @@ describe('roteiro do tour', () => {
     }
   })
 
-  it('só os passos 2.4 e 4.7 oferecem preenchimento, com dados fictícios', () => {
-    expect(allSteps().filter((s) => s.action).map((s) => s.id)).toEqual(['2.4', '4.7'])
+  it('só os passos 2.4 e 3.7 oferecem preenchimento, com dados fictícios', () => {
+    expect(allSteps().filter((s) => s.action).map((s) => s.id)).toEqual(['2.4', '3.7'])
   })
 
-  it('os passos de menu da Parte 3 exigem a tela correspondente (D6)', () => {
-    const need: Record<string, string> = { '3.1': 'admin-groups', '3.3': 'admin-integrations', '3.5': 'admin-decision-tables', '3.7': 'settings' }
+  it('os passos de menu da Parte 4 exigem a tela correspondente e exigem o papel de administrador', () => {
+    const need: Record<string, string> = { '4.1': 'admin-groups', '4.3': 'admin-integrations', '4.5': 'admin-decision-tables', '4.7': 'settings' }
     for (const [id, route] of Object.entries(need)) expect(allSteps().find((s) => s.id === id)!.routes).toContain(route)
-    expect(allSteps().find((s) => s.id === '3.0')!.withoutRoutes).toEqual(['admin-groups', 'admin-integrations', 'admin-decision-tables', 'settings'])
+    expect(partById(4)!.needsAdmin).toBe(true)
   })
 
   it('passo 2.5 espera o sistema depois do clique (Observar) e tem o termo "solicitação"', () => {
