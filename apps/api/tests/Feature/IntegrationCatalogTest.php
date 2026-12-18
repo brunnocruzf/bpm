@@ -556,6 +556,7 @@ class IntegrationCatalogTest extends TestCase
 
         $list = $this->as('admin')->getJson('/api/v1/admin/integrations/endpoints')->assertOk()->json('data');
         $this->assertSame('GetNomeClientePorProjeto', collect($list)->firstWhere('id', $e->id)['operationId']);
+        $this->assertSame(0, collect($list)->firstWhere('id', $e->id)['responseFieldsCount']);
         foreach (['GetNomeClientePorProjeto', 'getnomecliente'] as $q) {
             $this->assertSame([$e->id], collect($this->as('admin')->getJson('/api/v1/admin/integrations/endpoints?q='.$q)->json('data'))->pluck('id')->all(), $q);
         }

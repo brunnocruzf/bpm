@@ -498,7 +498,7 @@ class SubmissionProcessor
         $fieldKeys = array_flip(array_column($fields, 'key'));
         foreach ($fields as $c) {
             $source = (string) ($c['lookupSource'] ?? '');
-            if (($c['type'] ?? '') !== 'cep' || $source === '' || ! str_starts_with($source, FieldCatalog::API_PREFIX) || ! ConditionalEvaluator::isVisible($c, $data)) {
+            if (($c['type'] ?? '') !== 'cep' || $source === '' || ! FieldCatalog::isCatalogLookupSource($source) || ! ConditionalEvaluator::isVisible($c, $data)) {
                 continue;
             }
             $key = (string) $c['key'];

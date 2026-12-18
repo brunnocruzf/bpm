@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Integrações e entregas (ADR-0016): catálogo de integrações REST no estilo das "fontes de dados" do
- * SoftExpert — conexões, importação do Swagger, endpoints, mapeamentos e execuções — além do outbox
- * do engine e das entregas de e-mail. Toda chamada externa acontece no servidor.
+ * Integrações e entregas (ADR-0016): catálogo de integrações REST — conexões, importação do Swagger,
+ * endpoints (contrato REST), mapeamentos (uso no BPM) e execuções — além do outbox do engine e das
+ * entregas de e-mail. Toda chamada externa acontece no servidor.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -37,19 +37,25 @@ const health = ref<Health | null>(null)
 const commands = ref<Command[]>([])
 const connections = ref<Connection[]>([])
 const filter = ref('PENDING,SENDING,RECONCILIATION_REQUIRED,FAILED')
+const pendingMapEndpointId = ref<string | null>(null)
 
 const canConfig = computed(() => session.can('settingsManage'))
 const canOps = computed(() => session.can('processesManage') || session.can('auditRead') || canConfig.value)
 const TABS = computed(() => [
   { key: 'overview', label: 'Visão geral', show: true },
   { key: 'connections', label: 'Conexões', show: canConfig.value },
-  { key: 'endpoints', label: 'Endpoints (fontes de dados)', show: canConfig.value },
+  { key: 'endpoints', label: 'Endpoints', show: canConfig.value },
   { key: 'bindings', label: 'Mapeamentos', show: canConfig.value },
   { key: 'executions', label: 'Execuções', show: canOps.value },
   { key: 'engine', label: 'Engine e entregas', show: true },
 ].filter((t) => t.show))
 const tab = ref(String(route.query.tab ?? 'overview'))
 watch(tab, (t) => router.replace({ query: { ...route.query, tab: t } }))
+
+function mapEndpoint(endpointId: string) {
+  pendingMapEndpointId.value = endpointId
+  tab.value = 'bindings'
+}
 
 async function load() {
   try {
@@ -95,8 +101,8 @@ onMounted(load)
 <template>
   <div class="tm-crumbs"><span>Administração</span><span class="sep">›</span><span>Integrações e entregas</span></div>
   <div class="tm-heading">
-    <div><h1>Integrações e entregas</h1><p class="tm-subtitle">Catálogo de integrações REST (conexões, endpoints importados do Swagger, mapeamentos e execuções), outbox do engine e entregas de e-mail. Chamadas externas só pelo servidor; nenhum segredo é exibido.</p></div>
-    <button class="tm-btn" @click="load"><i class="pi pi-refresh" /> Atualizar</button>
+    <div><h1>Integrações e entregas</h1><p class="tm-subtitle">Catálogo de integrações REST em três níveis (conexões → endpoints → mapeamentos no BPM), execuções, outbox do engine e e-mails. Chamadas externas só pelo servidor; nenhum segredo é exibido.</p></div>
+    <button v-if="tab === 'overview' || tab === 'engine'" class="tm-btn" @click="load"><i class="pi pi-refresh" /> Atualizar</button>
   </div>
 
   <nav class="tm-tabbar" data-tour="integracoes-uso" aria-label="Seções">
@@ -108,7 +114,7 @@ onMounted(load)
     <template v-if="health">
       <div class="tm-metrics">
         <div class="tm-metric"><div class="tm-metric-label">Flowable REST</div><div class="tm-metric-value" :style="{ color: health.engine.healthy ? 'var(--green)' : 'var(--red)' }">{{ health.engine.healthy ? 'Disponível' : 'Indisponível' }}</div></div>
-        <div class="tm-metric"><div class="tm-metric-label">Conexões habilitadas</div><div class="tm-metric-value">{{ health.connections.filter((c) => c.enabled).length }} <small class="tm-muted">/ {{ health.connections.length }}</small></div></div>
+        <div class="tm-metric"><div class="tm-metric-label">Conexões ativas</div><div class="tm-metric-value">{{ health.connections.filter((c) => c.enabled).length }} <small class="tm-muted">/ {{ health.connections.length }}</small></div></div>
         <div class="tm-metric"><div class="tm-metric-label">Chamadas (24 h)</div><div class="tm-metric-value">{{ execTotal }} <small :style="{ color: execFailures ? 'var(--red)' : 'var(--muted)' }">· {{ execFailures }} falha(s)</small></div></div>
         <div class="tm-metric"><div class="tm-metric-label">Engine · e-mails</div><div class="tm-metric-value" style="font-size:15px">{{ (health.outbox.RECONCILIATION_REQUIRED ?? 0) + (health.outbox.FAILED ?? 0) }} cmd. pendente(s) · {{ health.notifications.failed ?? 0 }} e-mail(s) com falha</div></div>
       </div>
@@ -122,11 +128,10 @@ onMounted(load)
         <section class="tm-panel">
           <div class="tm-panel-head"><div class="tm-panel-title">Como integrar (passo a passo)</div></div>
           <ol class="howto">
-            <li><strong>Conexão</strong> — URL base, ambiente e usuário de serviço (senha no cofre). Exemplo: <code>https://api.tmsa.net.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
-            <li><strong>Importar do Swagger</strong> — prévia das operações por grupo; escolha o que importar (entram desabilitadas).</li>
-            <li><strong>Parâmetros de saída</strong> — o Swagger da API não descreve as respostas: cole um exemplo ou teste em homologação para definir os campos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
-            <li><strong>Usar no BPM</strong> — publique consultas para os formulários ou mapeie as operações do BPM (consultas e transferência/bloqueio). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
-            <li><strong>Habilitar e acompanhar</strong> — habilite endpoint e conexão; acompanhe em Execuções (com explicação de cada erro).</li>
+            <li><strong>Conexão</strong> — URL base, ambiente e credencial no cofre. Exemplo: <code>https://api.tmsa.net.br</code>. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'connections'">abrir</button></li>
+            <li><strong>Endpoints (contrato REST)</strong> — importe do Swagger pela conexão ou cadastre manualmente e defina os campos de saída (exemplo JSON ou teste em homologação). <button v-if="canConfig" class="tm-link-btn" @click="tab = 'endpoints'">endpoints</button></li>
+            <li><strong>Mapeamentos (uso no BPM)</strong> — ligue o endpoint a consultas dos formulários (Consulta API e CEP) ou a etapas automáticas dos fluxos. <button v-if="canConfig" class="tm-link-btn" @click="tab = 'bindings'">mapeamentos</button></li>
+            <li><strong>Ativar e acompanhar</strong> — disponibilize conexão, endpoint e mapeamento; acompanhe em Execuções (com explicação de cada erro).</li>
           </ol>
         </section>
         <section class="tm-panel">
@@ -165,8 +170,8 @@ onMounted(load)
   </template>
 
   <ConnectionsPanel v-else-if="tab === 'connections'" @changed="load" />
-  <EndpointsPanel v-else-if="tab === 'endpoints'" :connections="connections" @changed="load" />
-  <BindingsPanel v-else-if="tab === 'bindings'" @changed="load" />
+  <EndpointsPanel v-else-if="tab === 'endpoints'" :connections="connections" @changed="load" @go-tab="(t) => (tab = t)" @map-endpoint="mapEndpoint" />
+  <BindingsPanel v-else-if="tab === 'bindings'" :initial-endpoint-id="pendingMapEndpointId" @consumed-initial="pendingMapEndpointId = null" @changed="load" />
   <ExecutionsPanel v-else-if="tab === 'executions'" />
 
   <!-- Engine e entregas -->

@@ -9,6 +9,9 @@ use App\Forms\SubmissionProcessor;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\LookupRunner;
 use App\Models\BpmGroup;
+use App\Models\IntegrationBinding;
+use App\Models\IntegrationConnection;
+use App\Models\IntegrationEndpoint;
 use App\Models\ProcessCatalog;
 use App\Models\ProcessStageVersion;
 use App\Models\User;
@@ -111,6 +114,42 @@ class GeneralPurposeComponentsTest extends TestCase
         $this->assertSame('unavailable', $down->metadata['cep']['cep']['status']);
 
         $this->assertArrayHasKey('cep', $this->errorsOf($form, ['cep' => '123']));
+    }
+
+    public function test_cep_accepts_custom_mapping_source_alongside_legacy_api_source(): void
+    {
+        $conn = IntegrationConnection::create([
+            'key' => 'viacep', 'name' => 'ViaCEP', 'system' => 'ViaCEP', 'base_url' => 'https://viacep.test',
+            'environment' => 'homologacao', 'enabled' => true, 'auth_type' => 'none',
+        ]);
+        $endpoint = IntegrationEndpoint::create([
+            'connection_id' => $conn->id, 'key' => 'cep', 'name' => 'Consulta CEP', 'method' => 'GET',
+            'path' => '/ws/{cep}/json', 'enabled' => true, 'source' => 'manual',
+            'params' => [['name' => 'cep', 'in' => 'path', 'type' => 'string', 'required' => true, 'mode' => 'input']],
+            'response_fields' => [['path' => 'logradouro', 'label' => 'Logradouro', 'type' => 'string', 'sensitive' => false]],
+        ]);
+        IntegrationBinding::create([
+            'operation' => 'map:consultaCep', 'endpoint_id' => $endpoint->id, 'enabled' => true,
+            'custom' => true, 'kind' => 'lookup', 'label' => 'Consulta CEP',
+            'input_map' => ['cep' => 'input:value'], 'output_map' => ['logradouro' => 'logradouro'],
+            'outputs' => [['key' => 'logradouro', 'label' => 'Logradouro']],
+        ]);
+
+        $sanitizer = app(FormioSchemaSanitizer::class);
+        $form = [
+            $this->field('cep', 'cep', ['lookupSource' => 'map:consultaCep', 'fillMap' => [['from' => 'logradouro', 'to' => 'rua']]]),
+            $this->field('textfield', 'rua'),
+        ];
+        $sanitized = $sanitizer->sanitize(['components' => $form])['components'];
+        $this->assertSame('map:consultaCep', $sanitized[0]['lookupSource']);
+
+        $runner = $this->createMock(LookupRunner::class);
+        $runner->expects($this->once())->method('run')->with('map:consultaCep', '01310100')->willReturn(['logradouro' => 'Avenida Paulista']);
+        $this->app->instance(LookupRunner::class, $runner);
+
+        $found = $this->process($sanitized, ['cep' => '01310-100', 'rua' => '']);
+        $this->assertSame('Avenida Paulista', $found->data['rua']);
+        $this->assertSame('ok', $found->metadata['cep']['cep']['status']);
     }
 
     public function test_person_accepts_active_users_and_existing_groups_only(): void

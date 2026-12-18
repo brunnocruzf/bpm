@@ -939,7 +939,7 @@ class IntegrationCatalogController extends ApiController
             'kind' => $e->isWrite() ? 'write' : 'read', 'source' => $e->source, 'contractStatus' => $e->contract_status, 'version' => $e->version,
             'connection' => ['id' => $e->connection->id, 'key' => $e->connection->key, 'name' => $e->connection->name, 'system' => $e->connection->system, 'enabled' => $e->connection->enabled, 'allowWrites' => $e->connection->allow_writes, 'environment' => $e->connection->environment],
             'lookupExposed' => ! empty($e->lookup['expose']), 'boundTo' => $bound[$e->id] ?? null,
-            'hasResponseFields' => ! empty($e->response_fields), 'paramsCount' => count((array) ($e->params ?? [])), 'warningsCount' => count((array) ($e->warnings ?? [])),
+            'hasResponseFields' => ! empty($e->response_fields), 'responseFieldsCount' => count((array) ($e->response_fields ?? [])), 'paramsCount' => count((array) ($e->params ?? [])), 'warningsCount' => count((array) ($e->warnings ?? [])),
             'updatedAt' => $e->updated_at?->toIso8601String(),
             'idempotencyHeader' => $e->idempotency_header, 'retryMode' => RetryPolicy::of($e)->mode(),
         ];

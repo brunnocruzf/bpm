@@ -4,6 +4,7 @@ namespace App\Forms;
 
 use App\Identity\EmployeeDirectory;
 use App\Integrations\BpmOperations;
+use App\Models\IntegrationBinding;
 use App\Models\IntegrationEndpoint;
 use App\Packages\FormPackages;
 use App\Packages\IntegrationPackages;
@@ -36,6 +37,15 @@ final class FieldCatalog
 
     /** Prefixo das consultas publicadas no catálogo de integrações (endpoint GET exposto aos formulários). */
     public const API_PREFIX = 'api:';
+
+    /**
+     * Consulta criada no catálogo de integrações: mapeamento personalizado ("map:<chave>") ou
+     * publicação direta legada de endpoint ("api:<identificador>").
+     */
+    public static function isCatalogLookupSource(string $source): bool
+    {
+        return str_starts_with($source, self::API_PREFIX) || str_starts_with($source, IntegrationBinding::CUSTOM_PREFIX);
+    }
 
     /**
      * Consultas internas: leem o próprio banco do BPM (sem integração externa nem vínculo em Mapeamentos).

@@ -158,13 +158,18 @@ function installPtBr() {
   }
 }
 
+let currentMeta: Meta | null = null
+
 export function setupFormio(meta: Meta | null) {
+  if (meta) {
+    currentMeta = meta
+    setGeneralOptions({
+      cepSources: (meta.lookupSources ?? []).filter((source) => source.key.startsWith('api:') || source.key.startsWith('map:')).map((source) => ({ key: source.key, label: source.label })),
+      groups: (meta.groups ?? []).map((group) => ({ key: group.key, label: group.name })),
+    })
+  }
   if (initialized) return
   initialized = true
-  setGeneralOptions({
-    cepSources: (meta?.lookupSources ?? []).filter((source) => source.key.startsWith('api:')).map((source) => ({ key: source.key, label: source.label })),
-    groups: (meta?.groups ?? []).map((group) => ({ key: group.key, label: group.name })),
-  })
 
   // Ace sob demanda: o requireLibrary do Form.io devolve este "thenable" e não injeta o script do CDN.
   ;(Formio as any).libraries.ace ??= { ready: { then: (ok: (v: any) => any, fail?: (e: any) => any) => loadAce().then(ok, fail) } }
@@ -203,20 +208,20 @@ export function setupFormio(meta: Meta | null) {
   TmsaStorage.title = 'TMSA'
   ;(Providers as any).addProvider('storage', 'tmsa', TmsaStorage)
 
-  registerAxLookup(meta)
+  registerAxLookup(() => currentMeta?.lookupSources ?? [])
   registerConditionsField()
-  registerFillMapField(() => meta?.lookupSources ?? [])
+  registerFillMapField(() => currentMeta?.lookupSources ?? [])
   registerCalculatedField()
   registerGeneralFields()
   installPtBr()
 }
 
-function registerAxLookup(meta: Meta | null) {
+function registerAxLookup(getSources: () => Meta['lookupSources']) {
   const TextField = (Components as any).components.textfield
-  const sources = meta?.lookupSources ?? []
 
   class AxLookupComponent extends TextField {
     static schema(...extend: any[]) {
+      const sources = getSources()
       return TextField.schema({ type: 'axlookup', label: 'Consulta AX', key: 'consultaAx', lookupSource: sources[0]?.key ?? 'tpr', fillMap: [] }, ...extend)
     }
 
@@ -234,7 +239,7 @@ function registerAxLookup(meta: Meta | null) {
             {
               type: 'select', key: 'lookupSource', label: 'Fonte da consulta', weight: 1, input: true, dataSrc: 'values',
               tooltip: 'Sistema consultado quando a pessoa clica em Consultar. Fontes novas são criadas em Integrações.',
-              data: { values: sources.map((s) => ({ label: s.label, value: s.key })) }, validate: { required: true },
+              data: { values: getSources().map((s) => ({ label: s.label, value: s.key })) }, validate: { required: true },
             },
             FILLMAP_FIELD,
           ],
@@ -275,7 +280,7 @@ function registerAxLookup(meta: Meta | null) {
       const self = this as any
       const value = String(self.getValue() ?? '').trim()
       if (!value) return
-      const system = sources.find((s) => s.key === self.component.lookupSource)?.system ?? 'AX'
+      const system = getSources().find((s) => s.key === self.component.lookupSource)?.system ?? 'AX'
       status.className = 'tm-axlookup-status'
       status.textContent = `Consultando ${system}...`
       try {
