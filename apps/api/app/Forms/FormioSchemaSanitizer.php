@@ -406,7 +406,7 @@ class FormioSchemaSanitizer
             case 'cep':
                 // só por conexão do catálogo de integrações; sem ela o endereço é preenchido à mão
                 $source = (string) ($c['lookupSource'] ?? '');
-                if ($source !== '' && (! str_starts_with($source, FieldCatalog::API_PREFIX) || ! array_key_exists($source, $this->lookupSources()))) {
+                if ($source !== '' && (! FieldCatalog::isCatalogLookupSource($source) || ! array_key_exists($source, $this->lookupSources()))) {
                     $this->errors[$ref][] = "Escolha uma conexão do catálogo de integrações para a consulta de CEP de \"$label\".";
                     $source = '';
                 }

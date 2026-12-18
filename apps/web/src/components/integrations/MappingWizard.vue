@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * Novo mapeamento (ou edição de um mapeamento personalizado) em etapas:
- * 1 Identificação · 2 Endpoint · 3 Entrada · 4 Saída · 5 Resumo.
- * O mapeamento cria uma operação do BPM ("map:<chave>"): consulta nos formulários (fonte do componente
- * Consulta API) ou etapa automática do fluxo (integração executada). A definição sai do próprio de/para:
- * a entrada diz de onde vem cada parâmetro do endpoint; a saída diz quais dados voltam para o BPM.
+ * Novo mapeamento (ou edição de mapeamento personalizado "map:<chave>"):
+ * tela única enxuta com autopreenchimento inteligente a partir do endpoint escolhido.
+ * - Tipo: consulta nos formulários (Consulta API e CEP) ou etapa automática do fluxo (Integração).
+ * - Ao escolher um endpoint em um mapeamento novo, sugere nome, identificador, entrada obrigatória
+ *   e campos de saída não sensíveis automaticamente.
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
@@ -14,7 +14,7 @@ import { useSession } from '@/stores/session'
 import { endpointMatches } from './endpointSearch'
 import { METHOD_TONE, type BindingOp, type Endpoint, type EndpointRow } from './types'
 
-const props = defineProps<{ op: BindingOp | null; endpoints: EndpointRow[] }>()
+const props = defineProps<{ op: BindingOp | null; endpoints: EndpointRow[]; initialEndpointId?: string | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const notify = useNotify()
 const session = useSession()
@@ -23,8 +23,7 @@ type Kind = 'lookup' | 'task'
 type Origin = '' | 'value' | 'field' | 'const'
 interface OutRow { path: string; key: string; label: string; use: boolean; sensitive: boolean; manual: boolean }
 
-const STEPS = ['Identificação', 'Endpoint', 'Entrada', 'Saída', 'Resumo']
-const step = ref(0)
+const MAX_OUTPUTS = 30
 const saving = ref(false)
 const loadingDetail = ref(false)
 const errors = ref<Record<string, string[]>>({})
@@ -34,22 +33,24 @@ const newBodyPath = ref('')
 const newOutPath = ref('')
 
 const isNew = computed(() => !props.op)
+const initialEndpoint = props.op ? null : props.endpoints.find((e) => e.id === props.initialEndpointId) ?? null
 const form = reactive({
-  kind: (props.op?.kind === 'task' ? 'task' : 'lookup') as Kind,
+  kind: (props.op ? (props.op.kind === 'task' ? 'task' : 'lookup') : (initialEndpoint && initialEndpoint.method !== 'GET' ? 'task' : 'lookup')) as Kind,
   label: props.op?.label ?? '',
   key: props.op ? props.op.operation.replace(/^map:/, '') : '',
   description: props.op?.description ?? '',
-  endpointId: props.op?.binding?.endpointId ?? '',
+  endpointId: props.op?.binding?.endpointId ?? initialEndpoint?.id ?? '',
   enabled: props.op?.binding?.enabled ?? false,
   inputMap: { ...(props.op?.binding?.inputMap ?? {}) } as Record<string, string>,
   outputs: [] as OutRow[],
   extraTargets: [] as string[],
 })
+const labelTouched = ref(!isNew.value)
 const keyTouched = ref(!isNew.value)
 
 /** "Fornecedor por CNPJ" → "fornecedorPorCnpj"; "contato.email" → "contatoEmail" */
 function camel(text: string, fallback: string, max: number) {
-  const words = text.normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
+  const words = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
   let out = words.map((w, i) => (i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join('')
   if (!/^[A-Za-z]/.test(out)) out = fallback + out
   return out.slice(0, max)
@@ -57,10 +58,13 @@ function camel(text: string, fallback: string, max: number) {
 watch(() => form.label, (label) => {
   if (!keyTouched.value) form.key = camel(label, 'mapeamento', 41)
 })
-// trocar o tipo muda as origens possíveis da entrada (valor digitado × dados do processo)
 watch(() => form.kind, () => {
   form.inputMap = {}
-  if (form.kind === 'lookup' && detail.value && detail.value.method !== 'GET') pickEndpoint('')
+  if (form.kind === 'lookup' && detail.value && detail.value.method !== 'GET') {
+    pickEndpoint('')
+    return
+  }
+  if (isNew.value && detail.value) autoFillInputs(detail.value)
 })
 
 /** endpoints que este tipo aceita (consulta: só leitura) */
@@ -96,10 +100,34 @@ const filterNote = computed<{ text: string; empty: boolean }>(() => {
   return { empty: true, text: `Nenhum endpoint${kindWord} encontrado para “${q}”.${extra}` }
 })
 
-async function pickEndpoint(id: string) {
+function autoFillInputs(d: Endpoint, includeOptional = false) {
+  const inputs = d.params.filter((p) => p.mode === 'input')
+  if (form.kind === 'lookup') {
+    if (inputs.length === 1) {
+      form.inputMap[inputs[0].name] = 'input:value'
+    } else {
+      const req = inputs.filter((p) => p.required)
+      if (req.length === 1) form.inputMap[req[0].name] = 'input:value'
+    }
+    return
+  }
+  for (const p of inputs) {
+    if ((p.required || includeOptional) && !form.inputMap[p.name]) {
+      form.inputMap[p.name] = 'input:' + camel(p.name, 'dado', 63)
+    }
+  }
+  for (const f of d.bodyFields) {
+    const key = `body:${f.path}`
+    if ((f.required || includeOptional) && !form.inputMap[key]) {
+      form.inputMap[key] = 'input:' + camel(f.path, 'dado', 63)
+    }
+  }
+}
+
+async function pickEndpoint(id: string, preserveExisting = false) {
   const changed = id !== form.endpointId
   form.endpointId = id
-  if (changed) {
+  if (changed && !preserveExisting) {
     form.inputMap = {}
     form.extraTargets = []
   }
@@ -110,8 +138,15 @@ async function pickEndpoint(id: string) {
   }
   loadingDetail.value = true
   try {
-    detail.value = await api<Endpoint>(`/admin/integrations/endpoints/${id}`)
-    buildOutputs()
+    const d = await api<Endpoint>(`/admin/integrations/endpoints/${id}`)
+    detail.value = d
+    if (isNew.value && !labelTouched.value && !form.label.trim()) {
+      form.label = d.name
+    }
+    if (isNew.value && !preserveExisting) {
+      autoFillInputs(d)
+    }
+    buildOutputs(isNew.value && !preserveExisting)
   } catch (err) {
     notify.error(err)
   } finally {
@@ -119,25 +154,64 @@ async function pickEndpoint(id: string) {
   }
 }
 
-// saída: campos de resposta do endpoint + caminhos já mapeados (preserva o que foi escolhido)
-function buildOutputs() {
+// saída: campos de resposta do endpoint + caminhos já mapeados (preserva o que foi escolhido; em novo mapeamento, marca os não sensíveis)
+function buildOutputs(autoSelectSafe = false) {
   const previous = form.outputs.length
     ? form.outputs.filter((o) => o.use).map(({ key, label, path }) => ({ key, label, path }))
     : Object.entries(props.op?.binding?.outputMap ?? {}).map(([key, path]) => ({ key, path, label: props.op?.outputs[key] ?? key }))
   const byPath = new Map(previous.map((o) => [o.path, o]))
+  const usedKeys = new Set<string>()
+  const uniqueKey = (base: string) => {
+    let k = base
+    let n = 2
+    while (usedKeys.has(k)) {
+      const suffix = String(n++)
+      k = base.slice(0, 63 - suffix.length) + suffix
+    }
+    usedKeys.add(k)
+    return k
+  }
+  let autoCount = 0
   const rows: OutRow[] = (detail.value?.responseFields ?? []).map((f) => {
     const was = byPath.get(f.path)
-    return { path: f.path, key: was?.key ?? camel(f.path, 'campo', 63), label: was?.label ?? f.label, use: !!was, sensitive: f.sensitive, manual: false }
+    const shouldUse = was ? true : (autoSelectSafe && !f.sensitive && autoCount < MAX_OUTPUTS)
+    if (!was && shouldUse) autoCount++
+    return {
+      path: f.path,
+      key: uniqueKey(was?.key ?? camel(f.path, 'campo', 63)),
+      label: was?.label ?? f.label,
+      use: shouldUse,
+      sensitive: f.sensitive,
+      manual: false,
+    }
   })
-  for (const was of previous) if (!rows.some((r) => r.path === was.path)) rows.push({ ...was, use: true, sensitive: false, manual: true })
+  for (const was of previous) {
+    if (!rows.some((r) => r.path === was.path)) {
+      rows.push({ ...was, key: uniqueKey(was.key), use: true, sensitive: false, manual: true })
+    }
+  }
   form.outputs = rows
+}
+
+function selectSafeOutputs() {
+  let count = 0
+  for (const o of form.outputs) {
+    o.use = !o.sensitive && count < MAX_OUTPUTS
+    if (o.use) count++
+  }
+}
+function clearOutputs() {
+  for (const o of form.outputs) o.use = false
 }
 
 if (form.endpointId) {
   const keep = { ...form.inputMap }
-  pickEndpoint(form.endpointId).then(() => {
-    form.inputMap = keep
-    form.extraTargets = Object.keys(keep).filter((t) => t.startsWith('body:') && !detail.value?.bodyFields.some((f) => `body:${f.path}` === t))
+  const editingExisting = !isNew.value
+  pickEndpoint(form.endpointId, editingExisting).then(() => {
+    if (editingExisting) {
+      form.inputMap = keep
+      form.extraTargets = Object.keys(keep).filter((t) => t.startsWith('body:') && !detail.value?.bodyFields.some((f) => `body:${f.path}` === t))
+    }
   })
 }
 
@@ -160,7 +234,7 @@ function originOf(target: string): Origin {
 }
 function setOrigin(target: string, origin: Origin) {
   if (!origin) delete form.inputMap[target]
-  else form.inputMap[target] = origin === 'value' ? 'input:value' : origin === 'const' ? 'const:' : 'input:'
+  else form.inputMap[target] = origin === 'value' ? 'input:value' : origin === 'const' ? 'const:' : 'input:' + camel(target.replace(/^body:/, ''), 'dado', 63)
 }
 function valueOf(target: string) {
   const v = form.inputMap[target] ?? ''
@@ -176,6 +250,7 @@ function addBodyTarget() {
 }
 const credentialLike = (n: string) => /^(authorization|cookie|proxy-authorization|x-api-key|api-key|apikey)$|pass|senha|secret|token/i.test(n)
 const typedValueMapped = computed(() => Object.values(form.inputMap).includes('input:value'))
+const mappedInputsCount = computed(() => Object.values(form.inputMap).filter((v) => v !== '').length)
 
 // ------------------------------------------------------------------ saída
 function addOutput() {
@@ -199,16 +274,11 @@ async function save() {
     }
     if (isNew.value) await api('/admin/integrations/bindings', { method: 'POST', body })
     else await api(`/admin/integrations/bindings/${encodeURIComponent(props.op!.operation)}`, { method: 'PUT', body })
-    notify.success(form.enabled ? 'Mapeamento salvo e ativo: já pode ser usado.' : 'Mapeamento salvo, ainda inativo: ative-o quando estiver pronto.')
+    notify.success(form.enabled ? 'Mapeamento salvo e ativo: já pode ser usado.' : 'Mapeamento salvo (inativo): ative-o quando estiver pronto.')
     await session.refreshMeta()
     emit('saved')
   } catch (err) {
-    if (err instanceof ApiError) {
-      errors.value = err.errors
-      const keys = Object.keys(err.errors)
-      step.value = keys.some((k) => ['key', 'kind', 'label', 'description'].includes(k)) ? 0 : keys.includes('endpointId') ? 1
-        : keys.some((k) => k.startsWith('inputMap')) ? 2 : keys.some((k) => k.startsWith('outputs')) ? 3 : 4
-    }
+    if (err instanceof ApiError) errors.value = err.errors
     notify.error(err)
   } finally {
     saving.value = false
@@ -222,181 +292,179 @@ const outErr = (i: number) => {
 </script>
 
 <template>
-  <Dialog :visible="true" modal :header="isNew ? 'Novo mapeamento' : `Mapeamento — ${op?.label}`" :style="{ width: 'min(1100px, 97vw)' }" @update:visible="(v) => !v && emit('close')">
-    <div class="wiz">
-      <nav class="steps" aria-label="Etapas">
-        <button v-for="(s, i) in STEPS" :key="s" type="button" class="step" :class="{ on: step === i, done: i < step }" :aria-current="step === i ? 'step' : undefined" @click="step = i">
-          <span class="n">{{ i + 1 }}</span> {{ s }}
-        </button>
-      </nav>
+  <Dialog :visible="true" modal :header="isNew ? 'Novo mapeamento (ligação com o BPM)' : `Mapeamento — ${op?.label}`" :style="{ width: 'min(960px, 96vw)' }" @update:visible="(v) => !v && emit('close')">
+    <div class="stack">
+      <!-- 1 · Uso no BPM e Endpoint -->
+      <section class="block">
+        <h2>1. Uso no BPM e endpoint</h2>
+        <div class="kinds" role="radiogroup" aria-label="Tipo do mapeamento">
+          <label class="kind" :class="{ on: form.kind === 'lookup', locked: !isNew }">
+            <input v-model="form.kind" type="radio" value="lookup" :disabled="!isNew" />
+            <i class="pi pi-search" aria-hidden="true" />
+            <span><strong>Consulta no formulário</strong><small>Preenche campos via <em>Consulta API</em> ou <em>CEP</em>. Somente endpoints GET.</small></span>
+          </label>
+          <label class="kind" :class="{ on: form.kind === 'task', locked: !isNew }">
+            <input v-model="form.kind" type="radio" value="task" :disabled="!isNew" />
+            <i class="pi pi-cog" aria-hidden="true" />
+            <span><strong>Etapa automática do fluxo</strong><small>Executada na etapa <em>Integração</em> (leitura ou escrita).</small></span>
+          </label>
+        </div>
+        <div v-if="err('kind')" class="tm-hint err">{{ err('kind') }}</div>
 
-      <div class="body">
-        <!-- 1 · Identificação -->
-        <template v-if="step === 0">
-          <h2>O que este mapeamento faz?</h2>
-          <div class="kinds" role="radiogroup" aria-label="Tipo do mapeamento">
-            <label class="kind" :class="{ on: form.kind === 'lookup', locked: !isNew }">
-              <input v-model="form.kind" type="radio" value="lookup" :disabled="!isNew" />
-              <i class="pi pi-search" aria-hidden="true" />
-              <span><strong>Consulta no formulário</strong><small>O usuário digita um valor, clica em <em>Consultar</em> e o formulário é preenchido. Aparece no componente <em>Consulta API</em>.</small></span>
-            </label>
-            <label class="kind" :class="{ on: form.kind === 'task', locked: !isNew }">
-              <input v-model="form.kind" type="radio" value="task" :disabled="!isNew" />
-              <i class="pi pi-cog" aria-hidden="true" />
-              <span><strong>Etapa automática do fluxo</strong><small>O processo envia dados ao sistema externo e guarda o resultado. Aparece na etapa do tipo <em>Integração</em>.</small></span>
-            </label>
+        <div class="g-ep">
+          <div class="tm-field"><label for="m-ep-q">Filtrar endpoint</label><input id="m-ep-q" v-model="endpointFilter" placeholder="Nome, caminho, conexão ou grupo" aria-describedby="m-ep-note" autocomplete="off" /></div>
+          <div class="tm-field"><label for="m-ep">Endpoint (contrato da API) *</label>
+            <select id="m-ep" :value="form.endpointId" @change="pickEndpoint(($event.target as HTMLSelectElement).value)">
+              <option value="">Selecione…</option>
+              <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.method }} {{ e.path }} — {{ e.name }} ({{ e.connection.name }}){{ e.enabled ? '' : ' · desabilitado' }}</option>
+            </select>
+            <div v-if="err('endpointId')" class="tm-hint err">{{ err('endpointId') }}</div></div>
+          <div id="m-ep-note" class="ep-note" aria-live="polite" aria-atomic="true">
+            <div v-if="filterNote.empty" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ filterNote.text }}</span></div>
+            <div v-else class="tm-hint">{{ filterNote.text }}</div>
           </div>
-          <div v-if="err('kind')" class="tm-hint err">{{ err('kind') }}</div>
-          <div class="g2">
-            <div class="tm-field"><label for="m-label">Nome *</label><input id="m-label" v-model="form.label" maxlength="120" placeholder="Ex.: Fornecedor por CNPJ" /><div v-if="err('label')" class="tm-hint err">{{ err('label') }}</div></div>
-            <div class="tm-field"><label for="m-key">Identificador *</label><input id="m-key" v-model="form.key" :disabled="!isNew" maxlength="41" placeholder="fornecedorPorCnpj" @input="keyTouched = true" />
-              <div class="tm-hint">Chave usada pelo BPM: <code>map:{{ form.key || '…' }}</code>{{ isNew ? ' (não pode ser alterada depois)' : '' }}.</div>
-              <div v-if="err('key')" class="tm-hint err">{{ err('key') }}</div></div>
-          </div>
-          <div class="tm-field"><label for="m-desc">Descrição (opcional)</label><input id="m-desc" v-model="form.description" maxlength="400" placeholder="Para que serve e quem usa" /></div>
+        </div>
+        <p v-if="loadingDetail" class="tm-hint" role="status">Carregando contrato do endpoint…</p>
+
+        <template v-if="detail && selectedEndpoint">
+          <div v-if="!detail.enabled || !selectedEndpoint.connection.enabled" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Endpoint ou conexão desligado: com o mapeamento ativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} vai falhar até ligá-los.</span></div>
+          <div v-if="isWriteEndpoint && !selectedEndpoint.connection.allowWrites" class="tm-note warn"><i class="pi pi-shield" aria-hidden="true" /><span>Este endpoint <strong>grava</strong> no sistema externo e a conexão ainda está bloqueada para escritas (libere na aba <em>Conexões</em>).</span></div>
+          <div v-if="!detail.responseFields.length" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>Este endpoint ainda não tem campos de saída cadastrados. Defina-os em <em>Endpoints → Saída e teste</em> ou adicione os caminhos manualmente abaixo.</span></div>
         </template>
 
-        <!-- 2 · Endpoint -->
-        <template v-else-if="step === 1">
-          <h2>Qual serviço do sistema externo será chamado?</h2>
-          <p class="tm-hint" style="margin-top:0">{{ form.kind === 'lookup' ? 'Consultas aceitam apenas endpoints de leitura (GET).' : 'A etapa automática pode ler (GET) ou gravar (POST/PUT) no sistema externo.' }} A lista mostra os endpoints cadastrados na aba <em>Endpoints</em>.</p>
-          <div class="g-ep">
-            <div class="tm-field"><label for="m-ep-q">Filtrar</label><input id="m-ep-q" v-model="endpointFilter" placeholder="Nome, caminho, conexão ou grupo" aria-describedby="m-ep-note" autocomplete="off" /></div>
-            <div class="tm-field"><label for="m-ep">Endpoint *</label>
-              <select id="m-ep" :value="form.endpointId" @change="pickEndpoint(($event.target as HTMLSelectElement).value)">
-                <option value="">Selecione…</option>
-                <option v-for="e in candidates" :key="e.id" :value="e.id">{{ e.method }} {{ e.path }} — {{ e.name }} ({{ e.connection.name }}){{ e.enabled ? '' : ' · desabilitado' }}</option>
-              </select>
-              <div v-if="err('endpointId')" class="tm-hint err">{{ err('endpointId') }}</div></div>
-            <div id="m-ep-note" class="ep-note" aria-live="polite" aria-atomic="true">
-              <div v-if="filterNote.empty" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ filterNote.text }}</span></div>
-              <div v-else class="tm-hint">{{ filterNote.text }}</div>
+        <div class="g2" style="margin-top:8px">
+          <div class="tm-field"><label for="m-label">Nome da operação no BPM *</label><input id="m-label" v-model="form.label" maxlength="120" placeholder="Ex.: Fornecedor por CNPJ" @input="labelTouched = true" /><div v-if="err('label')" class="tm-hint err">{{ err('label') }}</div></div>
+          <div class="tm-field"><label for="m-key">Identificador no BPM *</label><input id="m-key" v-model="form.key" :disabled="!isNew" maxlength="41" placeholder="fornecedorPorCnpj" @input="keyTouched = true" />
+            <div class="tm-hint">Chave: <code>map:{{ form.key || '…' }}</code>{{ isNew ? ' (fixa após criar)' : '' }}</div>
+            <div v-if="err('key')" class="tm-hint err">{{ err('key') }}</div></div>
+        </div>
+        <div class="tm-field" style="margin-bottom:0"><label for="m-desc">Descrição (opcional)</label><input id="m-desc" v-model="form.description" maxlength="400" placeholder="Para que serve esta operação no BPM" /></div>
+      </section>
+
+      <!-- 2 · De/para com o BPM -->
+      <template v-if="detail">
+        <section class="block">
+          <div class="block-head">
+            <div>
+              <h2>2. Entrada — BPM → Endpoint <span class="tm-pill" :class="METHOD_TONE[detail.method]" style="margin-left:6px">{{ detail.method }}</span></h2>
+              <p class="tm-hint" style="margin:2px 0 0">
+                <template v-if="form.kind === 'lookup'">Indique qual parâmetro recebe o valor digitado no formulário.</template>
+                <template v-else>Ligue cada parâmetro a um dado do processo ou a um valor fixo.</template>
+              </p>
+            </div>
+            <button v-if="form.kind === 'task' && targets.length" type="button" class="tm-btn small" @click="detail && autoFillInputs(detail, true)">
+              <i class="pi pi-sparkles" aria-hidden="true" /> Preencher chaves
+            </button>
+          </div>
+
+          <table class="tm-table" style="min-width:0">
+            <thead><tr><th>Parâmetro no endpoint</th><th>Origem no BPM</th><th>{{ form.kind === 'lookup' ? 'Valor fixo' : 'Chave do dado / valor fixo' }}</th></tr></thead>
+            <tbody>
+              <tr v-for="t in targets" :key="t.key">
+                <td><code>{{ t.label }}</code><div class="tm-hint">{{ t.hint }}</div></td>
+                <td>
+                  <select class="tm-select" :value="originOf(t.key)" :aria-label="`Origem de ${t.label}`" @change="setOrigin(t.key, ($event.target as HTMLSelectElement).value as Origin)">
+                    <option value="">— não enviar —</option>
+                    <option v-if="form.kind === 'lookup'" value="value">Valor digitado no formulário</option>
+                    <option v-else value="field">Dado do processo</option>
+                    <option value="const" :disabled="credentialLike(t.label)">Valor fixo</option>
+                  </select>
+                </td>
+                <td>
+                  <input v-if="originOf(t.key) === 'const' || originOf(t.key) === 'field'" class="tm-input" :value="valueOf(t.key)" :aria-label="`Valor de ${t.label}`"
+                    :placeholder="originOf(t.key) === 'field' ? 'ex.: numeroPedido' : 'valor fixo'" @input="setValue(t.key, ($event.target as HTMLInputElement).value)" />
+                  <span v-else-if="t.required && !originOf(t.key)" class="tm-hint err">obrigatório</span>
+                </td>
+              </tr>
+              <tr v-if="!targets.length"><td colspan="3" class="tm-empty">Este endpoint não recebe parâmetros.</td></tr>
+            </tbody>
+          </table>
+          <div v-if="isWriteEndpoint" class="addbody">
+            <input v-model="newBodyPath" class="tm-input" placeholder="campo do corpo não documentado (ex.: lines[].itemId)" aria-label="Novo campo do corpo" @keyup.enter="addBodyTarget" />
+            <button type="button" class="tm-btn small" @click="addBodyTarget"><i class="pi pi-plus" aria-hidden="true" /> Adicionar</button>
+          </div>
+          <div v-if="form.kind === 'lookup' && !typedValueMapped" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>Escolha qual parâmetro recebe o valor digitado para que a consulta funcione.</span></div>
+          <div v-if="errors.inputMap" class="tm-hint err">{{ errors.inputMap.join(' ') }}</div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <div>
+              <h2>3. Saída — Endpoint → BPM</h2>
+              <p class="tm-hint" style="margin:2px 0 0">
+                <template v-if="form.kind === 'lookup'">Marque os campos que poderão preencher o formulário ({{ usedOutputs.length }} selecionado(s)).</template>
+                <template v-else>Marque os dados gravados no contexto do processo ({{ usedOutputs.length }} selecionado(s)).</template>
+              </p>
+            </div>
+            <div v-if="form.outputs.length" class="quick-actions">
+              <button type="button" class="tm-link-btn" @click="selectSafeOutputs">Marcar não sensíveis</button>
+              <span class="tm-muted">·</span>
+              <button type="button" class="tm-link-btn" @click="clearOutputs">Limpar</button>
             </div>
           </div>
-          <p v-if="loadingDetail" class="tm-hint" role="status">Carregando o endpoint…</p>
-          <template v-if="detail && selectedEndpoint">
-            <dl class="tm-kv">
-              <dt>Serviço</dt><dd><span class="tm-pill" :class="METHOD_TONE[detail.method]">{{ detail.method }}</span> <code>{{ detail.url }}</code></dd>
-              <dt>Conexão</dt><dd>{{ selectedEndpoint.connection.name }} · {{ selectedEndpoint.connection.enabled ? 'habilitada' : 'desabilitada' }}</dd>
-              <dt>Endpoint</dt><dd>{{ detail.enabled ? 'habilitado' : 'desabilitado' }} · {{ detail.params.filter((p) => p.mode === 'input').length }} parâmetro(s) de entrada · {{ detail.responseFields.length }} campo(s) de saída</dd>
-            </dl>
-            <div v-if="!detail.enabled || !selectedEndpoint.connection.enabled" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><span>Endpoint ou conexão desligado: com o mapeamento ativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} vai falhar até você ligá-los.</span></div>
-            <div v-if="isWriteEndpoint && !selectedEndpoint.connection.allowWrites" class="tm-note warn"><i class="pi pi-shield" aria-hidden="true" /><span>Este endpoint <strong>grava</strong> no sistema externo e a conexão ainda não está liberada para escritas: a etapa vai falhar até liberar (aba <em>Conexões</em>, com o número da aprovação).</span></div>
-            <div v-if="!detail.responseFields.length" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>Este endpoint ainda não tem campos de saída. Configure-os em <em>Endpoints → Parâmetros de saída</em> (exemplo ou teste) ou digite os caminhos na etapa <strong>Saída</strong>.</span></div>
-          </template>
-        </template>
 
-        <!-- 3 · Entrada -->
-        <template v-else-if="step === 2">
-          <h2>De onde vem cada informação enviada?</h2>
-          <p class="tm-hint" style="margin-top:0">
-            <template v-if="form.kind === 'lookup'">Escolha qual parâmetro recebe o <strong>valor digitado no formulário</strong>. Os demais podem receber um valor fixo ou não ser enviados.</template>
-            <template v-else>Para cada informação, escolha um <strong>dado do processo</strong> (a chave de um campo preenchido numa etapa anterior) ou um <strong>valor fixo</strong>.</template>
-          </p>
-          <p v-if="!detail" class="tm-empty">Escolha o endpoint na etapa anterior.</p>
-          <template v-else>
-            <table class="tm-table" style="min-width:0">
-              <thead><tr><th>Informação no endpoint</th><th>Origem</th><th>{{ form.kind === 'lookup' ? 'Valor fixo' : 'Chave do dado / valor fixo' }}</th></tr></thead>
-              <tbody>
-                <tr v-for="t in targets" :key="t.key">
-                  <td><code>{{ t.label }}</code><div class="tm-hint">{{ t.hint }}</div></td>
-                  <td>
-                    <select class="tm-select" :value="originOf(t.key)" :aria-label="`Origem de ${t.label}`" @change="setOrigin(t.key, ($event.target as HTMLSelectElement).value as Origin)">
-                      <option value="">— não enviar —</option>
-                      <option v-if="form.kind === 'lookup'" value="value">Valor digitado no formulário</option>
-                      <option v-else value="field">Dado do processo</option>
-                      <option value="const" :disabled="credentialLike(t.label)">Valor fixo</option>
-                    </select>
-                  </td>
-                  <td>
-                    <input v-if="originOf(t.key) === 'const' || originOf(t.key) === 'field'" class="tm-input" :value="valueOf(t.key)" :aria-label="`Valor de ${t.label}`"
-                      :placeholder="originOf(t.key) === 'field' ? 'ex.: numeroPedido' : 'valor fixo'" @input="setValue(t.key, ($event.target as HTMLInputElement).value)" />
-                    <span v-else-if="t.required && !originOf(t.key)" class="tm-hint err">obrigatório</span>
-                  </td>
-                </tr>
-                <tr v-if="!targets.length"><td colspan="3" class="tm-empty">Este endpoint não recebe parâmetros.</td></tr>
-              </tbody>
-            </table>
-            <div v-if="isWriteEndpoint" class="addbody">
-              <input v-model="newBodyPath" class="tm-input" placeholder="campo do corpo não documentado (ex.: lines[].itemId)" aria-label="Novo campo do corpo" @keyup.enter="addBodyTarget" />
-              <button class="tm-btn small" @click="addBodyTarget"><i class="pi pi-plus" aria-hidden="true" /> Adicionar</button>
-            </div>
-            <div v-if="form.kind === 'lookup' && !typedValueMapped" class="tm-note warn"><i class="pi pi-info-circle" aria-hidden="true" /><span>Nenhum parâmetro recebe o valor digitado: escolha um para que a consulta funcione.</span></div>
-            <div v-if="errors.inputMap" class="tm-hint err">{{ errors.inputMap.join(' ') }}</div>
-            <div class="tm-note"><i class="pi pi-shield" aria-hidden="true" /><span>Senhas e tokens não entram aqui: ficam na conexão e são enviados pelo servidor.</span></div>
-          </template>
-        </template>
+          <table class="tm-table" style="min-width:0">
+            <thead><tr><th style="width:52px">Usar</th><th>Caminho na resposta</th><th>Chave no BPM</th><th>Rótulo</th></tr></thead>
+            <tbody>
+              <tr v-for="(o, i) in form.outputs" :key="o.path">
+                <td style="text-align:center"><input v-model="o.use" type="checkbox" :aria-label="`Usar ${o.path}`" /></td>
+                <td><code>{{ o.path }}</code><span v-if="o.sensitive" class="tm-pill red" style="margin-left:4px">sensível</span><span v-if="o.manual" class="tm-hint"> · manual</span></td>
+                <td><input v-model="o.key" class="tm-input" :disabled="!o.use" :aria-label="`Chave de ${o.path}`" /><div v-if="o.use && outErr(i)" class="tm-hint err">{{ outErr(i) }}</div></td>
+                <td><input v-model="o.label" class="tm-input" :disabled="!o.use" :aria-label="`Rótulo de ${o.path}`" /></td>
+              </tr>
+              <tr v-if="!form.outputs.length"><td colspan="4" class="tm-empty">Sem campos de saída cadastrados no endpoint. Digite abaixo os caminhos desejados.</td></tr>
+            </tbody>
+          </table>
+          <div class="addbody">
+            <input v-model="newOutPath" class="tm-input" placeholder="caminho na resposta (ex.: nome ou contato.email)" aria-label="Novo caminho de saída" @keyup.enter="addOutput" />
+            <button type="button" class="tm-btn small" @click="addOutput"><i class="pi pi-plus" aria-hidden="true" /> Adicionar campo</button>
+          </div>
+          <div v-if="err('outputs')" class="tm-hint err">{{ err('outputs') }}</div>
+        </section>
+      </template>
 
-        <!-- 4 · Saída -->
-        <template v-else-if="step === 3">
-          <h2>Quais informações voltam para o BPM?</h2>
-          <p class="tm-hint" style="margin-top:0">
-            <template v-if="form.kind === 'lookup'">Marque o que poderá preencher o formulário. A chave e o rótulo aparecem em <em>Dado da API</em> no componente <em>Consulta API</em>.</template>
-            <template v-else>Marque o que será gravado nos dados do processo. Para exibir numa etapa seguinte, crie no formulário um campo somente leitura com a mesma chave.</template>
-          </p>
-          <p v-if="!detail" class="tm-empty">Escolha o endpoint na etapa Endpoint.</p>
-          <template v-else>
-            <table class="tm-table" style="min-width:0">
-              <thead><tr><th style="width:52px">Usar</th><th>Caminho na resposta</th><th>Chave no BPM</th><th>Rótulo</th></tr></thead>
-              <tbody>
-                <tr v-for="(o, i) in form.outputs" :key="o.path">
-                  <td style="text-align:center"><input v-model="o.use" type="checkbox" :aria-label="`Usar ${o.path}`" /></td>
-                  <td><code>{{ o.path }}</code><span v-if="o.sensitive" class="tm-pill red" style="margin-left:4px">sensível</span><span v-if="o.manual" class="tm-hint"> · manual</span></td>
-                  <td><input v-model="o.key" class="tm-input" :disabled="!o.use" :aria-label="`Chave de ${o.path}`" /><div v-if="o.use && outErr(i)" class="tm-hint err">{{ outErr(i) }}</div></td>
-                  <td><input v-model="o.label" class="tm-input" :disabled="!o.use" :aria-label="`Rótulo de ${o.path}`" /></td>
-                </tr>
-                <tr v-if="!form.outputs.length"><td colspan="4" class="tm-empty">O endpoint não tem campos de saída cadastrados: digite abaixo o caminho de cada informação na resposta.</td></tr>
-              </tbody>
-            </table>
-            <div class="addbody">
-              <input v-model="newOutPath" class="tm-input" placeholder="caminho na resposta (ex.: nome ou contato.email)" aria-label="Novo caminho de saída" @keyup.enter="addOutput" />
-              <button class="tm-btn small" @click="addOutput"><i class="pi pi-plus" aria-hidden="true" /> Adicionar campo</button>
-            </div>
-            <div v-if="err('outputs')" class="tm-hint err">{{ err('outputs') }}</div>
-          </template>
-        </template>
+      <!-- Ativação (sem etapa Resumo redundante) -->
+      <div class="activate">
+        <label class="check">
+          <input v-model="form.enabled" type="checkbox" />
+          <span>
+            <strong>Usar este endpoint na operação do BPM (ativar)</strong>
+            <span class="tm-hint" style="display:block;margin-top:2px">
+              {{ mappedInputsCount }} entrada(s) · {{ usedOutputs.length }} saída(s) ·
+              {{ form.kind === 'lookup' ? 'disponível em Consulta API e CEP' : 'disponível na etapa Integração' }}.
+              Inativo, não executa chamadas.
+            </span>
+          </span>
+        </label>
+      </div>
 
-        <!-- 5 · Resumo -->
-        <template v-else>
-          <h2>Resumo</h2>
-          <dl class="tm-kv">
-            <dt>Tipo</dt><dd>{{ form.kind === 'lookup' ? 'Consulta no formulário' : 'Etapa automática do fluxo' }}</dd>
-            <dt>Nome</dt><dd>{{ form.label || '—' }} · <code>map:{{ form.key || '…' }}</code></dd>
-            <dt>Endpoint</dt><dd><template v-if="detail"><span class="tm-pill" :class="METHOD_TONE[detail.method]">{{ detail.method }}</span> {{ detail.name }} ({{ selectedEndpoint?.connection.name }})</template><template v-else>—</template></dd>
-            <dt>Entrada</dt><dd><span v-for="(v, t) in form.inputMap" :key="t" class="pair"><code>{{ String(t).replace(/^body:/, '') }}</code> ⇐ {{ v === 'input:value' ? 'valor digitado' : v.startsWith('const:') ? `fixo “${v.slice(6)}”` : `dado ${v.slice(6)}` }}</span><template v-if="!Object.keys(form.inputMap).length">—</template></dd>
-            <dt>Saída</dt><dd><span v-for="o in usedOutputs" :key="o.path" class="pair"><code>{{ o.key }}</code> ({{ o.label }}) ⇐ {{ o.path }}</span><template v-if="!usedOutputs.length">—</template></dd>
-            <dt>Onde usar</dt><dd>{{ form.kind === 'lookup' ? 'Editor de formulários → componente Consulta API → Fonte da consulta.' : 'Editor do fluxo → etapa do tipo Integração → Integração executada.' }}</dd>
-          </dl>
-          <label class="check activate"><input v-model="form.enabled" type="checkbox" /> <span><strong>Ativar mapeamento</strong> — passa a chamar o endpoint real. Inativo, a {{ form.kind === 'lookup' ? 'consulta' : 'etapa' }} não funciona.</span></label>
-          <div v-if="Object.keys(errors).length" class="tm-note err"><i class="pi pi-times-circle" aria-hidden="true" /><span><span v-for="(m, k) in errors" :key="k" style="display:block">{{ m[0] }}</span></span></div>
-        </template>
+      <div v-if="Object.keys(errors).length" class="tm-note err">
+        <i class="pi pi-times-circle" aria-hidden="true" />
+        <span><span v-for="(m, k) in errors" :key="k" style="display:block">{{ m[0] }}</span></span>
+
       </div>
     </div>
 
     <template #footer>
       <button class="tm-btn" @click="emit('close')"><i class="pi pi-times" aria-hidden="true" /> Fechar</button>
       <span style="flex:1" />
-      <button class="tm-btn" :disabled="step === 0" @click="step--"><i class="pi pi-angle-left" aria-hidden="true" /> Anterior</button>
-      <button class="tm-btn" :disabled="step === STEPS.length - 1" @click="step++">Próximo <i class="pi pi-angle-right" aria-hidden="true" /></button>
       <button class="tm-btn primary" :disabled="saving" @click="save"><i class="pi pi-check" aria-hidden="true" /> {{ saving ? 'Salvando...' : 'Salvar' }}</button>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-.wiz { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; min-height: 440px; }
-.steps { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); padding-right: 12px; }
-.step { display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: 8px; background: none; color: #7a8a99; font: inherit; font-size: 12px; font-weight: 650; text-align: left; cursor: pointer; }
-.step .n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #c9d3dc; font-size: 11px; }
-.step.on { color: var(--brand-text); background: var(--brand-softer); }
-.step.on .n { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
-.step.done .n { border-color: var(--green); color: var(--green); }
-.body h2 { margin: 0 0 10px; font-size: 14px; }
-.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-.kind { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--line-strong, #d5dde6); border-radius: 10px; cursor: pointer; font-size: 12px; color: #43586a; }
-.kind > i { font-size: 18px; color: #6c7f91; margin-top: 1px; }
-.kind strong { display: block; color: #26384a; font-size: 13px; margin-bottom: 3px; }
-.kind small { display: block; line-height: 1.45; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.block { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.block h2 { margin: 0 0 8px; font-size: 13.5px; color: #26384a; }
+.block-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.block-head h2 { margin: 0; }
+.quick-actions { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kind { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 10px 12px; border: 1px solid var(--line-strong, #d5dde6); border-radius: 8px; cursor: pointer; font-size: 12px; color: #43586a; }
+.kind > i { font-size: 16px; color: #6c7f91; margin-top: 2px; }
+.kind strong { display: block; color: #26384a; font-size: 12.5px; margin-bottom: 2px; }
+.kind small { display: block; line-height: 1.4; }
 .kind.on { border-color: var(--brand); background: var(--brand-softer); }
 .kind.on > i { color: var(--brand-text); }
 .kind.locked { cursor: default; }
@@ -408,9 +476,8 @@ const outErr = (i: number) => {
 .addbody { display: flex; gap: 6px; margin-top: 8px; }
 .addbody .tm-input { flex: 1; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: #43586a; }
-.activate { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfd; }
-.pair { display: block; }
+.activate { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfd; }
 .err { color: var(--red); }
 code { font-size: 11px; background: #eef2f5; padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .wiz { grid-template-columns: 1fr; } .steps { flex-direction: row; overflow-x: auto; border-right: 0; padding-right: 0; } .kinds, .g2, .g-ep { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .kinds, .g2, .g-ep { grid-template-columns: 1fr; } }
 </style>

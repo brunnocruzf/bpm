@@ -5,7 +5,7 @@
  * A lista recolhe para um trilho de 56 px. Só apresenta: os estados vivem no FlowEditorView, que trata os eventos.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { Condition, FormSchema, Stage, StageAddType, ValidationProblem, Version } from '@/api/types'
+import type { Condition, FormSchema, Stage, StageAddType, ValidationProblem, Version, FieldInfo } from '@/api/types'
 import { useSession } from '@/stores/session'
 import StageList from './StageList.vue'
 import { STAGE_ADD } from './stageAdd'
@@ -103,6 +103,56 @@ const railNumbers = computed(() => {
   let n = 0
   return Object.fromEntries(props.version.stages.map((s) => [s.key, s.type === 'start' ? '▶' : s.type === 'end' ? '■' : String(++n)]))
 })
+
+// ---------- mapeamento visual da integração (De/para) ----------
+const integrationDrag = ref('');
+const collapsedIntegrationGroups = ref<Record<string, boolean>>({});
+const searchQuery = ref('');
+const priorIntegrationGroups = computed(() => {
+  const stagePos = props.stage?.position
+  if (stagePos == null) return []
+  return props.version.stages.filter((s) => s.type === 'user_task' && s.position < stagePos)
+  .sort((a, b) => a.position - b.position)
+  .map((stage) => ({
+    stage,
+    fields: props.version.fields.filter((field) => field.stages.includes(stage.key)),
+  }))
+  .filter((group) => group.fields.length > 0)
+})
+const integrationMap = computed<Record<string, string>>(() => props.stage?.config?.inputMap ?? {});
+const integrationOperation = computed(() => props.stage?.type === 'service_task'
+  ? session.meta?.serviceOperations.find((op) => op.key === props.stage?.config?.operation) ?? null
+  : null);
+const priorIntegrationFields = computed(() => priorIntegrationGroups.value.flatMap((group) => group.fields));
+const allIntegrationGroupsCollapsed = computed(() => priorIntegrationGroups.value.length > 0
+  && priorIntegrationGroups.value.every((group) => collapsedIntegrationGroups.value[group.stage.key]));
+const searchActive = computed(() => searchQuery.value.trim().length > 0)
+const visibleIntegrationGroups = computed(() => {
+  const q = searchQuery.value.toLowerCase().trim()
+  if (!q) return priorIntegrationGroups.value
+  return priorIntegrationGroups.value
+    .map((group) => ({
+      stage: group.stage,
+      fields: group.fields.filter((f: FieldInfo) => f.label.toLowerCase().includes(q) || f.key.toLowerCase().includes(q)),
+    }))
+    .filter((group) => group.fields.length > 0)
+})
+function mapIntegration(target: string, field: string) {
+  if (!props.stage || !props.editable) return
+  const next = { ...integrationMap.value }
+  if (field) next[target] = field
+  else delete next[target]
+  emit('update', { config: { ...props.stage.config, inputMap: next } })
+}
+function toggleIntegrationGroup(stageKey: string) {
+  collapsedIntegrationGroups.value = {
+    ...collapsedIntegrationGroups.value,
+    [stageKey]: !collapsedIntegrationGroups.value[stageKey],
+  }
+}
+function setAllIntegrationGroups(collapsed: boolean) {
+  collapsedIntegrationGroups.value = Object.fromEntries(priorIntegrationGroups.value.map((group) => [group.stage.key, collapsed]))
+}
 
 // ---------- propriedades do campo: drawer à direita (montado sempre; o construtor põe a janela do Form.io nele) ----------
 const fieldHost = ref<HTMLElement | null>(null)
@@ -255,6 +305,72 @@ function onDrawerKey(e: KeyboardEvent) {
       </div>
     </section>
 
+    <section v-else-if="stage?.type === 'service_task' && !stage.config?.callFlow" class="tm-panel ed-builder" aria-label="Mapeamento da integração">
+      <div class="tm-panel-head"><div class="head-text"><div class="tm-panel-title"><span class="tm-col-step">{{ mode === 'stages' ? 3 : 2 }}</span><span class="ell">De/para da integração</span></div><div class="tm-panel-caption">Campos dos formulários anteriores → entradas da integração</div></div></div>
+      <div class="integration-map-panel">
+        <p class="tm-hint integration-map-hint">Arraste um campo para um parâmetro ou selecione-o no menu. Só aparecem campos de formulários preenchidos antes desta etapa.</p>
+        <template v-if="integrationOperation">
+          <div class="integration-columns">
+            <section class="integration-sources" aria-label="Campos de formulários anteriores">
+              <div class="integration-col-head">
+                <h3>Campos dos formulários</h3>
+                <button type="button" class="tm-btn small ghost" :disabled="!priorIntegrationGroups.length" @click="setAllIntegrationGroups(!allIntegrationGroupsCollapsed)">{{ allIntegrationGroupsCollapsed ? 'Expandir todos' : 'Recolher todos' }}</button>
+              </div>
+              <div class="integration-search-bar">
+                <i class="pi pi-search integration-search-icon" aria-hidden="true" />
+                <input
+                  v-model="searchQuery"
+                  type="search"
+                  class="integration-search-input"
+                  placeholder="Buscar campos..."
+                  aria-label="Buscar campos dos formulários"
+                />
+              </div>
+              <div class="integration-col-body">
+                <template v-for="group in visibleIntegrationGroups" :key="group.stage.key">
+                  <button type="button" class="integration-group-title" :aria-expanded="!searchActive && collapsedIntegrationGroups[group.stage.key] ? 'false' : 'true'" :aria-controls="`integration-fields-${group.stage.key}`" @click="toggleIntegrationGroup(group.stage.key)"><i class="pi" :class="!searchActive && collapsedIntegrationGroups[group.stage.key] ? 'pi-chevron-right' : 'pi-chevron-down'" aria-hidden="true" /> <span>{{ group.stage.name }}</span><small>{{ group.fields.length }}</small></button>
+                  <div v-if="searchActive || !collapsedIntegrationGroups[group.stage.key]" :id="`integration-fields-${group.stage.key}`" class="integration-group-fields">
+                    <div v-for="field in group.fields" :key="field.key" class="integration-source" :draggable="editable" @dragstart="integrationDrag = field.key" @dragend="integrationDrag = ''">
+                      <span class="integration-field-icon"><i class="pi pi-file" aria-hidden="true" /></span><span class="integration-field-copy"><strong>{{ field.label }}</strong><code>{{ field.key }}</code></span><span class="integration-field-type">{{ field.type }}</span>
+                    </div>
+                  </div>
+                </template>
+                <p v-if="!priorIntegrationFields.length" class="tm-empty">Nenhum campo de etapa anterior disponível.</p>
+                <p v-else-if="!visibleIntegrationGroups.length" class="tm-empty">Nenhum campo encontrado para "{{ searchQuery.trim() }}".</p>
+              </div>
+            </section>
+            <section class="integration-targets" aria-label="Parâmetros de entrada da integração">
+              <div class="integration-col-head">
+                <h3>Parâmetros da API</h3>
+                <span class="integration-count">{{ integrationOperation.inputs.length }}</span>
+              </div>
+              <div class="integration-col-body">
+                <div v-for="target in integrationOperation.inputs" :key="target" class="integration-target" :class="{ mapped: !!integrationMap[target] }" @dragover.prevent @drop.prevent="editable && mapIntegration(target, integrationDrag)">
+                  <div class="integration-target-head"><strong>{{ target }}</strong><span :class="integrationMap[target] ? 'mapped-state' : 'pending-state'">{{ integrationMap[target] ? 'Mapeado' : 'Pendente' }}</span></div>
+                  <div class="integration-pick">
+                    <select :value="integrationMap[target] ?? ''" :disabled="!editable" :name="`integration-input-${target}`" :aria-label="`Campo dos formulários anteriores para ${target}`" @change="mapIntegration(target, ($event.target as HTMLSelectElement).value)">
+                      <option value="">Sem campo mapeado</option>
+                      <optgroup v-for="group in priorIntegrationGroups" :key="group.stage.key" :label="group.stage.name">
+                        <option v-for="field in group.fields" :key="field.key" :value="field.key">{{ field.label }} ({{ field.key }})</option>
+                      </optgroup>
+                    </select>
+                    <button v-if="integrationMap[target]" type="button" class="tm-btn small ghost" :disabled="!editable" @click="mapIntegration(target, '')">Limpar</button>
+                  </div>
+                  <small v-if="integrationMap[target]" class="integration-source-label"><i class="pi pi-arrow-left" aria-hidden="true" /> {{ priorIntegrationFields.find((field) => field.key === integrationMap[target])?.label ?? integrationMap[target] }}</small>
+                </div>
+              </div>
+            </section>
+          </div>
+          <footer class="integration-map-foot">
+            <p v-if="integrationOperation.active === false" class="tm-note warn"><i class="pi pi-exclamation-triangle" aria-hidden="true" /> Esta integração está inativa. Ative-a em Integrações → Mapeamentos.</p>
+            <p v-else-if="!priorIntegrationFields.length" class="tm-note"><i class="pi pi-info-circle" aria-hidden="true" /> Não há campos nos formulários das etapas humanas anteriores.</p>
+            <p v-else class="integration-stats"><i class="pi pi-check-circle" aria-hidden="true" /> {{ Object.keys(integrationMap).filter(k => integrationMap[k]).length }} de {{ integrationOperation.inputs.length }} mapeado(s)</p>
+          </footer>
+        </template>
+        <p v-else class="tm-empty">Selecione uma integração no painel de configuração ao lado para mapear as entradas.</p>
+      </div>
+    </section>
+
     <!-- 3: construtor -->
     <section v-else-if="stage" class="tm-panel ed-builder" data-tour="formulario-construtor" aria-label="Formulário">
       <template v-if="form">
@@ -400,6 +516,45 @@ function onDrawerKey(e: KeyboardEvent) {
 /* 3: construtor (só o fundo da área; os campos do Form.io não mudam) */
 .builder-body { padding: 14px; background: #fafbfc; }
 .builder-foot { flex: none; padding: 10px 14px; border-top: 1px solid #d6dee6; color: #617081; font-size: 11px; }
+.integration-map-panel { flex: 1 1 auto; min-height: 0; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.integration-map-hint { flex: none; margin: 0; }
+.integration-columns { display: grid; grid-template-columns: minmax(200px, 0.95fr) minmax(240px, 1.05fr); grid-template-rows: minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 auto; min-height: 240px; height: min(680px, calc(100vh - 230px)); overflow: hidden; }
+.integration-columns > section { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.integration-col-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+.integration-col-head h3 { margin: 0; color: var(--ink); font-size: 12px; font-weight: 750; letter-spacing: -0.01em; }
+.integration-col-head .tm-btn { flex: none; white-space: nowrap; }
+.integration-count { color: var(--muted); font-size: 11px; font-weight: 650; }
+.integration-search-bar { flex: none; position: relative; display: flex; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.integration-search-icon { position: absolute; left: 20px; color: var(--muted); font-size: 12px; pointer-events: none; }
+.integration-search-input { width: 100%; min-width: 0; padding: 7px 10px 7px 30px; border: 1px solid var(--line-strong, #d4dde6); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; box-sizing: border-box; }
+.integration-search-input:focus { border-color: var(--brand,#086b77); outline: none; box-shadow: 0 0 0 2px rgba(8,107,119,.08); }
+.integration-col-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px; scrollbar-gutter: stable; }
+.integration-group-title { display: flex; align-items: center; gap: 6px; width: 100%; margin: 12px 0 8px; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--brand-text); cursor: pointer; font: inherit; font-size: 12px; font-weight: 750; text-align: left; border-radius: 6px; }
+.integration-group-title:first-child { margin-top: 0; }
+.integration-group-title small { margin-left: auto; color: var(--muted); font-size: 10px; font-weight: 650; }
+.integration-group-fields { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+.integration-source,.integration-target { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.integration-map-foot { flex: none; }
+.integration-map-foot p { margin: 0; }
+.integration-stats { color: var(--green); font-size: 12px; font-weight: 650; }
+.integration-pick { display: flex; align-items: center; gap: 6px; }
+.integration-pick select { flex: 1 1 auto; min-width: 0; }
+.integration-target.mapped { border-color: color-mix(in srgb, var(--green) 35%, var(--line)); background: var(--green-soft); }
+.integration-source { width:100%; cursor:grab; user-select:none; transition:border-color .15s ease,background .15s ease,box-shadow .15s ease; }
+.integration-source:hover,.integration-source:focus-visible { border-color:var(--brand,#086b77); background:var(--brand-softer,#edf7f8); box-shadow:0 0 0 2px rgba(8,107,119,.08); outline:none; }
+.integration-field-icon { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:7px; background:var(--brand-softer,#edf7f8); color:var(--brand,#086b77); }
+.integration-field-copy { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
+.integration-field-copy strong,.integration-target strong { overflow-wrap: anywhere; font-size: 12px; font-weight: 650; }
+.integration-field-copy code { width: max-content; color: #526477; }
+.integration-field-type { flex: none; color: var(--muted); font-size: 10px; }
+.integration-target { align-items: stretch; flex-direction: column; gap: 8px; }
+.integration-target-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.integration-target select { width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; }
+.mapped-state,.pending-state { flex: none; border-radius: 999px; padding: 3px 7px; font-size: 10px; font-weight: 650; }
+.mapped-state { background: var(--green-soft); color: var(--green); }
+.pending-state { background: var(--amber-soft); color: var(--amber); }
+.integration-source-label { color: var(--muted); font-size: 11px; }
+.integration-source-label i { color: var(--brand-text); }
 .preview-sheet { max-width: 760px; margin: 0 auto; padding: 18px; background: #fff; border: 1px solid #e2e8ed; border-radius: 9px; }
 code { font-size: 10px; background: #eef2f5; padding: 1px 4px; border-radius: 4px; }
 
@@ -412,10 +567,24 @@ code { font-size: 10px; background: #eef2f5; padding: 1px 4px; border-radius: 4p
   .ed.stages > .ed-builder { grid-column: 1 / -1; border-top: 1px solid #d6dee6; }
   .ed .scroll { max-height: 70vh; }
 }
+@container (max-width: 1280px) {
+  .ed { height: auto; }
+  .ed.stages, .ed.stages.collapsed { grid-template-columns: 240px minmax(0, 1fr); }
+  .ed.stages.collapsed { grid-template-columns: 56px minmax(0, 1fr); }
+  .ed.stages > .ed-config { border-right: 0; }
+  .ed.stages > .ed-builder { grid-column: 1 / -1; border-top: 1px solid #d6dee6; }
+  .ed .scroll { max-height: 70vh; }
+}
 @media (max-width: 900px) {
   .ed.forms, .ed.forms.collapsed { grid-template-columns: 1fr; }
   .ed.forms > .tm-panel { border-right: 0; }
   .ed.forms > .ed-list { border-bottom: 1px solid #d6dee6; }
+}
+@container (max-width: 760px) {
+  .ed.stages, .ed.stages.collapsed { grid-template-columns: 1fr; }
+  .ed.stages > .tm-panel { border-right: 0; }
+  .ed.stages > .ed-list, .ed.stages > .ed-config { border-bottom: 1px solid #d6dee6; }
+  .ed.stages > .ed-builder { border-top: 0; }
 }
 @media (max-width: 760px) {
   .ed.stages, .ed.stages.collapsed { grid-template-columns: 1fr; }

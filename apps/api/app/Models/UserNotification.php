@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property string|null $subtitle
  * @property string $process_instance_id
+ * @property string|null $definition_version_id
  * @property string|null $task_projection_id
  * @property string|null $dedupe_key
  * @property Carbon|null $read_at
@@ -36,7 +37,7 @@ class UserNotification extends Model
 
     protected $table = 'user_notification';
 
-    protected $fillable = ['user_id', 'type', 'title', 'subtitle', 'process_instance_id', 'task_projection_id', 'dedupe_key', 'read_at', 'expires_at', 'teams_state', 'teams_error', 'teams_sent_at'];
+    protected $fillable = ['user_id', 'type', 'title', 'subtitle', 'process_instance_id', 'definition_version_id', 'task_projection_id', 'dedupe_key', 'read_at', 'expires_at', 'teams_state', 'teams_error', 'teams_sent_at'];
 
     /** Tempo real (ADR-0028): toda notificação criada avisa o navegador da pessoa. */
     protected $dispatchesEvents = ['created' => UserNotificationCreated::class];

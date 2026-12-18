@@ -87,7 +87,7 @@
 .tr-seen .pi { color: #2e7d5b; margin-top: 3px; }
 
 /* cartões das partes */
-.tr-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
+.tr-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
 @media (max-width: 900px) { .tr-parts { grid-template-columns: 1fr; } }
 .tr-part { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid #d6dfe7; border-radius: 12px; background: #fff; }
 .tr-part.rec { border-color: var(--brand); box-shadow: 0 0 0 3px #fdece4; }

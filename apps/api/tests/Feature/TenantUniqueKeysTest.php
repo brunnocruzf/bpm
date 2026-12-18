@@ -27,7 +27,7 @@ class TenantUniqueKeysTest extends TestCase
         // amarradas a um pai (que já é do tenant)
         'ai_conversation: thread_id+turn', 'bpm_group_membership: group_id+user_id+source', 'decision_table_version: decision_table_id+version',
         'definition_version_event: definition_version_id+seq', 'directory_membership: directory_group_id+user_id', 'doc_page: collection_id+slug',
-        'doc_page_draft: page_id+user_id', 'doc_page_version: page_id+version', 'draft_test_scenario: catalog_id+name',
+        'doc_page_draft: page_id+user_id', 'doc_page_version: page_id+version', 'draft_edit_watch: definition_version_id+user_id', 'draft_test_scenario: catalog_id+name',
         'form_schema_version: definition_version_id+form_key', 'form_schema_version: stage_version_id', 'instance_link: parent_instance_id+job_key',
         'instance_search: process_instance_id+kind+field_key', 'integration_endpoint: connection_id+method+path',
         'process_definition_version: catalog_id+version', 'process_instance: catalog_id+number', 'process_stage_version: definition_version_id+element_id',
