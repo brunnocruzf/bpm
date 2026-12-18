@@ -33,7 +33,7 @@ class MockAxTransport implements OperationTransport
     {
         $value = trim($value);
         if (str_starts_with(strtoupper($value), 'INDISPONIVEL')) {
-            throw new IntegrationUnavailable('AX (simulado) indisponível.', 'timeout');
+            throw new IntegrationUnavailable('ERP (simulado) indisponível.', 'timeout');
         }
         if ($value === '' || str_starts_with(strtoupper($value), 'NAOEXISTE')) {
             return null;

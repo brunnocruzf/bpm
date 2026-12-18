@@ -51,7 +51,7 @@ class EmailSettings extends SettingType
         return [
             'provider' => $local ? 'mailpit' : 'disabled',
             // o remetente da plataforma é só do tenant legado; outro tenant configura o dele (nunca sai como bpm@tmsa)
-            'fromAddress' => LegacyTenant::isCurrent() ? (string) config('bpm.notifications.from', 'bpm@tmsa.local') : '',
+            'fromAddress' => LegacyTenant::isCurrent() ? (string) config('bpm.notifications.from', 'bpm@btech.local') : '',
             'fromName' => LegacyTenant::isCurrent() ? (string) config('app.name') : TenantIdentity::orgName(),
             'replyTo' => '',
             'timeout' => (int) config('bpm.mail.timeout', 15),

@@ -28,11 +28,11 @@ class MockGraphClient implements GraphClient
     public static function groups(): array
     {
         return [
-            '6f1e0c1a-0000-4000-8000-0000000000c1' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c1', 'displayName' => 'TMSA-BPM-CQ (fictício)', 'description' => 'Controle de qualidade', 'mail' => 'bpm-cq@tmsa.example', 'securityEnabled' => true,
+            '6f1e0c1a-0000-4000-8000-0000000000c1' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c1', 'displayName' => 'Btech-BPM-CQ (fictício)', 'description' => 'Controle de qualidade', 'mail' => 'bpm-cq@btech.example', 'securityEnabled' => true,
                 'members' => ['9a5d0000-0000-4000-8000-000000000001', '9a5d0000-0000-4000-8000-000000000002', '9a5d0000-0000-4000-8000-000000000006']],
-            '6f1e0c1a-0000-4000-8000-0000000000c2' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c2', 'displayName' => 'TMSA-BPM-GEF (fictício)', 'description' => 'Gestão de fornecedores', 'mail' => 'bpm-gef@tmsa.example', 'securityEnabled' => true,
+            '6f1e0c1a-0000-4000-8000-0000000000c2' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c2', 'displayName' => 'Btech-BPM-GEF (fictício)', 'description' => 'Gestão de fornecedores', 'mail' => 'bpm-gef@btech.example', 'securityEnabled' => true,
                 'members' => ['9a5d0000-0000-4000-8000-000000000003', '9a5d0000-0000-4000-8000-000000000004', '9a5d0000-0000-4000-8000-000000000005']],
-            '6f1e0c1a-0000-4000-8000-0000000000c3' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c3', 'displayName' => 'TMSA-BPM-Administradores (fictício)', 'description' => 'Administração do BPM', 'mail' => null, 'securityEnabled' => true,
+            '6f1e0c1a-0000-4000-8000-0000000000c3' => ['id' => '6f1e0c1a-0000-4000-8000-0000000000c3', 'displayName' => 'Btech-BPM-Administradores (fictício)', 'description' => 'Administração do BPM', 'mail' => null, 'securityEnabled' => true,
                 'members' => ['9a5d0000-0000-4000-8000-000000000001']],
         ];
     }
@@ -41,8 +41,8 @@ class MockGraphClient implements GraphClient
     public static function users(): array
     {
         $u = fn (string $n, string $name, string $dept, bool $enabled = true, string $type = 'Member') => [
-            'id' => "9a5d0000-0000-4000-8000-00000000000$n", 'displayName' => $name, 'userPrincipalName' => "usuario$n@tmsa.example",
-            'mail' => "usuario$n@tmsa.example", 'department' => $dept, 'accountEnabled' => $enabled, 'userType' => $type,
+            'id' => "9a5d0000-0000-4000-8000-00000000000$n", 'displayName' => $name, 'userPrincipalName' => "usuario$n@btech.example",
+            'mail' => "usuario$n@btech.example", 'department' => $dept, 'accountEnabled' => $enabled, 'userType' => $type,
             'onPremisesExtensionAttributes' => ['extensionAttribute1' => $type === 'Guest' ? null : sprintf('9%05d', (int) $n)],
         ];
 

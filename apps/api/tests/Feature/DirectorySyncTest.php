@@ -324,7 +324,7 @@ class DirectorySyncTest extends TestCase
         $this->assertSame(DirectorySyncRun::COMPLETED, $run->status, (string) $run->error_message);
         $this->assertSame(3, $run->totals['created']);
         $this->assertNotEmpty($run->plan['changes']);
-        $this->assertSame('u*@tmsa.example', collect($run->plan['changes'])->firstWhere('type', 'user')['hint']);
+        $this->assertSame('u*@btech.example', collect($run->plan['changes'])->firstWhere('type', 'user')['hint']);
         $this->assertSame(0, User::whereNotNull('directory_synced_at')->count());
         $this->assertSame(0, DirectoryGroup::count());
         $this->assertSame(0, DirectorySyncCursor::count());

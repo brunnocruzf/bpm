@@ -25,7 +25,7 @@ function buildConfig(runtime: SpaAuthConfig | null): SpaAuthConfig {
   return {
     clientId,
     authority: `https://login.microsoftonline.com/${tenant}`,
-    scopes: [import.meta.env.VITE_ENTRA_API_SCOPE || 'api://bpm-tmsa-api/access_as_user'],
+    scopes: [import.meta.env.VITE_ENTRA_API_SCOPE || 'api://bpm-btech-api/access_as_user'],
   }
 }
 

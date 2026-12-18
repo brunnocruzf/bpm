@@ -125,7 +125,7 @@ final class For784
         // Matrícula consultada no cadastro de usuários (Entra): traz o nome e o gestor imediato vinculado.
         $matricula = F::lookup('matriculaColaborador', 'Matrícula do colaborador', EmployeeDirectory::SOURCE,
             ['name' => 'nomeColaborador', 'managerName' => 'gestorImediato', 'managerEmail' => 'gestorImediatoEmail', 'userId' => 'colaboradorUserId', 'managerUserId' => 'gestorImediatoId'],
-            ['required' => true, 'maxLength' => 20, 'description' => 'Digite a matrícula (ex.: 4085 ou 014085 — 01 TMSA, 02 IMS) e consulte.']);
+            ['required' => true, 'maxLength' => 20, 'description' => 'Digite a matrícula (ex.: 4085 ou 014085 — 01 Btech, 02 IMS) e consulte.']);
         $nome = F::text('nomeColaborador', 'Nome do colaborador', ['disabled' => true]);
         $gestor = F::text('gestorImediato', 'Gestor imediato', ['disabled' => true, 'description' => 'Gestor vinculado no Entra. Se vier vazio, marque "Substituir gestor".']);
         $gestorEmail = F::text('gestorImediatoEmail', 'E-mail do gestor imediato', ['disabled' => true]);

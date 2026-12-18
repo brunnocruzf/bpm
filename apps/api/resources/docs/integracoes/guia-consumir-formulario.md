@@ -13,7 +13,7 @@ Antes, a consulta precisa estar disponível. Há três formas:
   etapa *Segurança e uso*).
 
 > O componente se chama "Consulta API", mas serve para **qualquer** sistema cadastrado nas integrações,
-> não só para o AX.
+> não só para o ERP.
 
 ## Passo 1 — Prepare os campos que serão preenchidos
 
@@ -24,9 +24,9 @@ Anote a **chave** de cada um (aba *API* da configuração do campo). Você vai p
 
 ## Passo 2 — Adicione o componente Consulta API
 
-No editor do formulário, o componente fica no grupo **TMSA**. Arraste **Consulta API** para o formulário.
+No editor do formulário, o componente fica no grupo **Btech**. Arraste **Consulta API** para o formulário.
 
-![Editor de formulário com o grupo TMSA e o componente Consulta API](imagens/17-editor-formulario-consulta.png)
+![Editor de formulário com o grupo Btech e o componente Consulta API](imagens/17-editor-formulario-consulta.png)
 
 ## Passo 3 — Configure a consulta
 
@@ -39,7 +39,7 @@ Abra a configuração do componente (ícone de engrenagem ao passar o mouse sobr
    - as consultas prontas do BPM: **TPR → Cliente**, **Código do item → Material**, **Ordem de compra** e
      **Código do fornecedor → Contato**;
    - as consultas criadas em **Novo mapeamento** e as publicadas pelo administrador, com o nome definido
-     por ele e o sistema entre parênteses (ex.: "Cliente por CNPJ (AX2012)").
+     por ele e o sistema entre parênteses (ex.: "Cliente por CNPJ (ERP)").
 
    ![Lista Fonte da consulta com as consultas prontas e um mapeamento novo](imagens/27-fonte-no-editor.png)
 
@@ -87,7 +87,7 @@ usa o resultado dessa nova consulta:
   novamente em instantes.";
 - campos de consulta **vazios** ou **escondidos** por uma condição não são consultados;
 - o BPM guarda um registro de cada consulta (o que foi consultado, o resultado e quando), exibido na
-  visualização da resposta como "Consultas ao AX registradas".
+  visualização da resposta como "Consultas ao ERP registradas".
 
 > Consultas colocadas **dentro de um repetidor** (tabela de linhas) não são consultadas. Use a consulta
 > fora do repetidor.

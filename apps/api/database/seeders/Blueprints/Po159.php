@@ -24,14 +24,14 @@ final class Po159
     {
         // Campos da abertura (01), reutilizados como cópia somente leitura nas etapas seguintes.
         $nCan = F::text('nCan', 'Nº CAN', ['required' => true, 'description' => 'Certificado de análise.', 'maxLength' => 60]);
-        $tpr = F::lookup('tpr', 'TPR', 'tpr', ['customerName' => 'cliente'], ['required' => true, 'description' => 'Consulte para preencher o cliente pelo AX.']);
-        $cliente = F::text('cliente', 'Cliente (AX)', ['disabled' => true]);
+        $tpr = F::lookup('tpr', 'TPR', 'tpr', ['customerName' => 'cliente'], ['required' => true, 'description' => 'Consulte para preencher o cliente pelo ERP.']);
+        $cliente = F::text('cliente', 'Cliente (ERP)', ['disabled' => true]);
         $codigoItem = F::lookup('codigoItem', 'Código do item', 'item', ['itemDescription' => 'descricaoMaterial'], ['required' => true]);
-        $descricaoMaterial = F::text('descricaoMaterial', 'Descrição do material (AX)', ['disabled' => true]);
+        $descricaoMaterial = F::text('descricaoMaterial', 'Descrição do material (ERP)', ['disabled' => true]);
         $nf = F::number('nf', 'NF', ['required' => true]);
         $ordemCompra = F::lookup('ordemCompra', 'Ordem de compra', 'purchaseOrder', ['supplierCode' => 'fornecedorCodigo', 'supplierName' => 'fornecedorNome'], ['required' => true]);
-        $fornecedorCodigo = F::text('fornecedorCodigo', 'Código do fornecedor (AX)', ['disabled' => true]);
-        $fornecedorNome = F::text('fornecedorNome', 'Fornecedor (AX)', ['disabled' => true]);
+        $fornecedorCodigo = F::text('fornecedorCodigo', 'Código do fornecedor (ERP)', ['disabled' => true]);
+        $fornecedorNome = F::text('fornecedorNome', 'Fornecedor (ERP)', ['disabled' => true]);
 
         $tipoItem = F::select('tipoItem', 'Tipo de item', [
             '01' => 'Tipo 01 — MP/componente comprado (→ SUP)',
@@ -67,7 +67,7 @@ final class Po159
                 ['key' => 'inicio', 'name' => 'Início', 'type' => S::START, 'lane' => 'CQ'],
                 [
                     'key' => 'a01_abertura', 'name' => '01 — Item reprovado no recebimento', 'type' => S::USER_TASK, 'lane' => 'CQ',
-                    'description' => 'Registre o item reprovado. Use "Consultar" para trazer dados do AX.',
+                    'description' => 'Registre o item reprovado. Use "Consultar" para trazer dados do ERP.',
                     'form' => ['title' => 'Item reprovado no recebimento', 'components' => [
                         F::columns([[$nCan], [$nf]]),
                         F::columns([[$tpr], [$cliente]]),
@@ -113,7 +113,7 @@ final class Po159
                             F::lookup('fornecedorCodigo', 'Código do fornecedor', 'supplier', [
                                 'supplierName' => 'fornecedorNome', 'contactName' => 'fornecedorContato', 'phone' => 'fornecedorTelefone', 'email' => 'fornecedorEmail',
                             ], ['required' => true, 'description' => 'Pré-preenchido pela OC; consulte para atualizar o contato.']),
-                            F::columns([[$fornecedorNome, F::text('fornecedorContato', 'Contato (AX)', ['disabled' => true])], [F::text('fornecedorTelefone', 'Telefone (AX)', ['disabled' => true]), F::text('fornecedorEmail', 'E-mail (AX)', ['disabled' => true])]]),
+                            F::columns([[$fornecedorNome, F::text('fornecedorContato', 'Contato (ERP)', ['disabled' => true])], [F::text('fornecedorTelefone', 'Telefone (ERP)', ['disabled' => true]), F::text('fornecedorEmail', 'E-mail (ERP)', ['disabled' => true])]]),
                         ]),
                         F::columns([[$prazoResposta], [F::date('dataRespostaFornecedor', 'Data de resposta do fornecedor')]]),
                         F::columns([[$decisao], [$responsavelLib]]),
@@ -224,7 +224,7 @@ final class Po159
                     'key' => 'a33_garantia_devolucao', 'name' => '33–35 — Garantia ou devolução', 'type' => S::USER_TASK, 'lane' => 'FORNECEDOR', 'config' => ['slaDays' => 5],
                     'form' => ['title' => 'Garantia ou devolução', 'components' => [
                         F::radio('tratativa', 'Tratativa do material', ['garantia' => 'Garantia', 'devolucao' => 'Devolução'], ['required' => true]),
-                        F::radio('quemEnviaPrimeiro', 'Garantia: quem envia primeiro o material NC? (35)', ['tmsa' => 'TMSA envia primeiro', 'fornecedor' => 'Fornecedor envia primeiro'], ['required' => true, 'when' => ['tratativa' => 'garantia']]),
+                        F::radio('quemEnviaPrimeiro', 'Garantia: quem envia primeiro o material NC? (35)', ['tmsa' => 'Btech envia primeiro', 'fornecedor' => 'Fornecedor envia primeiro'], ['required' => true, 'when' => ['tratativa' => 'garantia']]),
                         F::text('nfFornecedor', 'NF do fornecedor', ['required' => true, 'when' => ['tratativa' => 'garantia', 'quemEnviaPrimeiro' => 'fornecedor']]),
                         F::file('documentoNfFornecedor', 'Documento da NF', ['required' => true, 'when' => ['tratativa' => 'garantia', 'quemEnviaPrimeiro' => 'fornecedor']]),
                     ]],
@@ -239,7 +239,7 @@ final class Po159
                     'form' => ['title' => 'Abertura de SENF — Suprimentos', 'components' => [F::text('numeroSenf', 'Nº SENF', ['required' => true])]],
                 ],
                 [
-                    'key' => 'a39_fiscal_ocdev', 'name' => '39 — Fiscal gera OCDev no AX', 'type' => S::USER_TASK, 'lane' => 'FISCAL', 'config' => ['slaDays' => 2],
+                    'key' => 'a39_fiscal_ocdev', 'name' => '39 — Fiscal gera OCDev no ERP', 'type' => S::USER_TASK, 'lane' => 'FISCAL', 'config' => ['slaDays' => 2],
                     'form' => ['title' => 'OCDev — Fiscal', 'components' => [
                         F::copied(F::text('nfFornecedor', 'NF do fornecedor')),
                         F::text('numeroOcdev', 'Nº OCDev', ['required' => true]),
@@ -263,22 +263,22 @@ final class Po159
                     ]],
                 ],
                 ['key' => 'm_qualidade', 'name' => 'Preparar separação', 'type' => S::EXCLUSIVE_GATEWAY, 'lane' => 'QUALIDADE'],
-                ['key' => 's40_ax', 'name' => 'AX: diário, marcação OCDev e bloqueio', 'type' => S::SERVICE_TASK, 'lane' => 'QUALIDADE', 'config' => ['operation' => 'ax.transferAndBlock']],
+                ['key' => 's40_ax', 'name' => 'ERP: diário, marcação OCDev e bloqueio', 'type' => S::SERVICE_TASK, 'lane' => 'QUALIDADE', 'config' => ['operation' => 'ax.transferAndBlock']],
                 [
                     'key' => 'a40_separacao', 'name' => '40 — Separação, entrega e transferência', 'type' => S::USER_TASK, 'lane' => 'QUALIDADE', 'config' => ['slaDays' => 2],
-                    'description' => 'O diário de transferência, a marcação da OCDev e o bloqueio do item são automáticos no AX; confirme apenas a separação física.',
+                    'description' => 'O diário de transferência, a marcação da OCDev e o bloqueio do item são automáticos no ERP; confirme apenas a separação física.',
                     'form' => ['title' => 'Separação, entrega e transferência', 'components' => [
                         F::columns([[F::auto('entreguePor', 'Entregue por', 'user.name')], [F::copied(F::text('numeroOcdev', 'Nº OCDev'))]]),
-                        F::text('numeroDiarioTransferencia', 'Nº do diário de transferência (AX)', ['disabled' => true]),
-                        F::checkbox('ocdevMarcadaNaOc', 'OCDev marcada na OC de origem (AX)', ['disabled' => true]),
-                        F::checkbox('itemBloqueado', 'Item bloqueado para outras necessidades (AX)', ['disabled' => true]),
+                        F::text('numeroDiarioTransferencia', 'Nº do diário de transferência (ERP)', ['disabled' => true]),
+                        F::checkbox('ocdevMarcadaNaOc', 'OCDev marcada na OC de origem (ERP)', ['disabled' => true]),
+                        F::checkbox('itemBloqueado', 'Item bloqueado para outras necessidades (ERP)', ['disabled' => true]),
                         F::checkbox('confirmacaoSeparacao', 'Confirmo a separação e a entrega física do material', ['required' => true]),
                     ]],
                 ],
                 [
                     'key' => 'a41_frete', 'name' => '41–43 — Expedição define o frete', 'type' => S::USER_TASK, 'lane' => 'EXPEDICAO', 'config' => ['slaDays' => 2],
                     'form' => ['title' => 'Definição do frete', 'components' => [
-                        F::radio('tipoFrete', 'Frete', ['cif' => 'CIF — TMSA', 'fob' => 'FOB — Fornecedor'], ['required' => true]),
+                        F::radio('tipoFrete', 'Frete', ['cif' => 'CIF — Btech', 'fob' => 'FOB — Fornecedor'], ['required' => true]),
                         F::columns([
                             [F::date('dataColeta', 'Data de coleta', ['required' => true, 'time' => true, 'when' => ['tipoFrete' => 'cif']])],
                             [F::number('peso', 'Peso (kg)', ['required' => true, 'when' => ['tipoFrete' => 'cif']])],
@@ -337,8 +337,8 @@ final class Po159
                 ['a33_garantia_devolucao', 'g33_tratativa'],
                 ['g33_tratativa', 'a45_sup_ocdev', ['when' => B::when(['tratativa' => 'devolucao']), 'label' => 'Devolução']],
                 ['g33_tratativa', 'a39_fiscal_ocdev', ['when' => B::when(['tratativa' => 'garantia', 'quemEnviaPrimeiro' => 'fornecedor']), 'label' => 'Garantia — fornecedor envia']],
-                ['g33_tratativa', 'a38_sup_senf', ['when' => B::when(['tratativa' => 'garantia', 'quemEnviaPrimeiro' => 'tmsa', 'tipoItem' => '01']), 'label' => 'Garantia TMSA — tipo 01']],
-                ['g33_tratativa', 'a37_ppcpm_senf', ['default' => true, 'label' => 'Garantia TMSA — tipos 03/09']],
+                ['g33_tratativa', 'a38_sup_senf', ['when' => B::when(['tratativa' => 'garantia', 'quemEnviaPrimeiro' => 'tmsa', 'tipoItem' => '01']), 'label' => 'Garantia Btech — tipo 01']],
+                ['g33_tratativa', 'a37_ppcpm_senf', ['default' => true, 'label' => 'Garantia Btech — tipos 03/09']],
                 ['a37_ppcpm_senf', 'm_trilha_b'],
                 ['a38_sup_senf', 'm_trilha_b'],
                 ['a39_fiscal_ocdev', 'm_qualidade'],

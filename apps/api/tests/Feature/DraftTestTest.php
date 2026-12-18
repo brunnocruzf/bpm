@@ -126,15 +126,15 @@ class DraftTestTest extends TestCase
         $mails = NotificationMessage::where('process_instance_id', $instanceId)->get();
         $this->assertNotEmpty($mails);
         foreach ($mails as $mail) {
-            $this->assertSame('designer@bpm.tmsa.local', $mail->recipient_address, 'só o testador');
+            $this->assertSame('designer@bpm.btech.local', $mail->recipient_address, 'só o testador');
             $this->assertStringStartsWith('[TESTE] ', $mail->subject);
-            $this->assertNotSame('designer@bpm.tmsa.local', $mail->test_original['address']);
+            $this->assertNotSame('designer@bpm.btech.local', $mail->test_original['address']);
             $this->assertStringContainsString('/flows/compra/tests/'.$id, $mail->body);
             $this->assertStringNotContainsString('/tasks/', $mail->body);
             $this->assertStringNotContainsString('group:', $mail->body, 'nunca o destino técnico');
             $this->assertStringContainsString('Na vida real ele ', $mail->body);
         }
-        $this->assertSame(0, NotificationMessage::where('process_instance_id', $instanceId)->where('recipient_address', 'gef@bpm.tmsa.local')->count());
+        $this->assertSame(0, NotificationMessage::where('process_instance_id', $instanceId)->where('recipient_address', 'gef@bpm.btech.local')->count());
 
         $test = $this->as('designer')->getJson('/api/v1/draft-tests/'.$id)->assertOk();
         $entry = collect($test->json('timeline'))->firstWhere('kind', 'email');
@@ -143,7 +143,7 @@ class DraftTestTest extends TestCase
         $this->assertSame(['fim'], array_column($test->json('coverage.notVisited'), 'stageKey'), 'abertura (preenchida ao abrir) e análise já foram percorridas');
 
         $mail = $this->as('designer')->getJson('/api/v1/draft-tests/'.$id.'/emails/'.$entry['ref'])->assertOk();
-        $this->assertSame('designer@bpm.tmsa.local', $mail->json('sentTo.address'));
+        $this->assertSame('designer@bpm.btech.local', $mail->json('sentTo.address'));
         $this->assertNotNull($mail->json('originalRecipients.to.0.recipient'));
         $this->as('admin')->getJson('/api/v1/draft-tests/'.$id.'/emails/'.$mails->first()->id)->assertOk();
         $this->as('publisher')->getJson('/api/v1/draft-tests/'.$id.'/emails/'.$mails->first()->id)->assertNotFound();
@@ -272,7 +272,7 @@ class DraftTestTest extends TestCase
 
         $failed = $this->as('designer')->postJson('/api/v1/draft-tests/'.$id.'/ax/'.$jobId.'/fail', ['type' => 'timeout'])->assertOk()
             ->assertJsonPath('status', 'paused_ax')->assertJsonPath('pendingIntegrations.0.lastFailure.type', 'timeout')
-            ->assertJsonPath('pendingIntegrations.0.lastFailure.message', 'O AX não respondeu no tempo limite.');
+            ->assertJsonPath('pendingIntegrations.0.lastFailure.message', 'O ERP não respondeu no tempo limite.');
         $this->assertContains('ax_failed', array_column($failed->json('timeline'), 'kind'));
 
         $resolved = $this->as('designer')->postJson('/api/v1/draft-tests/'.$id.'/ax/'.$jobId.'/resolve', ['outputs' => ['numeroDiarioTransferencia' => 'DT-TESTE']])->assertOk();

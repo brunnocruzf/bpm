@@ -49,7 +49,7 @@ Este roteiro percorre **cada capacidade** do agente, uma por vez, com o pedido e
 | C4 | Regra de exibição | `#mock:field_visible Mostre o campo só se for Outro.` | Campo que **aparece quando** outro campo tem um valor. |
 | C5 | Organizar o formulário (precisa de uma tarefa com campos) | `#mock:layout Organize o formulário em seções.` | Campos reunidos em **seções** de 1 a 3 colunas; nenhum campo muda, só a posição. |
 | C6 | Pacote pronto (precisa de uma tarefa com campos) | `#mock:package Inclua o plano de ação.` | Bloco do pacote **plano de ação**, o mesmo da paleta do editor. |
-| C7 | Consulta externa (precisa de uma tarefa com campos) | `#mock:lookup Busque o colaborador pela matrícula.` | Campo de **consulta** que preenche campos de destino; exige o pacote AX 2012 ativo (a demonstração usa AX simulado). |
+| C7 | Consulta externa (precisa de uma tarefa com campos) | `#mock:lookup Busque o colaborador pela matrícula.` | Campo de **consulta** que preenche campos de destino; exige o pacote de integração ERP ativo (a demonstração usa ERP simulado). |
 
 ### D. Etapas e comportamento
 

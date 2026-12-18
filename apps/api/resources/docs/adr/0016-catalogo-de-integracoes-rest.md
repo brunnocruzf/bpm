@@ -1,18 +1,18 @@
 # ADR-0016 — Catálogo de integrações REST (endpoints e payloads) e importação do Swagger
 
 - **Status:** aceito
-- **Relaciona:** ADR-0006 (AX 2012), ADR-0005 (outbox/reconciliação), ADR-0014 (segredos)
+- **Relaciona:** ADR-0006 (ERP), ADR-0005 (outbox/reconciliação), ADR-0014 (segredos)
 - **Guia:** `docs/integracoes/README.md`
 
 ## Contexto
 
-A maior parte das integrações com o Dynamics AX 2012 será feita pela API REST interna
-`https://apidax.tmsa.ind.br` (Swashbuckle, OpenAPI 3.0.1, documentos `v1` — 68 operações — e `v2` — 6).
-A TMSA já mapeia endpoints no SoftExpert ("Fontes de dados REST": identificador, nome, URL com
+A maior parte das integrações com o ERP será feita pela API REST interna
+`https://api.btech.net.br` (Swashbuckle, OpenAPI 3.0.1, documentos `v1` — 68 operações — e `v2` — 6).
+A Btech já mapeia endpoints no SoftExpert ("Fontes de dados REST": identificador, nome, URL com
 `{parâmetros}`, parâmetros de entrada PATH/QUERY, exemplo de resposta para tipar a saída). O BPM tinha
 apenas transportes fixos por operação (MOCK) e nenhum cadastro de endpoints.
 
-Constatações no Swagger do AX (14/10/2026): nenhuma operação documenta a resposta (0 schemas/exemplos
+Constatações no Swagger da API (14/10/2026): nenhuma operação documenta a resposta (0 schemas/exemplos
 de 200); campos dos corpos sem `required`; `POST /Access` e `/Access/Autentica` recebem usuário e
 senha na query string; autenticação `Bearer` em cabeçalho (`POST /v1/User/login` com corpo JSON).
 No print do SoftExpert, um token Bearer aparece como **parâmetro constante de QUERY** — o token fica
@@ -48,7 +48,7 @@ exposto na configuração, em URLs e em logs.
 4. **Segurança**: credencial nunca é parâmetro do endpoint (nomes como `Authorization`, `token`,
    `senha` recusados como constante; cabeçalhos de credencial reservados à conexão); política de destino
    anti-SSRF (`TargetPolicy`): https, sem metadata/loopback, sem usuário/senha na URL, **sem seguir
-   redirecionamentos**; host que resolve para rede interna (o `apidax` resolve para 10.x) e, em produção,
+   redirecionamentos**; host que resolve para rede interna (a API resolve para 10.x) e, em produção,
    todo host precisam estar em `BPM_INTEGRATION_ALLOWED_HOSTS` (decisão de plataforma); limites de
    tamanho (resposta 2 MB, OpenAPI 5 MB) e tempo. Token do login em cache **criptografado**, renovado
    uma vez em 401.
@@ -66,7 +66,7 @@ exposto na configuração, em URLs e em logs.
 ## Atualização (host declarado pela conexão)
 
 Declarar cada host em `BPM_INTEGRATION_ALLOWED_HOSTS` virou um passo de deploy a cada conexão nova (em homologação,
-`apidaxhmg.tmsa.ind.br` e `n8n.tmsa.ind.br` resolvem para 10.0.2.20 e eram bloqueados). O item 4 passa a valer assim:
+`apihmg.btech.net.br` e `n8n.btech.net.br` resolvem para 10.0.2.20 e eram bloqueados). O item 4 passa a valer assim:
 
 - **O host das URLs de uma conexão** (base, OpenAPI e token OAuth2) é declarado pelo próprio cadastro (`settings.manage`,
   auditado em `integration.connection_saved`): pode resolver para a rede interna e dispensa a lista também em produção.
@@ -85,16 +85,16 @@ Declarar cada host em `BPM_INTEGRATION_ALLOWED_HOSTS` virou um passo de deploy a
 
 | Alternativa | Avaliação |
 |---|---|
-| **Importação assistida no BPM** (adotada) | Sem código, prévia, seleção, auditoria e detecção de mudança de contrato. Limitação: o Swagger do AX não traz as respostas. |
+| **Importação assistida no BPM** (adotada) | Sem código, prévia, seleção, auditoria e detecção de mudança de contrato. Limitação: o Swagger da API não traz as respostas. |
 | Sincronização automática (aplicar mudanças sozinha) | Rejeitada: mudança de contrato pode quebrar processo em produção; adotado só *marcar* (`bpm:openapi-check`) e reimportar com revisão. |
 | Gerar cliente por código (OpenAPI Generator/NSwag) | Rejeitada: cada mudança exige build/deploy, não dá autonomia ao administrador e não convive com o mapeamento no-code. |
 | Gateway de APIs (Azure API Management, Kong) importando o OpenAPI | Futuro opcional para governança/limites/telemetria centralizados; não substitui o mapeamento de payloads do BPM. |
-| Melhorar o próprio Swagger da API do AX (recomendado ao time da API) | `[ProducesResponseType(typeof(T), 200)]`/comentários XML no Swashbuckle → a importação passa a trazer os campos de saída automaticamente; marcar campos obrigatórios; remover senha da query em `/Access`. |
+| Melhorar o próprio Swagger da API do ERP (recomendado ao time da API) | `[ProducesResponseType(typeof(T), 200)]`/comentários XML no Swashbuckle → a importação passa a trazer os campos de saída automaticamente; marcar campos obrigatórios; remover senha da query em `/Access`. |
 
 ## Consequências
 
 - O PO 159 pode trocar MOCK por chamadas reais operação a operação, sem deploy.
-- Endpoints do AX passam a ser reutilizáveis como consultas nos formulários.
+- Endpoints do ERP passam a ser reutilizáveis como consultas nos formulários.
 - Conexões novas exigem decisão de negócio (aprovação de escritas); a plataforma só declara hosts fora da regra da conexão
   (ver Atualização).
-- O mapeamento de saída depende de exemplo/teste até o Swagger do AX documentar as respostas.
+- O mapeamento de saída depende de exemplo/teste até o Swagger da API documentar as respostas.

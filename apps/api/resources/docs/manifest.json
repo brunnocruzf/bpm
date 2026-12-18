@@ -14,7 +14,7 @@
         { "slug": "operacao-e-suporte", "title": "Acompanhar e resolver problemas", "group": "Guias", "file": "integracoes/guia-operacao-e-suporte.md" },
         { "slug": "backup-e-recuperacao", "title": "Backup e recuperação", "group": "Guias", "file": "integracoes/guia-backup-e-recuperacao.md" },
         { "slug": "adr-0016-catalogo-de-integracoes-rest", "title": "ADR-0016 — Catálogo de integrações REST", "group": "Referência", "file": "adr/0016-catalogo-de-integracoes-rest.md" },
-        { "slug": "adr-0006-integracao-ax-2012-r3", "title": "ADR-0006 — Integração AX 2012 R3", "group": "Referência", "file": "adr/0006-integracao-ax-2012-r3.md" }
+        { "slug": "adr-0006-integracao-ax-2012-r3", "title": "ADR-0006 — Integração com o ERP", "group": "Referência", "file": "adr/0006-integracao-ax-2012-r3.md" }
       ]
     },
     {

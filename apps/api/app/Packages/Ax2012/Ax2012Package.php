@@ -42,8 +42,8 @@ final class Ax2012Package implements IntegrationPackage
 
     public const SERVICE_OPERATIONS = [
         'ax.transferAndBlock' => [
-            'label' => 'AX: diário de transferência, marcação da OCDev na OC e bloqueio do item',
-            'system' => 'AX',
+            'label' => 'ERP: diário de transferência, marcação da OCDev na OC e bloqueio do item',
+            'system' => 'ERP',
             'axOperation' => 'transferAndBlock',
             'inputs' => ['numeroOcdev', 'codigoItem', 'ordemCompra'],
             'outputs' => ['numeroDiarioTransferencia', 'ocdevMarcadaNaOc', 'itemBloqueado'],

@@ -17,7 +17,7 @@ class EmployeeDirectory
 {
     public const SOURCE = 'employee';
 
-    public const COMPANIES = ['01' => 'TMSA', '02' => 'IMS'];
+    public const COMPANIES = ['01' => 'Btech', '02' => 'IMS'];
 
     public const FIELDS = [
         'name' => 'Nome do colaborador',
@@ -91,6 +91,6 @@ class EmployeeDirectory
         }
         $options = $matches->map(fn (User $u) => $u->registration_number.(($c = self::company((string) $u->registration_number)) ? " ($c)" : ''))->unique()->sort()->implode(', ');
 
-        throw new LookupAmbiguous("A matrícula \"$value\" corresponde a mais de um colaborador ($options). Digite a matrícula completa, com o código da empresa (01 TMSA, 02 IMS).");
+        throw new LookupAmbiguous("A matrícula \"$value\" corresponde a mais de um colaborador ($options). Digite a matrícula completa, com o código da empresa (01 Btech, 02 IMS).");
     }
 }

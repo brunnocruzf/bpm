@@ -47,9 +47,9 @@ class TaskAccessMessagesTest extends TestCase
         $this->task = TaskProjection::where('stage_key', 'analisar')->sole();
         $this->group = (string) BpmGroup::where('key', 'GEF')->value('name');
         // do grupo GEF, sem o papel de executor de tarefas
-        User::create(['username' => 'semfuncao', 'name' => 'Brunno Sem Papel', 'email' => 'semfuncao@bpm.tmsa.local', 'roles' => ['Bpm.Initiator', 'Bpm.Designer'], 'groups' => ['GEF'], 'is_active' => true]);
+        User::create(['username' => 'semfuncao', 'name' => 'Brunno Sem Papel', 'email' => 'semfuncao@bpm.btech.local', 'roles' => ['Bpm.Initiator', 'Bpm.Designer'], 'groups' => ['GEF'], 'is_active' => true]);
         // com o papel, mas de outro grupo
-        User::create(['username' => 'forag', 'name' => 'Fora do Grupo', 'email' => 'forag@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['SUP'], 'is_active' => true]);
+        User::create(['username' => 'forag', 'name' => 'Fora do Grupo', 'email' => 'forag@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['SUP'], 'is_active' => true]);
     }
 
     public function test_missing_role_is_told_apart_from_being_outside_the_group(): void

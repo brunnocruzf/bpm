@@ -68,7 +68,7 @@ Quem pode: usuários com permissão de **gestão de processos**.
 
 1. Em *Execuções*, filtre por **Resultado incerto (reconciliar)**.
 2. **Confira no sistema externo** se a gravação aconteceu (ex.: se o diário de transferência existe no
-   AX).
+   ERP).
 3. Clique em **Reconciliar** e escolha:
    - **Foi executada** — informe o resultado em **Saídas**, um por linha, no formato `campo=valor` (ex.:
      `numeroDiarioTransferencia=OT-000124`). A próxima tentativa usa esse resultado **sem enviar de
@@ -85,7 +85,7 @@ A explicação de cada erro aparece nos detalhes da execução. Os mais comuns:
 
 | O que aparece | Causa provável | O que fazer |
 |---|---|---|
-| **Destino bloqueado pela política de rede** | O endereço não usa `https://` com o nome completo do host, aponta para o próprio servidor do BPM, ou o acesso de visitante está ligado nesta instância. | Use `https://` e o nome com domínio (ex.: `https://apidax.tmsa.ind.br`). Se não der, peça à equipe de TI para liberar o endereço. |
+| **Destino bloqueado pela política de rede** | O endereço não usa `https://` com o nome completo do host, aponta para o próprio servidor do BPM, ou o acesso de visitante está ligado nesta instância. | Use `https://` e o nome com domínio (ex.: `https://api.btech.net.br`). Se não der, peça à equipe de TI para liberar o endereço. |
 | **Credencial recusada pela API** | Senha, token ou chave inválidos ou vencidos. | Na conexão, informe a nova senha e teste de novo. |
 | **Acesso negado pela API** | O usuário de serviço não tem permissão naquele serviço. | Peça à equipe do sistema externo para liberar o acesso. |
 | **Credencial não verificada** | A conexão não tem caminho de verificação. | Preencha o **Caminho de verificação** e teste a conexão. |
@@ -129,4 +129,4 @@ valores dos formulários. Eventos que você pode procurar:
    a operação, revise o serviço escolhido.
 6. **Ativar um mapeamento não confere** se o serviço e a conexão estão ligados. Confira a pílula verde
    **REST (real)** depois de salvar.
-7. **As mensagens dos formulários dizem "AX"** mesmo quando o sistema é outro.
+7. **As mensagens dos formulários dizem "API"** ou "ERP" de acordo com o mapeamento.

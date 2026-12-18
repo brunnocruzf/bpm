@@ -65,7 +65,7 @@ class BpmnGenerator
         $w->writeAttribute('xmlns:tmsa', self::NS_TMSA);
         $w->writeAttribute('id', 'Definitions_'.$processId);
         $w->writeAttribute('targetNamespace', 'https://tmsa.com.br/bpm/'.$processId);
-        $w->writeAttribute('exporter', 'BPM TMSA');
+        $w->writeAttribute('exporter', 'BPM Btech');
         $w->writeAttribute('exporterVersion', (string) $g->version->version);
 
         // Pool

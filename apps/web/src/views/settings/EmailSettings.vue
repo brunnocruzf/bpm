@@ -195,7 +195,7 @@ const STATE_LABEL: Record<string, string> = { queued: 'Na fila', sending: 'Envia
       <div class="tm-panel-body steps">
         <p class="tm-hint" style="margin:0">Salvar não executa testes. Use os botões abaixo (resultados ficam registrados e auditados).</p>
         <button class="tm-btn" :disabled="saving || form.provider === 'disabled'" @click="testConnection"><i class="pi pi-bolt" aria-hidden="true" /> Testar conexão</button>
-        <div class="tm-field" style="margin:0"><label for="t-to">Enviar e-mail de teste para</label><input id="t-to" v-model="testTo" type="email" placeholder="seu.email@tmsa.example" /></div>
+        <div class="tm-field" style="margin:0"><label for="t-to">Enviar e-mail de teste para</label><input id="t-to" v-model="testTo" type="email" placeholder="seu.email@btech.example" /></div>
         <button class="tm-btn" :disabled="!testTo || form.provider === 'disabled'" @click="sendTest"><i class="pi pi-send" aria-hidden="true" /> Enviar teste</button>
         <div v-if="testMsg" class="tm-note" :class="testMsg.state === 'failed' ? 'err' : ''" role="status">
           <span><strong>{{ STATE_LABEL[testMsg.state] ?? testMsg.state }}</strong>

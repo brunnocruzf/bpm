@@ -313,9 +313,9 @@ class DraftTestService
 
     /** Tipos de falha que o testador pode simular. */
     public const FAILURE_TYPES = [
-        ['type' => 'timeout', 'label' => 'Tempo esgotado', 'defaultMessage' => 'O AX não respondeu no tempo limite.'],
-        ['type' => 'ax_error', 'label' => 'Erro do AX', 'defaultMessage' => 'O AX recusou a operação.'],
-        ['type' => 'unavailable', 'label' => 'AX fora do ar', 'defaultMessage' => 'Não foi possível falar com o AX.'],
+        ['type' => 'timeout', 'label' => 'Tempo esgotado', 'defaultMessage' => 'O ERP não respondeu no tempo limite.'],
+        ['type' => 'ax_error', 'label' => 'Erro do ERP', 'defaultMessage' => 'O ERP recusou a operação.'],
+        ['type' => 'unavailable', 'label' => 'ERP fora do ar', 'defaultMessage' => 'Não foi possível falar com o ERP.'],
     ];
 
     /**

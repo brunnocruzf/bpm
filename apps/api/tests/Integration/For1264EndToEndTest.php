@@ -43,7 +43,7 @@ class For1264EndToEndTest extends TestCase
         $this->drainOutbox();
         $this->assertNotNull(ProcessCatalog::where('key', For1264::KEY)->sole()->publishedVersion->engine_definition_id, 'Deploy não confirmado');
         $person = fn (string $username, array $groups, ?User $manager = null) => User::create([
-            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.tmsa.local", 'manager_user_id' => $manager?->id,
+            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.btech.local", 'manager_user_id' => $manager?->id,
             'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'], 'groups' => $groups, 'is_active' => true, 'auth_source' => User::SOURCE_DEMO,
         ]);
         $chefe = $person('adto_chefe', []);

@@ -17,7 +17,7 @@ O **agente de IA** é um assistente dentro do editor de fluxos. Você descreve e
 
 | Ambiente | Provedor | O que acontece com o pedido |
 |---|---|---|
-| **Demonstração** (como `bpm.tmsa.net.br`) | **Provedor de teste (mock)**, sempre ligado e com configuração fixa | A resposta é **simulada e determinística**: não usa rede, não usa chave e não envia nada a ninguém. Um **marcador** no pedido, como `#mock:new_flow`, escolhe o tipo de proposta que você quer ver. |
+| **Demonstração** (como `bpm.btech.net.br`) | **Provedor de teste (mock)**, sempre ligado e com configuração fixa | A resposta é **simulada e determinística**: não usa rede, não usa chave e não envia nada a ninguém. Um **marcador** no pedido, como `#mock:new_flow`, escolhe o tipo de proposta que você quer ver. |
 | **Organização com provedor real** | Anthropic ou compatível com a API da OpenAI, escolhido pelo administrador | O pedido vai ao provedor. Só funciona depois da aprovação de DPO e Segurança (`BPM_AI_REAL_PROVIDERS`) e de um teste de conexão bem-sucedido. |
 
 Os dois funcionam do mesmo jeito para quem usa: mesmo botão, mesmo painel, mesma revisão antes de aplicar. A diferença é só de onde vem a resposta.

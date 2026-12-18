@@ -57,7 +57,7 @@ class FakeGraph
     public function user(string $n, array $attrs = []): string
     {
         $id = sprintf('bbbbbbbb-0000-4000-8000-%012d', (int) $n);
-        $this->users[$id] = ['id' => $id, 'displayName' => "Usuário $n", 'userPrincipalName' => "u$n@tmsa.example", 'mail' => "u$n@tmsa.example", 'department' => 'Qualidade', 'accountEnabled' => true, 'userType' => 'Member', ...$attrs];
+        $this->users[$id] = ['id' => $id, 'displayName' => "Usuário $n", 'userPrincipalName' => "u$n@btech.example", 'mail' => "u$n@btech.example", 'department' => 'Qualidade', 'accountEnabled' => true, 'userType' => 'Member', ...$attrs];
 
         return $id;
     }

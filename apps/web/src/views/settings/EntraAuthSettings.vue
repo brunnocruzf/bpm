@@ -115,13 +115,13 @@ const canActivate = computed(() => setting.value?.status === 'configured' && set
           </div>
         </div>
         <div class="tm-field"><label for="e-client">Client ID da SPA <span class="tm-req">*</span></label><input id="e-client" v-model="form.spaClientId" /><div v-if="err('spaClientId')" class="tm-hint err">{{ err('spaClientId') }}</div></div>
-        <div class="tm-field"><label for="e-redirect">Redirect URIs (uma por linha) <span class="tm-req">*</span></label><textarea id="e-redirect" v-model="form.redirectUris" :placeholder="`${'https://bpm.tmsa.example'}\nhttp://localhost:5173`" /><div class="tm-hint">https obrigatório (http apenas localhost). Endereço atual: <code>{{ origin }}</code></div><div v-if="err('redirectUris')" class="tm-hint err">{{ err('redirectUris') }}</div></div>
+        <div class="tm-field"><label for="e-redirect">Redirect URIs (uma por linha) <span class="tm-req">*</span></label><textarea id="e-redirect" v-model="form.redirectUris" :placeholder="`${'https://bpm.btech.example'}\nhttp://localhost:5173`" /><div class="tm-hint">https obrigatório (http apenas localhost). Endereço atual: <code>{{ origin }}</code></div><div v-if="err('redirectUris')" class="tm-hint err">{{ err('redirectUris') }}</div></div>
         <div class="two">
           <div class="tm-field"><label for="e-logout">Logout URI</label><input id="e-logout" v-model="form.postLogoutRedirectUri" /></div>
           <div class="tm-field"><label for="e-origins">Origens autorizadas (uma por linha)</label><textarea id="e-origins" v-model="form.allowedOrigins" style="min-height:34px" /></div>
         </div>
         <div class="two">
-          <div class="tm-field"><label for="e-aud">Audience da API (Application ID URI) <span class="tm-req">*</span></label><input id="e-aud" v-model="form.apiAudience" placeholder="api://bpm-tmsa-api" /><div v-if="err('apiAudience')" class="tm-hint err">{{ err('apiAudience') }}</div></div>
+          <div class="tm-field"><label for="e-aud">Audience da API (Application ID URI) <span class="tm-req">*</span></label><input id="e-aud" v-model="form.apiAudience" placeholder="api://bpm-btech-api" /><div v-if="err('apiAudience')" class="tm-hint err">{{ err('apiAudience') }}</div></div>
           <div class="tm-field"><label for="e-scope">Scope delegado <span class="tm-req">*</span></label><input id="e-scope" v-model="form.apiScope" /><div class="tm-hint">Pedido pela SPA: <code>{{ fullScope || '—' }}</code></div></div>
         </div>
         <div class="tm-field"><label for="e-tenants">Tenants aceitos pela API (GUIDs; vazio = somente o tenant acima)</label><textarea id="e-tenants" v-model="form.allowedTenants" style="min-height:34px" /></div>

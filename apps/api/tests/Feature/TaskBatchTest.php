@@ -85,7 +85,7 @@ class TaskBatchTest extends TestCase
         $b = $this->task();
         $this->as('gef')->postJson("/api/v1/tasks/{$b->id}/claim")->assertOk();
         $c = $this->task();
-        $other = User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
+        $other = User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
         $this->as('gef2')->postJson("/api/v1/tasks/{$b->id}/claim")->assertStatus(409);
 
         $res = $this->batch('gef2', ['action' => 'claim', 'taskIds' => [$a->id, $b->id, (string) Str::uuid(), $c->id]])->assertOk();
@@ -130,7 +130,7 @@ class TaskBatchTest extends TestCase
         $mine = $this->task();
         $notMine = $this->task();
         $this->as('gef')->postJson("/api/v1/tasks/{$mine->id}/claim")->assertOk();
-        User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
+        User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
         $this->as('gef2')->postJson("/api/v1/tasks/{$notMine->id}/claim")->assertOk();
 
         $res = $this->batch('gef', ['action' => 'release', 'taskIds' => [$mine->id, $notMine->id]])->assertOk();
@@ -144,7 +144,7 @@ class TaskBatchTest extends TestCase
     {
         $a = $this->task();
         $b = $this->task();
-        $target = User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
+        $target = User::create(['username' => 'gef2', 'name' => 'Helena', 'email' => 'gef2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
         $body = ['action' => 'reassign', 'taskIds' => [$a->id, $b->id], 'target' => ['type' => 'user', 'id' => $target->id], 'justification' => 'Equipe reorganizada nesta semana.'];
 
         $denied = $this->batch('gef', $body)->assertOk();

@@ -39,7 +39,7 @@ class DevUserSeeder extends Seeder
             User::updateOrCreate(['username' => $username], [
                 'name' => $name,
                 'area' => $area,
-                'email' => $username.'@bpm.tmsa.local',
+                'email' => $username.'@bpm.btech.local',
                 'roles' => $roles,
                 'groups' => $groups,
                 'is_active' => true,

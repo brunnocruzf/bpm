@@ -44,7 +44,7 @@ O **provedor de teste (mock)** não consulta nenhum serviço. Ele responde de fo
 | `#mock:field_visible` | Tipo de despesa e justificativa que aparece quando o tipo é "Outro". | Uma tarefa. |
 | `#mock:layout` | Organiza o formulário da tarefa em **seções**, sem mudar campos. | Uma tarefa com campos. |
 | `#mock:package` | Inclui o pacote **Plano de ação**. | Uma tarefa com campos e o pacote ativo. |
-| `#mock:lookup` | Campo de **consulta** que preenche outro campo. | Uma tarefa com campos e o pacote AX 2012 ativo. |
+| `#mock:lookup` | Campo de **consulta** que preenche outro campo. | Uma tarefa com campos e o pacote de integração ERP ativo. |
 
 ## Etapas e comportamento
 

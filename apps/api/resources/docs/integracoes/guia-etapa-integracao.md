@@ -2,12 +2,12 @@
 
 Uma etapa do tipo **Integração** é uma etapa **automática** do fluxo: ninguém precisa abrir uma tarefa.
 Quando o processo chega nela, o BPM executa a operação escolhida no sistema externo (por exemplo, gravar
-um diário de transferência no AX), guarda o resultado nos dados do processo e segue para a próxima
+um diário de transferência no ERP), guarda o resultado nos dados do processo e segue para a próxima
 etapa.
 
 A operação executada pode ser:
 
-- a **operação pronta** do AX (diário de transferência e bloqueio), que usa o modo simulado até ser
+- a **operação pronta** do ERP (diário de transferência e bloqueio), que usa o modo simulado até ser
   ligada a um serviço real na aba *Mapeamentos*;
 - uma **etapa automática criada em Novo mapeamento**, para qualquer serviço cadastrado (consultar ou
   gravar). Veja [Criar um novo mapeamento](guia-mapeamentos-e-mock.md#criar-um-novo-mapeamento).
@@ -16,7 +16,7 @@ A operação executada pode ser:
 
 1. Abra o fluxo no editor (**Catálogo de fluxos → editar**), na aba **Etapas**.
 2. Clique em **Adicionar integração**. A etapa entra com o nome "Nova integração".
-3. Renomeie a etapa com algo que explique o que ela faz (ex.: "AX: diário, marcação OCDev e bloqueio").
+3. Renomeie a etapa com algo que explique o que ela faz (ex.: "ERP: diário, marcação OCDev e bloqueio").
 
 Na lista de etapas e no diagrama, ela aparece com o tipo **Integração** e um ícone de engrenagem.
 
@@ -28,7 +28,7 @@ Selecione a etapa. O painel **Configuração da etapa** mostra:
 
 - **Tipo de etapa:** Integração.
 - **Raia no diagrama:** a área em que a etapa aparece no desenho do processo.
-- **Integração executada:** escolha a operação. A lista traz a operação pronta **AX: diário de
+- **Integração executada:** escolha a operação. A lista traz a operação pronta **ERP: diário de
   transferência, marcação da OCDev na OC e bloqueio do item** e as etapas automáticas criadas em **Novo
   mapeamento** (as inativas aparecem com "(inativa)").
 - Logo abaixo aparece o que a operação **lê do processo** e o que ela **grava no processo**. Na operação
@@ -104,9 +104,9 @@ seguinte **campos somente leitura** com as chaves que a operação grava.
 No processo de item reprovado no recebimento, a etapa **40 — Separação, entrega e transferência**, logo
 depois da integração, mostra:
 
-- Nº do diário de transferência (AX);
-- OCDev marcada na OC de origem (AX);
-- Item bloqueado para outras necessidades (AX).
+- Nº do diário de transferência (ERP);
+- OCDev marcada na OC de origem (ERP);
+- Item bloqueado para outras necessidades (ERP).
 
 Esses valores também podem ser usados nas **condições de decisão** do fluxo.
 

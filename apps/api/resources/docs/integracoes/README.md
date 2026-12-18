@@ -1,10 +1,10 @@
 # Integrações — visão geral
 
 As integrações permitem que o BPM **busque e grave informações em outros sistemas da empresa**, como o
-Dynamics AX, sem que ninguém precise copiar dados à mão. Por exemplo:
+ERP corporativo, sem que ninguém precise copiar dados à mão. Por exemplo:
 
 - ao digitar um código num formulário, o BPM traz automaticamente o nome do cliente ou do fornecedor;
-- quando um processo chega a determinada etapa, o BPM registra a operação no AX sozinho.
+- quando um processo chega a determinada etapa, o BPM registra a operação no ERP sozinho.
 
 Tudo é configurado em **Administração → Integrações e entregas**.
 
@@ -14,7 +14,7 @@ Tudo é configurado em **Administração → Integrações e entregas**.
 
 | Na tela | O que significa |
 |---|---|
-| **Conexão** | O "endereço" de um sistema externo (por exemplo, o AX) e a forma de entrar nele (usuário e senha do sistema). Cadastrada uma vez. |
+| **Conexão** | O "endereço" de um sistema externo (por exemplo, o ERP) e a forma de entrar nele (usuário e senha do sistema). Cadastrada uma vez. |
 | **Endpoint (fonte de dados)** | Um serviço específico desse sistema, como "consultar fornecedor por CNPJ" ou "criar ordem de transferência". Uma conexão tem vários. |
 | **Swagger** | O catálogo de serviços que o próprio sistema externo publica. O BPM lê esse catálogo para cadastrar os endpoints para você. |
 | **Consulta** | Um endpoint de leitura liberado para os formulários: o usuário digita um valor e clica em **Consultar**. |

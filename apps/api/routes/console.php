@@ -136,7 +136,7 @@ Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delt
         }
         foreach ($google->overview()['alerts'] as $alert) {
             if (Cache::add('bpm:google-directory-alert:'.$alert['code'], 1, 86400)) {
-                app(Notifier::class)->adminAlert('google-directory:'.$alert['code'].':'.now()->format('Ymd'), '[BPM TMSA] Diretório Google: '.$alert['code'], $alert['message']."\n\nConfigurações → Autenticação — usuários e grupos.");
+                app(Notifier::class)->adminAlert('google-directory:'.$alert['code'].':'.now()->format('Ymd'), '[BPM Btech] Diretório Google: '.$alert['code'], $alert['message']."\n\nConfigurações → Autenticação — usuários e grupos.");
                 $this->warn($alert['message']);
             }
         }
@@ -154,7 +154,7 @@ Artisan::command('bpm:directory-sync {--now : Solicita execução imediata (delt
     }
     foreach ($sync->overview()['alerts'] as $alert) {
         if (Cache::add('bpm:directory-alert:'.$alert['code'], 1, 86400)) {
-            app(Notifier::class)->adminAlert('directory:'.$alert['code'].':'.now()->format('Ymd'), '[BPM TMSA] Diretório: '.$alert['code'], $alert['message']."\n\nConfigurações → Entra ID — usuários e grupos.");
+            app(Notifier::class)->adminAlert('directory:'.$alert['code'].':'.now()->format('Ymd'), '[BPM Btech] Diretório: '.$alert['code'], $alert['message']."\n\nConfigurações → Entra ID — usuários e grupos.");
             $this->warn($alert['message']);
         }
     }
@@ -476,5 +476,5 @@ TenantSchedule::command('bpm:notification-center-expire')->dailyAt('03:50')->wit
 TenantSchedule::command('bpm:tour-cleanup')->dailyAt('03:55')->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:ai-purge')->hourly()->withoutOverlapping()->onOneServer();
 TenantSchedule::command('bpm:audit-retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
-Schedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
+TenantSchedule::command('bpm:openapi-check')->dailyAt('06:10')->withoutOverlapping()->onOneServer();
 Schedule::command('bpm:backup-tick')->everyMinute()->withoutOverlapping()->onOneServer();

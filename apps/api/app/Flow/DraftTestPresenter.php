@@ -123,7 +123,7 @@ final class DraftTestPresenter
         foreach ((array) $t->simulations as $s) {
             $stage = '"'.($s['stageName'] ?? $s['stageKey'] ?? '').'"';
             $summary = match ($s['kind'] ?? '') {
-                'ax_resolved' => 'Respondeu a integração da etapa '.$stage.' com uma resposta simulada. O AX não foi chamado.',
+                'ax_resolved' => 'Respondeu a integração da etapa '.$stage.' com uma resposta simulada. O ERP não foi chamado.',
                 'ax_failed' => 'Simulou falha na integração da etapa '.$stage.': '.($s['message'] ?? '').' Na vida real a solicitação ficaria parada nesta etapa até uma nova tentativa.',
                 'timer_advanced' => 'Avançou o tempo da etapa '.$stage.'.',
                 default => null,

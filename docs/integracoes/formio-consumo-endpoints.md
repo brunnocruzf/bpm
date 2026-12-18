@@ -10,7 +10,7 @@
 | O que você quer fazer | Situação |
 |---|---|
 | Digitar um código e preencher o formulário com dados do sistema externo | ✅ Já funciona (componente **Consulta API**). |
-| Aceitar "não encontrado" como resposta válida (ex.: fornecedor que ainda não existe no AX) | ❌ Hoje "não encontrado" sempre impede o envio. |
+| Aceitar "não encontrado" como resposta válida (ex.: fornecedor que ainda não existe no ERP) | ❌ Hoje "não encontrado" sempre impede o envio. |
 | Escolher o campo de destino numa lista, em vez de digitar a chave | ⚠ Hoje a chave é digitada. |
 | Lista de opções vinda do sistema externo (grupo de fornecedor, condição de pagamento, moeda…) | ❌ Não existe. |
 | Preencher uma tabela de linhas com dados do sistema (ex.: linhas da ordem de compra) | ❌ Não existe. |
@@ -47,17 +47,17 @@ Preencher uma tabela de linhas com dados do sistema (ex.: as linhas de uma ordem
 ## Aplicação ao processo de homologação de fornecedor
 
 Hoje o processo tem duas etapas (**Solicitar homologação** e **Avaliar documentação**) e nada é consultado
-nem gravado no AX: depois de homologado, o fornecedor ainda precisa ser cadastrado à mão.
+nem gravado no ERP: depois de homologado, o fornecedor ainda precisa ser cadastrado à mão.
 
 Com as melhorias, o processo poderia ficar assim:
 
-1. **Solicitar:** ao digitar o CNPJ, o BPM verifica se o fornecedor já existe no AX. O CEP preenche o
+1. **Solicitar:** ao digitar o CNPJ, o BPM verifica se o fornecedor já existe no ERP. O CEP preenche o
    endereço. Grupo, impostos, condição de pagamento, moeda e estabelecimento seriam escolhidos em listas
-   vindas do AX.
+   vindas do ERP.
 2. Se o fornecedor **já existir**, o processo termina como "Já cadastrado", mostrando a conta encontrada.
 3. Se não existir, segue para **Avaliar documentação**.
-4. **Aprovado:** uma etapa automática cadastra o fornecedor no AX e mostra a conta criada para Suprimentos.
-   Isso já pode ser montado com um **Novo mapeamento** do tipo *Etapa automática*; falta a equipe do AX
+4. **Aprovado:** uma etapa automática cadastra o fornecedor no ERP e mostra a conta criada para Suprimentos.
+   Isso já pode ser montado com um **Novo mapeamento** do tipo *Etapa automática*; falta a equipe do ERP
    confirmar o que o serviço de cadastro devolve (veja as dúvidas abaixo).
 5. Se o cadastro falhar de vez, uma tarefa é aberta para Suprimentos tratar.
 
@@ -68,11 +68,11 @@ Com as melhorias, o processo poderia ficar assim:
 - Confiar em valores que vieram do navegador: o BPM sempre confere de novo ao salvar.
 - Colocar senhas ou códigos de acesso no formulário.
 
-## Dúvidas em aberto com a equipe do AX
+## Dúvidas em aberto com a equipe do ERP
 
-1. O que significa o parâmetro **filter** em várias listas do AX.
-2. O que o AX devolve ao cadastrar um fornecedor (a conta criada?) e o formato das listas.
+1. O que significa o parâmetro **filter** em várias listas do ERP.
+2. O que o ERP devolve ao cadastrar um fornecedor (a conta criada?) e o formato das listas.
 3. Quais campos são obrigatórios no cadastro de fornecedor e quais códigos usar para tipos de contato e
    país.
-4. Como o AX evita cadastrar o mesmo fornecedor duas vezes.
+4. Como o ERP evita cadastrar o mesmo fornecedor duas vezes.
 5. Ambiente de homologação e usuário de serviço exclusivo para o BPM.

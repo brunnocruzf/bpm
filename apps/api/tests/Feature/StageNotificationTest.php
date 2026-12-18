@@ -84,7 +84,7 @@ class StageNotificationTest extends TestCase
         $this->assertStringNotContainsString('Parafuso', $messages->first()->body, 'valores do formulário não vão no e-mail');
 
         $this->drainNotifications();
-        $this->assertSame(['gef@bpm.tmsa.local'], $this->mail->recipients());
+        $this->assertSame(['gef@bpm.btech.local'], $this->mail->recipients());
         $this->assertTrue(AuditEvent::where('action', 'instance.branch_taken')->where('process_instance_id', $instanceId)->where('data->path', 'Grave')->exists());
 
         // reprocessar a projeção não duplica a mensagem
@@ -139,7 +139,7 @@ class StageNotificationTest extends TestCase
         $this->engine->nextTasksOnComplete = ['gef'];
         $this->start('sim');
         $this->drainOutbox();
-        $other = User::create(['username' => 'gef2', 'name' => 'Gilda — GEF', 'email' => 'gef2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
+        $other = User::create(['username' => 'gef2', 'name' => 'Gilda — GEF', 'email' => 'gef2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
         $task = TaskProjection::where('stage_key', 'gef')->first();
         $this->assertSame(1, NotificationMessage::where('event', 'task.assigned')->count(), 'criação notificou o membro existente');
         $this->as('gestor')->postJson("/api/v1/tasks/{$task->id}/reassign", ['userId' => $other->id, 'justification' => 'Redistribuição de carga da equipe'])->assertOk();
@@ -159,7 +159,7 @@ class StageNotificationTest extends TestCase
             ->assertStatus(422);
         $preview = $this->as('designer')->getJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef/notification-preview")->assertOk();
         $this->assertNull($preview->json('recipients'), 'designer não vê destinatários');
-        $this->as('admin')->getJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef/notification-preview")->assertOk()->assertJsonPath('recipients.0.hint', 'g***f@bpm.tmsa.local');
+        $this->as('admin')->getJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef/notification-preview")->assertOk()->assertJsonPath('recipients.0.hint', 'g***f@bpm.btech.local');
         $this->as('designer')->postJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef/notification-test", ['to' => 'x@tmsa.example'])->assertForbidden();
         $this->as('admin')->postJson("/api/v1/definitions/reclamacao/versions/$draft/stages/gef/notification-test", ['to' => 'x@tmsa.example'])->assertStatus(202);
     }

@@ -138,7 +138,7 @@ class TaskReturnTest extends TestCase
 
     public function test_inactive_previous_executor_sends_the_stage_to_the_group(): void
     {
-        User::create(['username' => 'comite2', 'name' => 'Cícero — Comitê', 'email' => 'comite2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['COMITE'], 'is_active' => true]);
+        User::create(['username' => 'comite2', 'name' => 'Cícero — Comitê', 'email' => 'comite2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['COMITE'], 'is_active' => true]);
         User::where('username', 'comite')->update(['is_active' => false]);
         $origin = $this->task('gerar');
         $targets = $this->as('gef')->getJson("/api/v1/tasks/{$origin->id}/return-targets")->json('data');

@@ -17,10 +17,10 @@
 name: bpm-tmsa
 
 x-api-env: &api-env
-  APP_NAME: ${BPM_APP_NAME:-BPM TMSA}
+  APP_NAME: ${BPM_APP_NAME:-BPM Btech}
   # Organização desta instância (uma stack por organização; ver ADR-0019)
   BPM_ORGANIZATION_KEY: ${BPM_ORGANIZATION_KEY:-tmsa}
-  BPM_ORGANIZATION_NAME: ${BPM_ORGANIZATION_NAME:-TMSA}
+  BPM_ORGANIZATION_NAME: ${BPM_ORGANIZATION_NAME:-Btech}
   # Multiempresa (docs/multi-tenancy): desligada por padrão; ligar é recusado no boot até a Fase 2 do roadmap
   BPM_MULTI_TENANT_ENABLED: ${BPM_MULTI_TENANT_ENABLED:-false}
   BPM_TENANCY_STRATEGY: ${BPM_TENANCY_STRATEGY:-shared}
@@ -313,7 +313,7 @@ services:
     image: bpm-tmsa/api:dev
     entrypoint: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
     environment:
-      APP_NAME: ${BPM_APP_NAME:-BPM TMSA}
+      APP_NAME: ${BPM_APP_NAME:-BPM Btech}
       APP_ENV: ${APP_ENV:-local}
       APP_KEY: ${APP_KEY:?defina APP_KEY no .env}
       APP_DEBUG: "false"

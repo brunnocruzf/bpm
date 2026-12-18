@@ -74,7 +74,7 @@ class ReportScheduleTest extends TestCase
         $messages = NotificationMessage::where('event', 'report.scheduled')->get();
         $this->assertCount(2, $messages);
         $message = $messages->firstWhere('recipient_user_id', $this->dev('gestor')->id);
-        $this->assertSame('[TMSA] Pendências por grupo — semana de 09/11 a 15/11/2026', $message->subject);
+        $this->assertSame('[Btech] Pendências por grupo — semana de 09/11 a 15/11/2026', $message->subject);
         $job = $jobs->firstWhere('requested_by', $this->dev('gestor')->id);
         $job->refresh();
         $this->assertSame(7, (int) $job->finished_at->diffInDays($job->expires_at));
@@ -82,7 +82,7 @@ class ReportScheduleTest extends TestCase
         $this->assertStringContainsString('Gisele — Gestão de processos incluiu você neste agendamento', $message->body);
 
         $this->drainNotifications();
-        $this->assertEqualsCanonicalizing(['gestor@bpm.tmsa.local', 'admin@bpm.tmsa.local'], $this->mail->recipients());
+        $this->assertEqualsCanonicalizing(['gestor@bpm.btech.local', 'admin@bpm.btech.local'], $this->mail->recipients());
         $this->assertSame([], $this->mail->sent[0]->inline, 'nada anexado');
 
         $history = $this->as('gestor')->getJson("/api/v1/report-schedules/{$id}/runs")->assertOk()->json('data.0');

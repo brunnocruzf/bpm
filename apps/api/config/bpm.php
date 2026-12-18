@@ -126,7 +126,7 @@ return [
 
     'organization' => [
         'key' => env('BPM_ORGANIZATION_KEY', 'tmsa'),
-        'name' => env('BPM_ORGANIZATION_NAME', 'TMSA'),
+        'name' => env('BPM_ORGANIZATION_NAME', 'Btech'),
     ],
 
     // Multiempresa (roadmap docs/multi-tenancy/ROADMAP_MULTI_TENANT.md). Valores crus: o parse estrito e as guardas de boot
@@ -439,13 +439,13 @@ return [
     ],
 
     'notifications' => [
-        'from' => env('MAIL_FROM_ADDRESS', 'bpm@tmsa.local'),
+        'from' => env('MAIL_FROM_ADDRESS', 'bpm@btech.local'),
     ],
 
     'branding' => [
         'defaults' => [
-            'appName' => env('APP_NAME', 'BPM TMSA'),
-            'orgName' => env('BPM_ORGANIZATION_NAME', 'TMSA'),
+            'appName' => env('APP_NAME', 'BPM Btech'),
+            'orgName' => env('BPM_ORGANIZATION_NAME', 'Btech'),
             'tagline' => 'Gestão de processos',
             'colors' => ['primary' => '#086b77', 'secondary' => '#075762', 'accent' => '#2b6cb0'],
         ],

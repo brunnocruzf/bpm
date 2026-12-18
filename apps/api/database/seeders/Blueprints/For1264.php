@@ -138,7 +138,7 @@ final class For1264
         // Abertura: cada campo é construído uma vez; as etapas seguintes mostram a cópia somente leitura.
         $fornecedor = F::lookup('codigoFornecedor', 'Código do fornecedor', 'supplier',
             ['supplierName' => 'nomeFornecedor', 'cnpj' => 'cnpjFornecedor'],
-            ['required' => true, 'maxLength' => 30, 'description' => 'Digite o código do fornecedor no AX e consulte para confirmar o nome e o CNPJ.']);
+            ['required' => true, 'maxLength' => 30, 'description' => 'Digite o código do fornecedor no ERP e consulte para confirmar o nome e o CNPJ.']);
         $nomeFornecedor = F::text('nomeFornecedor', 'Fornecedor', ['disabled' => true]);
         $cnpjFornecedor = F::text('cnpjFornecedor', 'CNPJ do fornecedor', ['disabled' => true]);
         $nomeContato = F::text('nomeContato', 'Nome do contato', ['required' => true, 'maxLength' => 120]);

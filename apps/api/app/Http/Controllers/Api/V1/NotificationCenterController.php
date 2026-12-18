@@ -75,7 +75,7 @@ class NotificationCenterController extends ApiController
         $rows = UserNotification::where('user_id', $user->id)->where('expires_at', '>', now('UTC'))
             ->when($onlyUnread, fn ($q) => $q->whereNull('read_at'))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::SCAN)->get();
-        $instances = ProcessInstance::whereIn('id', $rows->pluck('process_instance_id')->unique())->get()->keyBy('id');
+        $instances = ProcessInstance::whereIn('id', $rows->pluck('process_instance_id')->filter()->unique())->get()->keyBy('id');
         $versions = ProcessDefinitionVersion::with('catalog')->whereIn('id', $rows->pluck('definition_version_id')->filter()->unique())->get()->keyBy('id');
         // ADR-0029: o aviso de uma tarefa de etapa que o usuário deixou de ver (a visibilidade por campo muda com os dados) some
         $hidden = StageVisibility::hiddenKeysFor($user, $instances);

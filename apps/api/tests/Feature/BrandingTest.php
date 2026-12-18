@@ -168,7 +168,7 @@ class BrandingTest extends TestCase
         $this->get(parse_url($url, PHP_URL_PATH))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Content-Security-Policy', "default-src 'none'");
 
         $event = AuditEvent::where('action', 'settings.updated')->latest('occurred_at')->first();
-        $this->assertSame(['from' => 'BPM TMSA', 'to' => 'BPM Qualidade'], $event->diff['appName']);
+        $this->assertSame(['from' => 'BPM Btech', 'to' => 'BPM Qualidade'], $event->diff['appName']);
         $this->assertTrue(AuditEvent::where('action', 'branding.asset_uploaded')->exists());
     }
 

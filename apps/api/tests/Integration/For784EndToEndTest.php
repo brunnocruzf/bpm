@@ -43,7 +43,7 @@ class For784EndToEndTest extends TestCase
         $this->assertNotNull(ProcessCatalog::where('key', For784::KEY)->sole()->publishedVersion->engine_definition_id, 'Deploy não confirmado');
 
         $person = fn (string $username, ?string $registration, ?User $manager = null) => User::create([
-            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.tmsa.local", 'registration_number' => $registration,
+            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.btech.local", 'registration_number' => $registration,
             'manager_user_id' => $manager?->id, 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'], 'groups' => [], 'is_active' => true, 'auth_source' => User::SOURCE_DEMO,
         ]);
         $chefe = $person('chefe', '010017');

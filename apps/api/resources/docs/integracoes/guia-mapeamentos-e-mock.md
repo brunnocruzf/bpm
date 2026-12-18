@@ -4,7 +4,7 @@ Um **mapeamento** diz ao BPM qual serviço do sistema externo chamar e qual info
 Existem dois tipos:
 
 - **Operações prontas** — já vêm com o BPM e são usadas pelo processo de item reprovado no recebimento:
-  quatro consultas nos formulários e uma gravação no AX. Enquanto não são ligadas a um serviço real,
+  quatro consultas nos formulários e uma gravação no ERP. Enquanto não são ligadas a um serviço real,
   funcionam em **modo simulado**.
 - **Mapeamentos novos (personalizados)** — criados por você em **Novo mapeamento**, para qualquer
   processo: uma **consulta no formulário** ou uma **etapa automática do fluxo**.
@@ -34,7 +34,7 @@ Onde você vê que está em modo simulado:
 | Consulta Código do item → Material | Uma descrição fictícia, como "Rolamento 6205", com unidade PC ou KG. |
 | Consulta Ordem de compra | Um fornecedor fictício e a situação "Recebida parcialmente". |
 | Consulta Código do fornecedor → Contato | Só encontra os códigos **F-1001**, **F-1002** e **F-1003** (Fornecedores Alfa, Beta e Gama, fictícios). |
-| Gravação no AX (diário de transferência e bloqueio) | Um número de diário fictício no formato **DT-000000** e a confirmação de que a OCDev foi marcada e o item bloqueado. |
+| Gravação no ERP (diário de transferência e bloqueio) | Um número de diário fictício no formato **DT-000000** e a confirmação de que a OCDev foi marcada e o item bloqueado. |
 
 Para testar situações especiais nas consultas:
 
@@ -61,7 +61,7 @@ canto superior direito.
 | **Consulta nos formulários: Código do item → Material** | consulta | Fonte "Código do item → Material". |
 | **Consulta nos formulários: Ordem de compra** | consulta | Fonte "Ordem de compra". |
 | **Consulta nos formulários: Código do fornecedor → Contato** | consulta | Fonte "Código do fornecedor → Contato". |
-| **Tarefa de integração: AX: diário de transferência, marcação da OCDev na OC e bloqueio do item** | gravação | Etapa do tipo *Integração* no fluxo. |
+| **Tarefa de integração: ERP: diário de transferência, marcação da OCDev na OC e bloqueio do item** | gravação | Etapa do tipo *Integração* no fluxo. |
 
 A coluna **Transporte efetivo** mostra como cada operação está funcionando agora:
 
@@ -105,7 +105,7 @@ Use **Novo mapeamento** quando um processo precisar de uma integração que não
 prontas. Por exemplo:
 
 - **Consulta no formulário:** o usuário digita o CNPJ e o formulário traz nome, cidade e UF do cliente;
-- **Etapa automática do fluxo:** depois da abertura, o processo confere sozinho o cliente no AX e guarda
+- **Etapa automática do fluxo:** depois da abertura, o processo confere sozinho o cliente no ERP e guarda
   o nome nos dados do processo; ou grava um pedido no sistema externo.
 
 Antes, o serviço (endpoint) precisa estar cadastrado na aba *Endpoints*, de preferência com os
@@ -275,7 +275,7 @@ Serviço "Lista um Fornecedor", que recebe o CPF ou CNPJ.
 | Telefone | `contato.telefone` |
 | E-mail | `contato.email` |
 
-### Gravação: diário de transferência no AX
+### Gravação: diário de transferência no ERP
 
 Serviço "Criar Ordem De Transferencia". A conexão precisa estar com as escritas liberadas.
 
@@ -292,7 +292,7 @@ Serviço "Criar Ordem De Transferencia". A conexão precisa estar com as escrita
 | OCDev marcada na OC | `ocMarcada` |
 | Item bloqueado | `bloqueado` |
 
-> **Pendente:** ainda falta confirmar com a equipe do AX qual serviço faz, de fato, "diário de
+> **Pendente:** ainda falta confirmar com a equipe do ERP qual serviço faz, de fato, "diário de
 > transferência + marcação da OCDev na OC + bloqueio do item". Até lá, essa operação continua em modo
 > simulado.
 

@@ -52,7 +52,7 @@ class AdminGroupsArchiveTest extends TestCase
     /** @param array<string,mixed> $overrides */
     private function worker(string $username, string $name, string $group = self::KEY, array $overrides = []): User
     {
-        return User::create(array_merge(['name' => $name, 'email' => $username.'@bpm.tmsa.local', 'auth_source' => User::SOURCE_LOCAL, 'is_active' => true,
+        return User::create(array_merge(['name' => $name, 'email' => $username.'@bpm.btech.local', 'auth_source' => User::SOURCE_LOCAL, 'is_active' => true,
             'username' => $username, 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'], 'groups' => [$group], 'manual_groups' => [$group],
             'token_roles' => [], 'token_groups' => [], 'directory_roles' => [], 'directory_groups' => []], $overrides));
     }

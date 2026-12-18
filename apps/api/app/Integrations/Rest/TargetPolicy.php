@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  *  - somente https (http apenas para host declarado pela plataforma);
  *  - nunca metadata/loopback/link-local;
  *  - URL de uma conexão do catálogo (base, OpenAPI, token): o host é declarado pela própria conexão (cadastro
- *    auditado, settings.manage), inclusive na rede interna (ex.: apidax.tmsa.ind.br → 10.x) e em produção, se for
+ *    auditado, settings.manage), inclusive na rede interna (ex.: api.btech.net.br → 10.x) e em produção, se for
  *    um nome com domínio que não aponte para a rede do próprio servidor (serviços da stack). Não vale onde o
  *    visitante entra: lá qualquer pessoa é administradora;
  *  - demais casos (IP digitado, nome sem domínio, .internal/.local, Azure Blob): host interno e, em produção, todo
@@ -68,7 +68,7 @@ final class TargetPolicy
         foreach ($ips as $ip) {
             if (! HostPolicy::isPublicIp($ip)) {
                 throw new IntegrationUnavailable(match (true) {
-                    $connection && $literal !== null => "Use o nome do host (ex.: apidax.tmsa.ind.br) em vez do IP da rede interna $ip, ou peça à plataforma para declarar o IP em BPM_INTEGRATION_ALLOWED_HOSTS.",
+                    $connection && $literal !== null => "Use o nome do host (ex.: api.btech.net.br) em vez do IP da rede interna $ip, ou peça à plataforma para declarar o IP em BPM_INTEGRATION_ALLOWED_HOSTS.",
                     $connection => "O host $host aponta para a rede interna ($ip) e nesta instância o acesso de visitante está ligado (qualquer pessoa entra como administrador): a conexão não libera hosts internos. Desligue o visitante (BPM_AUTH_DRIVER=entra ou BPM_DEMO_URL) ou peça à plataforma para declarar o host em BPM_INTEGRATION_ALLOWED_HOSTS.",
                     default => "O host $host aponta para a rede interna ($ip): ele precisa ser declarado pela plataforma em BPM_INTEGRATION_ALLOWED_HOSTS.",
                 }, 'target_blocked');
@@ -104,7 +104,7 @@ final class TargetPolicy
             throw new IntegrationUnavailable("Host interno $host não declarado pela plataforma (BPM_INTEGRATION_ALLOWED_HOSTS).", 'target_blocked');
         }
         if (! str_contains($host, '.')) {
-            throw new IntegrationUnavailable("Use o nome completo do host, com domínio (ex.: apidax.tmsa.ind.br): $host é um nome interno e só vale se a plataforma o declarar em BPM_INTEGRATION_ALLOWED_HOSTS.", 'target_blocked');
+            throw new IntegrationUnavailable("Use o nome completo do host, com domínio (ex.: api.btech.net.br): $host é um nome interno e só vale se a plataforma o declarar em BPM_INTEGRATION_ALLOWED_HOSTS.", 'target_blocked');
         }
         if (! $resolve) {
             return 'connection';

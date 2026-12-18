@@ -42,7 +42,7 @@ class MultiApprovalEndToEndTest extends TestCase
         Storage::fake('attachments_local');
         $this->seedIdentity();
         foreach (['comite2' => 'Marta — Comitê', 'comite3' => 'Gisele — Comitê'] as $username => $name) {
-            User::create(['username' => $username, 'name' => $name, 'email' => "$username@bpm.tmsa.local", 'roles' => ['Bpm.TaskWorker'], 'groups' => ['COMITE'], 'is_active' => true]);
+            User::create(['username' => $username, 'name' => $name, 'email' => "$username@bpm.btech.local", 'roles' => ['Bpm.TaskWorker'], 'groups' => ['COMITE'], 'is_active' => true]);
         }
     }
 

@@ -22,11 +22,11 @@ class UnconfiguredAxTransport implements OperationTransport
 
     public function lookup(string $operation, string $value): ?array
     {
-        throw new IntegrationUnavailable("Transporte {$this->transport} para $operation ainda não configurado (contrato AX pendente).", 'not_configured');
+        throw new IntegrationUnavailable("Transporte {$this->transport} para $operation ainda não configurado (contrato ERP pendente).", 'not_configured');
     }
 
     public function execute(string $operation, array $payload, string $idempotencyKey): array
     {
-        throw new IntegrationUnavailable("Transporte {$this->transport} para $operation ainda não configurado (contrato AX pendente).", 'not_configured');
+        throw new IntegrationUnavailable("Transporte {$this->transport} para $operation ainda não configurado (contrato ERP pendente).", 'not_configured');
     }
 }

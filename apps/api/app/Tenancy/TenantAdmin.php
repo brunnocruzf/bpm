@@ -367,7 +367,7 @@ final class TenantAdmin
         }
         $area = isset($data['axDataAreaId']) && trim((string) $data['axDataAreaId']) !== '' ? strtoupper(trim((string) $data['axDataAreaId'])) : null;
         if ($area !== null && preg_match('/^[A-Z0-9]{1,4}$/', $area) !== 1) {
-            throw ApiProblem::validation(['axDataAreaId' => ['A legal entity do AX tem até 4 letras ou números (ex.: TMSA).']]);
+            throw ApiProblem::validation(['axDataAreaId' => ['A legal entity do ERP tem até 4 letras ou números (ex.: BTEC).']]);
         }
 
         app(TenantContext::class)->runAs($tenant, function () use ($tenant, $hosts, $area) {
@@ -585,7 +585,7 @@ final class TenantAdmin
     {
         $host = HostNormalizer::normalize($raw);
         if ($host === null || ! str_contains($host, '.') || preg_match('/^\d+(\.\d+){3}$/', $host) === 1) {
-            throw ApiProblem::validation(['hostname' => ['Informe um nome de endereço válido (ex.: cliente.tmsa.ind.br). Endereço IP não é aceito.']]);
+            throw ApiProblem::validation(['hostname' => ['Informe um nome de endereço válido (ex.: cliente.btech.net.br). Endereço IP não é aceito.']]);
         }
         $base = TenancyConfig::fromConfig()->baseDomain;
         if ($base !== '') {

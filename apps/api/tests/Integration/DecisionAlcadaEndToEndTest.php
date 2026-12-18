@@ -42,7 +42,7 @@ class DecisionAlcadaEndToEndTest extends TestCase
         foreach (['FINANCEIRO', 'TESOURARIA', 'GESTOR', 'DIRETORIA'] as $key) {
             BpmGroup::firstOrCreate(['key' => $key], ['name' => Str::title($key)]);
             User::create([
-                'username' => 'alc_'.Str::lower($key), 'name' => Str::title($key), 'email' => Str::lower($key).'@bpm.tmsa.local',
+                'username' => 'alc_'.Str::lower($key), 'name' => Str::title($key), 'email' => Str::lower($key).'@bpm.btech.local',
                 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'], 'groups' => [$key], 'is_active' => true, 'auth_source' => User::SOURCE_DEMO,
             ]);
         }

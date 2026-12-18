@@ -47,11 +47,11 @@ class For784FlowTest extends TestCase
     /** @param list<string> $groups */
     private function worker(string $username, array $groups): void
     {
-        User::create(['username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.tmsa.local", 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'],
+        User::create(['username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.btech.local", 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'],
             'groups' => $groups, 'is_active' => true, 'auth_source' => User::SOURCE_DEMO]);
     }
 
-    /** Colaboradores sincronizados do Entra: matrícula com o código da empresa (01 TMSA, 02 IMS) e gestor. */
+    /** Colaboradores sincronizados do Entra: matrícula com o código da empresa (01 Btech, 02 IMS) e gestor. */
     private function directory(): void
     {
         $person = fn (string $name, ?string $registration, ?User $manager = null, bool $active = true) => User::create([
@@ -61,7 +61,7 @@ class For784FlowTest extends TestCase
         // o gestor precisa do papel de executor: sem ele a abertura é recusada
         $lenoir = $person('Lenoir Jaques Schneider', '010017');
         $lenoir->update(['username' => 'lenoir', 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'], 'auth_source' => User::SOURCE_DEMO]);
-        $person('Colaborador TMSA', '014085', $lenoir);
+        $person('Colaborador Btech', '014085', $lenoir);
         $person('Colaborador antigo', '0104086', null, false);
         $person('Colaborador recontratado', '014086', $lenoir);
         $person('Ana TMSA', '017777', $lenoir);
@@ -190,7 +190,7 @@ class For784FlowTest extends TestCase
         $this->assertStringStartsWith('OCP-', $instance->number);
         $this->assertSame('Solicitante', $instance->data['criadoPor']);
         $this->assertSame($instance->number, $instance->data['numeroSolicitacao']);
-        $this->assertSame('Colaborador TMSA', $instance->data['nomeColaborador'], 'Preenchido pelo servidor a partir da matrícula');
+        $this->assertSame('Colaborador Btech', $instance->data['nomeColaborador'], 'Preenchido pelo servidor a partir da matrícula');
         $this->assertSame('Lenoir Jaques Schneider', $instance->data['gestorImediato']);
         $this->assertSame('lenoir-jaques-schneider@tmsa.example', $instance->data['gestorImediatoEmail']);
 
@@ -306,13 +306,13 @@ class For784FlowTest extends TestCase
 
         foreach (['4085', '004085', '014085'] as $value) {
             $lookup($value)->assertOk()->assertJsonPath('found', true)->assertJsonPath('transport', 'BPM:usuarios')
-                ->assertJsonPath('data.name', 'Colaborador TMSA')->assertJsonPath('data.company', 'TMSA')
+                ->assertJsonPath('data.name', 'Colaborador Btech')->assertJsonPath('data.company', 'Btech')
                 ->assertJsonPath('data.managerName', 'Lenoir Jaques Schneider');
         }
         // conta antiga desativada com o mesmo número: vale a ativa
         $lookup('4086')->assertOk()->assertJsonPath('data.name', 'Colaborador recontratado');
         // mesmo número em duas empresas: pede a matrícula completa
-        $lookup('7777')->assertStatus(422)->assertJsonFragment(['value' => ['A matrícula "7777" corresponde a mais de um colaborador (017777 (TMSA), 027777 (IMS)). Digite a matrícula completa, com o código da empresa (01 TMSA, 02 IMS).']]);
+        $lookup('7777')->assertStatus(422)->assertJsonFragment(['value' => ['A matrícula "7777" corresponde a mais de um colaborador (017777 (Btech), 027777 (IMS)). Digite a matrícula completa, com o código da empresa (01 Btech, 02 IMS).']]);
         $lookup('027777')->assertOk()->assertJsonPath('data.name', 'Bia IMS')->assertJsonPath('data.company', 'IMS')->assertJsonPath('data.managerName', null);
         $lookup('9999')->assertOk()->assertJsonPath('found', false);
         $lookup('0')->assertOk()->assertJsonPath('found', false);

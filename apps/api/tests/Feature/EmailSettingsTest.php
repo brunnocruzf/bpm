@@ -314,7 +314,7 @@ class EmailSettingsTest extends TestCase
         $this->assertSame('corr-mail-0001', AuditEvent::where('action', 'notification.failed')->first()->correlation_id);
 
         $this->as('cq')->postJson("/api/v1/admin/notifications/{$msg->id}/retry")->assertForbidden();
-        $this->as('gestor')->getJson('/api/v1/admin/notifications?state=failed')->assertOk()->assertJsonPath('data.0.id', $msg->id)->assertJsonPath('data.0.recipientHint', 'g***f@bpm.tmsa.local');
+        $this->as('gestor')->getJson('/api/v1/admin/notifications?state=failed')->assertOk()->assertJsonPath('data.0.id', $msg->id)->assertJsonPath('data.0.recipientHint', 'g***f@bpm.btech.local');
         $this->as('gestor')->postJson("/api/v1/admin/notifications/{$msg->id}/retry")->assertOk();
         $this->drainNotifications();
         $this->assertSame(NotificationMessage::SENT, $msg->fresh()->state);

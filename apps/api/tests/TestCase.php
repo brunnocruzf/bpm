@@ -29,7 +29,7 @@ abstract class TestCase extends BaseTestCase
     protected function seedIdentity(): void
     {
         foreach (DatabaseSeeder::GROUPS as $key => [$name, $description]) {
-            DB::table('bpm_groups')->insert(TenantDB::stamp(['id' => (string) Str::uuid(), 'key' => $key, 'name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local', 'created_at' => now(), 'updated_at' => now()]));
+            DB::table('bpm_groups')->insert(TenantDB::stamp(['id' => (string) Str::uuid(), 'key' => $key, 'name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.btech.local', 'created_at' => now(), 'updated_at' => now()]));
         }
         $this->seed(DevUserSeeder::class);
     }

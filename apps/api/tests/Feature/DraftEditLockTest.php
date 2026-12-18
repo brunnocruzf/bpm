@@ -89,7 +89,8 @@ class DraftEditLockTest extends TestCase
         $this->assertSame('draft_edit_released', $notification->type);
         $this->assertSame(ProcessDefinitionVersion::first()->id, $notification->definition_version_id);
         $this->assertNull($notification->process_instance_id);
-        $this->as('admin')->getJson('/api/v1/me/notifications')->assertOk()->assertJsonFragment(['type' => 'draft_edit_released']);
+        $this->as('admin')->getJson('/api/v1/me/notifications')->assertOk()->assertJsonFragment(['type' => 'draft_edit_released'])->assertJsonPath('data.0.url', '/flows/'.self::KEY.'/edit')->assertJsonPath('data.0.reference.instanceId', null);
+        $this->as('admin')->getJson('/api/v1/me/notifications/summary')->assertOk()->assertJsonPath('unreadCount', 1);
     }
 
     public function test_same_user_in_another_tab_sees_it_and_can_continue_there(): void

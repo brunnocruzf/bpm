@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: BPM TMSA — API de produto
+  title: BPM Btech — API de produto
   version: 0.2.0
   description: |
-    API pública do BPM TMSA (Laravel). Única superfície exposta: o Flowable REST fica em rede interna
+    API pública do BPM Btech (Laravel). Única superfície exposta: o Flowable REST fica em rede interna
     e é acessado apenas pelo backend/worker. Erros seguem RFC 7807 (application/problem+json) com
     `correlationId`. Mutações críticas aceitam `Idempotency-Key` (obrigatória em POST /process-instances).
     Autorização no servidor por permissões (Gates): settings.manage, processes.manage, audit.read, audit.export,
@@ -540,7 +540,7 @@ components:
             error: { type: [object, 'null'], description: "Em failed: { code: engine_unavailable|routing_error|assignment_error, message, stageKey }" }
             pendingIntegrations:
               type: array
-              description: "Etapas de integração esperando resposta simulada (status paused_ax). O AX nunca é chamado no teste; consultas de formulário (Consulta API) continuam reais."
+              description: "Etapas de integração esperando resposta simulada (status paused_ax). O ERP nunca é chamado no teste; consultas de formulário (Consulta API) continuam reais."
               items:
                 type: object
                 properties:
@@ -549,7 +549,7 @@ components:
                   stageName: { type: string }
                   operation: { type: object, properties: { key: { type: string }, label: { type: string }, axOperation: { type: string } } }
                   input: { type: array, description: "O que seria enviado, já resolvido", items: { type: object, properties: { key: { type: string }, label: { type: string }, value: {} } } }
-                  outputs: { type: array, description: "Campos de saída com valor padrão (o do mock do AX quando houver)", items: { type: object, properties: { key: { type: string }, label: { type: string }, type: { type: string, enum: [string, number, boolean] }, default: {} } } }
+                  outputs: { type: array, description: "Campos de saída com valor padrão (o do mock do ERP quando houver)", items: { type: object, properties: { key: { type: string }, label: { type: string }, type: { type: string, enum: [string, number, boolean] }, default: {} } } }
                   lastFailure: { type: [object, 'null'], properties: { type: { type: string }, message: { type: string }, at: { type: string, format: date-time } } }
             failureTypes:
               type: array
@@ -1402,7 +1402,7 @@ paths:
   /auth/logout:
     post: { summary: "Saída auditada; revoga a sessão SuperAdmin, local ou Google atual", responses: { '204': { description: Sem conteúdo }, '401': { $ref: '#/components/responses/Problem' } } }
   /meta:
-    get: { summary: "Grupos (seletores, sem arquivados), archivedGroups {key, name} dos grupos arquivados com name = nome NA HORA do arquivamento (estável; nunca aparece a mesma chave nas duas listas), categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do AX (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
+    get: { summary: "Grupos (seletores, sem arquivados), archivedGroups {key, name} dos grupos arquivados com name = nome NA HORA do arquivamento (estável; nunca aparece a mesma chave nas duas listas), categorias, catálogo de campos automáticos, consultas (lookupSources[].fields[]: key, label e serverOnly, true para o dado que o servidor guarda sem mandar ao navegador, hoje userId e managerUserId da consulta de colaborador), integrações e operadores. M05/M17: `formPackages` lista as chaves dos pacotes de formulário ativos (ax2012, action-plan); sem o pacote ax2012 ativo, lookupSources e serviceOperations não trazem as fontes e a operação do ERP (tpr, item, purchaseOrder, supplier, ax.transferAndBlock), embora as chaves continuem resolvendo em formulários e fluxos já criados", responses: { '200': { description: OK } } }
   /definitions/{key}/versions/{version}/migration-check:
     parameters: [{ $ref: '#/components/parameters/FlowKey' }, { $ref: '#/components/parameters/Version' }]
     get:
@@ -1516,7 +1516,7 @@ paths:
   /definitions/{key}/test-scenarios/run:
     post:
       summary: "M04: reexecuta os cenários (todos ou ids) contra o rascunho aberto, sem interação"
-      description: "{ids?: uuid[]}. 202 com a lista no estado inicial. Cenário com etapa que deixou de existir ou mudou de tipo vira outdated na hora (não é falha). Os demais rodam um de cada vez, como teste de rascunho isolado que é apagado ao terminar: nenhuma solicitação real, e-mails só para quem roda, AX nunca chamado. 409 scenarios_running, version_not_draft, no_scenarios; 422 draft_invalid."
+      description: "{ids?: uuid[]}. 202 com a lista no estado inicial. Cenário com etapa que deixou de existir ou mudou de tipo vira outdated na hora (não é falha). Os demais rodam um de cada vez, como teste de rascunho isolado que é apagado ao terminar: nenhuma solicitação real, e-mails só para quem roda, ERP nunca chamado. 409 scenarios_running, version_not_draft, no_scenarios; 422 draft_invalid."
       responses:
         '202': { description: Iniciado, content: { application/json: { schema: { $ref: '#/components/schemas/TestScenarioList' } } } }
         '409': { $ref: '#/components/responses/Problem' }
@@ -1702,7 +1702,7 @@ paths:
   /me/tour/example:
     post:
       summary: "N30: cria o exemplo isolado da pessoa (idempotente: se já existe, devolve o existente; se foi apagado, recria)"
-      description: "Cópia do modelo interno do Homologação de fornecedor, v1 já publicada e marcada como exemplo (tourExample = true), numeração HF-T0001, sem e-mail, Teams nem AX, visível só ao dono. 200 quando pronto; 202 enquanto a implantação no motor termina (o front consulta GET /me/tour a cada 2 s, até 30 s). progress: created, published, ready."
+      description: "Cópia do modelo interno do Homologação de fornecedor, v1 já publicada e marcada como exemplo (tourExample = true), numeração HF-T0001, sem e-mail, Teams nem ERP, visível só ao dono. 200 quando pronto; 202 enquanto a implantação no motor termina (o front consulta GET /me/tour a cada 2 s, até 30 s). progress: created, published, ready."
       responses:
         '200': { description: Pronto, content: { application/json: { schema: { type: object, properties: { example: { $ref: '#/components/schemas/TourExample' }, progress: { type: array, items: { type: object, properties: { key: { type: string, enum: [created, published, ready] }, done: { type: boolean } } } } } } } } }
         '202': { description: Preparando, content: { application/json: { schema: { type: object, properties: { example: { $ref: '#/components/schemas/TourExample' }, progress: { type: array, items: { type: object } } } } } } }
@@ -2024,7 +2024,7 @@ paths:
   /draft-tests/{id}/ax/{jobId}/resolve:
     parameters: [{ $ref: '#/components/parameters/Id' }, { name: jobId, in: path, required: true, schema: { type: string } }]
     post:
-      summary: "Continua a etapa de integração com a resposta simulada: { outputs: { campo: valor } } (só os campos de saída da operação; os que faltarem usam o valor padrão). O AX não é chamado. Devolve o teste (processing até o motor seguir). 404 se o job não é deste teste; 409 test_stopped."
+      summary: "Continua a etapa de integração com a resposta simulada: { outputs: { campo: valor } } (só os campos de saída da operação; os que faltarem usam o valor padrão). O ERP não é chamado. Devolve o teste (processing até o motor seguir). 404 se o job não é deste teste; 409 test_stopped."
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { outputs: { type: object } } } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DraftTest' } } } }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' } }
   /draft-tests/{id}/ax/{jobId}/fail:
@@ -2618,7 +2618,7 @@ paths:
   /admin/backups/safe-mode/undo:
     post: { summary: "Desfaz a restauração, voltando aos bancos anteriores", responses: { '202': { description: Pedido registrado }, '409': { $ref: '#/components/responses/Problem' } } }
   /admin/integrations:
-    get: { summary: "Saúde do engine/AX, outbox e notificações (sem segredos)", responses: { '200': { description: OK } } }
+    get: { summary: "Saúde do engine/ERP, outbox e notificações (sem segredos)", responses: { '200': { description: OK } } }
   /admin/engine-commands:
     get: { summary: "Comandos do outbox", responses: { '200': { description: OK } } }
   /admin/engine-commands/{id}/retry:
@@ -2681,7 +2681,7 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get: { summary: "Política de integrações do tenant: allowedHosts, axDataAreaId e o teto da plataforma (ceiling) (platform.tenants.manage)", responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' } } }
     put:
-      summary: "Grava allowedHosts (dentro do teto BPM_INTEGRATION_ALLOWED_HOSTS) e a legal entity do AX (até 4 letras/números) (platform.tenants.manage)"
+      summary: "Grava allowedHosts (dentro do teto BPM_INTEGRATION_ALLOWED_HOSTS) e a legal entity do ERP (até 4 letras/números) (platform.tenants.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { allowedHosts: { type: array, items: { type: string } }, axDataAreaId: { type: string, nullable: true, maxLength: 20 } } } } } }
       responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /platform/tenants/{id}/first-admin:
@@ -2795,7 +2795,7 @@ paths:
         in: path
         required: true
         schema: { type: string, enum: [backups, branding, entra/auth, entra/directory-sync, identity/provider, google/auth, google/directory, email, audit-retention, reports, attachments-storage, categories, publishing, form-packages, teams] }
-        description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. teams (N08): PUT { enabled: boolean, connectionId: uuid|null }; ligar exige uma conexão habilitada do catálogo com OAuth2 client credentials (422). value = { enabled, connectionId, connection, eligibleConnections, preview }; desligado por padrão; os mesmos avisos do e-mail vão também ao Teams, aos mesmos destinatários; falha no Teams nunca impede o e-mail nem o sino. form-packages: O padrão, enquanto nada for gravado: todos ativos na TMSA e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
+        description: "Seção de configuração (aceita barras). publishing (M24): { requireDistinctPublisher: boolean }; o padrão, enquanto nada for gravado, vem de BPM_REQUIRE_DISTINCT_PUBLISHER. form-packages (M05): PUT { active: string[] } com as chaves dos pacotes ativos (ax2012, action-plan; chave desconhecida = 422); o valor devolvido é { packages: [{ key, title, description, active, usage: { forms, flows } }] }, onde usage conta formulários e fluxos (rascunho ou publicados) que usam componentes do pacote. teams (N08): PUT { enabled: boolean, connectionId: uuid|null }; ligar exige uma conexão habilitada do catálogo com OAuth2 client credentials (422). value = { enabled, connectionId, connection, eligibleConnections, preview }; desligado por padrão; os mesmos avisos do e-mail vão também ao Teams, aos mesmos destinatários; falha no Teams nunca impede o e-mail nem o sino. form-packages: O padrão, enquanto nada for gravado: todos ativos na Btech e na demonstração, nenhum nas demais organizações. Desativar só esconde os componentes da paleta e do catálogo: formulários existentes seguem abrindo e validando, e o hash dos publicados não muda"
     get: { summary: "Lê a configuração (segredos substituídos por metadados)", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Setting' } } } } } }
     put:
       summary: Grava nova versão (validação server-side; segredos somente escrita; auditoria com diff redigido)
@@ -2988,7 +2988,7 @@ paths:
   /admin/entra/groups:
     get: { summary: "Grupos importados (object ID, membros)", responses: { '200': { description: OK } } }
   /admin/entra/mappings:
-    get: { summary: "Mapeamentos grupo Entra → raia/papéis TMSA", responses: { '200': { description: OK } } }
+    get: { summary: "Mapeamentos grupo Entra → raia/papéis Btech", responses: { '200': { description: OK } } }
     post: { summary: "Cria mapeamento explícito (privilegiado exige confirmação e justificativa)", responses: { '201': { description: Criado }, '422': { $ref: '#/components/responses/Problem' } } }
   /admin/entra/mappings/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]

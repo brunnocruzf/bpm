@@ -50,8 +50,8 @@ class TaskPassTest extends TestCase
         app(PublishService::class)->publish($catalog->latestVersion(), $this->dev('publisher'));
         $this->drainOutbox();
         $this->as('admin')->putJson('/api/v1/admin/settings/email', ['provider' => 'mailpit', 'fromAddress' => 'bpm@tmsa.example'])->assertOk();
-        $this->helena = User::create(['username' => 'gef2', 'name' => 'Helena — GEF', 'area' => 'Gestão de Fornecedores', 'email' => 'gef2@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
-        User::create(['username' => 'gef3', 'name' => 'Geraldo — GEF (inativo)', 'email' => 'gef3@bpm.tmsa.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => false]);
+        $this->helena = User::create(['username' => 'gef2', 'name' => 'Helena — GEF', 'area' => 'Gestão de Fornecedores', 'email' => 'gef2@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => true]);
+        User::create(['username' => 'gef3', 'name' => 'Geraldo — GEF (inativo)', 'email' => 'gef3@bpm.btech.local', 'roles' => ['Bpm.TaskWorker'], 'groups' => ['GEF'], 'is_active' => false]);
     }
 
     private function gefTask(bool $claim = true): TaskProjection

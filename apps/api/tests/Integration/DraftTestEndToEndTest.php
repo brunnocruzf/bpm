@@ -118,7 +118,7 @@ class DraftTestEndToEndTest extends TestCase
         }
 
         // e-mails só ao testador
-        $this->assertSame(0, NotificationMessage::where('process_instance_id', $instanceId)->where(fn ($q) => $q->whereNull('recipient_address')->orWhere('recipient_address', '!=', 'designer@bpm.tmsa.local'))->whereNotIn('state', [NotificationMessage::SKIPPED])->count());
+        $this->assertSame(0, NotificationMessage::where('process_instance_id', $instanceId)->where(fn ($q) => $q->whereNull('recipient_address')->orWhere('recipient_address', '!=', 'designer@bpm.btech.local'))->whereNotIn('state', [NotificationMessage::SKIPPED])->count());
 
         // nada de teste nas telas reais; a publicada intacta
         foreach (['cq', 'gef', 'fornecedor', 'sup', 'qualidade', 'expedicao', 'faturamento'] as $worker) {

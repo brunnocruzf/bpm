@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
         'GEF' => ['GEF', 'Gestão de fornecedores'],
         'FORNECEDOR' => ['Fornecedor', 'Resposta do fornecedor (acesso externo pendente de decisão)'],
         'SUP' => ['Suprimentos', 'Suprimentos / compras'],
-        'FISCAL' => ['Fiscal', 'Fiscal — OCDev no AX'],
+        'FISCAL' => ['Fiscal', 'Fiscal — OCDev no ERP'],
         'QUALIDADE' => ['Qualidade', 'Separação, entrega e transferência'],
         'EXPEDICAO' => ['Expedição', 'Definição de frete e coleta'],
         'FATURAMENTO' => ['Faturamento', 'Emissão de NF e NF espelho'],
@@ -42,7 +42,7 @@ class DatabaseSeeder extends Seeder
         $for784 = in_array($org, ['tmsa', 'ims', 'demo'], true);
         if ($tmsa) {
             foreach (self::GROUPS as $key => [$name, $description]) {
-                BpmGroup::updateOrCreate(['key' => $key], ['name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.tmsa.local']);
+                BpmGroup::updateOrCreate(['key' => $key], ['name' => $name, 'description' => $description, 'email' => strtolower($key).'@bpm.btech.local']);
             }
         }
 

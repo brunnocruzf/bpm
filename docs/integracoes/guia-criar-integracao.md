@@ -1,7 +1,7 @@
 # Criar uma integração
 
 Este guia mostra, passo a passo, como cadastrar a ligação com um sistema externo (por exemplo, o
-Dynamics AX), trazer os serviços dele para o BPM e deixá-los prontos para uso nos formulários e nos
+ERP corporativo), trazer os serviços dele para o BPM e deixá-los prontos para uso nos formulários e nos
 fluxos.
 
 Tudo acontece em **Administração → Integrações e entregas**.
@@ -10,9 +10,9 @@ Tudo acontece em **Administração → Integrações e entregas**.
 
 - Você precisa de **permissão de administrador de configurações**. Sem ela, as abas *Conexões*,
   *Endpoints* e *Mapeamentos* não aparecem.
-- Tenha em mãos o **endereço do sistema** (ex.: `https://apidax.tmsa.ind.br`) e o **usuário e senha de
+- Tenha em mãos o **endereço do sistema** (ex.: `https://api.btech.net.br`) e o **usuário e senha de
   serviço** que a equipe do sistema externo forneceu para o BPM.
-- Use o endereço completo do sistema, com `https://` e o nome com domínio (ex.: `https://apidax.tmsa.ind.br`):
+- Use o endereço completo do sistema, com `https://` e o nome com domínio (ex.: `https://api.btech.net.br`):
   o próprio cadastro da conexão libera esse endereço, mesmo na rede interna da empresa. A **equipe de TI** só
   precisa liberar endereços fora desse padrão (http, IP, nome sem domínio). Sem isso, o teste mostra "Destino
   bloqueado" (veja [Acompanhar e resolver problemas](guia-operacao-e-suporte.md)).
@@ -21,10 +21,10 @@ Tudo acontece em **Administração → Integrações e entregas**.
 
 A **conexão** diz ao BPM onde o sistema está e como entrar nele. Abra a aba **Conexões**.
 
-![Aba Conexões com a conexão do AX cadastrada](imagens/02-conexoes.png)
+![Aba Conexões com a conexão do ERP cadastrada](imagens/02-conexoes.png)
 
-- Para o AX, use o botão **Conexão da API do AX (apidax)**: ele já preenche quase tudo. Esse botão só
-  aparece enquanto a conexão do AX ainda não existe.
+- Para o ERP, use o botão **Conexão da API do ERP**: ele já preenche quase tudo. Esse botão só
+  aparece enquanto a conexão do ERP ainda não existe.
 - Para outro sistema, use **Nova conexão**.
 - Para alterar uma conexão existente, clique em **Editar** no cartão dela.
 
@@ -34,11 +34,11 @@ A **conexão** diz ao BPM onde o sistema está e como entrar nele. Abra a aba **
 
 | Campo | O que colocar |
 |---|---|
-| **Identificador** | Um nome curto e único, sem espaços (ex.: `apidax`). Não pode ser alterado depois. |
+| **Identificador** | Um nome curto e único, sem espaços (ex.: `erp-api`). Não pode ser alterado depois. |
 | **Nome** | Como a conexão vai aparecer nas telas. |
-| **Sistema** | O sistema de origem (ex.: `AX2012`). |
+| **Sistema** | O sistema de origem (ex.: `ERP`). |
 | **Ambiente** | Desenvolvimento, Homologação ou Produção. Em **Produção** o BPM não deixa testar gravações. |
-| **URL base** | O endereço principal do sistema (ex.: `https://apidax.tmsa.ind.br`). |
+| **URL base** | O endereço principal do sistema (ex.: `https://api.btech.net.br`). |
 | **URL do documento OpenAPI (swagger.json)** | O endereço do catálogo de serviços do sistema. Use o arquivo que termina em `swagger.json`, não a página visual do Swagger. |
 | **Método de autenticação** | Como o BPM entra no sistema (veja abaixo). |
 | **Tempo limite (s)** | Quanto tempo esperar por uma resposta antes de desistir. O padrão, 15 segundos, serve para a maioria dos casos. |
@@ -49,10 +49,10 @@ A **conexão** diz ao BPM onde o sistema está e como entrar nele. Abra a aba **
 | Opção | Quando usar | O que preencher |
 |---|---|---|
 | **Sem autenticação** | Sistemas internos abertos, que não pedem senha. | Nada. |
-| **Bearer token** | O sistema forneceu um código de acesso fixo (é o caso da conexão atual do AX). | O código no campo **Token**. |
+| **Bearer token** | O sistema forneceu um código de acesso fixo (é o caso da conexão atual do ERP). | O código no campo **Token**. |
 | **Basic (usuário e senha)** | O sistema pede usuário e senha em toda chamada. | **Usuário** e senha. |
 | **Chave de API em cabeçalho** | O sistema forneceu uma chave de acesso. | O **nome do cabeçalho** que o sistema informou e a chave. |
-| **Login do usuário de serviço → token** | O sistema exige login com usuário e senha e devolve um código temporário. **Recomendado para o AX.** | **Caminho do login** (ex.: `/v1/User/login`), **Usuário de serviço** e senha. O BPM renova o código sozinho. |
+| **Login do usuário de serviço → token** | O sistema exige login com usuário e senha e devolve um código temporário. **Recomendado para o ERP.** | **Caminho do login** (ex.: `/v1/User/login`), **Usuário de serviço** e senha. O BPM renova o código sozinho. |
 | **OAuth2 client credentials** | Sistemas na nuvem que usam esse padrão. | Endereço de obtenção do código, **Client ID** e **Client secret**, informados pelo fornecedor. |
 
 ![Conexão configurada com login do usuário de serviço](imagens/03b-conexao-login-servico.png)
@@ -175,7 +175,7 @@ formulários.
 
 ![Etapa Parâmetros de saída](imagens/10-endpoint-etapa3.png)
 
-O catálogo do AX não informa o que cada serviço devolve. Por isso é preciso ensinar o BPM, de uma destas
+O catálogo da API não informa o que cada serviço devolve. Por isso é preciso ensinar o BPM, de uma destas
 formas:
 
 - **Pelo exemplo:** cole em **Exemplo de resposta (JSON)** um exemplo do que o serviço devolve (pode ter
@@ -229,7 +229,7 @@ Confira tudo e clique em **Finalizar**.
    (**Conexão habilitada**).
 2. A consulta já aparece no editor de formulários: veja
    [Usar consultas nos formulários](guia-consumir-formulario.md).
-3. Para ligar as operações prontas do BPM (consultas do processo de item reprovado e a gravação no AX),
+3. Para ligar as operações prontas do BPM (consultas do processo de item reprovado e a gravação no ERP),
    use a aba *Mapeamentos*: veja [Mapeamentos e modo simulado](guia-mapeamentos-e-mock.md).
 4. Acompanhe as chamadas na aba *Execuções*: veja
    [Acompanhar e resolver problemas](guia-operacao-e-suporte.md).

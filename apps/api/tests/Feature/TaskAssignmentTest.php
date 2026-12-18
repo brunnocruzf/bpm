@@ -41,7 +41,7 @@ class TaskAssignmentTest extends TestCase
     private function person(string $username, array $attrs = []): User
     {
         return User::create($attrs + [
-            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.tmsa.local", 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'],
+            'username' => $username, 'name' => Str::title($username), 'email' => "$username@bpm.btech.local", 'roles' => ['Bpm.Initiator', 'Bpm.TaskWorker'],
             'groups' => [], 'is_active' => true, 'auth_source' => User::SOURCE_DEMO,
         ]);
     }
