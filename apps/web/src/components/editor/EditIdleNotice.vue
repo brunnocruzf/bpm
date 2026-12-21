@@ -5,14 +5,18 @@ const emit = defineEmits<{ keep: []; release: [] }>()
 </script>
 
 <template>
-  <div v-if="visible" class="idle-notice" role="alert">
-    <strong><i class="pi pi-clock" aria-hidden="true" /> Você está sem atividade há 13 minutos</strong>
-    <p>Para outras pessoas poderem editar, a edição deste rascunho será liberada em 2 minutos. O que você salvou não se perde.</p>
-    <div class="tm-actions">
-      <button class="tm-btn small primary" @click="emit('keep')">Continuar editando</button>
-      <button class="tm-btn small" @click="emit('release')">Liberar agora</button>
+  <!-- Fora de #app (irmão dele no body): com o cartão do diagrama ampliado a página fica inert,
+       e o aviso de trava ociosa precisa continuar visível E usável, como os diálogos do app. -->
+  <Teleport to="body">
+    <div v-if="visible" class="idle-notice" role="alert">
+      <strong><i class="pi pi-clock" aria-hidden="true" /> Você está sem atividade há 13 minutos</strong>
+      <p>Para outras pessoas poderem editar, a edição deste rascunho será liberada em 2 minutos. O que você salvou não se perde.</p>
+      <div class="tm-actions">
+        <button class="tm-btn small primary" @click="emit('keep')">Continuar editando</button>
+        <button class="tm-btn small" @click="emit('release')">Liberar agora</button>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>

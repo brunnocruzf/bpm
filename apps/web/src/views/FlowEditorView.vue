@@ -793,18 +793,27 @@ async function addStage(type: StageAddType) {
   if (res?.stage) selectedKey.value = res.stage.key
 }
 
-const updateStage = (attrs: Record<string, unknown>) => {
-  const key = selectedKey.value
+const updateStage = (stageKeyOrAttrs: string | Record<string, unknown>, maybeAttrs?: Record<string, unknown>) => {
+  const key = typeof stageKeyOrAttrs === 'string' ? stageKeyOrAttrs : selectedKey.value
+  const attrs = typeof stageKeyOrAttrs === 'string' ? (maybeAttrs ?? {}) : stageKeyOrAttrs
   // erro de campo do prazo não é falha genérica: o título diz onde olhar
   const failTitle = (e: unknown) => (e instanceof ApiError && e.status === 422 && /prazo/i.test(`${e.problem.detail ?? ''} ${e.problem.title ?? ''}`) ? 'Prazo inválido' : undefined)
   return mutate(() => api(`${base.value}/stages/${key}`, { method: 'PATCH', body: attrs }), undefined, failTitle)
 }
-const setTransitions = (t: { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[]) =>
-  mutate(() => api(`${base.value}/stages/${selectedKey.value}/transitions`, { method: 'PUT', body: { transitions: t } }), 'Roteamento salvo.')
+const setTransitions = (
+  stageKeyOrTransitions: string | { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[],
+  maybeTransitions?: { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[],
+) => {
+  const key = typeof stageKeyOrTransitions === 'string' ? stageKeyOrTransitions : selectedKey.value
+  const transitions = typeof stageKeyOrTransitions === 'string' ? (maybeTransitions ?? []) : stageKeyOrTransitions
+  return mutate(() => api(`${base.value}/stages/${key}/transitions`, { method: 'PUT', body: { transitions } }), 'Roteamento salvo.')
+}
 const reorder = (keys: string[]) => mutate(() => api(`${base.value}/stages-order`, { method: 'PUT', body: { keys } }))
 
-function deleteStage() {
-  const s = stage.value
+function deleteStage(stageKeyOrNone?: string) {
+  const s = stageKeyOrNone
+    ? version.value?.stages.find((item) => item.key === stageKeyOrNone) ?? null
+    : stage.value
   if (!s) return
   confirm.require({
     header: 'Excluir etapa',
@@ -1086,7 +1095,7 @@ onBeforeUnmount(() => {
         <span v-if="version.status === 'published' && !version.engineDeployed && version.deployState !== 'FAILED'" class="tm-processing"><span class="tm-spinner" /> implantando no engine</span>
       </div>
     </div>
-    <p class="tm-subtitle editor-subtitle">Configure o processo por etapas. Cada tarefa humana tem um formulário ligado a ela; decisões e integrações definem os caminhos.</p>
+    <p class="tm-subtitle editor-subtitle">Construa o processo em etapas, tarefas humanas, formulários e caminhos.</p>
     <!-- sempre no alto, à direita: qual versão está aberta e o passo final (publicar, nova versão ou voltar ao rascunho) -->
     <div class="editor-head-actions">
       <select class="tm-select" :value="version.version" aria-label="Versão" @change="load(Number(($event.target as HTMLSelectElement).value))">
@@ -1245,6 +1254,7 @@ onBeforeUnmount(() => {
       @update="updateStage"
       @delete="deleteStage"
       @transitions="setTransitions"
+      @load-form="ensureSchema"
       @builder-change="onBuilderChange"
       @save-form="(k) => saveForm(k)"
       @open-json="(k) => (jsonFormKey = k)"
@@ -1353,12 +1363,40 @@ onBeforeUnmount(() => {
       :focus-request="diagramFocus"
       :agent-ask="problemAsk"
       :picking="agent.picking.value"
+      :active="tab === 'diagram' && !diagramPreview"
+      :schemas="schemas"
+      :pending="pending"
+      :builder-rev="builderRev"
+      :lock-mode="lock.mode.value"
+      :lock-edit="lock.edit.value"
+      :lock-lost="lock.lost.value"
+      :lock-freed="lock.freed.value"
+      :lock-unsaved-form="lostForm?.title ?? null"
+      :lock-notify-on="lock.notifyWhenFree.value"
+      @lock-notify="lock.setNotifyWhenFree(!lock.notifyWhenFree.value)"
+      @lock-copy-json="copyLostJson"
+      @lock-history="switchTab('history')"
       @select="(k) => { selectedKey = k; tab = 'stages' }"
       @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
       @imported="(v) => applyVersion(v)"
       @ask-agent="askAgentAboutStage"
       @pick-stage="pickAgentStage"
-    />
+      @update="updateStage"
+      @delete="deleteStage"
+      @transitions="setTransitions"
+      @load-form="ensureSchema"
+      @builder-change="onBuilderChange"
+      @save-form="(k) => saveForm(k)"
+      @open-json="(k) => (jsonFormKey = k)"
+    >
+      <!-- Cabeçalho do cartão ampliado: os mesmos componentes e props do cabeçalho da página, sem duplicar lógica. -->
+      <template #expanded-bar>
+        <UndoRedoBar v-if="showUndoBar" :undo-label="undoLabel" :redo-label="redoLabel" :busy="undoBusy" :icon-only="narrow" @undo="doUndo" @redo="doRedo" />
+        <AutosaveStatus v-if="editable" :state="saveState" :local-count="localCount" />
+        <span v-if="!editable" class="tm-pill neutral"><i class="pi pi-lock" aria-hidden="true" /> Somente leitura</span>
+        <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
+      </template>
+    </DiagramTab>
     <!-- pré-visualização da proposta do agente: desenho só de leitura, o rascunho não muda -->
     <ProposalDiagram
       v-if="diagramPreview"
@@ -1433,7 +1471,7 @@ onBeforeUnmount(() => {
 .test-hint { margin: -6px 0 10px; text-align: right; font-size: 12px; color: #87413a; }
 .undo-slot { margin-left: auto; align-self: center; flex: none; }
 /* cabeçalho em grade: título e versão/Publicar no alto, subtítulo, barra do rascunho embaixo */
-.editor-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title . actions" "sub sub sub" "bar bar bar"; column-gap: 16px; align-items: center; margin: 0 0 12px; }
+.editor-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title . actions" "sub sub sub" "bar bar bar"; column-gap: 16px; align-items: center; margin: 0 0 8px; }
 .editor-title { grid-area: title; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .editor-title > .tm-btn { flex-shrink: 0; }
 .editor-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; min-width: 0; }
@@ -1441,9 +1479,9 @@ onBeforeUnmount(() => {
 .editor-release { flex-shrink: 0; height: 28px; padding: 0 10px; }
 .editor-lock-note { color: #8794a1; font-size: 11px; }
 .editor-lock-note .tm-link-btn { font-size: 11px; font-weight: 600; }
-.editor-subtitle { grid-area: sub; margin-left: 46px; }
+.editor-subtitle { grid-area: sub; margin: -2px 0 0 46px; }
 .editor-head-actions { grid-area: actions; justify-self: end; display: flex; align-items: center; gap: 8px; }
-.editor-bar-wrap { grid-area: bar; min-width: 0; margin-top: 12px; container-type: inline-size; }
+.editor-bar-wrap { grid-area: bar; min-width: 0; margin-top: 8px; container-type: inline-size; }
 @media (max-width: 700px) {
   .editor-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "sub" "actions" "bar"; }
   .editor-head-actions { justify-self: start; flex-wrap: wrap; min-width: 0; max-width: calc(100% - 46px); margin: 10px 0 0 46px; }

@@ -34,6 +34,7 @@ class InAppNotifier
     public const DIRECT_TYPES = [
         'task_reassigned', 'task_passed', 'task_returned', 'instance_commented', 'approval_decided', 'approval_cancelled', 'comment_hidden',
         'integration_failed', 'instance_waiting_fix', 'call_flow_failed',
+        'docflow_review_requested', 'docflow_review_decided',
     ];
 
     public function __construct(private readonly TeamsNotifier $teams) {}
@@ -62,6 +63,45 @@ class InAppNotifier
     {
         try {
             return $this->store($userId, $type, $instanceId, $taskId, $dedupeKey, $title);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Sino (e Teams) ligado a um documento de processo (N37): usa `definition_version_id`
+     * sem exigir solicitação; a visibilidade é revalidada na central de notificações.
+     */
+    public function directForDocFlow(string $userId, string $type, string $title, string $subtitle, string $definitionVersionId, string $dedupeKey): ?UserNotification
+    {
+        try {
+            $user = User::find($userId);
+            if (! $user || $user->is_active === false || $user->account_enabled === false) {
+                return null;
+            }
+            $key = 'n:'.$user->id.':'.(strlen($dedupeKey) > 150 ? hash('sha256', $dedupeKey) : $dedupeKey);
+            if ($existing = UserNotification::where('dedupe_key', $key)->first()) {
+                return $existing;
+            }
+            $notification = UserNotification::create([
+                'user_id' => $user->id,
+                'type' => $type,
+                'title' => mb_substr($title, 0, 200),
+                'subtitle' => mb_strimwidth($subtitle, 0, 300, '…', 'UTF-8'),
+                'process_instance_id' => null,
+                'task_projection_id' => null,
+                'definition_version_id' => $definitionVersionId,
+                'dedupe_key' => $key,
+                'expires_at' => now('UTC')->addDays(max(1, (int) config('bpm.notifications.center_days', 90))),
+                'teams_state' => $this->teams->enabled() ? 'queued' : null,
+            ]);
+            if ($notification->teams_state === 'queued') {
+                SendTeamsNotification::dispatch($notification->id)->onQueue('notifications')->afterCommit();
+            }
+
+            return $notification;
         } catch (Throwable $e) {
             report($e);
 
@@ -134,6 +174,8 @@ class InAppNotifier
             'call_flow_failed' => 'Fluxo chamado não terminou: '.$stage,
             'migration_finished' => 'Migração de versão',
             'draft_taken' => 'Edição do rascunho assumida',
+            'docflow_review_requested' => 'Revisão aguardando aprovação',
+            'docflow_review_decided' => 'Decisão sobre sua revisão',
             default => 'Notificação',
         };
     }

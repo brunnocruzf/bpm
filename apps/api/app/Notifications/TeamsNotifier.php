@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Integrations\IntegrationUnavailable;
 use App\Integrations\Rest\RestCaller;
 use App\Models\IntegrationConnection;
+use App\Models\ProcessDefinitionVersion;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Settings\SettingsRepository;
@@ -110,6 +111,18 @@ class TeamsNotifier
 
     private function link(UserNotification $n): string
     {
+        if ($n->definition_version_id !== null) {
+            $version = ProcessDefinitionVersion::with('catalog')->find($n->definition_version_id);
+            if ($version?->catalog?->isDocumentation()) {
+                $revisions = in_array($n->type, ['docflow_review_requested', 'docflow_review_decided'], true);
+
+                return $this->url('/doc-flows/'.$version->catalog->key.($revisions ? '?tab=revisoes' : ''));
+            }
+            if ($version?->catalog) {
+                return $this->url('/flows/'.$version->catalog->key.'/edit');
+            }
+        }
+
         return $this->url($n->task_projection_id ? '/tasks/'.$n->task_projection_id : '/instances/'.$n->process_instance_id);
     }
 

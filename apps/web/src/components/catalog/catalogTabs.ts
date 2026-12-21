@@ -1,11 +1,11 @@
 import type { CatalogItem } from '@/api/types'
 
-/** Abas do Catálogo: o que já aceita solicitações × o que ainda está em construção. */
-export type CatalogTab = 'publicados' | 'construcao'
+/** Abas do Catálogo: o que já aceita solicitações × o que ainda está em construção × a documentação de processo (N37, sem solicitações). */
+export type CatalogTab = 'publicados' | 'construcao' | 'doc'
 
-/** `?tab=construcao` abre Em construção; ausente ou qualquer outro valor é Publicados. */
+/** `?tab=construcao` abre Em construção, `?tab=doc` abre Documentos; ausente ou qualquer outro valor é Publicados. */
 export function parseTab(value: unknown): CatalogTab {
-  return value === 'construcao' ? 'construcao' : 'publicados'
+  return value === 'construcao' || value === 'doc' ? value : 'publicados'
 }
 
 /** Publicados: tem versão publicada. O exemplo do tour é sempre um publicado. */
@@ -23,21 +23,24 @@ export function isBuilding(f: Pick<CatalogItem, 'publishedVersion' | 'hasDraft' 
 }
 
 export function inTab(f: Pick<CatalogItem, 'publishedVersion' | 'hasDraft' | 'tourExample'>, tab: CatalogTab): boolean {
+  if (tab === 'doc') return false // documentação não é fluxo executável: a lista dela vem de /doc-flows
   return tab === 'publicados' ? isPublished(f) : isBuilding(f)
 }
 
-export function countByTab(items: Pick<CatalogItem, 'publishedVersion' | 'hasDraft' | 'tourExample'>[]): Record<CatalogTab, number> {
-  return { publicados: items.filter(isPublished).length, construcao: items.filter(isBuilding).length }
+export function countByTab(items: Pick<CatalogItem, 'publishedVersion' | 'hasDraft' | 'tourExample'>[], doc = 0): Record<CatalogTab, number> {
+  return { publicados: items.filter(isPublished).length, construcao: items.filter(isBuilding).length, doc }
 }
 
 /** Setas, Home e End entre as abas (padrão WAI-ARIA tabs); devolve a aba para onde o foco vai, ou null se a tecla não é de navegação. */
-export const TAB_ORDER: CatalogTab[] = ['publicados', 'construcao']
-export function tabForKey(key: string, current: CatalogTab): CatalogTab | null {
-  const at = TAB_ORDER.indexOf(current)
-  if (key === 'ArrowRight') return TAB_ORDER[(at + 1) % TAB_ORDER.length]
-  if (key === 'ArrowLeft') return TAB_ORDER[(at - 1 + TAB_ORDER.length) % TAB_ORDER.length]
-  if (key === 'Home') return TAB_ORDER[0]
-  if (key === 'End') return TAB_ORDER[TAB_ORDER.length - 1]
+export const TAB_ORDER: CatalogTab[] = ['publicados', 'construcao', 'doc']
+/** quem não edita fluxos vê Publicados | Documentos (sem Em construção) */
+export const tabsFor = (canEdit: boolean): CatalogTab[] => (canEdit ? TAB_ORDER : TAB_ORDER.filter((t) => t !== 'construcao'))
+export function tabForKey(key: string, current: CatalogTab, order: CatalogTab[] = TAB_ORDER): CatalogTab | null {
+  const at = order.indexOf(current)
+  if (key === 'ArrowRight') return order[(at + 1) % order.length]
+  if (key === 'ArrowLeft') return order[(at - 1 + order.length) % order.length]
+  if (key === 'Home') return order[0]
+  if (key === 'End') return order[order.length - 1]
   return null
 }
 

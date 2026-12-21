@@ -26,9 +26,10 @@ abstract class ApiController extends Controller
         }
     }
 
-    protected function findCatalog(string $key): ProcessCatalog
+    /** Fluxo do tipo esperado: a chave de um documento no editor executável (e o inverso) é 404 (N37). */
+    protected function findCatalog(string $key, string $kind = ProcessCatalog::KIND_PROCESS): ProcessCatalog
     {
-        $catalog = ProcessCatalog::where('key', $key)->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+        $catalog = ProcessCatalog::where('key', $key)->where('kind', $kind)->first() ?? throw ApiProblem::notFound($kind === ProcessCatalog::KIND_DOCUMENTATION ? 'Documento não encontrado.' : 'Fluxo não encontrado.');
         $catalog->assertVisibleTo($this->user()); // exemplo do tour: só o dono (ADR-0031)
 
         return $catalog;
@@ -38,6 +39,12 @@ abstract class ApiController extends Controller
     {
         return ProcessDefinitionVersion::where('catalog_id', $catalog->id)->where('version', (int) $version)->where('status', '!=', ProcessDefinitionVersion::STATUS_TEST)->first()
             ?? throw ApiProblem::notFound('Versão não encontrada.');
+    }
+
+    /** Tipo esperado pelos controladores que são compartilhados entre fluxo executável e documentação. */
+    protected function catalogKind(): string
+    {
+        return ProcessCatalog::KIND_PROCESS;
     }
 
     protected function canReadDefinitions(): bool

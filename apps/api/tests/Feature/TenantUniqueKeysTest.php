@@ -28,6 +28,9 @@ class TenantUniqueKeysTest extends TestCase
         'ai_conversation: thread_id+turn', 'bpm_group_membership: group_id+user_id+source', 'decision_table_version: decision_table_id+version',
         'definition_version_event: definition_version_id+seq', 'directory_membership: directory_group_id+user_id', 'doc_page: collection_id+slug',
         'doc_page_draft: page_id+user_id', 'doc_page_version: page_id+version', 'draft_edit_watch: definition_version_id+user_id', 'draft_test_scenario: catalog_id+name',
+        // documentação de processos (N37): amarradas ao documento (process_catalog do tenant) ou à revisão dele
+        'flow_doc_element: catalog_id+element_id', 'flow_doc_profile: catalog_id', 'flow_doc_review: revision_id',
+        'flow_doc_revision: catalog_id', 'flow_doc_revision: catalog_id', 'flow_doc_revision: catalog_id+number',
         'form_schema_version: definition_version_id+form_key', 'form_schema_version: stage_version_id', 'instance_link: parent_instance_id+job_key',
         'instance_search: process_instance_id+kind+field_key', 'integration_endpoint: connection_id+method+path',
         'process_definition_version: catalog_id+version', 'process_instance: catalog_id+number', 'process_stage_version: definition_version_id+element_id',

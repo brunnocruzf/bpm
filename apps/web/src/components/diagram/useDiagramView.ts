@@ -63,7 +63,8 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
   const safe = <T>(fn: () => T): T | undefined => { try { return fn() } catch { return undefined } }
 
   // ---------- ligação ao viewer ----------
-  function attach(v: any) {
+  /** `keep.viewbox`: recarga do mesmo desenho (salvar uma etapa) — volta à posição e ao zoom de antes em vez de reenquadrar */
+  function attach(v: any, keep: { viewbox?: { x: number; y: number; width: number; height: number; scale?: number } } = {}) {
     detach()
     viewer = v
     const bus = v.get('eventBus')
@@ -85,7 +86,7 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
     highlightSelection = false
     focusIds = new Set()
     canvasEl.value?.classList.remove('tm-focus')
-    fit()
+    if (keep.viewbox) { canvas().resized(); canvas().viewbox(keep.viewbox); sync() } else fit()
     setMinimap(options.autoMinimap !== false && !narrow.value && canvas().zoom() < 1)
   }
 
@@ -167,7 +168,13 @@ export function useDiagramView(options: { layout: Ref<DiagramLayoutResult | null
     fullscreen.value = false
     afterFullscreen()
   }
-  const onFullscreenChange = () => { fullscreen.value = !!document.fullscreenElement && document.fullscreenElement === rootEl.value; afterFullscreen() }
+  const onFullscreenChange = () => {
+    // Tela cheia da PÁGINA INTEIRA (Ampliar → Tela cheia, de useDiagramExpand) não é deste painel: reenquadrar aqui
+    // mudaria o zoom. Só reage quando o painel é o elemento em tela cheia ou acabou de deixar de ser.
+    if (!fullscreen.value && document.fullscreenElement !== rootEl.value) return
+    fullscreen.value = !!document.fullscreenElement && document.fullscreenElement === rootEl.value
+    afterFullscreen()
+  }
   const onKeydown = (e: KeyboardEvent) => { if (e.key === 'Escape' && fullwin && !document.fullscreenElement) exitFullwin() }
 
   // ---------- destaque de caminhos e seleção ----------

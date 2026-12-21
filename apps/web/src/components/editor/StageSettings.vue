@@ -457,8 +457,9 @@ function userFieldLabel(key: string) {
             </select>
           </div>
         </div>
-        <div v-if="!isOpening && !isMulti" class="tm-field o4-exec" data-tour="etapa-acoes">
-          <label>Ações do executor</label>
+        <section v-if="!isOpening && !isMulti" class="settings-section settings-section-actions" data-config-section="actions" data-tour="etapa-acoes">
+          <h3>Ações do executor</h3>
+          <div class="o4-exec">
           <label v-if="!isMulti && !isOpening" class="o4-chk">
             <input type="checkbox" :checked="config.systemTask === true" :disabled="!editable" @change="setConfig('systemTask', ($event.target as HTMLInputElement).checked || undefined)" />
             <span><b>Tarefa de sistema</b><small>Permite que contas de serviço autorizadas concluam esta tarefa pela API.</small></span>
@@ -475,23 +476,28 @@ function userFieldLabel(key: string) {
             <input type="checkbox" :checked="!!config.simpleApproval" :disabled="!editable" @change="setConfig('simpleApproval', ($event.target as HTMLInputElement).checked || undefined)" />
             <span><b>Aprovação simples <span class="tm-pill brand">novo</span></b><small>Permite concluir várias tarefas desta etapa de uma vez na caixa de tarefas. Só vale para etapas com um único campo de decisão, sem outros campos obrigatórios.</small></span>
           </label>
-        </div>
-        <StageVisibilitySettings
-          v-if="!isOpening" :visibility="config.visibility" :stage-key="stage.key" :stage-name="stage.name" :fields="fields" :groups="groups" :editable="editable"
-          @update="setVisibility"
-        />
-        <div class="tm-field">
-          <label>Notificar ao concluir</label>
-          <MultiSelect :model-value="config.notifyOnComplete ?? []" :options="groups" option-label="name" option-value="key" placeholder="Nenhum grupo" :disabled="!editable" display="chip" style="width:100%" @update:model-value="(v) => setConfig('notifyOnComplete', v)" />
-        </div>
-        <StageNotification v-if="apiBase && !isOpening" :config="config.notifyAssignee" :editable="editable" :preview-base="`${apiBase}/stages/${stage.key}`" :lane="stage.lane" :assignment="config.assignment" @save="(v) => setConfig('notifyAssignee', v)" />
-        <div v-else-if="isOpening" class="tm-hint" style="margin:8px 0">Etapa de abertura: preenchida pelo solicitante, não gera e-mail de nova tarefa.</div>
-        <div class="assoc">
-          <div class="assoc-title">Formulário associado</div>
+          </div>
+        </section>
+        <section v-if="!isOpening" class="settings-section settings-section-visibility" data-config-section="visibility">
+          <StageVisibilitySettings
+            :visibility="config.visibility" :stage-key="stage.key" :stage-name="stage.name" :fields="fields" :groups="groups" :editable="editable"
+            @update="setVisibility"
+          />
+        </section>
+        <section class="settings-section settings-section-notifications" data-config-section="notifications">
+          <h3>Notificar ao concluir</h3>
+          <div class="tm-field">
+            <MultiSelect aria-label="Grupos a notificar ao concluir" :model-value="config.notifyOnComplete ?? []" :options="groups" option-label="name" option-value="key" placeholder="Nenhum grupo" :disabled="!editable" display="chip" style="width:100%" @update:model-value="(v) => setConfig('notifyOnComplete', v)" />
+          </div>
+          <StageNotification v-if="apiBase && !isOpening" :config="config.notifyAssignee" :editable="editable" :preview-base="`${apiBase}/stages/${stage.key}`" :lane="stage.lane" :assignment="config.assignment" @save="(v) => setConfig('notifyAssignee', v)" />
+          <div v-else-if="isOpening" class="tm-hint" style="margin:8px 0">Etapa de abertura: preenchida pelo solicitante, não gera e-mail de nova tarefa.</div>
+        </section>
+        <section class="settings-section settings-section-form assoc" data-config-section="form">
+          <h3 class="assoc-title">Formulário associado</h3>
           <div class="assoc-form"><span class="assoc-icon"><i class="pi pi-file" /></span><span>{{ stage.form?.title ?? 'Formulário da etapa' }}</span></div>
           <div class="tm-hint">{{ stage.form?.fieldCount ?? 0 }} campo(s) · chave técnica <code>{{ stage.form?.formKey }}</code><template v-if="isOpening"> · usado na abertura (Iniciar)</template></div>
           <button class="tm-link-btn" style="margin-top:6px" @click="emit('openForm')">{{ editable ? 'Editar' : 'Ver' }} formulário em tela cheia →</button>
-        </div>
+        </section>
       </template>
 
       <CallFlowSettings v-else-if="isCall" :config="config.callFlow" :self-key="flowKey ?? ''" :editable="editable" @update="(c) => setConfig('callFlow', c)" />
@@ -572,9 +578,17 @@ function userFieldLabel(key: string) {
 .who-list li span { flex: 1; min-width: 0; }
 .who-empty { color: var(--red); }
 .who-check { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 12px; color: #43586a; }
-.assoc { padding: 11px; border: 1px solid var(--brand-line); border-radius: 8px; background: var(--brand-softer); }
-.assoc-title { color: var(--brand-ink); font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.06em; }
-.assoc-form { margin-top: 7px; display: flex; align-items: center; gap: 8px; color: var(--brand-ink); font-size: 12px; font-weight: 700; }
+.settings-section { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.settings-section-actions { border-left: 3px solid var(--brand); background: var(--surface-soft); }
+.settings-section-visibility { border-top: 2px solid var(--line-strong); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); background: var(--surface); }
+.settings-section-notifications { border-left: 3px solid var(--line-strong); background: var(--surface-soft); }
+.settings-section h3 { margin: 0 0 10px; color: var(--ink); font-size: 13px; font-weight: 750; }
+.settings-section .tm-field { margin-bottom: 10px; }
+.settings-section .tm-field:last-child { margin-bottom: 0; }
+.o4-exec { display: grid; gap: 2px; }
+.assoc { background: var(--brand-softer); border-color: var(--brand-line); }
+.assoc-title { color: var(--ink); }
+.assoc-form { margin-top: 7px; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 700; }
 .assoc-icon { width: 26px; height: 26px; border-radius: 7px; background: var(--brand-soft); color: var(--brand-text); display: grid; place-items: center; font-size: 12px; }
 code { font-size: 10px; background: #eef2f5; padding: 1px 4px; border-radius: 4px; }
 </style>

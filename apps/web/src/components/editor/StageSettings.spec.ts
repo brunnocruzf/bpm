@@ -147,6 +147,24 @@ describe('Ações do executor', () => {
     expect('allowPass' in JSON.parse(JSON.stringify(lastConfig(wrapper)))).toBe(false)
   })
 
+  describe('Grupos da aba Configuração', () => {
+    it('separa ações, visibilidade, notificação e formulário sem alterar os controles', () => {
+      const wrapper = render()
+      expect(wrapper.find('[data-config-section="actions"] h3').text()).toBe('Ações do executor')
+      expect(wrapper.find('[data-config-section="visibility"]').exists()).toBe(true)
+      expect(wrapper.find('[data-config-section="notifications"] h3').text()).toBe('Notificar ao concluir')
+      expect(wrapper.find('[data-config-section="form"] h3').text()).toBe('Formulário associado')
+    })
+
+    it('usa tratamentos visuais distintos por seção sem cores fixas', () => {
+      const wrapper = render()
+      expect(wrapper.find('[data-config-section="actions"].settings-section-actions').exists()).toBe(true)
+      expect(wrapper.find('[data-config-section="visibility"].settings-section-visibility').exists()).toBe(true)
+      expect(wrapper.find('[data-config-section="notifications"].settings-section-notifications').exists()).toBe(true)
+      expect(wrapper.find('[data-config-section="form"].settings-section-form').exists()).toBe(true)
+    })
+  })
+
   it('liga "Permite devolver à etapa anterior" (M09), acima da de passar; desligado remove a chave', async () => {
     const wrapper = render()
     const boxes = wrapper.findAll('.o4-chk')

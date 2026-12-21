@@ -19,6 +19,22 @@ use Throwable;
  */
 final class EmailLayoutRenderer
 {
+    /** Textos padrão internos para eventos fora da tela de personalização de e-mail. */
+    private const INTERNAL_EVENT_TEXTS = [
+        'docflow.review_requested' => [
+            'eyebrow' => 'Documentação de processo',
+            'headline' => 'Revisão aguardando sua decisão',
+            'actionLabel' => 'Abrir revisão',
+            'bodyIntro' => '',
+        ],
+        'docflow.review_decided' => [
+            'eyebrow' => 'Documentação de processo',
+            'headline' => 'Decisão sobre sua revisão',
+            'actionLabel' => 'Abrir documento',
+            'bodyIntro' => '',
+        ],
+    ];
+
     /** @param array<string,mixed> $layout @param array<string,mixed> $branding */
     public function render(string $event, string $subject, string $text, array $layout, array $branding): string
     {
@@ -74,6 +90,7 @@ final class EmailLayoutRenderer
         }
         $eventTexts = array_replace(
             ['eyebrow' => 'Notificação do processo', 'headline' => 'Atualização do BPM', 'actionLabel' => 'Abrir o BPM', 'bodyIntro' => ''],
+            self::INTERNAL_EVENT_TEXTS[$event] ?? [],
             EmailLayout::defaultTexts()[$event] ?? [],
             (array) ($layout['texts'][$event] ?? []),
         );

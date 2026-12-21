@@ -3,7 +3,9 @@
 namespace App\Flow\History;
 
 use App\Flow\StageService;
+use App\FlowDoc\FlowDocDiff;
 use App\Models\DefinitionVersionEvent as Event;
+use App\Models\FlowDocElement;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\User;
 use App\Support\ApiProblem;
@@ -39,6 +41,11 @@ class DraftHistory
             $result = $mutation();
             $after = DraftSnapshot::take($version);
             [$b, $a] = DraftSnapshot::diff($before, $after);
+            if (($b !== [] || $a !== []) && $kind === 'doc_saved') {
+                $this->insertDocChanges($version, $user, $before, $after, $b, $a);
+
+                return $result;
+            }
             if (($b !== [] || $a !== []) && $kind === 'form_saved' && $this->mergeFormSave($version, $user, $before, $after, $b, $a)) {
                 return $result;
             }
@@ -89,6 +96,110 @@ class DraftHistory
         ])->save();
 
         return true;
+    }
+
+    /**
+     * Um salvamento do N37 vira um evento por entidade: desenho, documentação do fluxo e cada elemento.
+     * A fusão de dez minutos vale por entidade e só com a última entrada, como no formulário.
+     *
+     * @param  array<string,mixed>  $before
+     * @param  array<string,mixed>  $after
+     * @param  array<string,mixed>  $b
+     * @param  array<string,mixed>  $a
+     */
+    private function insertDocChanges(ProcessDefinitionVersion $version, User $user, array $before, array $after, array $b, array $a): void
+    {
+        $labels = FlowDocElement::where('catalog_id', $version->catalog_id)->get()->mapWithKeys(fn (FlowDocElement $row) => [
+            $row->element_id => ($row->meta['name'] ?? '') !== '' ? $row->meta['name'] : $row->element_id,
+        ])->all();
+        foreach (array_keys($a + $b) as $key) {
+            if ($key === 'diagram') {
+                $this->saveDocEntity($version, $user, $before, $after, $key, Event::AREA_DIAGRAM, 'doc_diagram_saved', null, 'o diagrama');
+            } elseif ($key === 'flowdoc') {
+                $this->saveDocEntity($version, $user, $before, $after, $key, Event::AREA_DOC, 'doc_profile_saved', null, 'a documentação do fluxo');
+            } elseif (str_starts_with($key, 'element:')) {
+                $id = substr($key, 8);
+                $this->saveDocEntity($version, $user, $before, $after, $key, Event::AREA_ELEMENTS, 'doc_element_saved', $id, $labels[$id] ?? $id);
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $before @param array<string,mixed> $after */
+    private function saveDocEntity(ProcessDefinitionVersion $version, User $user, array $before, array $after, string $key, string $area, string $kind, ?string $targetKey, string $targetLabel): void
+    {
+        $minutes = (int) config('bpm.drafts.form_merge_minutes', 10);
+        $last = Event::where('definition_version_id', $version->id)->orderByDesc('seq')->lockForUpdate()->first();
+        if ($minutes > 0 && $last && $last->kind === $kind && $last->user_id === $user->id && $last->target_key === $targetKey
+            && $last->undone_by_event_id === null && $last->at->gte(now()->subMinutes($minutes)) && $last->touches === [$key]) {
+            $firstBefore = array_replace($before, (array) $last->before);
+            [$mb, $ma] = DraftSnapshot::diff($firstBefore, $after);
+            if ($mb === [] && $ma === []) {
+                $last->delete();
+
+                return;
+            }
+            $last->forceFill([
+                'at' => now(),
+                'summary' => $this->docSummary($kind, $targetLabel, $firstBefore, $after),
+                'target_label' => mb_substr($targetLabel, 0, 200),
+                'touches' => array_keys($ma + $mb),
+                'before' => [$key => $mb[$key] ?? null],
+                'after' => [$key => $ma[$key] ?? null],
+            ])->save();
+
+            return;
+        }
+        $this->insert($version, $user, $area, $kind, $this->docSummary($kind, $targetLabel, $before, $after), $targetKey, $targetLabel,
+            [$key], [$key => $before[$key] ?? null], [$key => $after[$key] ?? null]);
+    }
+
+    /** @param array<string,mixed> $before @param array<string,mixed> $after */
+    private function docSummary(string $kind, string $label, array $before, array $after): string
+    {
+        if ($kind === 'doc_profile_saved') {
+            return 'Alterou a documentação do fluxo.';
+        }
+        if ($kind === 'doc_element_saved') {
+            $key = null;
+            foreach (array_keys($after + $before) as $candidate) {
+                if (str_starts_with((string) $candidate, 'element:')) {
+                    $key = $candidate;
+                    break;
+                }
+            }
+            if ($key === null) {
+                return 'Alterou a documentação do elemento '.$label.'.';
+            }
+            $new = $after[$key] ?? null;
+            $old = $before[$key] ?? null;
+            if ($old === null && $new !== null) {
+                return 'Documentou o elemento '.$label.'.';
+            }
+            if ($new === null) {
+                return 'Removeu a documentação do elemento '.$label.'.';
+            }
+
+            return 'Alterou a documentação do elemento '.$label.'.';
+        }
+        $diff = FlowDocDiff::xml((string) $before['diagram'], (string) $after['diagram']);
+        if ($diff['layoutOnly']) {
+            return 'Reorganizou a posição dos elementos no diagrama.';
+        }
+        $counts = array_count_values(array_column($diff['elements'], 'change'));
+        $parts = [];
+        $verbs = ['added' => ['adicionou', 'elemento', 'elementos'], 'removed' => ['removeu', 'elemento', 'elementos'], 'renamed' => ['renomeou', 'elemento', 'elementos'],
+            'retyped' => ['mudou o tipo de', 'elemento', 'elementos'], 'linked' => ['criou', 'ligação', 'ligações'], 'unlinked' => ['removeu', 'ligação', 'ligações']];
+        foreach ($verbs as $change => [$verb, $one, $many]) {
+            $n = $counts[$change] ?? 0;
+            if ($n > 0) {
+                $parts[] = $verb.' '.$n.' '.($n === 1 ? $one : $many);
+            }
+        }
+        if ($diff['moved'] > 0) {
+            $parts[] = 'reorganizou a posição';
+        }
+
+        return 'Alterou o diagrama'.($parts ? ': '.implode(', ', $parts).'.' : '.');
     }
 
     /** Registro informativo (edição assumida/liberada, rascunho criado): não muda o estado e não se desfaz. */

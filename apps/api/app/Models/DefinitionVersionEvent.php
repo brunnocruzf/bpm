@@ -39,6 +39,12 @@ class DefinitionVersionEvent extends Model
 
     public const AREA_DIAGRAM = 'diagram';
 
+    /** Documentação geral do fluxo (N37). */
+    public const AREA_DOC = 'doc';
+
+    /** Documentação de um elemento do diagrama (N37). */
+    public const AREA_ELEMENTS = 'elems';
+
     public const AREA_EDIT = 'edit';
 
     public const AREA_HISTORY = 'history';
@@ -47,7 +53,7 @@ class DefinitionVersionEvent extends Model
     public const AREA_AGENT = 'agent';
 
     /** Áreas em que há alteração do rascunho, e portanto Desfazer. */
-    public const CHANGE_AREAS = [self::AREA_STAGE, self::AREA_FORM, self::AREA_DIAGRAM, self::AREA_AGENT];
+    public const CHANGE_AREAS = [self::AREA_STAGE, self::AREA_FORM, self::AREA_DIAGRAM, self::AREA_DOC, self::AREA_ELEMENTS, self::AREA_AGENT];
 
     public $timestamps = false;
 

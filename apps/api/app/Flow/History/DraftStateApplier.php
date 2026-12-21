@@ -2,6 +2,7 @@
 
 namespace App\Flow\History;
 
+use App\FlowDoc\FlowDocStore;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion as Stage;
@@ -17,6 +18,11 @@ final class DraftStateApplier
     /** @param array<string,mixed> $map */
     public function apply(ProcessDefinitionVersion $version, array $map): void
     {
+        if ($version->catalog?->isDocumentation()) {
+            app(FlowDocStore::class)->apply($version, $map);
+
+            return;
+        }
         $vid = $version->id;
         if (array_key_exists('settings', $map)) {
             $version->forceFill(['settings' => (array) ($map['settings'] ?? [])])->save();

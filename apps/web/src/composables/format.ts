@@ -22,6 +22,15 @@ export function fmtDayNum(iso?: string | Date | null): string {
   return iso ? dayNumFmt.format(new Date(iso)) : '—'
 }
 
+/**
+ * Data pura do servidor (AAAA-MM-DD) em dd/mm/aaaa, sem passar por `Date`: "2027-01-15" vira meia-noite UTC e, no Brasil,
+ * o dia 14. Valor que não é data pura volta como veio; vazio vira "—".
+ */
+export function fmtDateOnly(value?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? '').trim())
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (value ?? '').trim() || '—'
+}
+
 export function fmtAge(hours: number): string {
   if (hours < 1) return 'agora'
   if (hours < 24) return `${hours} h`

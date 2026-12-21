@@ -140,7 +140,7 @@ class UserViewController extends ApiController
     {
         $query = $view->filters;
         $warnings = [];
-        if (isset($query['flow']) && ! ProcessCatalog::where('key', $query['flow'])->whereNotNull('current_published_version_id')->exists()) {
+        if (isset($query['flow']) && ! ProcessCatalog::regular()->where('key', $query['flow'])->whereNotNull('current_published_version_id')->exists()) {
             unset($query['flow']);
             $warnings[] = ['code' => 'flow_missing', 'message' => 'O filtro de fluxo salvo não está mais disponível e foi ignorado.'];
         }

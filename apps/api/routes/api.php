@@ -30,6 +30,11 @@ use App\Http\Controllers\Api\V1\DraftEditLockController;
 use App\Http\Controllers\Api\V1\DraftHistoryController;
 use App\Http\Controllers\Api\V1\DraftTestController;
 use App\Http\Controllers\Api\V1\FlowController;
+use App\Http\Controllers\Api\V1\FlowDocAccessController;
+use App\Http\Controllers\Api\V1\FlowDocController;
+use App\Http\Controllers\Api\V1\FlowDocEditLockController;
+use App\Http\Controllers\Api\V1\FlowDocHistoryController;
+use App\Http\Controllers\Api\V1\FlowDocRevisionController;
 use App\Http\Controllers\Api\V1\FormPeopleController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceCommentController;
@@ -189,6 +194,48 @@ Route::prefix('v1')->group(function () {
         Route::get('flows/{key}/submissions', [ResultsController::class, 'index']);
         Route::get('form-library', [DefinitionController::class, 'formLibrary']);
 
+        // Documentação de processos (N37): nunca publica, executa nem implanta no engine.
+        Route::get('doc-flows', [FlowDocController::class, 'index']);
+        Route::post('doc-flows', [FlowDocController::class, 'store']);
+        Route::prefix('doc-flows/{key}')->group(function () {
+            Route::get('/', [FlowDocController::class, 'show']);
+            Route::patch('/', [FlowDocController::class, 'update']);
+            Route::delete('/', [FlowDocController::class, 'destroy'])->middleware('throttle:20,1');
+            Route::post('archive', [FlowDocController::class, 'archive']);
+            Route::post('unarchive', [FlowDocController::class, 'unarchive']);
+            Route::put('pin', [FlowDocController::class, 'pin']);
+            Route::delete('pin', [FlowDocController::class, 'unpin']);
+            Route::get('draft', [FlowDocController::class, 'draft']);
+            Route::patch('draft', [FlowDocController::class, 'saveDraft']);
+            Route::get('validation', [FlowDocController::class, 'validation']);
+            Route::delete('orphans/{elementId}', [FlowDocController::class, 'discardOrphan']);
+            Route::get('current', [FlowDocRevisionController::class, 'current']);
+            Route::get('revisions', [FlowDocRevisionController::class, 'index']);
+            Route::post('revisions', [FlowDocRevisionController::class, 'store'])->middleware('throttle:30,1');
+            Route::get('revisions/{number}', [FlowDocRevisionController::class, 'show'])->whereNumber('number');
+            Route::post('revisions/{number}/approve', [FlowDocRevisionController::class, 'approve'])->whereNumber('number')->middleware('throttle:30,1');
+            Route::post('revisions/{number}/return', [FlowDocRevisionController::class, 'returnRevision'])->whereNumber('number')->middleware('throttle:30,1');
+            Route::post('revisions/{number}/withdraw', [FlowDocRevisionController::class, 'withdraw'])->whereNumber('number')->middleware('throttle:30,1');
+            Route::post('revisions/{number}/draft', [FlowDocRevisionController::class, 'draftFromRevision'])->whereNumber('number')->middleware('throttle:30,1');
+            Route::get('compare', [FlowDocRevisionController::class, 'compare']);
+            Route::get('pdf', [FlowDocRevisionController::class, 'pdf'])->middleware('throttle:20,1');
+            Route::get('access', [FlowDocAccessController::class, 'show']);
+            Route::put('access', [FlowDocAccessController::class, 'update'])->middleware('throttle:30,1');
+            Route::get('edit-lock', [FlowDocEditLockController::class, 'show'])->defaults('v', '1');
+            Route::post('edit-lock', [FlowDocEditLockController::class, 'acquire'])->defaults('v', '1');
+            Route::delete('edit-lock', [FlowDocEditLockController::class, 'destroy'])->defaults('v', '1');
+            Route::post('edit-lock/watch', [FlowDocEditLockController::class, 'watch'])->defaults('v', '1');
+            Route::post('edit-lock/renew', [FlowDocEditLockController::class, 'renew'])->defaults('v', '1');
+            Route::post('edit-lock/release', [FlowDocEditLockController::class, 'release'])->defaults('v', '1');
+            Route::get('people/{userId}/photo', [FlowDocEditLockController::class, 'photo'])->defaults('v', '1')->whereUuid('userId');
+            Route::get('history', [FlowDocHistoryController::class, 'index'])->defaults('v', '1');
+            Route::get('history/undo-state', [FlowDocHistoryController::class, 'undoState'])->defaults('v', '1');
+            Route::get('history/{id}', [FlowDocHistoryController::class, 'showDoc'])->whereUuid('id');
+            Route::get('history/{id}/restore-preview', [FlowDocHistoryController::class, 'restorePreviewDoc'])->whereUuid('id');
+            Route::post('history/{id}/undo', [FlowDocHistoryController::class, 'undoDoc'])->whereUuid('id');
+            Route::post('history/{id}/restore', [FlowDocHistoryController::class, 'restoreDoc'])->whereUuid('id');
+        });
+
         // Definições / versões (designer)
         Route::get('definitions/{key}/versions', [DefinitionController::class, 'versions']);
         Route::post('definitions/{key}/versions', [DefinitionController::class, 'createDraft']);
@@ -320,7 +367,7 @@ Route::prefix('v1')->group(function () {
         Route::get('attachments/{id}/url', [AttachmentController::class, 'url'])->whereUuid('id');
         Route::get('lookups/{source}', [LookupController::class, 'show'])->middleware('throttle:120,1');
         Route::get('form-people', [FormPeopleController::class, 'index'])->middleware('throttle:120,1');
-        Route::get('directory/people', [DirectoryPeopleController::class, 'index'])->middleware('throttle:120,1'); // editor de fluxos: visibilidade da etapa (ADR-0029)
+        Route::get('directory/people', [DirectoryPeopleController::class, 'index'])->middleware('throttle:120,1'); // editor de fluxos: visibilidade da etapa (ADR-0029) e controle de acesso de documentos (N37)
 
         // Administração
         Route::get('admin/integrations', [AdminController::class, 'integrations']);

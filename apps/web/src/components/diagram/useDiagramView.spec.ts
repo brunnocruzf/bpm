@@ -1,6 +1,6 @@
 import { defineComponent, h, shallowRef } from 'vue'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useDiagramView } from './useDiagramView'
 
 // o módulo do minimapa só carrega no navegador
@@ -10,7 +10,7 @@ vi.mock('diagram-js-minimap', () => ({ default: {} }))
 type Viewbox = { x: number; y: number; width: number; height: number; scale: number }
 function fakeViewer() {
   const markers = new Set<string>()
-  const recorded: { viewboxes: Viewbox[]; zooms: unknown[] } = { viewboxes: [], zooms: [] }
+  const recorded: { viewboxes: Viewbox[]; zooms: unknown[]; resized: number } = { viewboxes: [], zooms: [], resized: 0 }
   let current: Viewbox = { x: 0, y: 0, width: 800, height: 600, scale: 1 }
   const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, businessObject: { $type: 'bpmn:UserTask' }, incoming: [], outgoing: [], ...extra })
   const a: any = task('a', { x: 100, y: 100, width: 100, height: 80 }); const b: any = task('b', { x: 400, y: 100, width: 100, height: 80 })
@@ -19,7 +19,7 @@ function fakeViewer() {
   const elements: Record<string, any> = { a, b, a_b: flow }
   const canvas = {
     zoom: (value?: unknown) => { if (typeof value === 'number') current = { ...current, scale: value as number }; recorded.zooms.push(value); return current.scale },
-    resized: () => {},
+    resized: () => { recorded.resized++ },
     getSize: () => ({ width: 800, height: 600 }),
     viewbox: (next?: Viewbox) => {
       if (next) { current = { ...next, scale: next.scale ?? current.scale }; recorded.viewboxes.push(next) }
@@ -72,6 +72,17 @@ describe('seleção e destaque no diagrama', () => {
   })
 })
 
+describe('recarga do desenho com uma etapa aberta (salvar uma alteração da etapa)', () => {
+  it('religar o viewer com a visão anterior mantém a posição e o zoom, sem voltar ao enquadramento inicial', () => {
+    const { view } = setup()
+    const kept = { x: 900, y: 420, width: 800, height: 600, scale: 0.75 }
+    const next = fakeViewer()
+    view.attach(next.viewer, { viewbox: kept })
+    expect(next.recorded.viewboxes.at(-1)).toEqual(kept)
+    expect((next.viewer.get('canvas') as any).viewbox()).toMatchObject({ x: 900, y: 420, scale: 0.75 })
+  })
+})
+
 describe('centrar na execução (centerOnActive, sem seleção)', () => {
   it('um ativo: centra no elemento e não seleciona', () => {
     const { view, recorded } = setup()
@@ -111,5 +122,39 @@ describe('centrar na execução (centerOnActive, sem seleção)', () => {
     expect(view.centerOnActive(['zzz'])).toBe(false)
     expect(view.centerOnActive([])).toBe(false)
     expect(recorded.viewboxes).toEqual([])
+  })
+})
+
+describe('tela cheia da página inteira (Ampliar) não é deste painel', () => {
+  const setFullscreenElement = (el: Element | null) => Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true })
+  const fullscreenChange = async () => { document.dispatchEvent(new Event('fullscreenchange')); await new Promise((r) => setTimeout(r, 50)) }
+  afterEach(() => setFullscreenElement(null))
+
+  it('a tela cheia da página inteira (documentElement) não reenquadra o desenho: o zoom fica como está', async () => {
+    const { view, recorded } = setup()
+    view.rootEl.value = document.createElement('section')
+    const antes = recorded.resized
+    setFullscreenElement(document.documentElement)
+    await fullscreenChange()
+    setFullscreenElement(null)
+    await fullscreenChange()
+    expect(recorded.resized).toBe(antes)
+    expect(view.fullscreen.value).toBe(false)
+  })
+
+  it('a tela cheia do próprio painel (acompanhamento) continua reenquadrando ao entrar e ao sair', async () => {
+    const { view, recorded } = setup()
+    const root = document.createElement('section')
+    view.rootEl.value = root
+    const antes = recorded.resized
+    setFullscreenElement(root)
+    await fullscreenChange()
+    expect(view.fullscreen.value).toBe(true)
+    expect(recorded.resized).toBeGreaterThan(antes)
+    const entrou = recorded.resized
+    setFullscreenElement(null)
+    await fullscreenChange()
+    expect(view.fullscreen.value).toBe(false)
+    expect(recorded.resized).toBeGreaterThan(entrou)
   })
 })

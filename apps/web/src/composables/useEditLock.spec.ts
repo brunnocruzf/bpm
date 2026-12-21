@@ -206,6 +206,25 @@ describe('useEditLock', () => {
     expect(lock.mode.value).toBe('mine')
   })
 
+  it('uma consulta que saiu antes de a edição ser tomada não derruba a edição recém-tomada (o GET não leva a sessão e nunca diz "minha")', async () => {
+    api.mockResolvedValueOnce({ edit: other({ canTakeOver: true }) })
+    const { lock } = setup()
+    await lock.attach(BASE, false)
+    // a consulta periódica sai e demora...
+    let answer!: (v: unknown) => void
+    api.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    const polling = lock.refresh()
+    // ...enquanto a pessoa assume a edição
+    api.mockResolvedValueOnce({ edit: state() })
+    expect(await lock.acquire(true)).toBe(true)
+    expect(lock.mode.value).toBe('mine')
+    // a resposta velha chega dizendo "não é minha" (sem sessão, o servidor não tem como saber)
+    answer({ edit: other({ holder: { id: 'u1', name: 'Eu' }, sameUserOtherSession: true }) })
+    await polling
+    expect(lock.mode.value).toBe('mine')
+    expect(lock.lost.value).toBeNull()
+  })
+
   it('ao fechar a aba libera por requisição que sobrevive à página', async () => {
     api.mockResolvedValue({ edit: state() })
     const { lock } = setup()

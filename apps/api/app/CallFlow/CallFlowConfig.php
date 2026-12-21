@@ -53,7 +53,7 @@ final class CallFlowConfig
      */
     public static function targetVersion(array $cfg): ?ProcessDefinitionVersion
     {
-        $catalog = $cfg['flowKey'] ? ProcessCatalog::where('key', $cfg['flowKey'])->first() : null;
+        $catalog = $cfg['flowKey'] ? ProcessCatalog::regular()->where('key', $cfg['flowKey'])->first() : null;
         if (! $catalog) {
             return null;
         }
@@ -85,7 +85,7 @@ final class CallFlowConfig
      */
     public static function cycle(string $ownKey, string $flowKey, array $names, array $seen = []): ?array
     {
-        $catalog = ProcessCatalog::where('key', $flowKey)->first();
+        $catalog = ProcessCatalog::regular()->where('key', $flowKey)->first();
         if (! $catalog) {
             return null;
         }

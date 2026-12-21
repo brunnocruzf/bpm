@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\FlowDoc\FlowDocAccess;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\TaskProjection;
@@ -21,6 +22,8 @@ class NotificationCenterController extends ApiController
 {
     /** Quantas notificações recentes entram na conta (a expiração em 90 dias já limita o volume). */
     private const SCAN = 1000;
+
+    public function __construct(private readonly FlowDocAccess $docAccess) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -81,12 +84,21 @@ class NotificationCenterController extends ApiController
         $hidden = StageVisibility::hiddenKeysFor($user, $instances);
         $stageOf = $hidden === [] ? collect() : TaskProjection::whereIn('id', $rows->pluck('task_projection_id')->filter()->unique())->pluck('stage_key', 'id');
         $access = [];
+        $docAccess = [];
 
-        return $rows->filter(function (UserNotification $n) use ($instances, $versions, $user, &$access, $hidden, $stageOf) {
-            $instance = $instances->get($n->process_instance_id);
+        return $rows->filter(function (UserNotification $n) use ($instances, $versions, $user, &$access, &$docAccess, $hidden, $stageOf) {
             if ($n->definition_version_id !== null) {
-                return $versions->has($n->definition_version_id);
+                $version = $versions->get($n->definition_version_id);
+                if ($version === null) {
+                    return false;
+                }
+                if ($version->catalog?->isDocumentation()) {
+                    return $docAccess[$version->catalog_id] ??= $this->docAccess->canSee($user, $version->catalog);
+                }
+
+                return true;
             }
+            $instance = $instances->get($n->process_instance_id);
             if ($instance === null || ! ($access[$instance->id] ??= Access::canViewInstance($user, $instance))) {
                 return false;
             }
@@ -110,10 +122,20 @@ class NotificationCenterController extends ApiController
             $toTask = $task && $task->isActive() && Access::canWork($user, $task);
 
             $version = $n->definition_version_id ? $versions->get($n->definition_version_id) : null;
+            $isDoc = $version?->catalog?->isDocumentation() ?? false;
+            if ($isDoc) {
+                $revisions = in_array($n->type, ['docflow_review_requested', 'docflow_review_decided'], true);
+                $url = '/doc-flows/'.$version->catalog->key.($revisions ? '?tab=revisoes' : '');
+                $reference = ['kind' => 'doc_flow', 'taskId' => null, 'instanceId' => null, 'flowKey' => $version->catalog->key];
+            } else {
+                $url = $version ? '/flows/'.$version->catalog?->key.'/edit' : ($toTask ? '/tasks/'.$task->id : '/instances/'.$n->process_instance_id);
+                $reference = ['kind' => $toTask ? 'task' : 'instance', 'taskId' => $n->task_projection_id, 'instanceId' => $n->process_instance_id];
+            }
+
             return [
                 'id' => $n->id, 'type' => $n->type, 'title' => $n->title, 'subtitle' => $n->subtitle,
-                'reference' => ['kind' => $toTask ? 'task' : 'instance', 'taskId' => $n->task_projection_id, 'instanceId' => $n->process_instance_id],
-                'url' => $version ? '/flows/'.$version->catalog?->key.'/edit' : ($toTask ? '/tasks/'.$task->id : '/instances/'.$n->process_instance_id),
+                'reference' => $reference,
+                'url' => $url,
                 'readAt' => $n->read_at?->toIso8601String(), 'createdAt' => $n->created_at?->toIso8601String(),
             ];
         })->all();

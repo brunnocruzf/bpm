@@ -25,7 +25,7 @@ const confirmDialog = vi.hoisted(() => ({ require: vi.fn() }))
 vi.mock('primevue/useconfirm', () => ({ useConfirm: () => confirmDialog }))
 const diagramLife = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }))
 const diagramApi = vi.hoisted(() => ({ restore: vi.fn(), getXml: vi.fn(async () => '<xml/>'), resized: vi.fn() }))
-vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() }, resized() { diagramApi.resized() } } } }))
+vi.mock('@/components/editor/DiagramTab.vue', () => ({ default: { name: 'DiagramTab', emits: ['stack', 'update', 'loadForm'], template: '<div class="dg" />', mounted() { diagramLife.mounted++ }, unmounted() { diagramLife.unmounted++ }, methods: { restore(x: string) { return diagramApi.restore(x) }, getXml() { return diagramApi.getXml() }, resized() { diagramApi.resized() } } } }))
 vi.mock('@/components/forms/FormBuilderPanel.vue', () => ({ default: { name: 'FormBuilderPanel', props: ['schema', 'formKey', 'readOnly'], emits: ['change'], template: '<div class="builder" />' } }))
 vi.mock('@/components/forms/FormRenderer.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/forms/FormJsonDialog.vue', () => ({ default: { template: '<div />' } }))
@@ -282,6 +282,32 @@ describe('editor de fluxos: trocar de aba não perde o diagrama', () => {
     await flushPromises()
     expect(diagramLife.mounted).toBe(1)
     expect((w.find('.dg').element as HTMLElement).style.display).toBe('')
+  })
+})
+
+describe('editor de fluxos: seleção da etapa no diagrama', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const mine = () => ({ edit: edit({ mine: true, holder: { id: 'u1', name: 'Eu' } }) })
+  const tabBtn = (w: Awaited<ReturnType<typeof render>>, label: string) => w.findAll('.tm-tab').find((b) => b.text().startsWith(label))!
+
+  it('atualiza só a chave da etapa clicada e carrega seu formulário', async () => {
+    const w = await render(mine)
+    await tabBtn(w, 'Diagrama BPMN').trigger('click')
+    await flushPromises()
+    const diagram = w.findComponent({ name: 'DiagramTab' })
+    diagram.vm.$emit('update', 's2', { name: 'Avaliar urgência corrigida' })
+    await flushPromises()
+    expect(vi.mocked(api).mock.calls.some(([path, opts]) =>
+      path === '/definitions/irr/versions/4/stages/s2' &&
+      opts?.method === 'PATCH' &&
+      JSON.stringify(opts?.body) === JSON.stringify({ name: 'Avaliar urgência corrigida' }),
+    )).toBe(true)
+
+    diagram.vm.$emit('loadForm', 'f2')
+    await flushPromises()
+    expect(vi.mocked(api).mock.calls.some(([path]) =>
+      path === '/definitions/irr/versions/4/forms/f2',
+    )).toBe(true)
   })
 })
 

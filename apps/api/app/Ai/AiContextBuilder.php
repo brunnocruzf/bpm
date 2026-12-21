@@ -403,7 +403,7 @@ final class AiContextBuilder
     {
         $own = $version->catalog;
         $out = [];
-        $catalogs = ProcessCatalog::with('publishedVersion')->where('status', 'active')->whereNotNull('current_published_version_id')
+        $catalogs = ProcessCatalog::regular()->with('publishedVersion')->where('status', 'active')->whereNotNull('current_published_version_id')
             ->when($own !== null, fn ($q) => $q->where('id', '!=', $own->id))->orderBy('name')->get();
         foreach ($catalogs as $catalog) {
             $published = $catalog->publishedVersion;

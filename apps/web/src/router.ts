@@ -28,6 +28,8 @@ const routes: RouteRecordRaw[] = [
     component: () => import('./layouts/AppShell.vue'),
     children: [
       { path: '', name: 'catalog', component: () => import('./views/CatalogView.vue') },
+      // N37: Documentação de processo (rota própria; todos os autenticados podem abrir o vigente — a API decide 403/404)
+      { path: 'doc-flows/:flowKey', name: 'doc-flow', component: () => import('./views/FlowDocView.vue'), props: true },
       // quem vê cada tela (meta.permission: basta uma da lista) — mesma regra do menu, ver permissions.ts
       { path: 'flows/:flowKey/edit', name: 'flow-editor', component: () => import('./views/FlowEditorView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },
       { path: 'flows/:flowKey/migrations', name: 'flow-migrations', component: () => import('./views/MigrationsView.vue'), props: true, meta: { permission: ['design', 'publish', 'audit'] } },

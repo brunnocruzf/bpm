@@ -44,6 +44,14 @@ const superAdminUntil = superAdmin ? new Date(superAdmin.expiresAt).toLocaleTime
 
 const categories = computed(() => session.meta?.categories.filter((c) => c !== 'Outros') ?? [])
 const activeCategory = computed(() => (route.name === 'catalog' ? (route.query.category as string) || 'Todas' : null))
+/** Clicar numa área no menu lateral mantém a aba do catálogo aberta (Publicados, Em construção ou Documentação de processo). */
+function areaRoute(category?: string) {
+  const query: Record<string, string> = {}
+  if (route.name === 'catalog' && typeof route.query.tab === 'string' && route.query.tab) query.tab = route.query.tab
+  if (route.name === 'catalog' && route.query.archived === '1') query.archived = '1'
+  if (category) query.category = category
+  return Object.keys(query).length ? { name: 'catalog', query } : { name: 'catalog' }
+}
 
 const menuItems = computed(() => [
   { label: session.me?.name ?? '', items: [
@@ -123,9 +131,9 @@ watch(() => route.fullPath, () => { sidebarOpen.value = false })
             <button type="button" class="tm-side-label-action" title="Nova área" aria-label="Adicionar área" @click="newCategoryOpen = true"><i class="pi pi-plus-circle" aria-hidden="true" /></button>
           </span>
         </div>
-        <RouterLink class="tm-side-item tm-side-sub" data-area-link="Todas" :class="{ active: activeCategory === 'Todas' }" :to="{ name: 'catalog' }"><i class="pi pi-folder" />Todas</RouterLink>
+        <RouterLink class="tm-side-item tm-side-sub" data-area-link="Todas" :class="{ active: activeCategory === 'Todas' }" :to="areaRoute()"><i class="pi pi-folder" />Todas</RouterLink>
         <div v-for="c in categories" :key="c" class="ar-row-wrap" :class="{ 'ar-has-more': areaAdmin.canManage }">
-          <RouterLink class="tm-side-item tm-side-sub" :data-area-link="c" :data-tour="c === 'Compras' ? 'menu-area-compras' : undefined" :class="{ active: activeCategory === c }" :to="{ name: 'catalog', query: { category: c } }"><i class="pi pi-folder" /><span class="ar-name">{{ c }}</span></RouterLink>
+          <RouterLink class="tm-side-item tm-side-sub" :data-area-link="c" :data-tour="c === 'Compras' ? 'menu-area-compras' : undefined" :class="{ active: activeCategory === c }" :to="areaRoute(c)"><i class="pi pi-folder" /><span class="ar-name">{{ c }}</span></RouterLink>
           <AreaMoreButton v-if="areaAdmin.canManage" :area="c" />
         </div>
       </nav>

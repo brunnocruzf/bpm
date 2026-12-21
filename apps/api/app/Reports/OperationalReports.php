@@ -113,7 +113,7 @@ class OperationalReports
     {
         $q = ProcessInstance::query()->real()->with(['catalog:id,key,name', 'definitionVersion:id,version']);
         if (isset($f['flowKey'])) {
-            $q->whereIn('catalog_id', ProcessCatalog::where('key', $f['flowKey'])->select('id'));
+            $q->whereIn('catalog_id', ProcessCatalog::regular()->where('key', $f['flowKey'])->select('id'));
         }
         if (isset($f['version'])) {
             $q->whereHas('definitionVersion', fn ($v) => $v->where('version', $f['version']));

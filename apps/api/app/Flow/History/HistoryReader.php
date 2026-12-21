@@ -16,6 +16,8 @@ class HistoryReader
 
     private const UNDO_AREAS = ['stages' => Event::AREA_STAGE, 'forms' => Event::AREA_FORM, 'diagram' => Event::AREA_DIAGRAM];
 
+    private const DOC_UNDO_AREAS = ['diagram' => Event::AREA_DIAGRAM, 'doc' => Event::AREA_DOC, 'elems' => Event::AREA_ELEMENTS];
+
     /** @var array<string,array<string,mixed>> */
     private array $userRefs = [];
 
@@ -178,7 +180,8 @@ class HistoryReader
     {
         $events = $this->light($version);
         $out = [];
-        foreach (self::UNDO_AREAS as $name => $area) {
+        $areas = $version->catalog?->isDocumentation() ? self::DOC_UNDO_AREAS : self::UNDO_AREAS;
+        foreach ($areas as $name => $area) {
             $out[$name] = ['undo' => null, 'redo' => null];
             if (! $version->isDraft()) {
                 continue;
