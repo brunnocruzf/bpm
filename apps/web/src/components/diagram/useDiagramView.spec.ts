@@ -72,6 +72,17 @@ describe('seleção e destaque no diagrama', () => {
   })
 })
 
+describe('recarga do desenho com uma etapa aberta (salvar uma alteração da etapa)', () => {
+  it('religar o viewer com a visão anterior mantém a posição e o zoom, sem voltar ao enquadramento inicial', () => {
+    const { view } = setup()
+    const kept = { x: 900, y: 420, width: 800, height: 600, scale: 0.75 }
+    const next = fakeViewer()
+    view.attach(next.viewer, { viewbox: kept })
+    expect(next.recorded.viewboxes.at(-1)).toEqual(kept)
+    expect((next.viewer.get('canvas') as any).viewbox()).toMatchObject({ x: 900, y: 420, scale: 0.75 })
+  })
+})
+
 describe('centrar na execução (centerOnActive, sem seleção)', () => {
   it('um ativo: centra no elemento e não seleciona', () => {
     const { view, recorded } = setup()

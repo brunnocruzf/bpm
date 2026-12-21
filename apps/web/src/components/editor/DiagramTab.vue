@@ -9,7 +9,7 @@ import '../diagram/diagram-view.scss'
 import { api } from '@/api/http'
 import { editorGesture } from '@/tour/bus'
 import { hasTourInsertion } from '@/tour/editor'
-import type { ValidationProblem, Version } from '@/api/types'
+import type { Condition, EditState, FormSchema, ValidationProblem, Version } from '@/api/types'
 import { useNotify } from '@/composables/notify'
 import { useSession } from '@/stores/session'
 import StatusPill from '@/components/StatusPill.vue'
@@ -41,8 +41,26 @@ const props = withDefaults(defineProps<{
   picking?: boolean
   /** A aba está à vista. Ao deixar de estar (trocar de aba, pré-visualização do agente), o cartão ampliado reduz sozinho. */
   active?: boolean
+  /** schemas dos formulários (por formKey) */
+  schemas?: Record<string, FormSchema>
+  /** schemas pendentes (não salvos) por formKey */
+  pending?: Record<string, FormSchema>
+  /** revisão do construtor (força recriação quando muda) */
+  builderRev?: number
+  /** modo da trava de edição */
+  lockMode?: 'none' | 'mine' | 'other' | 'other-tab' | 'lost' | 'free'
+  /** estado da trava */
+  lockEdit?: EditState | null
+  /** a edição foi perdida */
+  lockLost?: { by: string; at: Date } | null
+  /** a edição foi liberada */
+  lockFreed?: boolean
+  /** formulário com pendência não salvo (título, para "Copiar JSON") */
+  lockUnsavedForm?: string | null
+  /** o usuário já pediu aviso quando a edição liberar (estado do botão da faixa do painel) */
+  lockNotifyOn?: boolean
 }>(), { active: true })
-const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }]; askAgent: [stageKey: string]; pickStage: [stageKey: string] }>()
+const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }]; askAgent: [stageKey: string]; pickStage: [stageKey: string]; update: [stageKey: string, attrs: Record<string, unknown>]; delete: [stageKey: string]; transitions: [stageKey: string, t: { target: string; condition: Condition | null; isDefault: boolean; label: string | null }[]]; builderChange: [formKey: string, schema: FormSchema]; saveForm: [formKey: string]; openJson: [formKey: string]; loadForm: [formKey: string]; lockNotify: []; lockCopyJson: []; lockHistory: [] }>()
 const notify = useNotify()
 const session = useSession()
 const confirm = useConfirm()
@@ -79,6 +97,15 @@ watch(narrow, (isNarrow) => { if (isNarrow) void expandApi.collapse() }) // a ja
 const base = () => `/definitions/${props.flowKey}/versions/${props.version.version}`
 const stageByElement = (elementId: string) => props.version.stages.find((s) => s.elementId === elementId)
 const stageByKey = (key: string | null) => props.version.stages.find((s) => s.key === key) ?? null
+/** etapa mostrada no inspector: a CLICADA no desenho (detailsKey), não a selecionada na lista de etapas (selectedKey) —
+ * senão as abas Configuração e Formulário ficavam com os dados da etapa anterior quando se trocava pelo diagrama */
+const inspectorStage = computed(() => stageByKey(detailsKey.value))
+/** chave técnica do formulário da etapa selecionada */
+const inspectorFormKey = computed(() => inspectorStage.value?.form?.formKey ?? '')
+/** schema salvo do formulário */
+const inspectorSchema = computed(() => (inspectorFormKey.value ? props.schemas?.[inspectorFormKey.value] ?? null : null))
+/** schema pendente (não salvo) do formulário */
+const inspectorPendingSchema = computed(() => (inspectorFormKey.value ? props.pending?.[inspectorFormKey.value] ?? null : null))
 
 const details = computed(() => {
   const stage = stageByKey(detailsKey.value)
@@ -108,10 +135,12 @@ async function load(restoredXml?: string) {
   }
   loadWhenVisible = false
   loading.value = true
-  detailsKey.value = null
   try {
     const xml = restoredXml ?? await api<string>(`${base()}/bpmn`, { raw: true })
     const Ctor = editing.value ? (await import('bpmn-js/lib/Modeler')).default : (await import('bpmn-js/lib/NavigatedViewer')).default
+    // salvar uma alteração da etapa aberta recarrega o desenho: guarda a visão para não voltar ao início
+    let keptViewbox: any = null
+    if (modeler && detailsKey.value) { try { keptViewbox = modeler.get('canvas').viewbox() } catch { keptViewbox = null } }
     modeler?.destroy()
     view.detach()
     modeler = new Ctor({
@@ -138,10 +167,17 @@ async function load(restoredXml?: string) {
       organizing.value = false
     }
     layout.value = result
-    view.attach(modeler)
+    // a etapa aberta foi removida: o painel fecha e o desenho volta ao enquadramento inicial
+    const gone = !!detailsKey.value && !stageByKey(detailsKey.value)
+    view.attach(modeler, keptViewbox && !gone ? { viewbox: keptViewbox } : {})
     applyMarkers()
-    const selected = stageByKey(props.selectedKey)
-    if (selected) view.select(selected.elementId, { highlight: false })
+    if (gone) closeDetails()
+    // a etapa aberta no painel continua selecionada e visível; sem painel, vale a etapa escolhida na lista
+    const open = stageByKey(detailsKey.value)
+    if (open) { view.select(open.elementId); view.reveal(open.elementId) } else {
+      const selected = stageByKey(props.selectedKey)
+      if (selected) view.select(selected.elementId, { highlight: false })
+    }
     wireEvents()
     modified.value = !!restoredXml
     emit('stack', { canUndo: !!restoredXml, canRedo: false })
@@ -372,7 +408,7 @@ defineExpose({
         <!-- o nome do fluxo sobe para o cabeçalho do cartão só ampliado (.dg-fs-name) -->
         <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }}<span class="dx-fs-sep" aria-hidden="true"> · </span></span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>
         <div class="tm-panel-caption">
-          <template v-if="editing">Arraste etapas, ligue caminhos e aplique ao rascunho. Só entram os elementos que o BPM executa.</template>
+          <template v-if="editing">Arraste etapas e ligue caminhos. Aplique para salvar no rascunho.</template>
           <template v-else-if="picking">Selecione uma etapa para perguntar sobre ela.</template>
           <template v-else>Desenhado automaticamente a partir das etapas, com uma raia por grupo. Passe o mouse numa etapa para destacar os caminhos; clique para ver os detalhes.</template>
         </div>
@@ -384,17 +420,14 @@ defineExpose({
           <button type="button" :aria-pressed="!editing" @click="setMode('view')"><i class="pi pi-eye" aria-hidden="true" /> Visualizar</button>
           <button type="button" :aria-pressed="editing" @click="setMode('edit')"><i class="pi pi-pencil" aria-hidden="true" /> Editar</button>
         </div>
+        <!-- Ações da edição do desenho na MESMA barra do cabeçalho: a faixa laranja saiu e o texto virou a legenda de cima -->
+        <template v-if="editing">
+          <button class="tm-btn small" type="button" @click="discard"><i class="pi pi-undo" aria-hidden="true" /> Descartar alterações</button>
+          <button class="tm-btn small" type="button" @click="fileInput?.click()"><i class="pi pi-upload" aria-hidden="true" /> Importar arquivo</button>
+          <button class="tm-btn small primary" type="button" :disabled="!modified" @click="applyEdits"><i class="pi pi-check" aria-hidden="true" /> Aplicar edições ao rascunho</button>
+          <input ref="fileInput" type="file" accept=".bpmn,.xml" hidden @change="onFile" />
+        </template>
         <button class="tm-btn small dg-export" type="button" aria-label="Exportar XML" title="Exportar XML" @click="exportXml"><i class="pi pi-download" aria-hidden="true" /><span class="lbl">Exportar XML</span></button>
-      </div>
-    </div>
-    <div v-if="editing" class="dg-editbar" role="status">
-      <i class="pi pi-pencil" aria-hidden="true" />
-      <span><strong>Editando o desenho do rascunho v{{ version.version }}.</strong> Nada muda no fluxo até você aplicar. Ao aplicar, o BPM confere os elementos e reorganiza o diagrama.</span>
-      <div class="tm-actions">
-        <button class="tm-btn small" type="button" @click="discard"><i class="pi pi-undo" aria-hidden="true" /> Descartar alterações</button>
-        <button class="tm-btn small" type="button" @click="fileInput?.click()"><i class="pi pi-upload" aria-hidden="true" /> Importar arquivo</button>
-        <button class="tm-btn small primary" type="button" :disabled="!modified" @click="applyEdits"><i class="pi pi-check" aria-hidden="true" /> Aplicar edições ao rascunho</button>
-        <input ref="fileInput" type="file" accept=".bpmn,.xml" hidden @change="onFile" />
       </div>
     </div>
     <DiagramToolbar :view="view" :expand="expandApi" @found="onFound" />
@@ -410,7 +443,43 @@ defineExpose({
         </div>
       </template>
       <template #inspector>
-        <StageInspector v-if="details" :details="details" :ask="agentAsk" @close="closeDetails" @open-stage="emit('select', details.key)" @open-form="emit('openForm', details.key)" @ask-agent="emit('askAgent', details.key)" />
+        <StageInspector
+          v-if="details"
+          :details="details"
+          :ask="agentAsk"
+          :editable="props.editable"
+          :stage="inspectorStage"
+          :stages="props.version.stages"
+          :fields="props.version.fields"
+          :virtual-fields="props.version.virtualFields"
+          :flow-key="props.flowKey"
+          :user-fields="props.version.userFields"
+          :api-base="base()"
+          :opening-stage-key="props.version.openingStageKey"
+          :schema="inspectorSchema"
+          :pending-schema="inspectorPendingSchema"
+          :form-key="inspectorFormKey"
+          :builder-rev="props.builderRev"
+          :lock-mode="props.lockMode"
+          :lock-edit="props.lockEdit"
+          :lock-lost="props.lockLost"
+          :lock-freed="props.lockFreed"
+          :lock-unsaved-form="props.lockUnsavedForm"
+          :notify-on="props.lockNotifyOn"
+          @close="closeDetails"
+          @open-form="emit('openForm', details.key)"
+          @ask-agent="emit('askAgent', details.key)"
+          @notify="emit('lockNotify')"
+          @copy-json="emit('lockCopyJson')"
+          @history="emit('lockHistory')"
+          @update="(stageKey, attrs) => emit('update', stageKey, attrs)"
+          @delete="(stageKey) => emit('delete', stageKey)"
+          @transitions="(stageKey, transitions) => emit('transitions', stageKey, transitions)"
+          @load-form="(formKey) => emit('loadForm', formKey)"
+          @builder-change="(formKey, schema) => emit('builderChange', formKey, schema)"
+          @save-form="emit('saveForm', $event)"
+          @open-json="emit('openJson', $event)"
+        />
       </template>
     </DiagramStage>
     <div v-if="layoutWarning" class="tm-note warn diagram-warning">
@@ -425,6 +494,8 @@ defineExpose({
 </template>
 
 <style scoped>
+/* Ações da edição do desenho agora vivem na barra do cabeçalho: quando não couberem, quebram em linha nova em vez de apertar */
+.tm-panel-head { flex-wrap: wrap; row-gap: 8px; }
 /* ---------- Ampliado (.dg-fullwin): só aqui, nada muda no modo normal ---------- */
 /* A legenda de ajuda do cabeçalho sai do cartão para dar altura ao desenho. A faixa "Editando o desenho…" FICA: ela tem
    Descartar alterações, Importar arquivo e Aplicar edições ao rascunho. */

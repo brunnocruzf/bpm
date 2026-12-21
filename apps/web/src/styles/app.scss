@@ -250,13 +250,19 @@ h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
 .tm-muted { color: var(--muted); }
 .tm-overdue { color: var(--red); font-weight: 700; }
 
-.tm-tabbar { height: 46px; display: flex; align-items: stretch; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tm-tabbar { min-height: 46px; display: flex; align-items: stretch; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: visible; overflow-y: visible; scrollbar-width: auto; }
 .tm-tab {
   position: relative; border: 0; background: none; color: #768493; padding: 0 4px; font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; font-family: inherit;
   &.active { color: var(--brand-text); }
   &.active::after { content: ''; position: absolute; height: 2px; background: var(--brand); border-radius: 2px 2px 0 0; bottom: -1px; left: 0; right: 0; }
 }
 .tm-tab-count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 5px; padding: 0 4px; border-radius: 9px; background: #eef2f5; color: #67798b; font-size: 10px; }
+
+@media (max-width: 600px) {
+  .tm-tabbar { height: auto; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 0; padding-bottom: 6px; overflow-x: visible; }
+  .tm-tabbar .tm-tab { min-height: 40px; white-space: normal; text-align: left; }
+  .tm-tabbar .undo-slot { flex-basis: 100%; margin: 2px 0 0; }
+}
 
 // Linha do tempo
 .tm-timeline { display: flex; flex-direction: column; padding: 6px 2px; }

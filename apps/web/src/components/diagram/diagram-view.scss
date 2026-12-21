@@ -29,7 +29,7 @@
 /* ---------- moldura: o canvas termina onde o painel começa ---------- */
 .dg-frame { position: relative; display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .dg-stage-wrap { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.dg-canvas { position: relative; height: 62vh; min-height: 420px; background-color: #fbfcfd; background-image: radial-gradient(#dfe6eb .75px, transparent .75px); background-size: 16px 16px; overflow: hidden; }
+.dg-canvas { position: relative; height: 62vh; min-height: 420px; background-color: color-mix(in srgb, var(--brand) 2.5%, var(--surface)); background-image: radial-gradient(color-mix(in srgb, var(--brand) 8%, #e3e9ee) .75px, transparent .75px); background-size: 16px 16px; overflow: hidden; }
 .dg-canvas:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .dg-fs-name { display: none; }
 
@@ -60,8 +60,11 @@
 @media (prefers-reduced-motion: reduce) { .dg-canvas .djs-element { transition: none !important; } }
 
 /* ---------- painel de detalhes, ao lado do canvas ---------- */
-.dg-inspector { flex: 0 0 352px; width: 352px; box-sizing: border-box; background: #fff; border-left: 1px solid #e3eaf0; box-shadow: -10px 0 28px rgba(25, 46, 68, .09); display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 2; contain: size; }
-.ins-head { padding: 14px 16px 12px; border-bottom: 1px solid #edf1f4; }
+.dg-inspector { flex: 0 0 352px; width: 352px; box-sizing: border-box; background: color-mix(in srgb, var(--brand) 6%, var(--surface)); border-left: 2px solid color-mix(in srgb, var(--brand) 45%, #fff); box-shadow: -8px 0 22px color-mix(in srgb, var(--brand) 8%, transparent); display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 2; contain: size; }
+/* opção B: largura do painel lateral conforme a aba ativa (configuração 480 px, formulário 840 px) */
+.dg-inspector.px-wide { flex: 0 0 480px; width: 480px; }
+.dg-inspector.px-xwide { flex: 0 0 840px; width: 840px; }
+.ins-head { padding: 14px 16px 12px; border-bottom: 1px solid color-mix(in srgb, var(--brand) 30%, #fff); background: var(--surface); }
 .ins-kind { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ins-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #1f4f82; background: #eaf3ff; }
 .ins-chip .chip-lane { display: none; }
@@ -73,7 +76,11 @@
 .ins-title.kbd:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
 .ins-sub { color: #6b7a8a; font-size: 11px; }
 .ins-sub strong { color: #44566a; font-weight: 700; }
-.ins-body { padding: 12px 16px; overflow: auto; display: grid; gap: 14px; align-content: start; flex: 1; min-height: 0; }
+.ins-body { padding: 12px 16px; overflow: auto; display: grid; gap: 10px; align-content: start; flex: 1; min-height: 0; }
+/* resumo: um único cartão com borda externa; as seções dentro dele não têm borda própria */
+.ins-resumo { background: var(--surface); border: 1px solid color-mix(in srgb, var(--brand) 22%, #fff); border-left: 3px solid color-mix(in srgb, var(--brand) 55%, #fff); border-radius: 8px; padding: 4px 0; }
+.ins-resumo:not(:has(.ins-sec)) { border: 0; padding: 0; }
+.ins-sec { padding: 8px 12px; }
 .ins-sec h4 { margin: 0 0 7px; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: #5d6d7e; font-weight: 750; }
 .ins-kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; font-size: 12px; margin: 0; }
 .ins-kv dt { color: #6b7a8a; }
@@ -82,7 +89,7 @@
 .ins-list li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 12px; color: #2d4153; }
 .ins-list .ic { width: 22px; height: 18px; display: grid; place-items: center; }
 .ins-list small { display: block; color: #6b7a8a; font-size: 11px; font-weight: 500; margin-top: 2px; }
-.ins-paths { border: 1px solid #e4eaf0; border-radius: 8px; padding: 8px 10px; display: grid; gap: 9px; }
+.ins-paths { padding: 0; display: grid; gap: 9px; }
 .ins-path { display: grid; grid-template-columns: 10px 1fr; gap: 8px; font-size: 12px; color: #2d4153; }
 .ins-path .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 3px; background: #7d8d9c; }
 .ins-path .dot.neg { background: #b54545; }
@@ -90,7 +97,7 @@
 .ins-path .dot.ret { background: #a86513; }
 .ins-path b { font-weight: 700; }
 .ins-path small { display: block; color: #6b7a8a; font-size: 11px; margin-top: 1px; }
-.ins-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #edf1f4; }
+.ins-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--brand) 30%, #fff); background: var(--surface); }
 .ins-foot .tm-btn { flex: 1; justify-content: center; height: 34px; }
 .dg-glyph { width: 22px; height: 18px; flex: 0 0 auto; overflow: visible; }
 
@@ -127,7 +134,9 @@
   .dg-toggle, .dg-export { padding: 0; width: 30px; justify-content: center; }
   .dg-canvas .djs-minimap, .dg-minimap-btn, .dg-sep.sep-view { display: none !important; }
   .dg-frame { flex-direction: column; }
-  .dg-inspector { flex: 0 0 auto; width: auto; contain: none; border-left: 0; border-top: 1px solid #e3eaf0; box-shadow: none; }
+  .dg-inspector,
+  .dg-inspector.px-wide,
+  .dg-inspector.px-xwide { flex: 0 0 auto; width: 100%; max-width: 100%; contain: none; border-left: 0; box-shadow: none; border-top: 2px solid color-mix(in srgb, var(--brand) 45%, #fff); }
   .ins-head { padding: 12px 14px 8px; }
   .ins-chip .chip-lane { display: inline; }
   .sub-lane { display: none; }
