@@ -20,6 +20,7 @@ class PackageExporter
     public function export(ProcessDefinitionVersion $version, User $by): array
     {
         $catalog = $version->catalog;
+        $catalog->assertExecutable('ser exportada como pacote');
         $stages = $version->stages()->with('form')->orderBy('position')->get();
         $keyById = $stages->pluck('stage_key', 'id');
 

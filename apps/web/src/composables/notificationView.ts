@@ -19,9 +19,19 @@ const ICONS: Record<string, string> = {
   integration_failed: 'pi-exclamation-triangle',
   instance_waiting_fix: 'pi-wrench',
   call_flow_failed: 'pi-exclamation-triangle',
+  // N37: o pedido de revisão chega ao revisor; a decisão chega ao autor (aprovada = check, devolvida = o mesmo "voltar" do botão Devolver)
+  docflow_review_requested: 'pi-file-edit',
+  docflow_review_decided: 'pi-check-circle',
 }
-/** A aprovação reprovada usa o X; a API só diz isso no fim do título: "Aprovação concluída: {etapa} (reprovada)". */
-export const notificationIcon = (n: UserNotification) => (n.type === 'approval_decided' && /\(reprovada\)\s*$/.test(n.title) ? 'pi-times-circle' : ICONS[n.type] ?? 'pi-bell')
+/**
+ * A aprovação reprovada usa o X; a API só diz isso no fim do título: "Aprovação concluída: {etapa} (reprovada)".
+ * A revisão devolvida usa o "voltar"; a API só diz isso no começo do título: "Revisão devolvida: {documento}".
+ */
+export const notificationIcon = (n: UserNotification) => {
+  if (n.type === 'approval_decided' && /\(reprovada\)\s*$/.test(n.title)) return 'pi-times-circle'
+  if (n.type === 'docflow_review_decided' && /^Revisão devolvida\b/.test(n.title)) return 'pi-reply'
+  return ICONS[n.type] ?? 'pi-bell'
+}
 
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()

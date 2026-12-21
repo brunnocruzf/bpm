@@ -1,12 +1,12 @@
 # Áreas do catálogo
 
-As áreas organizam os fluxos no catálogo. Elas não concedem acesso nem mudam os responsáveis pelas tarefas. Só quem tem permissão para administrar configurações pode gerenciá-las.
+As áreas organizam os fluxos e os documentos de processo no catálogo. Elas não concedem acesso nem mudam os responsáveis pelas tarefas. Só quem tem permissão para administrar configurações pode gerenciá-las.
 
-No menu da área ou em **Gerenciar áreas**, é possível renomear ou excluir uma área. Renomear atualiza o nome em todos os fluxos dela, inclusive arquivados. Ao excluir uma área com fluxos, escolha outra área ou **Outros** como destino. Uma área vazia pode ser excluída sem destino. Deve permanecer ao menos uma área cadastrada.
+No menu da área ou em **Gerenciar áreas**, é possível renomear ou excluir uma área. Renomear atualiza o nome em todos os fluxos e documentos dela, inclusive arquivados. Ao excluir uma área com fluxos ou documentos, escolha outra área ou **Outros** como destino. Uma área vazia pode ser excluída sem destino. Deve permanecer ao menos uma área cadastrada.
 
-**Todas** é um filtro. **Outros** reúne fluxos sem uma área cadastrada. Esses nomes são reservados e não podem ser renomeados nem excluídos. Fluxos legados com áreas fora da lista são normalizados para Outros na atualização; a importação de um pacote com área desconhecida também usa Outros.
+**Todas** é um filtro. **Outros** reúne fluxos e documentos sem uma área cadastrada. Esses nomes são reservados e não podem ser renomeados nem excluídos. Fluxos legados com áreas fora da lista são normalizados para Outros na atualização; a importação de um pacote com área desconhecida também usa Outros.
 
-Excluir ou renomear uma área preserva versões, solicitações, números, formulários e histórico. O exemplo do tour fica fora das contagens e dos movimentos. A trilha de auditoria registra a operação e quais fluxos foram movidos, sem reescrever eventos antigos.
+Excluir ou renomear uma área preserva versões, revisões, solicitações, números, formulários e histórico. O exemplo do tour fica fora das contagens e dos movimentos. A trilha de auditoria registra a operação e quais fluxos foram movidos, sem reescrever eventos antigos. Documentos de processo têm contagem própria e nunca entram nas contagens de publicados ou em construção.
 
 Se alguém mudar a área ou seus fluxos enquanto a confirmação estiver aberta, confira a lista atualizada e confirme novamente. Se um editor ainda mostrar uma área excluída, escolha uma área existente antes de salvar.
 

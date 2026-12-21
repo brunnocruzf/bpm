@@ -92,3 +92,54 @@
   .tm-diagram-legend li { font-size: 11px; }
   .tm-legend-icon { width: 26px; }
 }
+
+/* ============================================================================================================
+   Editor de documentação (Front-end 6, N37): cor por tipo de tarefa e ligações como no protótipo
+   (docs/design/documentacao-de-fluxos/assets/doc.js: FAM, NEUTRAL e o traço das ligações).
+
+   Vale SÓ dentro do cartão do editor de documentação (`.dg-doc`). O editor de fluxos executáveis, o acompanhamento e a
+   Comparação de revisões usam o mesmo arquivo e não mudam. As classes de tipo e de ligação (`tm-bpmn-task-neutral`,
+   `tm-bpmn-type-*`, `tm-bpmn-doc-*`) quem põe é o renderer do editor de documentação (`flowdoc/docTheme.ts`).
+
+   `:where(.dg-doc)` não soma especificidade: as regras de família ficam em 0,3,1, como as de tarefa de usuário e de
+   serviço, e a seleção (`.tm-selected`), o erro (`.tm-error`) e os demais estados do editor (0,4,0) continuam
+   ganhando delas. Com `.dg-doc` comum o anel de seleção sumiria.
+   O bpmn-js escreve fill e stroke inline: por isso o `!important`.
+   ============================================================================================================ */
+:where(.dg-doc) .djs-container {
+  /* ---- tarefas: Neutra (Task, Send, Receive, SubProcess, Transaction, AdHoc, CallActivity) ---- */
+  .tm-bpmn-task-neutral text.djs-label { font-size: 12px !important; font-weight: 600 !important; }
+  .tm-bpmn-task-neutral > rect:first-child { fill: #fff !important; stroke: #586a7c !important; stroke-width: 1.6px !important; }
+  /* o subprocesso expandido tem fundo quase branco; o recolhido é branco. O de evento (triggeredByEvent) segue tracejado: o traço não é mexido. */
+  .tm-bpmn-task-neutral.tm-bpmn-sub-expanded > rect:first-child { fill: #fbfcfd !important; }
+  /* atividade chamada: traço mais grosso, como no protótipo */
+  .tm-bpmn-type-call > rect:first-child { stroke-width: 3.6px !important; }
+  /* marcadores de rodapé e ícones de linha levam o traço da família: caixa do + e - do subprocesso, borda interna da transação, laço, multi-instância, compensação */
+  .tm-bpmn-task-neutral > rect:nth-of-type(n + 2) { stroke: #586a7c !important; }
+  .tm-bpmn-task-neutral > path { stroke: #586a7c !important; }
+  /* enviar: envelope PREENCHIDO com a dobra em branco; receber: envelope de linha */
+  .tm-bpmn-type-send > path { fill: #586a7c !important; stroke: #fff !important; }
+  .tm-bpmn-type-receive > path { fill: #fff !important; stroke: #586a7c !important; }
+  /* ad hoc: o til do final é preenchido */
+  .tm-bpmn-type-adhoc > path:last-of-type { fill: #586a7c !important; stroke: #586a7c !important; }
+
+  /* ---- ícones dos tipos novos das famílias Pessoa e Sistema ---- */
+  /* script: ícone de linha (a folha e as linhas); regra de negócio: tabela de linha com o cabeçalho preenchido */
+  .tm-bpmn-service.tm-bpmn-type-script > path { fill: #fff !important; stroke: #6b4bc4 !important; }
+  .tm-bpmn-service.tm-bpmn-type-rule > path:nth-of-type(1) { fill: #fff !important; stroke: #6b4bc4 !important; }
+  .tm-bpmn-service.tm-bpmn-type-rule > path:nth-of-type(2) { fill: #6b4bc4 !important; stroke: #6b4bc4 !important; }
+  /* tarefa manual: a mão é desenhada de linha. O traço de 0,5 px do bpmn-js some ao lado do ícone cheio da tarefa de usuário: 1,1 px. */
+  .tm-bpmn-human.tm-bpmn-type-manual > path { fill: #fff !important; stroke: #2b6cb0 !important; stroke-width: 1.1px !important; }
+
+  /* ---- ligações ---- */
+  /* sequência (comum e condicional): traço e ponta da seta em cinza-azulado. A ponta e a marca de início (losango da condicional, risco do padrão) ficam em <defs><marker> dentro do próprio grupo da ligação. */
+  .tm-bpmn-doc-flow > path:not(.tm-bpmn-default-mark) { stroke: #7d8d9c !important; stroke-width: 1.7px !important; }
+  .tm-bpmn-doc-flow > defs > marker:first-child path { fill: #7d8d9c !important; stroke: #7d8d9c !important; }
+  .tm-bpmn-doc-flow > defs > marker:nth-child(2) path { stroke: #7d8d9c !important; }
+  /* mensagem: tracejada 7 4; a ponta e o círculo de início só mudam o contorno (o miolo é branco) */
+  .tm-bpmn-doc-message > path { stroke: #7d8d9c !important; stroke-width: 1.5px !important; stroke-dasharray: 7 4 !important; }
+  .tm-bpmn-doc-message > defs > marker path, .tm-bpmn-doc-message > defs > marker circle { stroke: #7d8d9c !important; }
+  /* associação e associação de dados: pontilhada 2 3 */
+  .tm-bpmn-doc-assoc > path { stroke: #7d8d9c !important; stroke-width: 1.3px !important; stroke-dasharray: 2 3 !important; }
+  .tm-bpmn-doc-assoc > defs > marker path { stroke: #7d8d9c !important; }
+}

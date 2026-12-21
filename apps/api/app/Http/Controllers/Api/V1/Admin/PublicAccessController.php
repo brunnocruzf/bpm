@@ -214,7 +214,7 @@ class PublicAccessController extends ApiController
 
     private function flowIds(array $keys): array
     {
-        $ids = ProcessCatalog::whereNull('tour_owner_id')->whereIn('key', $keys)->pluck('id')->all();
+        $ids = ProcessCatalog::regular()->whereIn('key', $keys)->pluck('id')->all();
         if (count($ids) !== count($keys)) {
             throw ApiProblem::validation(['flowKeys' => ['Selecione fluxos válidos.']]);
         }

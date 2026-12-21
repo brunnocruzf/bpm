@@ -145,7 +145,7 @@ class FlowController extends ApiController
     {
         $this->requireRole('admin');
         $catalog = DB::transaction(function () use ($key, $archived) {
-            $catalog = ProcessCatalog::where('key', $key)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
+            $catalog = ProcessCatalog::where('key', $key)->where('kind', ProcessCatalog::KIND_PROCESS)->lockForUpdate()->first() ?? throw ApiProblem::notFound('Fluxo não encontrado.');
             if (($catalog->status === 'archived') !== $archived) {
                 $before = $catalog->only(['status', 'archived_at', 'archived_by', 'archived_by_name']);
                 $catalog->status = $archived ? 'archived' : 'active';

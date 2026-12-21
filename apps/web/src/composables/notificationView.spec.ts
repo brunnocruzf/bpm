@@ -24,6 +24,19 @@ describe('ícone do sino', () => {
     expect(notificationIcon(make('approval_decided', 'Aprovação concluída: Comitê (reprovada)'))).toBe('pi-times-circle')
   })
 
+  it('revisão de documentação (N37): o pedido usa a ficha, a aprovada o check e a devolvida o "voltar"', () => {
+    // formato real do servidor: sem tarefa nem solicitação, só a chave do documento e o caminho da aba Revisões
+    const doc = (type: 'docflow_review_requested' | 'docflow_review_decided', title: string): UserNotification => ({
+      ...make(type, title),
+      subtitle: 'Rev. 1 — Primeira revisão · pedida por Diego Designer',
+      reference: { kind: 'doc_flow', taskId: null, instanceId: null, flowKey: 'compra_de_materiais' },
+      url: '/doc-flows/compra_de_materiais?tab=revisoes',
+    })
+    expect(notificationIcon(doc('docflow_review_requested', 'Revisão aguardando aprovação: Compra de materiais'))).toBe('pi-file-edit')
+    expect(notificationIcon(doc('docflow_review_decided', 'Revisão aprovada: Compra de materiais'))).toBe('pi-check-circle')
+    expect(notificationIcon(doc('docflow_review_decided', 'Revisão devolvida: Compra de materiais'))).toBe('pi-reply')
+  })
+
   it('tipo desconhecido cai no sino', () => {
     expect(notificationIcon({ ...make('task_assigned'), type: 'novo_tipo' as never })).toBe('pi-bell')
   })

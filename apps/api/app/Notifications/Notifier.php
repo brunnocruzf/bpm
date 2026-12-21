@@ -5,10 +5,13 @@ namespace App\Notifications;
 use App\Jobs\SendNotification;
 use App\Models\BpmGroup;
 use App\Models\DraftTest;
+use App\Models\FlowDocReview;
+use App\Models\FlowDocRevision;
 use App\Models\InstanceComment;
 use App\Models\InstanceMigration;
 use App\Models\NotificationMessage;
 use App\Models\ProcessCatalog;
+use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessInstance;
 use App\Models\ReportJob;
 use App\Models\ReportSchedule;
@@ -165,6 +168,117 @@ class Notifier
     }
 
     /**
+     * N37 (Back-end 2): pedido de revisão de documento enviado. Avisa por sino e e-mail a pessoa
+     * escolhida ou os membros ativos do grupo revisor, sempre excluindo o autor da revisão.
+     */
+    public function docFlowReviewRequested(ProcessCatalog $catalog, ProcessDefinitionVersion $version, FlowDocRevision $revision): void
+    {
+        if ($revision->reviewer_type === 'user') {
+            $targets = User::whereKey($revision->reviewer_id)->get();
+        } else {
+            $groupKey = $revision->reviewer_id;
+            $targets = User::where('is_active', '!=', false)->get()
+                ->filter(fn (User $u) => $u->account_enabled !== false && in_array($groupKey, (array) $u->groups, true));
+        }
+
+        $link = $this->url('/doc-flows/'.$catalog->key.'?tab=revisoes');
+        $orgName = $this->brand()['orgName'];
+        $bellTitle = 'Revisão aguardando aprovação: '.$catalog->name;
+        $bellSubtitle = 'Rev. '.$revision->number.' — '.$revision->title.' · pedida por '.$revision->author_name;
+        $subject = "[{$orgName}] Revisão aguardando aprovação: {$catalog->name} (Rev. {$revision->number})";
+
+        foreach ($targets as $recipient) {
+            if ($recipient->is_active === false || $recipient->account_enabled === false) {
+                continue;
+            }
+            if ($revision->author_id !== null && $recipient->id === $revision->author_id) {
+                continue;
+            }
+            $this->inApp->directForDocFlow(
+                $recipient->id,
+                'docflow_review_requested',
+                $bellTitle,
+                $bellSubtitle,
+                $version->id,
+                'docflow.review_requested:'.$revision->id,
+            );
+            $valid = $recipient->email !== null && filter_var($recipient->email, FILTER_VALIDATE_EMAIL) !== false;
+            $body = "Olá, {$recipient->name}.\n\n"
+                ."{$revision->author_name} fechou a Rev. {$revision->number} (“{$revision->title}”) do documento “{$catalog->name}” e pediu sua revisão.\n\n"
+                ."Abra o documento para revisar (login necessário): {$link}";
+            $this->enqueue([
+                'idempotency_key' => 'docflow.review_requested:'.$revision->id.':mail:'.$recipient->id,
+                'event' => 'docflow.review_requested',
+                'recipient' => 'user:'.$recipient->id,
+                'recipient_user_id' => $recipient->id,
+                'recipient_address' => $recipient->email,
+                'recipient_name' => $recipient->name,
+                'subject' => mb_substr($subject, 0, 200),
+                'body' => $body,
+                '_bell' => false,
+                ...($valid ? [] : ['state' => NotificationMessage::SKIPPED, 'error_code' => 'no_recipient']),
+            ]);
+        }
+    }
+
+    /**
+     * N37 (Back-end 2): revisão aprovada ou devolvida. Avisa o autor por sino e e-mail.
+     */
+    public function docFlowReviewDecided(ProcessCatalog $catalog, ProcessDefinitionVersion $version, FlowDocRevision $revision, FlowDocReview $review): void
+    {
+        if (! $revision->author_id) {
+            return;
+        }
+        $author = User::find($revision->author_id);
+        if (! $author || $author->is_active === false || $author->account_enabled === false) {
+            return;
+        }
+        $approved = $review->action === FlowDocReview::ACTION_APPROVED;
+        $link = $this->url('/doc-flows/'.$catalog->key.'?tab=revisoes');
+        $orgName = $this->brand()['orgName'];
+
+        if ($approved) {
+            $bellTitle = 'Revisão aprovada: '.$catalog->name;
+            $bellSubtitle = "Rev. {$revision->number} aprovada por {$review->decided_by_name} e definida como vigente.";
+            $subject = "[{$orgName}] Revisão aprovada: {$catalog->name} (Rev. {$revision->number})";
+            $body = "Olá, {$author->name}.\n\n"
+                ."{$review->decided_by_name} aprovou a Rev. {$revision->number} (“{$revision->title}”) do documento “{$catalog->name}”. Ela já está vigente."
+                .($review->comment ? "\n\nComentário: {$review->comment}" : '')
+                ."\n\nAbra o documento (login necessário): {$link}";
+        } else {
+            $bellTitle = 'Revisão devolvida: '.$catalog->name;
+            $bellSubtitle = "Rev. {$revision->number} devolvida por {$review->decided_by_name}: {$review->comment}";
+            $subject = "[{$orgName}] Revisão devolvida: {$catalog->name} (Rev. {$revision->number})";
+            $body = "Olá, {$author->name}.\n\n"
+                ."{$review->decided_by_name} devolveu a Rev. {$revision->number} (“{$revision->title}”) do documento “{$catalog->name}”.\n\n"
+                ."Comentário: {$review->comment}\n\n"
+                ."Ajuste o rascunho e envie uma nova revisão quando estiver pronto (login necessário): {$link}";
+        }
+
+        $this->inApp->directForDocFlow(
+            $author->id,
+            'docflow_review_decided',
+            $bellTitle,
+            $bellSubtitle,
+            $version->id,
+            'docflow.review_decided:'.$revision->id.':'.$review->action,
+        );
+        $valid = $author->email !== null && filter_var($author->email, FILTER_VALIDATE_EMAIL) !== false;
+        $this->enqueue([
+            'idempotency_key' => 'docflow.review_decided:'.$revision->id.':'.$review->action.':mail:'.$author->id,
+            'event' => 'docflow.review_decided',
+            'recipient' => 'user:'.$author->id,
+            'recipient_user_id' => $author->id,
+            'recipient_address' => $author->email,
+            'recipient_name' => $author->name,
+            'subject' => mb_substr($subject, 0, 200),
+            'body' => $body,
+            '_bell' => false,
+            ...($valid ? [] : ['state' => NotificationMessage::SKIPPED, 'error_code' => 'no_recipient']),
+        ]);
+    }
+
+    /**
      * Aviso a pessoas por um evento do processo: sino (e Teams) com o título dado e, se `$mail` vier, e-mail pelo outbox.
      * Uma vez por evento e destinatário (`$key`). Nunca recebe dado de formulário: só nomes, números e resultado.
      * Pessoa inativa não recebe; sem e-mail válido o sino sai e o e-mail fica registrado como pulado.
@@ -285,7 +399,7 @@ class Notifier
         $recipients = $this->recipients->forTask($task);
         $isOverdue = $kind === 'overdue';
         $vars = ['responsavel' => '', 'protocolo' => $instance->number, 'fluxo' => $instance->catalog->name, 'etapa' => $task->name,
-            'prazo' => $task->due_at?->setTimezone((string) config('bpm.sequences.timezone'))->format('d/m/Y H:i') ?? 'data não disponível', 'link' => $this->url("/tasks/{$task->id}")];
+            'prazo' => $task->due_at ? $task->due_at->setTimezone((string) config('bpm.sequences.timezone'))->format('d/m/Y H:i') : 'data não disponível', 'link' => $this->url("/tasks/{$task->id}")];
         $subjectTemplate = ($isOverdue ? 'Prazo vencido: ' : 'Lembrete de prazo: ').'{{etapa}} — {{protocolo}}';
         $bodyTemplate = $isOverdue
             ? 'Olá, {{responsavel}}. O prazo da tarefa da solicitação {{protocolo}} ({{fluxo}}), na etapa {{etapa}}, venceu em {{prazo}}. Consulte a tarefa: {{link}}'

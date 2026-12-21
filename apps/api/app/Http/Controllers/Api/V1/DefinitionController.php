@@ -17,6 +17,7 @@ use App\Forms\FormioSchema;
 use App\Migration\InstanceMigrations;
 use App\Migration\MigrationCheck;
 use App\Models\FormSchemaVersion;
+use App\Models\ProcessCatalog;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion;
 use App\Support\ApiProblem;
@@ -252,6 +253,7 @@ class DefinitionController extends ApiController
         $forms = DB::table('form_schema_version')
             ->join('process_definition_version as v', 'v.id', '=', 'form_schema_version.definition_version_id')
             ->join('process_catalog as c', 'c.id', '=', 'v.catalog_id')
+            ->where('c.kind', ProcessCatalog::KIND_PROCESS)
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('form_schema_version.title', 'like', "%$q%")->orWhere('c.name', 'like', "%$q%")))
             ->orderByDesc('form_schema_version.updated_at')
             ->limit(50)

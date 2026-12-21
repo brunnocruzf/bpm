@@ -4,11 +4,12 @@ namespace App\Flow;
 
 use App\Authorization\Permissions;
 use App\Flow\History\DraftHistory;
+use App\FlowDoc\FlowDocAccess;
 use App\Identity\UserPhotoService;
 use App\Models\DraftEditLock;
+use App\Models\DraftEditWatch;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\User;
-use App\Models\DraftEditWatch;
 use App\Models\UserNotification;
 use App\Support\ApiProblem;
 use App\Support\AuditLogger;
@@ -33,6 +34,21 @@ class DraftEditLocks
         return self::canEdit($user) && Permissions::allows($user, Permissions::PROCESSES_MANAGE);
     }
 
+    public function canEditVersion(ProcessDefinitionVersion $version, User $user): bool
+    {
+        $version->loadMissing('catalog');
+        if ($version->catalog?->isDocumentation()) {
+            return app(FlowDocAccess::class)->canEdit($user, $version->catalog);
+        }
+
+        return self::canEdit($user);
+    }
+
+    public function canTakeOverVersion(ProcessDefinitionVersion $version, User $user): bool
+    {
+        return $this->canEditVersion($version, $user) && Permissions::allows($user, Permissions::PROCESSES_MANAGE);
+    }
+
     /** O lock vigente (vencido não conta). */
     public function active(ProcessDefinitionVersion $version): ?DraftEditLock
     {
@@ -48,17 +64,19 @@ class DraftEditLocks
             return null;
         }
 
-        return [...$this->describe($this->active($version), $viewer, $sessionId), 'watching' => DraftEditWatch::where('definition_version_id', $version->id)->where('user_id', $viewer->id)->exists()];
+        return [...$this->describe($this->active($version), $viewer, $sessionId, $version), 'watching' => DraftEditWatch::where('definition_version_id', $version->id)->where('user_id', $viewer->id)->exists()];
     }
 
     /** @return array<string,mixed> */
-    public function describe(?DraftEditLock $lock, User $viewer, ?string $sessionId): array
+    public function describe(?DraftEditLock $lock, User $viewer, ?string $sessionId, ?ProcessDefinitionVersion $version = null): array
     {
         if (! $lock) {
             return ['holder' => null, 'since' => null, 'lastActivityAt' => null, 'expiresAt' => null, 'mine' => false, 'sameUserOtherSession' => false, 'canTakeOver' => false];
         }
         $sameUser = $lock->user_id === $viewer->id;
         $mine = $sameUser && $sessionId !== null && hash_equals($lock->session_id, $sessionId);
+        $canEdit = $version !== null ? $this->canEditVersion($version, $viewer) : self::canEdit($viewer);
+        $canTake = $version !== null ? $this->canTakeOverVersion($version, $viewer) : self::canTakeOver($viewer);
 
         return [
             'holder' => $this->userRef($lock->user),
@@ -67,7 +85,7 @@ class DraftEditLocks
             'expiresAt' => $lock->expires_at->toIso8601String(),
             'mine' => $mine,
             'sameUserOtherSession' => $sameUser && ! $mine,
-            'canTakeOver' => ! $mine && ($sameUser ? self::canEdit($viewer) : self::canTakeOver($viewer)),
+            'canTakeOver' => ! $mine && ($sameUser ? $canEdit : $canTake),
         ];
     }
 
@@ -127,10 +145,10 @@ class DraftEditLocks
                 return $lock->load('user');
             }
             if (! $takeover) {
-                throw $this->heldByOther($lock, $user);
+                throw $this->heldByOther($lock, $user, $sessionId, $version);
             }
-            if ($lock->user_id !== $user->id && ! self::canTakeOver($user)) {
-                throw new ApiProblem(403, 'Acesso negado', 'Só quem administra processos pode assumir a edição de outra pessoa.', 'takeover_forbidden', [], ['edit' => $this->describe($lock, $user, $sessionId)]);
+            if ($lock->user_id !== $user->id && ! $this->canTakeOverVersion($version, $user)) {
+                throw new ApiProblem(403, 'Acesso negado', 'Só quem administra processos pode assumir a edição de outra pessoa.', 'takeover_forbidden', [], ['edit' => $this->describe($lock, $user, $sessionId, $version)]);
             }
             $previous = $lock->user;
             $lock->forceFill(['user_id' => $user->id, 'session_id' => $sessionId, 'previous_session_id' => $lock->session_id, 'acquired_at' => $now, 'last_activity_at' => $now, 'expires_at' => $this->expiry($now)])->save();
@@ -150,7 +168,7 @@ class DraftEditLocks
             return $this->acquire($version, $user, $sessionId);
         }
         if ($lock->user_id !== $user->id || ! hash_equals($lock->session_id, $sessionId)) {
-            throw $this->lostTo($lock, $user);
+            throw $this->lostTo($lock, $user, $sessionId, $version);
         }
         $now = now();
         $lock->forceFill(['last_activity_at' => $now, 'expires_at' => $this->expiry($now), 'released_at' => null])->save();
@@ -213,12 +231,26 @@ class DraftEditLocks
 
     private function notifyWatchers(ProcessDefinitionVersion $version): void
     {
+        $version->loadMissing('catalog');
+        $catalog = $version->catalog;
+        $isDoc = $catalog !== null && $catalog->isDocumentation();
         $key = 'draft-free:'.$version->id.':'.now()->timestamp;
         foreach (DraftEditWatch::where('definition_version_id', $version->id)->get() as $watch) {
+            if ($isDoc) {
+                $watcher = User::find($watch->user_id);
+                if (! $watcher || ! app(FlowDocAccess::class)->canSeeDraft($watcher, $catalog)) {
+                    $watch->delete();
+
+                    continue;
+                }
+            }
             UserNotification::firstOrCreate(['dedupe_key' => $key.':'.$watch->user_id], [
-                'user_id' => $watch->user_id, 'type' => 'draft_edit_released', 'title' => 'Rascunho liberado para edição',
-                'subtitle' => 'O fluxo '.$version->catalog()->value('name').' está disponível para edição.',
-                'definition_version_id' => $version->id, 'expires_at' => now('UTC')->addDays((int) config('bpm.notifications.center_days', 90)),
+                'user_id' => $watch->user_id,
+                'type' => 'draft_edit_released',
+                'title' => 'Rascunho liberado para edição',
+                'subtitle' => ($isDoc ? 'O documento ' : 'O fluxo ').($catalog !== null ? $catalog->name : '').' está disponível para edição.',
+                'definition_version_id' => $version->id,
+                'expires_at' => now('UTC')->addDays((int) config('bpm.notifications.center_days', 90)),
             ]);
             $watch->delete();
         }
@@ -232,14 +264,32 @@ class DraftEditLocks
     {
         $lock = $this->active($version);
         if (! $lock) {
-            throw ApiProblem::locked('Para alterar este rascunho, assuma a edição primeiro.', 'edit_lock_required', ['edit' => $this->describe(null, $user, $sessionId)]);
+            throw ApiProblem::locked('Para alterar este rascunho, assuma a edição primeiro.', 'edit_lock_required', ['edit' => $this->describe(null, $user, $sessionId, $version)]);
         }
         if ($sessionId !== null && $lock->user_id === $user->id && hash_equals($lock->session_id, $sessionId)) {
             return;
         }
         throw $sessionId !== null && $lock->previous_session_id !== null && hash_equals($lock->previous_session_id, $sessionId)
-            ? $this->lostTo($lock, $user, $sessionId)
-            : $this->heldByOther($lock, $user, $sessionId);
+            ? $this->lostTo($lock, $user, $sessionId, $version)
+            : $this->heldByOther($lock, $user, $sessionId, $version);
+    }
+
+    /**
+     * Fechamento de revisão de documento (N37): permitido se o rascunho estiver livre ou sob edição
+     * da própria aba do usuário; recusado (423) se outra pessoa ou outra aba estiver editando.
+     */
+    public function assertFreeOrSameTab(ProcessDefinitionVersion $version, User $user, ?string $sessionId): void
+    {
+        $lock = $this->active($version);
+        if (! $lock) {
+            return;
+        }
+        if ($sessionId !== null && $lock->user_id === $user->id && hash_equals($lock->session_id, $sessionId)) {
+            return;
+        }
+        throw $sessionId !== null && $lock->previous_session_id !== null && hash_equals($lock->previous_session_id, $sessionId)
+            ? $this->lostTo($lock, $user, $sessionId, $version)
+            : $this->heldByOther($lock, $user, $sessionId, $version);
     }
 
     /** Quem não pode editar (ex.: só publica) só age em rascunho livre; quem pode editar precisa ter a edição. */
@@ -251,7 +301,7 @@ class DraftEditLocks
             return;
         }
         if ($lock = $this->active($version)) {
-            throw $this->heldByOther($lock, $user, $sessionId);
+            throw $this->heldByOther($lock, $user, $sessionId, $version);
         }
     }
 
@@ -275,7 +325,7 @@ class DraftEditLocks
 
     private function assertCanHold(ProcessDefinitionVersion $version, User $user): void
     {
-        if (! self::canEdit($user)) {
+        if (! $this->canEditVersion($version, $user)) {
             throw ApiProblem::forbidden();
         }
         if (! $version->isDraft()) {
@@ -283,21 +333,21 @@ class DraftEditLocks
         }
     }
 
-    private function heldByOther(DraftEditLock $lock, User $viewer, ?string $sessionId = null): ApiProblem
+    private function heldByOther(DraftEditLock $lock, User $viewer, ?string $sessionId = null, ?ProcessDefinitionVersion $version = null): ApiProblem
     {
         $sameUser = $lock->user_id === $viewer->id;
         $detail = $sameUser
             ? 'Este rascunho está em edição em outra aba sua. Você pode ver, mas não alterar.'
             : 'Este rascunho está em edição por '.$lock->user?->name.'. Você pode ver, mas não alterar.';
 
-        return ApiProblem::locked($detail, 'draft_locked', ['edit' => $this->describe($lock, $viewer, $sessionId)]);
+        return ApiProblem::locked($detail, 'draft_locked', ['edit' => $this->describe($lock, $viewer, $sessionId, $version)]);
     }
 
-    private function lostTo(DraftEditLock $lock, User $viewer, ?string $sessionId = null): ApiProblem
+    private function lostTo(DraftEditLock $lock, User $viewer, ?string $sessionId = null, ?ProcessDefinitionVersion $version = null): ApiProblem
     {
         $who = $lock->user_id === $viewer->id ? 'Você assumiu' : $lock->user?->name.' assumiu';
 
-        return ApiProblem::locked($who.' a edição deste rascunho'.($lock->user_id === $viewer->id ? ' em outra aba' : '').'. O que você já salvou continua no histórico.', 'edit_lock_lost', ['edit' => $this->describe($lock, $viewer, $sessionId)]);
+        return ApiProblem::locked($who.' a edição deste rascunho'.($lock->user_id === $viewer->id ? ' em outra aba' : '').'. O que você já salvou continua no histórico.', 'edit_lock_lost', ['edit' => $this->describe($lock, $viewer, $sessionId, $version)]);
     }
 
     /** @return array<string,mixed> */

@@ -41,6 +41,7 @@ class PackageImporter
     {
         $info = $pkg['manifest']['flow'];
         $catalog = ProcessCatalog::where('key', $info['key'])->first();
+        $catalog?->assertExecutable('receber um pacote');
         $draft = $catalog?->draftVersion();
         $this->sanitizeForms($pkg, [], $this->missingSources($pkg));
 
@@ -109,6 +110,7 @@ class PackageImporter
 
         $mode = (string) ($target['mode'] ?? '');
         $existing = ProcessCatalog::where('key', (string) ($target['key'] ?? $info['key']))->first();
+        $existing?->assertExecutable('receber um pacote');
         if (! in_array($mode, ['new_version', 'new_flow'], true)) {
             throw ApiProblem::validation(['target.mode' => ['Escolha criar uma nova versão do fluxo existente ou um fluxo novo.']]);
         }

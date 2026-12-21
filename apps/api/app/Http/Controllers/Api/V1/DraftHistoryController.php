@@ -16,26 +16,26 @@ use Illuminate\Http\Request;
 class DraftHistoryController extends ApiController
 {
     public function __construct(
-        private readonly HistoryReader $reader,
-        private readonly DraftHistory $history,
-        private readonly DraftEditLocks $locks,
+        protected readonly HistoryReader $reader,
+        protected readonly DraftHistory $history,
+        protected readonly DraftEditLocks $locks,
     ) {}
 
     /** Ler: mesma permissão de `show`; nunca é bloqueado pela edição de outra pessoa. */
-    private function readable(string $key, string $v): ProcessDefinitionVersion
+    protected function readable(string $key, string $v): ProcessDefinitionVersion
     {
         if (! $this->canReadDefinitions()) {
             throw ApiProblem::forbidden();
         }
 
-        return $this->findVersion($this->findCatalog($key), $v);
+        return $this->findVersion($this->findCatalog($key, $this->catalogKind()), $v);
     }
 
     /** Desfazer e voltar: papel de edição e a edição exclusiva da aba. */
-    private function writable(Request $request, string $key, string $v): ProcessDefinitionVersion
+    protected function writable(Request $request, string $key, string $v): ProcessDefinitionVersion
     {
         $this->requireRole('designer', 'admin');
-        $version = $this->findVersion($this->findCatalog($key), $v);
+        $version = $this->findVersion($this->findCatalog($key, $this->catalogKind()), $v);
         if ($version->isDraft()) {
             $this->locks->assertHolder($version, $this->user(), DraftEditLockController::sessionHeader($request));
         }
@@ -52,7 +52,7 @@ class DraftHistoryController extends ApiController
     {
         $version = $this->readable($key, $v);
         $filters = $request->validate([
-            'area' => ['nullable', 'in:stage,form,diagram,edit,history,agent'],
+            'area' => ['nullable', 'in:stage,form,diagram,doc,elems,edit,history,agent'],
             'userId' => ['nullable', 'uuid'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],

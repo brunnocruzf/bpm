@@ -400,7 +400,7 @@ class FlowValidator
 
             return;
         }
-        $catalog = ProcessCatalog::where('key', $cfg['flowKey'])->first();
+        $catalog = ProcessCatalog::regular()->where('key', $cfg['flowKey'])->first();
         if (! $catalog || ! $catalog->publishedVersion) {
             $this->error('call_flow_target', "\"$name\": o fluxo \"{$cfg['flowKey']}\" não existe ou ainda não tem versão publicada.", $s);
 

@@ -2,6 +2,7 @@
 
 namespace App\Flow\History;
 
+use App\FlowDoc\FlowDocStore;
 use App\Models\FormSchemaVersion;
 use App\Models\ProcessDefinitionVersion;
 use App\Models\ProcessStageVersion;
@@ -17,6 +18,9 @@ final class DraftSnapshot
     /** @return array<string,mixed> */
     public static function take(ProcessDefinitionVersion $version): array
     {
+        if ($version->catalog?->isDocumentation()) {
+            return app(FlowDocStore::class)->snapshot($version);
+        }
         $stages = ProcessStageVersion::where('definition_version_id', $version->id)->orderBy('position')->orderBy('stage_key')->get();
         $keyById = $stages->pluck('stage_key', 'id');
         $out = [];

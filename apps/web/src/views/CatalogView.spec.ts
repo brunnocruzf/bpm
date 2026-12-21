@@ -1,6 +1,8 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, apiBlob } from '@/api/http'
+import { flowDocApi } from '@/api/flowDoc'
+import type { DocItem } from '@/components/flowdoc/types'
 import CatalogView from './CatalogView.vue'
 import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import { reactive } from 'vue'
@@ -17,12 +19,22 @@ vi.mock('@/tour/useTour', () => ({ useTour: () => tourState }))
 vi.mock('primevue/useconfirm', () => ({ useConfirm: () => ({ require: vi.fn() }) }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => navigation }))
 vi.mock('@/api/http', async (importOriginal) => ({ ...await importOriginal<typeof import('@/api/http')>(), api: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('@/api/flowDoc', () => ({
+  flowDocApi: {
+    list: vi.fn(),
+    pin: vi.fn(),
+    unarchive: vi.fn(),
+    releaseEdit: vi.fn(),
+  },
+}))
 
 const item = (over = {}) => ({
   id: '1', key: 'irr', name: 'Item Reprovado no Recebimento', category: 'Qualidade', description: null, status: 'active', instancePrefix: 'IRR',
   publishedVersion: { version: 3, deployed: true, publishedAt: '2026-11-03T12:00:00Z' }, latestVersion: { version: 4, status: 'draft' },
   hasDraft: true, draftVersion: 4, instances: 3, openInstances: 1, updatedAt: '2026-11-11T17:50:00Z', canStart: true, draftEditor: null, pinned: false, archived: null, ...over,
 })
+
+const emptyDocs = () => ({ data: [], meta: { counts: { all: 0, current: 0, drafting: 0, in_review: 0, returned: 0, archived: 0 } } })
 
 function matchMedia(wide: boolean) {
   window.matchMedia = ((q: string) => ({ matches: q.includes('min-width') ? wide : false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
@@ -46,12 +58,16 @@ beforeEach(() => {
   route.query = {}
   tourState.example = null
   tourState.exampleVisible = false
+  vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs())
+  vi.mocked(flowDocApi.pin).mockResolvedValue(undefined)
+  vi.mocked(flowDocApi.unarchive).mockResolvedValue({} as DocItem)
+  vi.mocked(flowDocApi.releaseEdit).mockResolvedValue(undefined)
   navigation.replace.mockImplementation(({ query }) => { route.query = query; return Promise.resolve() })
 })
 afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.innerHTML = '' })
 
 describe('catálogo: Em edição por', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
 
   const building = () => { route.query = { tab: 'construcao' } }
@@ -135,7 +151,7 @@ describe('catálogo: Em edição por', () => {
 })
 
 describe('catálogo: fixar e mostrar arquivados', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   const archived = { at: '2026-11-17T12:00:00Z', by: { id: 'admin', name: 'Ana' } }
   const rows = (w: Awaited<ReturnType<typeof render>>) => w.findAll('tbody tr[data-flow-key]').map((r) => r.attributes('data-flow-key'))
 
@@ -266,7 +282,7 @@ describe('catálogo: fixar e mostrar arquivados', () => {
 })
 
 describe('catálogo: rascunho de abertura (M08)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
 
   it('mostra o cartão "Você começou uma solicitação" e troca Iniciar por Continuar', async () => {
     const w = await render([item({ startDraft: { savedAt: new Date().toISOString() } }), item({ id: '2', key: 'outro', name: 'Outro fluxo' })])
@@ -285,7 +301,7 @@ describe('catálogo: rascunho de abertura (M08)', () => {
 })
 
 describe('catálogo: Exemplo do tour (N30)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
   const hf = () => item({ id: '9', key: 'hf', name: 'Homologação de fornecedor', category: 'Compras' })
   async function renderWithExample(visible: boolean) {
@@ -328,8 +344,8 @@ describe('catálogo: Exemplo do tour (N30)', () => {
   })
 })
 
-describe('catálogo: abas Publicados / Em construção e visualização', () => {
-  beforeEach(() => vi.clearAllMocks())
+describe('catálogo: abas Publicados / Em construção / Documentação e visualização', () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
   const pub = () => item({ key: 'pub', name: 'Publicado simples', hasDraft: false, draftVersion: null })
   const nov = () => item({ key: 'nov', name: 'Fluxo novo', publishedVersion: null, latestVersion: { version: 1, status: 'draft' }, hasDraft: true, draftVersion: 1 })
@@ -339,7 +355,7 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
 
   it('abre em Publicados, em lista, sem cookie; publicado com nova versão aparece nas duas abas', async () => {
     const w = await render([pub(), nov(), both()])
-    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 2', 'Em construção 2'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 2', 'Em construção 2', 'Documentos 0'])
     expect(tabs(w)[0].attributes('aria-selected')).toBe('true')
     expect(w.find('.tm-table').exists()).toBe(true)
     expect(w.find('.cards3').exists()).toBe(false)
@@ -347,7 +363,7 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
     expect(w.find('.tm-toolbar').text()).toContain('2 fluxo(s)')
     expect(w.find('.x-chip').text()).toContain('v4 em edição')
     await tabs(w)[1].trigger('click')
-    expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: 'construcao' } })
+    expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: 'construcao', sit: undefined } })
     await flushPromises()
     expect(keys(w)).toEqual(['nov', 'both'])
     expect(w.findAll('th').map((t) => t.text())).toEqual(['Fluxo', 'Área', 'Situação', 'Em edição por', 'Atualizado', 'Ações'])
@@ -356,30 +372,30 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
     expect(w.find('tbody').text()).not.toContain('Acompanhar')
     expect(w.find('tbody').text()).toContain('Continuar editando')
     await tabs(w)[0].trigger('click')
-    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: undefined } })
+    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: undefined, sit: undefined } })
   })
 
   it('o chip "v4 em edição" leva à aba Em construção', async () => {
     const w = await render([both()])
     await w.find('.x-chip').trigger('click')
-    expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: 'construcao' } })
+    expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: 'construcao', sit: undefined } })
   })
 
   it('os contadores seguem a busca e a área; podem chegar a 0', async () => {
     const w = await render([pub(), nov(), both()])
     await w.find('input[aria-label="Buscar processo"]').setValue('Fluxo novo')
-    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 0', 'Em construção 1'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 0', 'Em construção 1', 'Documentos 0'])
     expect(w.text()).toContain('Nenhum fluxo encontrado')
     await w.find('input[aria-label="Buscar processo"]').setValue('')
     await w.find('select').setValue('Qualidade')
-    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 2', 'Em construção 2'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 2', 'Em construção 2', 'Documentos 0'])
   })
 
-  it('quem não edita fluxos não vê abas, contador, chip nem fluxos em construção', async () => {
+  it('quem não edita fluxos vê Publicados e Documentos, mas não vê Em construção nem rascunhos executáveis', async () => {
     permissions.edit = false
     const w = await render([pub(), nov(), both()])
-    expect(w.find('[role="tablist"]').exists()).toBe(false)
-    expect(w.find('[role="tabpanel"]').exists()).toBe(false)
+    expect(w.find('[role="tablist"]').exists()).toBe(true)
+    expect(tabs(w).map((t) => t.text())).toEqual(['Publicados 2', 'Documentos 0'])
     expect(keys(w)).toEqual(['pub', 'both'])
     expect(w.find('.x-chip').exists()).toBe(false)
     expect(w.find('.tm-toolbar').text()).toContain('2 fluxo(s)')
@@ -401,18 +417,42 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
     expect(tabs(w)[1].attributes('aria-controls')).toBe(panel.attributes('id'))
   })
 
+  it('?tab=doc abre Documentos sem nunca mostrar Iniciar, Acompanhar nem Respostas', async () => {
+    vi.mocked(flowDocApi.list).mockResolvedValue({
+      data: [{
+        key: 'compra_doc', name: 'Compra de materiais', summary: 'Descrição oficial', area: 'Compras', icon: 'shopping-cart',
+        code: 'POP-COM-001', mapping: 'as-is', owner: { id: 'u1', name: 'Carlos Lima' }, tags: [], states: ['current'],
+        current: { number: 2, title: 'Alçadas', approvedAt: '2026-10-01T10:00:00Z', approvedBy: { id: 'u2', name: 'Helena' } },
+        pending: null, returned: null, draftChanged: false, editing: null, pinned: false, archivedAt: null,
+        updatedAt: '2026-10-01T10:00:00Z',
+        permissions: { canSeeDraft: true, canEdit: true, canRequestReview: true, canReview: false, canApprove: false, canManageAccess: true, canArchive: true, canDelete: false },
+      }],
+      meta: { counts: { all: 1, current: 1, drafting: 0, in_review: 0, returned: 0, archived: 0 } },
+    })
+    route.query = { tab: 'doc' }
+    const w = await render([pub()])
+    expect(tabs(w)[2].attributes('aria-selected')).toBe('true')
+    expect(w.find('.x-tabs-hint').text()).toBe('Documentos de processo: desenho e documentação oficial. Não recebem solicitações.')
+    expect(w.text()).toContain('Compra de materiais')
+    expect(w.text()).toContain('1 documento(s)')
+    expect(w.text()).toContain('Abrir')
+    expect(w.text()).not.toContain('Iniciar')
+    expect(w.text()).not.toContain('Acompanhar')
+    expect(w.text()).not.toContain('Respostas')
+  })
+
   it('setas, Home e End trocam de aba e levam o foco', async () => {
     const w = await render([pub(), nov()])
     await tabs(w)[0].trigger('keydown', { key: 'ArrowRight' })
-    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: 'construcao' } })
+    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: 'construcao', sit: undefined } })
     await flushPromises()
     expect(document.activeElement).toBe(tabs(w)[1].element)
     await tabs(w)[1].trigger('keydown', { key: 'Home' })
     await flushPromises()
-    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: undefined } })
+    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: undefined, sit: undefined } })
     expect(document.activeElement).toBe(tabs(w)[0].element)
     await tabs(w)[0].trigger('keydown', { key: 'End' })
-    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: 'construcao' } })
+    expect(navigation.replace).toHaveBeenLastCalledWith({ query: { tab: 'doc', sit: undefined } })
   })
 
   it('cookie cartoes abre em cartões; os botões trocam a visualização e gravam o cookie', async () => {
@@ -487,7 +527,7 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
       expect(navigation.replace).not.toHaveBeenCalled()
       tourState.exampleVisible = true
       await flushPromises()
-      expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: undefined } })
+      expect(navigation.replace).toHaveBeenCalledWith({ query: { tab: undefined, sit: undefined } })
     })
   })
 
@@ -506,7 +546,7 @@ describe('catálogo: abas Publicados / Em construção e visualização', () => 
 })
 
 describe('catálogo: áreas excluídas e renomeadas (N31)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
 
   it('relê a lista quando uma área muda, sem recarregar a tela', async () => {
@@ -527,12 +567,12 @@ describe('catálogo: áreas excluídas e renomeadas (N31)', () => {
     expect(w.find('.area-other').exists()).toBe(false)
     route.query = { category: 'Outros' }
     await flushPromises()
-    expect(w.find('.area-other').text()).toContain('Outros reúne fluxos sem área.')
+    expect(w.find('.area-other').text()).toContain('Outros reúne fluxos e documentos sem área.')
   })
 })
 
 describe('catálogo: ícone do fluxo', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(flowDocApi.list).mockResolvedValue(emptyDocs()) })
   afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
   const withIcon = () => item({ key: 'com', name: 'Com ícone', icon: 'truck', hasDraft: false, draftVersion: null })
   const semIcon = () => item({ key: 'sem', name: 'Sem ícone', icon: null, hasDraft: false, draftVersion: null })

@@ -28,6 +28,10 @@ import FlowIcon from '@/components/flowIcon/FlowIcon.vue'
 import { buildingText, countByTab, inTab, instancesText, isPublished, parseTab, type CatalogTab } from '@/components/catalog/catalogTabs'
 import { useAreaAdmin } from '@/components/area/useAreaAdmin'
 import { readCatalogView, writeCatalogView, type CatalogViewMode } from '@/composables/catalogView'
+import { flowDocApi } from '@/api/flowDoc'
+import DocCatalogPanel from '@/components/flowdoc/DocCatalogPanel.vue'
+import { filterBySituation, parseSituation, type DocSituation } from '@/components/flowdoc/docCatalog'
+import type { DocCounts, DocItem } from '@/components/flowdoc/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,20 +49,84 @@ const showArchived = computed({
 })
 const showNew = ref(false)
 const showImport = ref(false)
-// importar pacote é do designer; quem não pode vê só o "Novo fluxo", sem a seta
+// N37: o diálogo cria fluxo executável ou documentação de processo; o botão principal segue a aba aberta
+const newType = ref<'flow' | 'doc'>('flow')
+function openNew(type: 'flow' | 'doc') { newType.value = type; showNew.value = true }
+// importar pacote é do designer; o pacote é só de fluxo executável
 const canImport = computed(() => session.can('design'))
-const newFlowItems = [{ label: 'Importar pacote…', icon: 'pi pi-upload', command: () => { showImport.value = true } }]
+const newFlowItems = computed(() => [
+  tab.value === 'doc'
+    ? { label: 'Novo fluxo executável', icon: 'pi pi-plus', command: () => openNew('flow') }
+    : { label: 'Nova documentação de processo', icon: 'pi pi-file-edit', command: () => openNew('doc') },
+  ...(canImport.value ? [{ label: 'Importar pacote…', icon: 'pi pi-upload', command: () => { showImport.value = true } }] : []),
+])
 // fluxo nunca publicado e sem solicitações pode ser excluído (o servidor confirma as regras)
 const deleting = ref<CatalogItem | null>(null)
 
 // quem não edita fluxos (o mesmo teste do lápis) vê só os publicados: sem abas, sem contador, sem rascunhos
 const canEdit = computed(() => session.can('design') || session.can('publish'))
 // aba ativa na rota (?tab=construcao); ausente = Publicados. Trocar usa replace, como category e archived
-const tab = computed<CatalogTab>(() => (canEdit.value ? parseTab(route.query.tab) : 'publicados'))
+// N37: a aba Documentação de processo é de todos os autenticados; Em construção segue só para quem edita fluxos
+const tab = computed<CatalogTab>(() => {
+  const parsed = parseTab(route.query.tab)
+  return parsed === 'construcao' && !canEdit.value ? 'publicados' : parsed
+})
 function setTab(next: CatalogTab) {
   if (next === tab.value) return
-  void router.replace({ query: { ...route.query, tab: next === 'construcao' ? 'construcao' : undefined } })
+  void router.replace({ query: { ...route.query, tab: next === 'publicados' ? undefined : next, sit: undefined } })
 }
+
+// ---------- N37: Documentação de processo ----------
+const docItems = ref<DocItem[]>([])
+const docCounts = ref<DocCounts>({ all: 0, current: 0, drafting: 0, in_review: 0, returned: 0, archived: 0 })
+const docLoading = ref(true)
+const docPinning = ref(new Set<string>())
+const docUnarchiving = ref(new Set<string>())
+const docSituation = computed<DocSituation>({
+  get: () => parseSituation(route.query.sit),
+  set: (value) => { void router.replace({ query: { ...route.query, sit: value === 'all' ? undefined : value } }) },
+})
+let docLoadId = 0
+async function loadDocs() {
+  const id = ++docLoadId
+  docLoading.value = true
+  try {
+    const res = await flowDocApi.list({ area: category.value === 'Todas' ? undefined : category.value, q: search.value.trim() || undefined, archived: showArchived.value })
+    if (id === docLoadId) { docItems.value = res.data; docCounts.value = res.meta.counts }
+  } catch (e) {
+    if (id === docLoadId) notify.error(e)
+  } finally {
+    if (id === docLoadId) docLoading.value = false
+  }
+}
+const docShown = computed(() => filterBySituation(docItems.value, docSituation.value))
+const docFiltered = computed(() => category.value !== 'Todas' || !!search.value.trim() || docSituation.value !== 'all')
+async function toggleDocPin(d: DocItem, event: Event) {
+  if (docPinning.value.has(d.key)) return
+  const hadFocus = document.activeElement === event.currentTarget
+  docPinning.value.add(d.key)
+  const previous = d.pinned
+  d.pinned = !previous
+  try {
+    await flowDocApi.pin(d.key, !previous)
+    notify.success(previous ? 'Fixação removida.' : 'Fixado no topo.')
+  } catch (e) { d.pinned = previous; notify.error(e) } finally {
+    docPinning.value.delete(d.key)
+    if (hadFocus) { await nextTick(); (document.querySelector(`[data-doc-key="${d.key}"] .flow-pin`) as HTMLElement | null)?.focus() }
+  }
+}
+async function unarchiveDoc(d: DocItem) {
+  if (docUnarchiving.value.has(d.key)) return
+  docUnarchiving.value.add(d.key)
+  try { await flowDocApi.unarchive(d.key); notify.success('Documento desarquivado.'); await loadDocs() } catch (e) { notify.error(e) } finally { docUnarchiving.value.delete(d.key) }
+}
+async function releaseDoc(d: DocItem) {
+  try { await flowDocApi.releaseEdit(d.key); notify.success('Edição liberada. Outra pessoa já pode editar.'); await loadDocs() } catch (e) { notify.error(e) }
+}
+function clearDocFilters() { search.value = ''; category.value = 'Todas'; docSituation.value = 'all' }
+let docTimer: ReturnType<typeof setTimeout> | undefined
+watch([category, search, showArchived], () => { clearTimeout(docTimer); docTimer = setTimeout(loadDocs, 200) })
+onBeforeUnmount(() => clearTimeout(docTimer))
 // visualização em lista ou cartões: o cookie é lido na criação da tela, antes do primeiro desenho (sem piscar a lista)
 const view = ref<CatalogViewMode>(readCatalogView())
 function setView(mode: CatalogViewMode) {
@@ -73,7 +141,7 @@ const filtered = computed(() => items.value.filter((f) =>
   (category.value === 'Todas' || f.category === category.value) &&
   (!search.value || `${f.name} ${f.description ?? ''}`.toLowerCase().includes(search.value.toLowerCase())),
 ))
-const counts = computed(() => countByTab(filtered.value))
+const counts = computed(() => countByTab(filtered.value, docCounts.value.all))
 const shown = computed(() => filtered.value.filter((f) => inTab(f, tab.value)))
 // "Fixados por você" só existe em Publicados
 const pinned = computed(() => (tab.value === 'publicados' ? shown.value.filter((f) => f.pinned && !f.archived) : []))
@@ -209,7 +277,7 @@ watch(() => areaAdmin.change.seq, () => { void load() })
 watch(() => [tour.example?.status, tour.example?.flowKey], () => { void load() })
 // o exemplo é um publicado: quando o tour o mostra, a aba Publicados precisa estar ativa para o passo encontrar o alvo
 watch(() => tour.exampleVisible, (visible) => { if (visible && tab.value !== 'publicados') setTab('publicados') }, { immediate: true })
-onMounted(load)
+onMounted(() => { void load(); void loadDocs() })
 
 // abaixo de 1280 px a coluna Área e a coluna Em edição por somem (viram linhas dentro da célula) e as ações se agrupam
 const wideQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1280px)') : null
@@ -264,24 +332,29 @@ const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersi
   <div class="tm-heading">
     <div>
       <h1>Processos de negócio</h1>
-      <p class="tm-subtitle">Encontre um fluxo para iniciar uma solicitação, acompanhar as que estão em andamento ou consultar respostas.</p>
+      <p class="tm-subtitle">
+        {{
+          tab === 'doc'
+            ? 'Desenho e documentação oficial dos processos de trabalho: objetivo, dono, diagrama e detalhamento de cada elemento.'
+            : 'Encontre um fluxo para iniciar uma solicitação, acompanhar as que estão em andamento ou consultar respostas.'
+        }}
+      </p>
     </div>
     <div v-if="session.can('design')" class="tm-actions">
+      <!-- na aba Documentação o botão principal cria documentação; a seta oferece o outro tipo -->
       <SplitButton
-        v-if="canImport"
         class="new-flow-split"
-        label="Novo fluxo"
+        :label="tab === 'doc' ? 'Nova documentação' : 'Novo fluxo'"
         icon="pi pi-plus"
         :model="newFlowItems"
         :button-props="{ type: 'button' }"
-        :menu-button-props="{ 'aria-label': 'Mais opções para novo fluxo' }"
-        @click="showNew = true"
+        :menu-button-props="{ 'aria-label': tab === 'doc' ? 'Mais opções para nova documentação' : 'Mais opções para novo fluxo' }"
+        @click="openNew(tab === 'doc' ? 'doc' : 'flow')"
       />
-      <button v-else class="tm-btn primary" @click="showNew = true"><i class="pi pi-plus" /> Novo fluxo</button>
     </div>
   </div>
 
-  <section v-if="startDrafts.length" class="draft-cards" aria-label="Solicitações começadas">
+  <section v-if="startDrafts.length && tab !== 'doc'" class="draft-cards" aria-label="Solicitações começadas">
     <div v-for="f in startDrafts" :key="f.key" class="draft-card">
       <i class="pi pi-pencil draft-icon" aria-hidden="true" />
       <div class="draft-text">
@@ -293,17 +366,17 @@ const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersi
     </div>
   </section>
 
-  <p v-if="category === 'Outros'" class="tm-note area-other" role="note"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>Outros</b> reúne fluxos sem área. Ele não aparece no menu, mas os fluxos continuam em Todas e dá para escolher uma área no editor.</span></p>
-  <CatalogTabs v-if="canEdit" :model-value="tab" :counts="counts" @update:model-value="setTab" />
+  <p v-if="category === 'Outros'" class="tm-note area-other" role="note"><i class="pi pi-info-circle" aria-hidden="true" /><span><b>Outros</b> reúne fluxos e documentos sem área. Ele não aparece no menu, mas os itens continuam em Todas e dá para escolher uma área no editor.</span></p>
+  <CatalogTabs :model-value="tab" :counts="counts" :can-edit="canEdit" @update:model-value="setTab" />
 
-  <div id="catalog-panel" ref="panel" :role="canEdit ? 'tabpanel' : undefined" :aria-labelledby="canEdit ? `catalog-tab-${tab}` : undefined">
+  <div id="catalog-panel" ref="panel" role="tabpanel" :aria-labelledby="`catalog-tab-${tab}`">
     <div class="tm-toolbar" :class="{ solo: view === 'cartoes' }">
       <div class="tm-toolbar-left">
         <select v-model="category" class="tm-select" aria-label="Filtrar por área">
           <option>Todas</option>
           <option v-for="c in session.meta?.categories" :key="c">{{ c }}</option>
         </select>
-        <span class="tm-muted" style="font-size:12px">{{ shown.length }} fluxo(s)</span>
+        <span class="tm-muted" style="font-size:12px">{{ tab === 'doc' ? `${docShown.length} documento(s)` : `${shown.length} fluxo(s)` }}</span>
         <label v-if="session.can('admin')" class="show-archived" for="catalog-archived"><input id="catalog-archived" v-model="showArchived" type="checkbox" /> Mostrar arquivados</label>
       </div>
       <div class="tm-toolbar-left">
@@ -312,8 +385,17 @@ const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersi
       </div>
     </div>
 
+    <!-- N37: Documentação de processo (lista e cartões próprios; nunca Iniciar, Acompanhar nem Respostas) -->
+    <DocCatalogPanel
+      v-if="tab === 'doc'"
+      v-model:situation="docSituation"
+      :items="docItems" :counts="docCounts" :loading="docLoading" :view="view" :can-create="session.can('design')" :can-unarchive="session.can('admin')"
+      :filtered="docFiltered" :pinning="docPinning" :unarchiving="docUnarchiving"
+      @pin="toggleDocPin" @unarchive="unarchiveDoc" @release="releaseDoc" @create="openNew('doc')" @clear="clearDocFilters"
+    />
+
     <!-- visualização em lista -->
-    <div v-if="view === 'lista'" class="tm-table-wrap">
+    <div v-else-if="view === 'lista'" class="tm-table-wrap">
       <table class="tm-table catalog-table" :class="{ wide }">
         <colgroup v-if="tab === 'publicados' && wide"><col><col style="width:110px"><col style="width:230px"><col style="width:120px"><col :style="{ width: showArchived ? '390px' : '356px' }"></colgroup>
         <colgroup v-else-if="tab === 'publicados'"><col><col style="width:210px"><col style="width:100px"><col :style="{ width: showArchived ? '260px' : '196px' }"></colgroup>
@@ -431,12 +513,12 @@ const canDelete = (f: CatalogItem) => session.can('design') && !f.publishedVersi
     </template>
   </div>
   <Menu ref="moreMenu" :model="moreItems" popup />
-  <div class="tm-note">
+  <div v-if="tab !== 'doc'" class="tm-note">
     <i class="pi pi-info-circle" />
     <span><strong>Como funciona:</strong> um fluxo organiza as etapas; cada etapa humana tem seu próprio formulário. Ao criar um novo fluxo, a primeira etapa e o formulário já aparecem associados no editor. Use <b>Iniciar</b> para abrir uma solicitação.</span>
   </div>
 
-  <NewFlowDialog v-model:visible="showNew" />
+  <NewFlowDialog v-model:visible="showNew" :initial-type="newType" :area="category !== 'Todas' ? category : null" @created-doc="loadDocs" />
   <PackageImportDialog v-model:visible="showImport" @imported="load" />
   <DeleteFlowDialog v-if="deleting" :flow="deleting" mode="flow" @close="deleting = null" @deleted="() => { deleting = null; load() }" />
 </template>

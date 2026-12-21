@@ -1353,12 +1353,21 @@ onBeforeUnmount(() => {
       :focus-request="diagramFocus"
       :agent-ask="problemAsk"
       :picking="agent.picking.value"
+      :active="tab === 'diagram' && !diagramPreview"
       @select="(k) => { selectedKey = k; tab = 'stages' }"
       @open-form="(k) => { selectedKey = k; tab = 'forms'; preview = false }"
       @imported="(v) => applyVersion(v)"
       @ask-agent="askAgentAboutStage"
       @pick-stage="pickAgentStage"
-    />
+    >
+      <!-- Cabeçalho do cartão ampliado: os mesmos componentes e props do cabeçalho da página, sem duplicar lógica. -->
+      <template #expanded-bar>
+        <UndoRedoBar v-if="showUndoBar" :undo-label="undoLabel" :redo-label="redoLabel" :busy="undoBusy" :icon-only="narrow" @undo="doUndo" @redo="doRedo" />
+        <AutosaveStatus v-if="editable" :state="saveState" :local-count="localCount" />
+        <span v-if="!editable" class="tm-pill neutral"><i class="pi pi-lock" aria-hidden="true" /> Somente leitura</span>
+        <EditLockPill v-if="isDraft && session.can('design')" :mode="lock.mode.value" :holder="lock.lost.value?.by ?? lock.edit.value?.holder?.name" :expiring="lock.idleWarning.value" :minutes-left="lock.idleLeftMin.value" />
+      </template>
+    </DiagramTab>
     <!-- pré-visualização da proposta do agente: desenho só de leitura, o rascunho não muda -->
     <ProposalDiagram
       v-if="diagramPreview"

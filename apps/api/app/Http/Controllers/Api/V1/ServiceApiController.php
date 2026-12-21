@@ -86,7 +86,7 @@ class ServiceApiController
 
     private function flow(ServiceAccount $account, string $key): ProcessCatalog
     {
-        return ProcessCatalog::where('key', $key)->whereNull('tour_owner_id')->whereIn('id', $account->flow_ids)->first()
+        return ProcessCatalog::regular()->where('key', $key)->whereIn('id', $account->flow_ids)->first()
             ?? throw ApiProblem::notFound();
     }
 

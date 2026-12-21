@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Estúdio do Protótipo — Fluxos de documentação (1440 / 820 / 390 px)</title>
+  <link rel="icon" href="./assets/tmsa-favicon.ico" />
+  <link rel="stylesheet" href="./assets/primeicons.css" />
+  <style>
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: Inter, system-ui, -apple-system, sans-serif; background: #1a2430; color: #e9eff5; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    .st-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+      padding: 8px 14px; background: #111922; border-bottom: 1px solid #2a394a; font-size: 12px; z-index: 10;
+    }
+    .st-brand { display: flex; align-items: center; gap: 8px; font-weight: 750; color: #fff; margin-right: 4px; }
+    .st-tag { padding: 2px 7px; border-radius: 999px; background: #e25f22; color: #fff; font-size: 10.5px; font-weight: 750; }
+    .st-grp { display: inline-flex; align-items: center; gap: 6px; }
+    .st-grp label { color: #96a7b8; font-size: 11px; font-weight: 650; }
+    .st-sel {
+      height: 30px; max-width: 290px; padding: 0 8px; border-radius: 7px;
+      border: 1px solid #324559; background: #1b2735; color: #f1f5f9; font: 600 12px Inter, sans-serif;
+    }
+    .st-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: #1b2735; border: 1px solid #324559; }
+    .st-seg button {
+      height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+      color: #b7c6d5; font: 650 11.5px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .st-seg button[aria-pressed="true"] { background: #f77c50; color: #172230; font-weight: 750; }
+    .st-chk {
+      height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid #324559; background: #1b2735;
+      color: #d3dfe9; font: 650 11.5px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .st-chk[aria-pressed="true"] { border-color: #8b68c7; background: #2d2344; color: #eadbff; }
+    .st-chk.zone[aria-pressed="true"] { border-color: #d46a6a; background: #3b1f23; color: #ffd7d7; }
+    .st-open {
+      margin-left: auto; height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid #324559;
+      background: #1b2735; color: #ffb599; text-decoration: none; font-weight: 650; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .st-stage {
+      flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center;
+      padding: 14px; background: radial-gradient(#2a394a 1px, transparent 1px) 0 0 / 18px 18px #1a2430;
+    }
+    .st-stage.fluid { padding: 0; }
+    .st-ruler { font-size: 11px; color: #8fa2b5; margin-bottom: 6px; display: flex; gap: 10px; align-items: center; }
+    .st-stage.fluid .st-ruler { display: none; }
+    .st-frame-wrap {
+      flex: 1; min-height: 560px; background: #f4f7f9; border-radius: 10px; overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .45); border: 1px solid #33465a; transition: width .18s ease;
+    }
+    .st-stage.fluid .st-frame-wrap { width: 100% !important; border-radius: 0; border: 0; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; background: #f4f7f9; }
+  </style>
+</head>
+<body>
+  <header class="st-bar" aria-label="Controles do protótipo">
+    <div class="st-brand"><span class="st-tag">N37</span><span>Fluxos de documentação</span></div>
+
+    <div class="st-grp">
+      <label for="sc">Cena</label>
+      <select id="sc" class="st-sel">
+        <optgroup label="1 · Catálogo e criação">
+          <option value="#/catalogo?aba=doc">Catálogo · Aba Documentação (Cartões)</option>
+          <option value="#/catalogo?aba=doc&vis=lista">Catálogo · Aba Documentação (Lista)</option>
+          <option value="#/catalogo?aba=doc&area=Compras&sit=revisao">Catálogo · Filtro Compras + Em revisão</option>
+          <option value="#/catalogo?aba=doc&area=Outros">Catálogo · Nota da área "Outros"</option>
+          <option value="#/catalogo?aba=doc&dialog=nova&tipo=doc">Diálogo · Nova documentação de processo</option>
+          <option value="#/catalogo?aba=doc&dialog=nova&tipo=exec">Diálogo · Comparar com Fluxo executável</option>
+        </optgroup>
+        <optgroup label="2 · Aba Diagrama BPMN e Documentação">
+          <option value="#/documento?tab=diagrama">Diagrama + Documentação do fluxo (foco)</option>
+          <option value="#/documento?tab=diagrama&pal=act">Paleta completa · Atividades e Subprocessos</option>
+          <option value="#/documento?tab=diagrama&pal=ev">Paleta completa · Todos os Eventos</option>
+          <option value="#/documento?tab=diagrama&pal=limites">Paleta completa · Limites do bpmn-js</option>
+          <option value="#/documento?tab=diagrama&sel=t5">Elemento selecionado · Atividade em raia (Conferir NF)</option>
+          <option value="#/documento?tab=diagrama&sel=gw">Elemento selecionado · Gateway (aviso sem critério)</option>
+          <option value="#/documento?tab=diagrama&sel=ds">Elemento selecionado · Depósito de dados (LGPD)</option>
+          <option value="#/documento?tab=diagrama&painel=elementos">Lista acessível de elementos</option>
+          <option value="#/documento?tab=diagrama&painel=validacao">Validação (bloqueios × avisos × órfãos)</option>
+          <option value="#/documento?tab=diagrama&dialog=ficha">Ficha do processo (leitura completa)</option>
+          <option value="#/documento?tab=diagrama&visao=vigente">Alternar · Revisão vigente (somente leitura)</option>
+          <option value="#/documento?tab=diagrama&lock=outro">Edição travada por outro usuário (EditLockBanner)</option>
+        </optgroup>
+        <optgroup label="3 · Histórico, Revisões e Controle de acesso">
+          <option value="#/documento?tab=historico">Aba 2 · Histórico do rascunho</option>
+          <option value="#/documento?tab=revisoes&estado=revisao">Aba 3 · Revisões (Vigente + Pedido aberto)</option>
+          <option value="#/documento?tab=revisoes&dialog=fechar">Diálogo · Fechar revisão e pedir aprovação</option>
+          <option value="#/documento?tab=revisoes&estado=revisao&dialog=devolver">Diálogo · Devolver com comentário</option>
+          <option value="#/documento?tab=revisoes&comparar=r5">Revisões · Comparar Rev. 4 com Rev. 5</option>
+          <option value="#/documento?tab=acesso&fase=f3">Aba 4 · Controle de acesso (Opção B · F3 editável)</option>
+          <option value="#/documento?tab=acesso&fase=f1">Aba 4 · Controle de acesso (F1 informativo)</option>
+        </optgroup>
+        <optgroup label="4 · Estados vazios obrigatórios (Seção 6)">
+          <option value="#/catalogo?aba=doc&vazio=sem-itens">Vazio 1a · Catálogo sem documentos</option>
+          <option value="#/catalogo?aba=doc&q=inexistente">Vazio 1b · Catálogo sem resultados no filtro</option>
+          <option value="#/documento?tab=diagrama&estado=novo">Vazio 2 · Documento recém-criado (canvas vazio + 3 campos)</option>
+          <option value="#/documento?tab=diagrama&sel=t2">Vazio 4 · Elemento sem documentação (Cotar com fornecedores)</option>
+          <option value="#/documento?tab=historico&vazio=historico">Vazio 5 · Histórico vazio</option>
+          <option value="#/documento?tab=revisoes&vazio=revisoes">Vazio 6 · Revisões vazias + pré-requisitos</option>
+          <option value="#/documento?tab=revisoes&comparar=r5&cmp=semdif">Vazio 7 · Comparação só reorganizou caixas</option>
+        </optgroup>
+        <optgroup label="5 · Referência e decisões em aberto">
+          <option value="#/decisoes">Decisões em validação (D2, D4, D5, D7)</option>
+          <option value="#/paleta">Prancha completa da paleta + zona bpmn.io</option>
+          <option value="#/papeis">Matriz dos 5 papéis com atalhos</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <div class="st-grp">
+      <label for="rl">Papel</label>
+      <select id="rl" class="st-sel">
+        <option value="editor" selected>Editor (designer / dono)</option>
+        <option value="leitor">Leitor comum</option>
+        <option value="revisor">Revisor / publicador</option>
+        <option value="auditor">Auditor</option>
+        <option value="admin">Administrador</option>
+      </select>
+    </div>
+
+    <div class="st-grp">
+      <label>Breakpoint</label>
+      <div class="st-seg" role="group" aria-label="Largura da tela">
+        <button type="button" data-bp="1440" aria-pressed="true">1440 px</button>
+        <button type="button" data-bp="820" aria-pressed="false">820 px</button>
+        <button type="button" data-bp="390" aria-pressed="false">390 px</button>
+        <button type="button" data-bp="fluid" aria-pressed="false">Fluido</button>
+      </div>
+    </div>
+
+    <button id="btn-flags" class="st-chk" type="button" aria-pressed="true" title="Mostrar/ocultar sinalizadores D2, D4, D5, D7"><i class="pi pi-flag-fill"></i> D2·D4·D5·D7</button>
+    <button id="btn-zone" class="st-chk zone" type="button" aria-pressed="false" title="Destacar a zona protegida da marca d'água bpmn.io"><i class="pi pi-shield"></i> Zona bpmn.io</button>
+
+    <a id="open-full" class="st-open" href="./app.html#/catalogo?aba=doc" target="_blank" rel="noopener"><i class="pi pi-external-link"></i> Tela cheia</a>
+  </header>
+
+  <main id="stage" class="st-stage">
+    <div class="st-ruler"><span id="bp-lbl">1440 px · Desktop padrão (sidebar 236 px + topbar 64 px)</span></div>
+    <div id="wrap" class="st-frame-wrap" style="width:1440px">
+      <iframe id="frame" title="Protótipo Fluxos de documentação" src="./app.html#/catalogo?aba=doc"></iframe>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const frame = document.getElementById('frame');
+      const wrap = document.getElementById('wrap');
+      const stage = document.getElementById('stage');
+      const bpLbl = document.getElementById('bp-lbl');
+      const sc = document.getElementById('sc');
+      const rl = document.getElementById('rl');
+      const btnFlags = document.getElementById('btn-flags');
+      const btnZone = document.getElementById('btn-zone');
+      const openFull = document.getElementById('open-full');
+
+      const BP_INFO = {
+        '1440': '1440 px · Desktop padrão (sidebar 236 px + topbar 64 px + painel lateral)',
+        '820': '820 px · Tablet / viewport médio (sidebar recolhível + painel que empurra o canvas sem cobrir bpmn.io)',
+        '390': '390 px · Mobile (< 760 px: diagrama somente leitura + lista acessível de elementos abaixo do canvas)',
+        'fluid': 'Fluido · largura da janela',
+      };
+
+      function parseHash(h) {
+        const clean = (h || '#/catalogo?aba=doc').replace(/^#\/?/, '');
+        const [p, qs] = clean.split('?');
+        return { p: p || 'catalogo', q: Object.fromEntries(new URLSearchParams(qs || '')) };
+      }
+      function buildHash(p, q) {
+        Object.keys(q).forEach((k) => { if (!q[k]) delete q[k]; });
+        const s = new URLSearchParams(q).toString();
+        return '#/' + p + (s ? '?' + s : '');
+      }
+      function curHash() {
+        try { return frame.contentWindow.location.hash || '#/catalogo?aba=doc'; }
+        catch (_) { return '#/catalogo?aba=doc'; }
+      }
+      function setFrameHash(h) {
+        frame.contentWindow.location.hash = h;
+        openFull.href = './app.html' + h;
+      }
+      function patchFrame(patch) {
+        const { p, q } = parseHash(curHash());
+        Object.assign(q, patch);
+        setFrameHash(buildHash(p, q));
+      }
+
+      sc.addEventListener('change', () => {
+        const { p, q } = parseHash(sc.value);
+        q.role = rl.value === 'editor' ? null : rl.value;
+        if (btnFlags.getAttribute('aria-pressed') === 'false') q.flags = '0';
+        if (btnZone.getAttribute('aria-pressed') === 'true') q.zona = '1';
+        setFrameHash(buildHash(p, q));
+      });
+      rl.addEventListener('change', () => patchFrame({ role: rl.value === 'editor' ? null : rl.value }));
+      btnFlags.addEventListener('click', () => {
+        const next = btnFlags.getAttribute('aria-pressed') !== 'true';
+        btnFlags.setAttribute('aria-pressed', String(next));
+        patchFrame({ flags: next ? null : '0' });
+      });
+      btnZone.addEventListener('click', () => {
+        const next = btnZone.getAttribute('aria-pressed') !== 'true';
+        btnZone.setAttribute('aria-pressed', String(next));
+        patchFrame({ zona: next ? '1' : null });
+      });
+
+      document.querySelectorAll('[data-bp]').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-bp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        const bp = b.dataset.bp;
+        bpLbl.textContent = BP_INFO[bp];
+        if (bp === 'fluid') { stage.classList.add('fluid'); }
+        else { stage.classList.remove('fluid'); wrap.style.width = bp + 'px'; }
+      }));
+
+      window.addEventListener('message', (ev) => {
+        if (!ev.data || ev.data.type !== 'docflow-hash') return;
+        const h = ev.data.hash;
+        openFull.href = './app.html' + h;
+        const { q } = parseHash(h);
+        rl.value = q.role || 'editor';
+        btnFlags.setAttribute('aria-pressed', String(q.flags !== '0'));
+        btnZone.setAttribute('aria-pressed', String(q.zona === '1'));
+      });
+    })();
+  </script>
+</body>
+</html>

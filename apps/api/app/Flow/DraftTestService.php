@@ -64,6 +64,7 @@ class DraftTestService
     /** Valida, retrata (ou reaproveita o retrato com o mesmo conteúdo) e agenda a implantação de teste. */
     public function create(ProcessDefinitionVersion $draft, User $user): DraftTest
     {
+        $draft->catalog->assertExecutable('ser testada');
         if (! self::canTest($user)) {
             throw new ApiProblem(403, 'Acesso negado', 'Só quem pode editar este fluxo pode testar o rascunho.', 'test_forbidden');
         }

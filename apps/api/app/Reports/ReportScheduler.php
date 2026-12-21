@@ -93,7 +93,7 @@ class ReportScheduler
             $errors['format'][] = 'Escolha o formato: XLSX, CSV ou PDF.';
         }
         $flow = ($input['flowKey'] ?? null) ?: null;
-        if ($flow !== null && ! ProcessCatalog::where('key', (string) $flow)->exists()) {
+        if ($flow !== null && ! ProcessCatalog::regular()->where('key', (string) $flow)->exists()) {
             $errors['flowKey'][] = 'Fluxo não encontrado.';
         }
         $period = (string) ($input['period'] ?? '');

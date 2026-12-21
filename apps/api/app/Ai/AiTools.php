@@ -200,7 +200,7 @@ final class AiTools
     /** @return array{flows:list<array<string,mixed>>} */
     private function flows(string $query): array
     {
-        $rows = ProcessCatalog::where('status', 'active')->whereHas('versions', fn ($q) => $q->where('status', 'published'))->orderBy('name')->get(['key', 'name', 'description', 'category'])
+        $rows = ProcessCatalog::regular()->where('status', 'active')->whereHas('versions', fn ($q) => $q->where('status', 'published'))->orderBy('name')->get(['key', 'name', 'description', 'category'])
             ->filter(fn ($f) => $query === '' || $this->matches($query, $f->key, $f->name, (string) $f->description));
 
         return ['flows' => $rows->take(30)->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'description' => $f->description === null ? null : mb_substr((string) $f->description, 0, 240), 'category' => $f->category])->values()->all()];

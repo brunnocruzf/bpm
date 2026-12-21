@@ -59,4 +59,28 @@ describe('EditLockBanner', () => {
     expect(w.text()).toContain('Você está com a edição desde')
     expect(w.text().toLowerCase()).not.toContain('check')
   })
+
+  it('margem: o editor de fluxos mantém a faixa puxada para cima (-6px); com `flush` ela não sobe (documentação de processo)', () => {
+    const top = (mode: 'mine' | 'other' | 'free' | 'lost', flush: boolean) => {
+      const lost = mode === 'lost' ? { by: 'Maria Souza', at: new Date('2026-11-11T18:02:00Z') } : null
+      const w = mount(EditLockBanner, { props: { mode, edit: edit({ mine: mode === 'mine' }), lost, flush } })
+      return (w.element as HTMLElement).style.marginTop
+    }
+    for (const mode of ['mine', 'other', 'free', 'lost'] as const) {
+      expect(top(mode, false)).toBe('-6px')
+      expect(top(mode, true)).toBe('0px')
+    }
+  })
+
+  it('o texto "Clique em …" usa o nome do botão da tela: Editar no editor de fluxos, Editar rascunho no documento', () => {
+    const padrao = mount(EditLockBanner, { props: { mode: 'free', edit: null } })
+    expect(padrao.text()).toContain('Clique em Editar para assumir a edição.')
+
+    const doc = mount(EditLockBanner, { props: { mode: 'free', edit: null, editLabel: 'Editar rascunho' } })
+    expect(doc.text()).toContain('Clique em Editar rascunho para assumir a edição.')
+
+    // rascunho liberado enquanto outra pessoa o segurava (aviso âmbar com `freed`)
+    const liberado = mount(EditLockBanner, { props: { mode: 'other', edit: edit(), freed: true, editLabel: 'Editar rascunho' } })
+    expect(liberado.text()).toContain('Clique em Editar rascunho para assumir a edição.')
+  })
 })

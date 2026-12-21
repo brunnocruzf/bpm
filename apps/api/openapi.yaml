@@ -22,6 +22,8 @@ tags:
     description: Envio de arquivos por conta de serviço
   - name: Eventos
     description: Entrega de eventos de webhook (consumidor)
+  - name: Documentação de processos
+    description: Catálogo, diagrama, documentação e histórico de fluxos que não são executados (N37)
 security:
   - bearer: []
 components:
@@ -457,6 +459,275 @@ components:
               key: { type: string, enum: [stages, forms, notifications] }
               items: { type: array, items: { $ref: '#/components/schemas/VersionDiffItem' } }
 
+    FlowDocPerson:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    FlowDocPermissions:
+      type: object
+      description: "Única fonte de permissões da tela (política Opção B / D4)."
+      required: [canSeeDraft, canEdit, canRequestReview, canReview, canApprove, canManageAccess, canArchive, canDelete]
+      properties:
+        canSeeDraft: { type: boolean }
+        canEdit: { type: boolean }
+        canRequestReview: { type: boolean }
+        canReview: { type: boolean }
+        canApprove: { type: boolean }
+        canManageAccess: { type: boolean }
+        canArchive: { type: boolean }
+        canDelete: { type: boolean }
+    FlowDocReviewerTarget:
+      type: object
+      required: [type, id, name]
+      properties:
+        type: { type: string, enum: [user, group] }
+        id: { type: string, description: "UUID do usuário ou chave (bpm_groups.key) do grupo." }
+        name: { type: string }
+    FlowDocItem:
+      type: object
+      required: [key, name, summary, area, icon, code, mapping, owner, tags, states, current, pending, returned, draftChanged, editing, pinned, archivedAt, updatedAt, permissions]
+      properties:
+        key: { type: string }
+        name: { type: string, maxLength: 90 }
+        summary: { type: [string, 'null'], maxLength: 240 }
+        area: { type: string }
+        icon: { type: [string, 'null'] }
+        code: { type: [string, 'null'], maxLength: 40 }
+        mapping: { type: [string, 'null'], enum: ['as-is', 'to-be', null] }
+        owner: { anyOf: [{ $ref: '#/components/schemas/FlowDocPerson' }, { type: 'null' }] }
+        tags: { type: array, items: { type: string, maxLength: 30 }, maxItems: 10 }
+        states: { type: array, items: { type: string, enum: [current, drafting, in_review, returned, archived] }, description: "Estados visíveis para o usuário autenticado (leitor comum só vê current e archived)." }
+        current:
+          anyOf:
+            - type: object
+              required: [number, title, approvedAt, approvedBy]
+              properties:
+                number: { type: integer, minimum: 1 }
+                title: { type: string }
+                approvedAt: { type: string, format: date-time }
+                approvedBy: { $ref: '#/components/schemas/FlowDocPerson' }
+            - type: 'null'
+        pending:
+          anyOf:
+            - type: object
+              required: [number, title, requestedAt, author, reviewer]
+              properties:
+                number: { type: integer, minimum: 1 }
+                title: { type: string }
+                requestedAt: { type: string, format: date-time }
+                author: { $ref: '#/components/schemas/FlowDocPerson' }
+                reviewer: { $ref: '#/components/schemas/FlowDocReviewerTarget' }
+            - type: 'null'
+        returned:
+          anyOf:
+            - type: object
+              required: [number, decidedAt, comment]
+              properties:
+                number: { type: integer, minimum: 1 }
+                decidedAt: { type: string, format: date-time }
+                comment: { type: string }
+            - type: 'null'
+        draftChanged: { type: boolean }
+        editing: { type: [object, 'null'], properties: { user: { $ref: '#/components/schemas/FlowDocPerson' }, mine: { type: boolean }, since: { type: string, format: date-time } } }
+        pinned: { type: boolean }
+        archivedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time }
+        permissions: { $ref: '#/components/schemas/FlowDocPermissions' }
+    FlowDocLink:
+      type: object
+      required: [title, kind]
+      properties:
+        title: { type: string, maxLength: 120 }
+        kind: { type: string, enum: [document, knowledge, link] }
+        ref: { type: string, maxLength: 300 }
+    FlowDocProfile:
+      type: object
+      description: "Todos os campos são opcionais no rascunho. Campo omitido no PATCH não muda; null ou texto vazio limpa. Texto é simples, sem HTML."
+      properties:
+        objective: { type: string, maxLength: 600 }
+        scope: { type: string, maxLength: 1000 }
+        trigger: { type: string, maxLength: 1000 }
+        outputs: { type: string, maxLength: 1000 }
+        involvedAreas: { type: array, maxItems: 10, items: { type: string } }
+        systems: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+        rules: { type: string, maxLength: 2000 }
+        kpis: { type: string, maxLength: 2000 }
+        risks: { type: array, maxItems: 30, items: { type: object, properties: { risk: { type: string, maxLength: 300 }, control: { type: string, maxLength: 300 } } } }
+        glossary: { type: array, maxItems: 100, items: { type: object, properties: { term: { type: string, maxLength: 80 }, definition: { type: string, maxLength: 400 } } } }
+        related: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/FlowDocLink' } }
+        executableKey: { type: [string, 'null'], description: "Chave de um ProcessCatalog kind=process." }
+        mapping: { type: [string, 'null'], enum: ['as-is', 'to-be', null] }
+        code: { type: [string, 'null'], maxLength: 40 }
+        nextReviewOn: { type: [string, 'null'], format: date }
+        tags: { type: array, maxItems: 10, items: { type: string, maxLength: 30 } }
+    FlowDocElement:
+      type: object
+      description: "Campos estruturados de um elemento. A descrição é espelhada em bpmn:documentation; anotações de texto usam bpmn:text e não têm entrada aqui."
+      properties:
+        description: { type: string, maxLength: 2000 }
+        responsible: { type: string, maxLength: 200 }
+        inputs: { type: string, maxLength: 500 }
+        outputs: { type: string, maxLength: 500 }
+        rules: { type: string, maxLength: 1000 }
+        criterion: { type: string, maxLength: 500 }
+        risks: { type: string, maxLength: 500 }
+        controls: { type: string, maxLength: 500 }
+        evidence: { type: string, maxLength: 300 }
+        reference: { type: string, maxLength: 200 }
+        systems: { type: array, maxItems: 20, items: { type: string, maxLength: 80 } }
+        docs: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/FlowDocLink' } }
+        detailKey: { type: [string, 'null'], description: "Chave de outro documento (kind=documentation)." }
+        storage: { type: string, maxLength: 200 }
+        personalData: { type: boolean }
+        notes: { type: string, maxLength: 1000 }
+    FlowDocFinding:
+      type: object
+      required: [code, message, elementId, elementName, elementType, elementTypeLabel, field]
+      properties:
+        code: { type: string, enum: [objective_missing, scope_missing, owner_missing, activity_description_missing, activity_responsible_missing, element_unnamed, node_unlinked, gateway_exit_unlabeled, gateway_criterion_missing, doc_orphan] }
+        message: { type: string }
+        elementId: { type: [string, 'null'] }
+        elementName: { type: [string, 'null'], description: 'Nome do elemento; em saída de decisão sem rótulo, "Origem → Destino".' }
+        elementType: { type: [string, 'null'] }
+        elementTypeLabel: { type: [string, 'null'], description: 'Tipo em português ("Evento de fim"), para elemento sem nome.' }
+        field: { type: [string, 'null'] }
+    FlowDocValidation:
+      type: object
+      required: [blockers, warnings]
+      properties:
+        blockers: { type: array, items: { $ref: '#/components/schemas/FlowDocFinding' }, description: "Impedem fechar revisão no Back-end 2; não impedem salvar." }
+        warnings: { type: array, items: { $ref: '#/components/schemas/FlowDocFinding' } }
+    FlowDocOrphan:
+      type: object
+      required: [elementId, name, type, removedAt, element]
+      properties:
+        elementId: { type: string }
+        name: { type: string }
+        type: { type: string }
+        removedAt: { type: string, format: date-time }
+        element: { $ref: '#/components/schemas/FlowDocElement' }
+    FlowDocDraft:
+      type: object
+      required: [draftVersion, xml, savedAt, profile, elements, inheritedResponsible, orphans, validation, edit]
+      properties:
+        draftVersion: { type: integer, minimum: 1, description: "Token de concorrência do rascunho; enviar como baseDraftVersion no PATCH." }
+        xml: { type: string, description: "BPMN 2.0 vivo; documento novo recebe definições, processo e diagrama vazios." }
+        savedAt: { type: string, format: date-time }
+        profile: { $ref: '#/components/schemas/FlowDocProfile' }
+        elements: { type: object, additionalProperties: { $ref: '#/components/schemas/FlowDocElement' } }
+        inheritedResponsible: { type: object, additionalProperties: { type: object, properties: { laneId: { type: string }, laneName: { type: string } } } }
+        orphans: { type: array, items: { $ref: '#/components/schemas/FlowDocOrphan' } }
+        validation: { $ref: '#/components/schemas/FlowDocValidation' }
+        edit: { $ref: '#/components/schemas/EditState' }
+    FlowDocDraftSaved:
+      type: object
+      required: [draftVersion, savedAt, validation, inheritedResponsible, orphans, xmlChanged]
+      properties:
+        draftVersion: { type: integer, minimum: 1 }
+        savedAt: { type: string, format: date-time }
+        validation: { $ref: '#/components/schemas/FlowDocValidation' }
+        inheritedResponsible: { type: object }
+        orphans: { type: array, items: { $ref: '#/components/schemas/FlowDocOrphan' } }
+        xmlChanged: { type: boolean, description: "true quando o servidor precisou reescrever bpmn:documentation; nesse caso xml acompanha a resposta." }
+        xml: { type: string }
+    FlowDocRevisionDecision:
+      type: object
+      required: [by, at, comment]
+      properties:
+        by: { $ref: '#/components/schemas/FlowDocPerson' }
+        at: { type: string, format: date-time }
+        comment: { type: [string, 'null'] }
+    FlowDocRevision:
+      type: object
+      description: "Revisão imutável de um documento de processo (N37, Back-end 2)."
+      required: [number, status, title, author, reviewer, requestedAt, area, hash, decision, supersededBy]
+      properties:
+        number: { type: integer, minimum: 1 }
+        status: { type: string, enum: [pending, current, superseded, returned, withdrawn] }
+        title: { type: string, maxLength: 120 }
+        author: { $ref: '#/components/schemas/FlowDocPerson' }
+        reviewer: { $ref: '#/components/schemas/FlowDocReviewerTarget' }
+        requestedAt: { type: string, format: date-time }
+        area: { type: string }
+        hash: { type: string, description: "SHA-256 determinístico de XML + perfil normalizado + elementos ativos." }
+        decision: { anyOf: [{ $ref: '#/components/schemas/FlowDocRevisionDecision' }, { type: 'null' }] }
+        supersededBy: { type: [integer, 'null'] }
+    FlowDocRevisionSnapshot:
+      type: object
+      description: "Retrato imutável completo de uma revisão fechada."
+      required: [revision, xml, profile, elements, decision]
+      properties:
+        revision: { $ref: '#/components/schemas/FlowDocRevision' }
+        xml: { type: string }
+        profile: { $ref: '#/components/schemas/FlowDocProfile' }
+        elements: { type: object, additionalProperties: { $ref: '#/components/schemas/FlowDocElement' } }
+        decision: { anyOf: [{ $ref: '#/components/schemas/FlowDocRevisionDecision' }, { type: 'null' }] }
+    FlowDocDiffSide:
+      type: object
+      required: [kind, xml]
+      properties:
+        kind: { type: string, enum: [draft, current, revision] }
+        number: { type: integer, minimum: 1 }
+        xml: { type: string }
+    FlowDocDiff:
+      type: object
+      description: "Comparação estrutural e documental entre duas versões do documento."
+      required: [from, to, layoutOnly, elements, docs]
+      properties:
+        from: { $ref: '#/components/schemas/FlowDocDiffSide' }
+        to: { $ref: '#/components/schemas/FlowDocDiffSide' }
+        layoutOnly: { type: boolean }
+        elements:
+          type: array
+          items:
+            type: object
+            required: [change, elementId, name, type, was]
+            properties:
+              change: { type: string, enum: [added, removed, renamed, retyped, linked] }
+              elementId: { type: string }
+              name: { type: string }
+              type: { type: string }
+              was: { type: [string, 'null'] }
+        docs:
+          type: array
+          items:
+            type: object
+            required: [scope, elementId, elementName, field, label, before, after]
+            properties:
+              scope: { type: string, enum: [flow, element] }
+              elementId: { type: [string, 'null'] }
+              elementName: { type: [string, 'null'] }
+              field: { type: string }
+              label: { type: string }
+              before: { type: string }
+              after: { type: string }
+    FlowDocAccess:
+      type: object
+      description: "Controle de acesso do documento (Opção B / D4)."
+      required: [ownerId, owner, editors, reviewers, readers]
+      properties:
+        ownerId: { type: [string, 'null'], format: uuid }
+        owner: { anyOf: [{ $ref: '#/components/schemas/FlowDocPerson' }, { type: 'null' }] }
+        editors: { type: array, items: { $ref: '#/components/schemas/FlowDocPerson' }, description: "Vazio = todos os designers/admins podem editar. Leitor comum recebe lista vazia." }
+        reviewers: { type: array, items: { $ref: '#/components/schemas/FlowDocReviewerTarget' }, description: "Revisores sugeridos/designados. Leitor comum recebe lista vazia." }
+        readers:
+          description: "'all' para todos os usuários autenticados, ou objeto com a lista de grupos autorizados (lista vazia restringe a quem vê o rascunho)."
+          oneOf:
+            - type: string
+              enum: [all]
+            - type: object
+              required: [groups]
+              properties:
+                groups:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id: { type: string, description: "Chave do grupo (bpm_groups.key)." }
+                      name: { type: string }
     HistoryItem:
       type: object
       description: "Evento do histórico do rascunho. `summary` é a frase completa em português, sem horário: a tela insere a hora de `reverts.at` (\"Desfez a alteração de HH:MM: ...\") e de `restoredTo.at` (\"Voltou o rascunho ao estado de HH:MM e desfez N alterações.\")."
@@ -465,7 +736,7 @@ components:
         seq: { type: integer }
         at: { type: string, format: date-time }
         user: { type: object, properties: { id: { type: [string, 'null'] }, name: { type: string }, photo: { type: [object, 'null'] } } }
-        area: { type: string, enum: [stage, form, diagram, edit, history, agent], description: "agent: alterações aplicadas pelo agente de BPMN (kind ai_applied), desfazíveis como um único evento." }
+        area: { type: string, enum: [stage, form, diagram, edit, history, agent, doc, elems], description: "agent: alterações aplicadas pelo agente de BPMN (kind ai_applied), desfazíveis como um único evento. doc e elems: só no documento de processo (documentação do fluxo e dos elementos); o diagrama do documento usa diagram." }
         origin: { type: string, enum: [user, agent], description: "agent = aplicado pelo agente de BPMN (selo 'via agente')." }
         agent: { type: [object, 'null'], description: "Somente quando origin = agent. Nunca traz o texto completo do pedido.", properties: { itemCount: { type: integer }, itemTitles: { type: array, items: { type: string } }, requestSummary: { type: string, maxLength: 160 }, skippedItems: { type: array, description: "Itens da proposta que não foram aplicados; vazia quando tudo entrou. number = posição 1-based do item na proposta.", items: { type: object, properties: { number: { type: integer }, title: { type: string }, reason: { type: string, enum: [not_selected] } } } } } }
         kind: { type: string, examples: [ai_applied, stage_added, stage_updated, stage_deleted, stages_reordered, transitions_changed, form_saved, form_copied, diagram_imported, undo, redo, restore, edit_acquired, edit_released, edit_taken_over, edit_expired, draft_created, published] }
@@ -1695,6 +1966,625 @@ paths:
       description: "Itens incluem icon (id Lucide de FlowIconId ou null; sem ícone o front usa workflow), pinned (boolean pessoal) e archived (null ou {at: ISO 8601, by: {id, name}}). Arquivados ficam ocultos por padrão para todos; includeArchived=1 só tem efeito para admin. Em arquivados, canStart=false e startDraft=null. Ordem por categoria e nome preservada."
       parameters: [{ name: includeArchived, in: query, schema: { type: integer, enum: [1] } }, { name: category, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }]
       responses: { '200': { description: OK } }
+  /doc-flows:
+    get:
+      tags: [Documentação de processos]
+      summary: Lista documentos; no Back-end 1, somente quem lê definições os vê (ainda não há revisão vigente)
+      parameters:
+        - { name: area, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string, enum: [current, drafting, in_review, returned, archived] } }
+        - { name: q, in: query, description: "Nome, resumo, código, dono ou etiquetas", schema: { type: string, maxLength: 120 } }
+        - { name: archived, in: query, description: "1 inclui arquivados somente para administrador; ignorado nos demais papéis", schema: { type: integer, enum: [0, 1] } }
+      responses:
+        '200':
+          description: Documentos e contagens; counts respeita área e busca, nunca state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/FlowDocItem' } }
+                  meta: { type: object, properties: { counts: { type: object, properties: { all: { type: integer }, current: { type: integer }, drafting: { type: integer }, in_review: { type: integer }, returned: { type: integer }, archived: { type: integer } } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Documentação de processos]
+      summary: Cria documento com XML vazio, perfil e único rascunho v1; não cria etapa, formulário, instância nem comando no engine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, area]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 90 }
+                area: { type: string }
+                key: { type: string, pattern: '^[a-z][a-z0-9_]{2,63}$', description: "Omitir gera a partir do nome; conflito explícito = 409 duplicate_key" }
+                icon: { $ref: '#/components/schemas/FlowIconId' }
+                summary: { type: [string, 'null'], maxLength: 240 }
+                ownerId: { type: [string, 'null'], format: uuid }
+                code: { type: [string, 'null'], maxLength: 40 }
+                mapping: { type: [string, 'null'], enum: ['as-is', 'to-be', null] }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { type: object, properties: { flow: { $ref: '#/components/schemas/FlowDocItem' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "duplicate_key" }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Abre o item do documento
+      responses:
+        '200':
+          description: Item
+          content:
+            application/json:
+              schema: { type: object, properties: { flow: { $ref: '#/components/schemas/FlowDocItem' } } }
+        '404': { $ref: '#/components/responses/Problem', description: "Chave inexistente, de outro tipo ou sem leitura" }
+    patch:
+      tags: [Documentação de processos]
+      summary: Atualiza nome, área, ícone e resumo na hora, fora do rascunho e do histórico
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 3, maxLength: 90 }
+                area: { type: string }
+                icon: { $ref: '#/components/schemas/FlowIconId' }
+                summary: { type: [string, 'null'], maxLength: 240 }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { type: object, properties: { flow: { $ref: '#/components/schemas/FlowDocItem' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem', description: "html_not_allowed ou dados inválidos" }
+    delete:
+      tags: [Documentação de processos]
+      summary: Exclui documento que nunca teve revisão aprovada, com confirmação pela chave
+      parameters: [{ name: confirm, in: query, required: true, schema: { type: string }, description: "Deve ser igual à chave do documento" }]
+      responses:
+        '204': { description: Excluído }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "has_approved_revision" }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/archive:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    post:
+      tags: [Documentação de processos]
+      summary: Arquiva documento (administrador)
+      responses:
+        '200':
+          description: Arquivado
+          content:
+            application/json:
+              schema: { type: object, properties: { flow: { $ref: '#/components/schemas/FlowDocItem' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/unarchive:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    post:
+      tags: [Documentação de processos]
+      summary: Desarquiva documento (administrador)
+      responses:
+        '200':
+          description: Desarquivado
+          content:
+            application/json:
+              schema: { type: object, properties: { flow: { $ref: '#/components/schemas/FlowDocItem' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/pin:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    put:
+      tags: [Documentação de processos]
+      summary: Fixa o documento para o usuário autenticado
+      responses:
+        '204': { description: Fixado }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Documentação de processos]
+      summary: Desfixa o documento para o usuário autenticado
+      responses:
+        '204': { description: Desfixado }
+        '404': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/draft:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Lê XML, perfil, elementos, órfãs, validação e edição exclusiva do rascunho
+      responses:
+        '200':
+          description: Rascunho
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowDocDraft' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Documentação de processos]
+      summary: Salva XML e documentação com concorrência e edição exclusiva; bloqueios do validador não impedem salvar
+      description: "XML é a verdade de description. Se elements[id].description vier, vence o XML recebido; xmlChanged=true traz o XML final. Remover elemento do XML conserva sua documentação como órfã."
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [baseDraftVersion]
+              properties:
+                baseDraftVersion: { type: integer, minimum: 1 }
+                xml: { type: string, maxLength: 2097152 }
+                profile: { $ref: '#/components/schemas/FlowDocProfile' }
+                elements: { type: object, additionalProperties: { anyOf: [{ $ref: '#/components/schemas/FlowDocElement' }, { type: 'null' }] }, description: "null limpa um elemento existente; em órfã responde 422 orphan_kept_until_revision" }
+      responses:
+        '200':
+          description: Salvo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowDocDraftSaved' }
+        '409': { $ref: '#/components/responses/Problem', description: "draft_changed" }
+        '422': { $ref: '#/components/responses/Problem', description: "invalid_bpmn com findings, html_not_allowed, orphan_kept_until_revision ou validação de campos" }
+        '423': { $ref: '#/components/responses/Problem', description: "edit_lock_required, draft_locked ou edit_lock_lost" }
+  /doc-flows/{key}/validation:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Calcula bloqueios e avisos do rascunho sem gravar
+      responses:
+        '200':
+          description: Validação
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowDocValidation' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/orphans/{elementId}:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: elementId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Documentação de processos]
+      summary: Descarta explicitamente uma documentação sem elemento, com edição exclusiva e histórico
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
+      responses:
+        '204': { description: Documentação descartada }
+        '404': { $ref: '#/components/responses/Problem', description: "O id não é uma órfã" }
+        '423': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/edit-lock:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Consulta a edição exclusiva do documento
+      responses:
+        '200':
+          description: Estado da edição
+          content:
+            application/json:
+              schema: { type: object, properties: { edit: { $ref: '#/components/schemas/EditState' } } }
+    post:
+      tags: [Documentação de processos]
+      summary: Toma ou assume a edição exclusiva do documento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' }
+                takeover: { type: boolean }
+                resumeSessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' }
+      responses:
+        '200':
+          description: Edição assumida
+          content:
+            application/json:
+              schema: { type: object, properties: { edit: { $ref: '#/components/schemas/EditState' } } }
+        '403': { $ref: '#/components/responses/Problem', description: "takeover_forbidden" }
+        '423': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Documentação de processos]
+      summary: Libera a edição da própria pessoa; pedidos de outras pessoas são ignorados
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
+      responses:
+        '204': { description: Liberado ou ignorado }
+  /doc-flows/{key}/edit-lock/watch:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    post:
+      tags: [Documentação de processos]
+      summary: Ativa ou desativa aviso quando a edição for liberada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        '204': { description: Preferência gravada }
+  /doc-flows/{key}/edit-lock/renew:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    post:
+      tags: [Documentação de processos]
+      summary: Renova a atividade da aba que tem a edição
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionId], properties: { sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' } } }
+      responses:
+        '200':
+          description: Renovado
+          content:
+            application/json:
+              schema: { type: object, properties: { edit: { $ref: '#/components/schemas/EditState' } } }
+        '423': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/edit-lock/release:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    post:
+      tags: [Documentação de processos]
+      summary: Libera a edição pelo corpo; deferred preserva uma pequena janela para recarregar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId: { type: string, pattern: '^[A-Za-z0-9\-_:.]{8,64}$' }
+                deferred: { type: boolean }
+      responses:
+        '204': { description: Liberado ou adiado }
+  /doc-flows/{key}/people/{userId}/photo:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Documentação de processos]
+      summary: Foto de quem aparece na edição ou no histórico do documento
+      responses:
+        '200': { description: Imagem, privada e com ETag, content: { image/*: { schema: { type: string, format: binary } } } }
+        '304': { description: Não modificada }
+        '404': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/history:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Histórico do documento com filtro e paginação por cursor
+      parameters:
+        - { name: area, in: query, schema: { type: string, enum: [diagram, doc, elems, edit, history] } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Página do histórico
+          content:
+            application/json:
+              schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/HistoryItem' } }, nextCursor: { type: [string, 'null'] }, total: { type: integer }, changeCount: { type: integer }, draftCreatedAt: { type: string, format: date-time } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/history/undo-state:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Ações Desfazer/Refazer disponíveis por área (diagram, doc e elems)
+      responses:
+        '200': { description: Estado das ações, content: { application/json: { schema: { type: object } } } }
+  /doc-flows/{key}/history/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Documentação de processos]
+      summary: Detalhe de um evento, com textos antes/depois e sem devolver o XML inteiro
+      responses:
+        '200':
+          description: Evento e mudanças
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryEntry' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/history/{id}/restore-preview:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Documentação de processos]
+      summary: Prévia das alterações que voltar a um ponto desfaz
+      responses:
+        '200':
+          description: Prévia
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, total, othersCount, others]
+                properties:
+                  events: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, at: { type: string, format: date-time }, user: { type: object }, summary: { type: string } } } }
+                  total: { type: integer }
+                  othersCount: { type: integer, description: Quantas das alterações são de outras pessoas. }
+                  others: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, count: { type: integer } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/history/{id}/undo:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { $ref: '#/components/parameters/Id' }
+      - { $ref: '#/components/parameters/EditSession' }
+    post:
+      tags: [Documentação de processos]
+      summary: Desfaz uma alteração; chamar sobre um desfazer refaz
+      responses:
+        '200': { description: 'Alteração desfeita ou refeita', content: { application/json: { schema: { type: object, required: [version, event, undoState], properties: { version: { type: object, description: "Recurso de versão do fluxo executável; a documentação não o usa e a tela o ignora. Recarregue o rascunho com GET /doc-flows/{key}/draft." }, event: { $ref: '#/components/schemas/HistoryItem' }, undoState: { type: object, description: 'Ações Desfazer/Refazer por área (diagram, doc, elems).' } } } } } }
+        '409': { $ref: '#/components/responses/Problem', description: "undo_conflict ou already_undone" }
+        '423': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/history/{id}/restore:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { $ref: '#/components/parameters/Id' }
+      - { $ref: '#/components/parameters/EditSession' }
+    post:
+      tags: [Documentação de processos]
+      summary: Volta o documento ao estado logo depois do evento informado
+      responses:
+        '200': { description: 'Ponto restaurado', content: { application/json: { schema: { type: object, required: [version, event, undoState], properties: { version: { type: object, description: "Recurso de versão do fluxo executável; a documentação não o usa e a tela o ignora. Recarregue o rascunho com GET /doc-flows/{key}/draft." }, event: { $ref: '#/components/schemas/HistoryItem' }, undoState: { type: object, description: 'Ações Desfazer/Refazer por área (diagram, doc, elems).' } } } } } }
+        '409': { $ref: '#/components/responses/Problem', description: "nothing_to_restore" }
+        '423': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/current:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Retrato imutável da revisão vigente (leitura para leitores autorizados e autores)
+      responses:
+        '200': { description: Revisão vigente, content: { application/json: { schema: { $ref: '#/components/schemas/FlowDocRevisionSnapshot' } } } }
+        '404': { $ref: '#/components/responses/Problem', description: "Documento invisível ou sem revisão vigente." }
+  /doc-flows/{key}/revisions:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Lista revisões do documento (leitor comum só vê aprovadas — current e superseded)
+      responses:
+        '200':
+          description: Lista de revisões (mais recente primeiro)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/FlowDocRevision' } }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Documentação de processos]
+      summary: Fecha o rascunho atual numa revisão imutável (pending) e pede aprovação ao revisor
+      description: "Aceita trava livre ou detida pela própria aba (X-Edit-Session); retorna 423 draft_locked se outra pessoa/aba estiver editando. Descarta documentação de elementos removidos ao fechar."
+      parameters: [{ $ref: '#/components/parameters/EditSession' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, reviewer]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 120 }
+                reviewer:
+                  type: object
+                  required: [type, id]
+                  properties:
+                    type: { type: string, enum: [user, group] }
+                    id: { type: string, description: "UUID do usuário ativo ou chave do grupo ativo (bpm_groups.key)." }
+      responses:
+        '201':
+          description: Revisão fechada e enviada para aprovação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, flow]
+                properties:
+                  revision: { $ref: '#/components/schemas/FlowDocRevision' }
+                  flow: { $ref: '#/components/schemas/FlowDocItem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "request_open ou document_archived" }
+        '422': { $ref: '#/components/responses/Problem', description: "revision_blockers (com blockers e warnings), author_cannot_review ou validação." }
+        '423': { $ref: '#/components/responses/Problem', description: "draft_locked" }
+  /doc-flows/{key}/revisions/{number}:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Documentação de processos]
+      summary: Retrato imutável completo de uma revisão específica
+      responses:
+        '200': { description: Revisão, content: { application/json: { schema: { $ref: '#/components/schemas/FlowDocRevisionSnapshot' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/revisions/{number}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [Documentação de processos]
+      summary: Aprova a revisão pendente como vigente (rebaixa a vigente anterior para superseded)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200':
+          description: Revisão aprovada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, flow]
+                properties:
+                  revision: { $ref: '#/components/schemas/FlowDocRevision' }
+                  flow: { $ref: '#/components/schemas/FlowDocItem' }
+        '403': { $ref: '#/components/responses/Problem', description: "author_cannot_review ou não autorizado" }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "revision_not_pending ou document_archived" }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/revisions/{number}/return:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [Documentação de processos]
+      summary: Devolve a revisão pendente para ajustes (comentário obrigatório)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Revisão devolvida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, flow]
+                properties:
+                  revision: { $ref: '#/components/schemas/FlowDocRevision' }
+                  flow: { $ref: '#/components/schemas/FlowDocItem' }
+        '403': { $ref: '#/components/responses/Problem', description: "author_cannot_review ou não autorizado" }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "revision_not_pending ou document_archived" }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/revisions/{number}/withdraw:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [Documentação de processos]
+      summary: Retira o pedido de aprovação (autor da revisão ou admin)
+      responses:
+        '200':
+          description: Pedido retirado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, flow]
+                properties:
+                  revision: { $ref: '#/components/schemas/FlowDocRevision' }
+                  flow: { $ref: '#/components/schemas/FlowDocItem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "revision_not_pending ou document_archived" }
+  /doc-flows/{key}/revisions/{number}/draft:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { $ref: '#/components/parameters/EditSession' }
+    post:
+      tags: [Documentação de processos]
+      summary: Copia o retrato de uma revisão fechada para o rascunho atual (exige trava exclusiva ativa)
+      responses:
+        '200': { description: Rascunho atualizado, content: { application/json: { schema: { $ref: '#/components/schemas/FlowDocDraft' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem', description: "document_archived" }
+        '423': { $ref: '#/components/responses/Problem', description: "edit_lock_required ou draft_locked" }
+  /doc-flows/{key}/compare:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: from, in: query, required: true, schema: { type: string }, description: "'current', 'draft' ou número da revisão." }
+      - { name: to, in: query, required: true, schema: { type: string }, description: "'current', 'draft' ou número da revisão." }
+    get:
+      tags: [Documentação de processos]
+      summary: Compara duas versões do documento (somente quem pode ver o rascunho)
+      responses:
+        '200': { description: Diferenças estruturais e de documentação, content: { application/json: { schema: { $ref: '#/components/schemas/FlowDocDiff' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/pdf:
+    parameters:
+      - { $ref: '#/components/parameters/FlowKey' }
+      - { name: revision, in: query, required: false, schema: { type: string, default: current }, description: "'current', 'draft' (somente quem vê rascunho) ou número da revisão." }
+    get:
+      tags: [Documentação de processos]
+      summary: Exporta ficha completa do documento em PDF (somente texto; sem imagem do diagrama)
+      responses:
+        '200':
+          description: Documento PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /doc-flows/{key}/access:
+    parameters: [{ $ref: '#/components/parameters/FlowKey' }]
+    get:
+      tags: [Documentação de processos]
+      summary: Lê o controle de acesso do documento (leitor comum recebe apenas dono e leitores)
+      responses:
+        '200': { description: Controle de acesso, content: { application/json: { schema: { type: object, required: [access], properties: { access: { $ref: '#/components/schemas/FlowDocAccess' } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Documentação de processos]
+      summary: Atualiza parcialmente o controle de acesso (somente dono do documento ou admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ownerId: { type: [string, 'null'], format: uuid }
+                editors: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+                reviewers:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [type, id]
+                    properties:
+                      type: { type: string, enum: [user, group] }
+                      id: { type: string }
+                readers:
+                  oneOf:
+                    - type: string
+                      enum: [all]
+                    - type: object
+                      required: [groupIds]
+                      properties:
+                        groupIds: { type: array, maxItems: 50, items: { type: string } }
+      responses:
+        '200':
+          description: Controle de acesso atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access, flow]
+                properties:
+                  access: { $ref: '#/components/schemas/FlowDocAccess' }
+                  flow: { $ref: '#/components/schemas/FlowDocItem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /flows:
     post:
       summary: Cria fluxo + versão 1 rascunho + "Etapa 1" + formulário vazio associado + Início→Etapa 1→Fim (transacional)
@@ -2459,7 +3349,7 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
   /directory/people:
     get:
-      summary: "Busca de usuários e grupos para o editor de fluxos (visibilidade da etapa, ADR-0029). Só admin e designer (o designer não acessa /admin/users). Com `ids` devolve os rótulos dos valores já gravados (UUID de usuário ou chave de grupo), inclusive inativos; sem `ids`, até 20 usuários ativos e 20 grupos por nome, grupos primeiro"
+      summary: "Busca de usuários e grupos para o editor de fluxos (visibilidade da etapa, ADR-0029). Admin, designer ou dono de pelo menos um documento de processo (não acessam /admin/users). Com `ids` devolve os rótulos dos valores já gravados (UUID de usuário ou chave de grupo), inclusive inativos; sem `ids`, até 20 usuários ativos e 20 grupos por nome, grupos primeiro"
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 80 } }
         - { name: ids, in: query, schema: { type: string }, description: "Lista separada por vírgula, até 20" }

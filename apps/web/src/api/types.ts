@@ -219,6 +219,9 @@ export interface Problem {
   problems?: ValidationProblem[]
   /** 423 de edição exclusiva: o estado atual da edição vem junto, sem outra chamada */
   edit?: EditState | null
+  /** 422 revision_blockers (N37): o que ainda impede fechar a revisão e os avisos, no formato de `Finding` da documentação */
+  blockers?: unknown[]
+  warnings?: unknown[]
   /** 409 undo_conflict: a alteração posterior que impede desfazer só esta */
   blockedBy?: HistoryRef | null
   /** 409 integrations_confirmation_required (N01): integrações de escrita já concluídas */
@@ -1076,12 +1079,14 @@ export interface UserNotification {
   id: string
   type: 'task_assigned' | 'task_reassigned' | 'task_passed' | 'task_returned' | 'task_reminder' | 'task_overdue' | 'task_escalated' | 'instance_cancelled' | 'instance_ended'
     | 'instance_comment_mentioned' | 'instance_commented' | 'approval_decided' | 'approval_cancelled' | 'comment_hidden' | 'integration_failed' | 'instance_waiting_fix' | 'call_flow_failed'
+    | 'docflow_review_requested' | 'docflow_review_decided'
   /** pronto na API; o front não monta o texto */
   title: string
-  /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado" */
+  /** número da solicitação e nome do fluxo, ex.: "IRR-000001/26 · Item Reprovado"; na documentação, "Rev. 2 — título · pedida por Fulana" */
   subtitle: string | null
-  reference: { kind: 'task' | 'instance'; taskId: string | null; instanceId: string }
-  /** caminho do SPA: a tarefa, se a pessoa ainda pode trabalhar nela, senão a solicitação */
+  /** `doc_flow` (N37, revisão de documentação de processo): sem tarefa nem solicitação, só a chave do documento */
+  reference: { kind: 'task' | 'instance' | 'doc_flow'; taskId: string | null; instanceId: string | null; flowKey?: string }
+  /** caminho do SPA: a tarefa, se a pessoa ainda pode trabalhar nela, senão a solicitação; na documentação, `/doc-flows/{chave}?tab=revisoes` */
   url: string
   readAt: string | null
   createdAt: string

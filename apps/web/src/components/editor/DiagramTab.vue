@@ -24,9 +24,10 @@ import { buildStageDetails, isStructure } from '../diagram/interactions'
 import type { DiagramLayoutResult } from '../diagram/layout'
 import { layoutAndImport } from '../diagram/model'
 import { addDiagramBadges, diagramTextRenderer, diagramThemeModule } from '../diagram/theme'
+import { escHasOwner, useDiagramExpand } from '../diagram/useDiagramExpand'
 import { minimapModule, useDiagramView } from '../diagram/useDiagramView'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   flowKey: string
   version: Version
   editable: boolean
@@ -38,7 +39,9 @@ const props = defineProps<{
   agentAsk?: { visible: boolean; disabled: boolean; tip: string } | null
   /** F05 (board 06): "Apontar uma etapa" — o clique escolhe a etapa como foco do próximo pedido */
   picking?: boolean
-}>()
+  /** A aba está à vista. Ao deixar de estar (trocar de aba, pré-visualização do agente), o cartão ampliado reduz sozinho. */
+  active?: boolean
+}>(), { active: true })
 const emit = defineEmits<{ select: [stageKey: string]; openForm: [stageKey: string]; imported: [version: Version]; stack: [state: { canUndo: boolean; canRedo: boolean }]; askAgent: [stageKey: string]; pickStage: [stageKey: string] }>()
 const notify = useNotify()
 const session = useSession()
@@ -59,6 +62,19 @@ const view = useDiagramView({ layout, editing: () => editing.value })
 const { legendOn, narrow } = view
 // "Editar" só é oferecido a partir de 760 px; se a janela estreitar durante a edição, o modo continua
 const showModes = computed(() => props.editable && (!narrow.value || editing.value))
+
+// ---------- Ampliar e Tela cheia ----------
+// O mesmo do editor de documentação (useDiagramExpand): o cartão ocupa a janela e, já ampliado, "Tela cheia" pede a tela
+// cheia da PÁGINA (a do cartão esconderia os diálogos do app, que ficam no body). O que fica fora do cartão fica inert.
+const expandApi = useDiagramExpand({
+  root: () => view.rootEl.value ?? null,
+  resized: () => view.relayout(), // recalcula o desenho sem mudar o zoom
+  // confirmação ou diálogo (inclusive o seletor de raia), sugestões da busca de etapa ou edição direta de texto: o Esc é deles
+  escBusy: () => escHasOwner(view.rootEl.value ?? null),
+})
+const { expanded, announcement } = expandApi
+watch(() => props.active, (active) => { if (!active) void expandApi.collapse() })
+watch(narrow, (isNarrow) => { if (isNarrow) void expandApi.collapse() }) // a janela ficou estreita: reduz sozinho
 
 const base = () => `/definitions/${props.flowKey}/versions/${props.version.version}`
 const stageByElement = (elementId: string) => props.version.stages.find((s) => s.elementId === elementId)
@@ -234,8 +250,12 @@ function onFound(elementId: string) {
   // a lista de sugestões devolve o foco ao campo ao fechar: o foco vai para o título só depois disso
   window.setTimeout(() => document.getElementById('dg-ins-title')?.focus({ preventScroll: true }), 60)
 }
-function onEsc() {
-  if (detailsKey.value) closeDetails()
+function onEsc(e: KeyboardEvent) {
+  if (detailsKey.value) {
+    // o Esc foi do painel de detalhes: marcado como tratado, o cartão ampliado não reduz junto
+    e.preventDefault()
+    closeDetails()
+  }
 }
 
 watch(() => props.focusRequest, (request) => {
@@ -322,7 +342,7 @@ watch(() => [props.version.lockVersion, props.version.version], (now, before) =>
 watch(() => props.editable, (can) => { if (!can) mode.value = 'view'; void load() })
 watch(() => [props.problems, props.version.stages], applyMarkers, { deep: true })
 watch(() => props.selectedKey, (key) => { const s = stageByKey(key); if (s && modeler && !detailsKey.value) view.select(s.elementId, { highlight: false }) })
-onBeforeUnmount(() => modeler?.destroy())
+onBeforeUnmount(() => { expandApi.dispose(); modeler?.destroy() })
 
 // Desfazer/Refazer do que ainda não foi aplicado ao rascunho (a pilha de comandos do bpmn.io); o par fica na faixa de abas do editor
 defineExpose({
@@ -344,10 +364,13 @@ defineExpose({
 </script>
 
 <template>
-  <section :ref="(el) => (view.rootEl.value = el as HTMLElement)" class="tm-panel dg-root" data-tour="diagrama-area" @keydown.esc="onEsc">
+  <section :ref="(el) => (view.rootEl.value = el as HTMLElement)" class="tm-panel dg-root" :class="{ 'dg-fullwin': expanded }" data-tour="diagrama-area" @keydown.esc="onEsc">
+    <!-- anúncio para leitores de tela: "Editor ampliado / reduzido" -->
+    <span class="tm-sr-only" role="status">{{ announcement }}</span>
     <div class="tm-panel-head">
       <div>
-        <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }} · </span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>
+        <!-- o nome do fluxo sobe para o cabeçalho do cartão só ampliado (.dg-fs-name) -->
+        <div class="tm-panel-title"><span class="dg-fs-name">{{ version.catalog.name }}<span class="dx-fs-sep" aria-hidden="true"> · </span></span>Diagrama BPMN 2.0 · v{{ version.version }} <StatusPill kind="version" :status="version.status" /></div>
         <div class="tm-panel-caption">
           <template v-if="editing">Arraste etapas, ligue caminhos e aplique ao rascunho. Só entram os elementos que o BPM executa.</template>
           <template v-else-if="picking">Selecione uma etapa para perguntar sobre ela.</template>
@@ -355,6 +378,8 @@ defineExpose({
         </div>
       </div>
       <div class="tm-actions">
+        <!-- Desfazer/Refazer, salvamento e trava, emprestados do cabeçalho da página; só ampliado -->
+        <template v-if="expanded"><slot name="expanded-bar" /></template>
         <div v-if="showModes" class="dg-modes" role="group" aria-label="Modo do diagrama">
           <button type="button" :aria-pressed="!editing" @click="setMode('view')"><i class="pi pi-eye" aria-hidden="true" /> Visualizar</button>
           <button type="button" :aria-pressed="editing" @click="setMode('edit')"><i class="pi pi-pencil" aria-hidden="true" /> Editar</button>
@@ -372,7 +397,7 @@ defineExpose({
         <input ref="fileInput" type="file" accept=".bpmn,.xml" hidden @change="onFile" />
       </div>
     </div>
-    <DiagramToolbar :view="view" @found="onFound" />
+    <DiagramToolbar :view="view" :expand="expandApi" @found="onFound" />
     <DiagramStage :view="view">
       <template #overlay>
         <DiagramPalette v-if="editing" :view="view" />
@@ -400,6 +425,26 @@ defineExpose({
 </template>
 
 <style scoped>
+/* ---------- Ampliado (.dg-fullwin): só aqui, nada muda no modo normal ---------- */
+/* A legenda de ajuda do cabeçalho sai do cartão para dar altura ao desenho. A faixa "Editando o desenho…" FICA: ela tem
+   Descartar alterações, Importar arquivo e Aplicar edições ao rascunho. */
+.dg-root.dg-fullwin .tm-panel-caption { display: none; }
+.dg-root.dg-fullwin .tm-panel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* A legenda vira uma faixa de UMA linha (o desenho ganha altura): letra e ícones menores e itens que não quebram. O título
+   "Legenda" fica só para leitor de tela (o botão "Legenda" da barra já diz o que é). Em janela estreita demais para os 14
+   itens (cabem a partir de uns 1900 px) a lista rola para o lado em vez de quebrar. */
+.dg-root.dg-fullwin :deep(.tm-diagram-legend) { padding: 5px 14px; }
+.dg-root.dg-fullwin :deep(.tm-diagram-legend h3) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.dg-root.dg-fullwin :deep(.tm-diagram-legend ul) { flex-wrap: nowrap; gap: 0 12px; overflow-x: auto; scrollbar-width: thin; }
+.dg-root.dg-fullwin :deep(.tm-diagram-legend li) { flex: 0 0 auto; gap: 4px; min-height: 22px; font-size: 11px; white-space: nowrap; }
+.dg-root.dg-fullwin :deep(.tm-legend-icon) { width: 22px; height: 16px; }
+/* Nome do fluxo: 15 px, peso 750. Em janelas estreitas vai numa linha acima do título, sem " · " sobrando. */
+.dg-fs-name { font-size: 15px; font-weight: 750; color: #22313f; }
+@media (max-width: 899px) {
+  .dg-root.dg-fullwin .dg-fs-name { display: block; width: 100%; }
+  .dg-root.dg-fullwin .dx-fs-sep { display: none; }
+}
+
 .bpmn-organizing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgb(251 252 253 / 86%); color: #344659; font-size: 13px; font-weight: 600; z-index: 60; }
 .diagram-warning { margin: 0 14px 10px; }
 :deep(.tm-error .djs-visual > :nth-child(1)) { stroke: #b54545 !important; stroke-width: 2.5px !important; }

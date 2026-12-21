@@ -70,8 +70,8 @@ class CategoriesSettings extends SettingType
         }
 
         $removed = array_diff($this->present($current)['items'], [...$clean, self::FALLBACK]);
-        if (ProcessCatalog::regular()->whereIn('category', $removed)->exists()) {
-            throw ApiProblem::conflict('Esta área tem fluxos. Use Excluir área e escolha um destino.', 'area_has_flows');
+        if (ProcessCatalog::listed()->whereIn('category', $removed)->exists()) {
+            throw ApiProblem::conflict('Esta área tem fluxos ou documentos. Use Excluir área e escolha um destino.', 'area_has_flows');
         }
 
         return ['items' => [...$clean, self::FALLBACK]];

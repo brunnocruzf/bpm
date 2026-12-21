@@ -3,6 +3,8 @@
 namespace App\Flow\History;
 
 use App\Flow\StageVisibility;
+use App\FlowDoc\FlowDocDiff;
+use App\FlowDoc\FlowDocLabels;
 use App\Models\BpmGroup;
 
 /**
@@ -107,6 +109,9 @@ final class HistoryText
     public static function changes(array $before, array $after): array
     {
         [$b, $a] = DraftSnapshot::diff($before, $after);
+        if (array_key_exists('diagram', $a + $b) || array_key_exists('flowdoc', $a + $b) || array_filter(array_keys($a + $b), fn ($k) => str_starts_with((string) $k, 'element:'))) {
+            return self::docChanges($b, $a);
+        }
         $groups = BpmGroup::pluck('name', 'key')->all();
         $out = [];
         foreach ($a + $b as $key => $_) {
@@ -163,6 +168,63 @@ final class HistoryText
             $snap = $after + $before;
             $fmt = fn ($order) => $order === null ? null : implode(', ', array_map(fn ($k) => self::stageLabel($snap, $k), array_values(array_filter((array) $order, fn ($k) => ($snap['stage:'.$k]['type'] ?? null) !== 'start'))));
             $out[] = ['label' => 'Ordem das etapas', 'before' => $fmt($b['order'] ?? null), 'after' => $fmt($a['order'] ?? null)];
+        }
+
+        return array_slice($out, 0, 50);
+    }
+
+    /**
+     * Detalhe do histórico do N37, sem devolver o XML inteiro à tela.
+     *
+     * @param  array<string,mixed>  $b
+     * @param  array<string,mixed>  $a
+     * @return list<array{label:string,before:?string,after:?string}>
+     */
+    private static function docChanges(array $b, array $a): array
+    {
+        $out = [];
+        foreach ($a + $b as $key => $_) {
+            $old = $b[$key] ?? null;
+            $new = $a[$key] ?? null;
+            if ($key === 'diagram') {
+                $diff = FlowDocDiff::xml((string) $old, (string) $new);
+                if ($diff['moved'] > 0) {
+                    $out[] = ['label' => 'Posição e tamanho no diagrama', 'before' => 'Disposição anterior', 'after' => 'Disposição reorganizada'];
+                }
+                $labels = ['added' => 'Elemento adicionado', 'removed' => 'Elemento removido', 'renamed' => 'Elemento renomeado', 'retyped' => 'Tipo do elemento alterado', 'linked' => 'Ligação adicionada', 'unlinked' => 'Ligação removida'];
+                foreach ($diff['elements'] as $change) {
+                    $out[] = [
+                        'label' => $labels[$change['change']] ?? 'Elemento do diagrama',
+                        'before' => $change['change'] === 'added' || $change['change'] === 'linked' ? null : ($change['was'] ?? $change['name']),
+                        'after' => in_array($change['change'], ['removed', 'unlinked'], true) ? null : $change['name'],
+                    ];
+                }
+
+                continue;
+            }
+            $element = str_starts_with((string) $key, 'element:');
+            if ($key !== 'flowdoc' && ! $element) {
+                continue;
+            }
+            $where = $element ? ' do elemento' : ' do fluxo';
+            if ($old === null || $new === null) {
+                $out[] = ['label' => 'Documentação'.$where, 'before' => $old === null ? null : 'Preenchida', 'after' => $new === null ? null : 'Preenchida'];
+
+                continue;
+            }
+            $fields = array_unique([...array_keys((array) $old), ...array_keys((array) $new)]);
+            foreach ($fields as $field) {
+                $beforeValue = $old[$field] ?? null;
+                $afterValue = $new[$field] ?? null;
+                if (json_encode($beforeValue) === json_encode($afterValue)) {
+                    continue;
+                }
+                $out[] = [
+                    'label' => FlowDocLabels::field((string) $field, $element),
+                    'before' => FlowDocLabels::value($beforeValue),
+                    'after' => FlowDocLabels::value($afterValue),
+                ];
+            }
         }
 
         return array_slice($out, 0, 50);

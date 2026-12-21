@@ -58,7 +58,7 @@ class CatalogAreas
     public function state(string $area): array
     {
         $names = $this->names();
-        $query = ProcessCatalog::regular();
+        $query = ProcessCatalog::listed(); // fluxos e documentos: a área é a mesma para os dois (N37)
         if ($area === CategoriesSettings::FALLBACK) {
             $query->whereNotIn('category', array_diff($names, [CategoriesSettings::FALLBACK]));
         } else {
@@ -70,13 +70,24 @@ class CatalogAreas
             $draft = $c->draftVersion();
             $archived = $c->status === 'archived';
 
-            return ['key' => $c->key, 'name' => $c->name, 'published' => $published ? ['version' => $published->version] : null,
-                'draft' => $draft ? ['version' => $draft->version] : null, 'building' => ! $published && ! $archived, 'archived' => $archived];
+            return ['key' => $c->key, 'kind' => $c->kind, 'name' => $c->name, 'published' => $published ? ['version' => $published->version] : null,
+                'draft' => $draft ? ['version' => $draft->version] : null, 'building' => ! $c->isDocumentation() && ! $published && ! $archived, 'archived' => $archived];
         })->all();
+        // documentos têm contagem própria: nunca são "publicados" nem "em construção" (N37).
+        // Sem documentos, a resposta mantém exatamente o contrato anterior do catálogo executável.
         $counts = ['total' => count($flows), 'published' => 0, 'building' => 0, 'archived' => 0, 'withDraft' => 0];
+        $documents = 0;
         foreach ($flows as $flow) {
+            if ($flow['kind'] === ProcessCatalog::KIND_DOCUMENTATION) {
+                $documents++;
+
+                continue;
+            }
             $counts[$flow['archived'] ? 'archived' : ($flow['building'] ? 'building' : 'published')]++;
             $counts['withDraft'] += $flow['draft'] !== null ? 1 : 0;
+        }
+        if ($documents > 0) {
+            $counts['documents'] = $documents;
         }
         $snapshot = hash('sha256', json_encode([$names, AppSetting::where('key', CategoriesSettings::KEY)->value('version'), $area,
             $catalogs->pluck('id')->all(), $flows], JSON_THROW_ON_ERROR));
@@ -138,7 +149,7 @@ class CatalogAreas
             $keys = array_column($state['flows'], 'key');
             $moved = count($keys);
             if ($moved) {
-                ProcessCatalog::regular()->whereIn('key', $keys)->update(['category' => $destination]);
+                ProcessCatalog::listed()->whereIn('key', $keys)->update(['category' => $destination]);
             }
             app(SettingsRepository::class)->update(new CategoriesSettings, ['items' => $after], $by);
             AuditLogger::record($delete ? 'catalog.area_deleted' : 'catalog.area_renamed', 'app_setting', CategoriesSettings::KEY,

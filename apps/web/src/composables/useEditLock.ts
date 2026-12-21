@@ -185,8 +185,12 @@ export function useEditLock(base: Ref<string | null>, hooks: { onFreed?: () => v
 
   async function refresh() {
     if (!base.value) return
+    const before = edit.value
     try {
       const res = await api<{ edit: EditState }>(`${base.value}/edit-lock`)
+      // A consulta é um GET: não leva a sessão da aba e por isso nunca diz "minha". Se o estado mudou enquanto ela estava
+      // no ar (por exemplo, esta aba assumiu a edição), a resposta é velha e não pode derrubar o que a aba já sabe.
+      if (edit.value !== before) return
       // se a edição era desta aba e passou para outra pessoa, o estado é "perdi", não "outra pessoa"
       if (edit.value?.mine && !res.edit.mine && res.edit.holder) markLost(res.edit)
       else adopt(res.edit)

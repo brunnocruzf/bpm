@@ -231,3 +231,20 @@ Comandos: `php artisan test` (API) · `FLOWABLE_IT_URL=... php artisan test --te
 | N07-D — contrato público | PHPUnit Feature `PublicApiTest` (JSON público corresponde aos paths documentados no OpenAPI) |
 | N07-E — configuração e editor | Vitest `PublicApiSettings.spec.ts`, `StageSettings.spec.ts` e `formio.spec.ts` (chave única, revogação, reenvio, tarefa de sistema e bloqueio de campo sensível) |
 | N07-F — Swagger UI | Conferência manual em `/swagger.html` conforme `docs/integracoes/api-publica-e-webhooks.md`, com contrato público, credencial fictícia e resposta interceptada em teste |
+
+## N37 — fluxos de documentação, Back-end 1 (2026-12-18)
+
+Escopo desta fatia: tipo de catálogo, `/doc-flows`, XML e documentação, validação, edição exclusiva, histórico e isolamento do engine. Revisões, aprovação, acesso por documento e exportações ficam no Back-end 2.
+
+| Requisito | Evidência automatizada | Estado |
+|---|---|---|
+| Documento nasce só com rascunho v1, sem etapa, formulário, instância, tarefa ou comando no engine; tipo imutável e catálogos separados | `FlowDocTest::test_create_document_has_only_a_draft_and_never_creates_runtime_entities`, `::test_document_and_executable_catalogs_do_not_leak_into_each_other`, `::test_execution_publication_test_package_and_instance_are_refused_for_documents` | ✅ |
+| Autorização por papel no servidor; catálogo, edição de cartão, pin, arquivar/desarquivar e exclusão confirmada | `FlowDocTest::test_roles_are_enforced_on_catalog_draft_and_mutations`, `::test_catalog_update_archive_pin_and_delete_use_docflow_audit_and_confirmation` | ✅ |
+| Edição exclusiva, concorrência por `baseDraftVersion`, sincronia XML/descrição, texto simples e referências válidas | `FlowDocTest::test_save_requires_edit_and_current_base_version_then_synchronizes_descriptions`, `::test_plain_text_limits_and_invalid_references_are_rejected` | ✅ |
+| XML seguro; colaboração, vários pools e todos os tipos documentáveis aceitos | `FlowDocTest::test_unsafe_or_malformed_xml_is_rejected_without_changing_the_draft`, `::test_xml_accepts_multiple_pools_and_every_documentable_bpmn_type` | ✅ |
+| Bloqueios e avisos sem duplicidade, responsável herdado e órfãs com descarte explícito | `FlowDocTest::test_validation_separates_blockers_and_warnings_and_inherits_lane_responsible`, `::test_removed_element_becomes_orphan_and_only_explicit_discard_removes_it` | ✅ |
+| Desfazer, refazer, voltar a um ponto e fusão de salvamentos por entidade | `FlowDocTest::test_history_undo_redo_and_restore_cover_profile_elements_and_removed_descriptions`, `::test_consecutive_saves_of_the_same_document_part_merge_for_ten_minutes` | ✅ |
+| Áreas contam documentos separadamente e os movem na mesma transação; rollback não apaga documentos | `FlowDocTest::test_catalog_areas_count_and_move_documents_with_the_same_transaction`, `::test_rollback_never_deletes_documents_or_turns_them_into_executable_flows` | ✅ |
+| Contrato OpenAPI completo | `apps/api/openapi.yaml` validado com Symfony YAML; 19 caminhos e 15 schemas do módulo | ✅ |
+| Backup e restauração | Dump completo do `bpm_app`; agente de Backup confirmou que as duas tabelas entram automaticamente | ✅ |
+| Revisões, aprovação, comparação, controle de acesso e exportações | Back-end 2 | ⏳ |

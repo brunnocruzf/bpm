@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  *
  * @property string $id
  * @property string $key
+ * @property string $kind process | documentation (imutável)
  * @property string $name
  * @property string $category
  * @property string|null $description
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $archived_by
  * @property string|null $archived_by_name
  * @property string $status
- * @property string $instance_prefix
+ * @property string|null $instance_prefix nulo em documento
  * @property array<int,string>|null $initiator_groups
  * @property string|null $current_published_version_id
  * @property Carbon|null $created_at
@@ -38,7 +39,15 @@ class ProcessCatalog extends Model
 
     protected $table = 'process_catalog';
 
-    protected $fillable = ['key', 'name', 'category', 'description', 'icon', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id', 'tour_owner_id'];
+    /** Fluxo executável (padrão). */
+    public const KIND_PROCESS = 'process';
+
+    /** Documento de processo (N37): só desenho e documentação; nunca publica, implanta nem recebe solicitação. */
+    public const KIND_DOCUMENTATION = 'documentation';
+
+    protected $attributes = ['kind' => self::KIND_PROCESS];
+
+    protected $fillable = ['key', 'kind', 'name', 'category', 'description', 'icon', 'status', 'instance_prefix', 'initiator_groups', 'current_published_version_id', 'created_by', 'requester_can_cancel', 'calendar_id', 'tour_owner_id'];
 
     protected function casts(): array
     {
@@ -52,7 +61,51 @@ class ProcessCatalog extends Model
      */
     public function scopeRegular(Builder $query): void
     {
+        $query->whereNull($query->qualifyColumn('tour_owner_id'))->where($query->qualifyColumn('kind'), self::KIND_PROCESS);
+    }
+
+    /**
+     * Tudo o que o catálogo lista como item (fluxos e documentos), sem o exemplo do tour. Só para o que precisa dos
+     * dois (áreas e seus contadores): qualquer lista de execução usa `regular()`.
+     *
+     * @param  Builder<ProcessCatalog>  $query
+     */
+    public function scopeListed(Builder $query): void
+    {
         $query->whereNull($query->qualifyColumn('tour_owner_id'));
+    }
+
+    /**
+     * @param  Builder<ProcessCatalog>  $query
+     */
+    public function scopeDocuments(Builder $query): void
+    {
+        $query->whereNull($query->qualifyColumn('tour_owner_id'))->where($query->qualifyColumn('kind'), self::KIND_DOCUMENTATION);
+    }
+
+    public function isDocumentation(): bool
+    {
+        return $this->kind === self::KIND_DOCUMENTATION;
+    }
+
+    /** O tipo nasce com o item e nunca muda: trocar de tipo misturaria regras de execução e documentação. */
+    protected function setKindAttribute(mixed $value): void
+    {
+        if (! in_array($value, [self::KIND_PROCESS, self::KIND_DOCUMENTATION], true)) {
+            throw ApiProblem::validation(['kind' => ['Tipo de fluxo inválido.']]);
+        }
+        if ($this->exists && $this->getOriginal('kind') !== $value) {
+            throw ApiProblem::conflict('O tipo do fluxo não pode ser alterado depois da criação.', 'flow_kind_immutable');
+        }
+        $this->attributes['kind'] = $value;
+    }
+
+    /** Defesa em profundidade (N37): publicar, testar, exportar pacote e abrir solicitação são só de fluxo executável. */
+    public function assertExecutable(string $action): void
+    {
+        if ($this->isDocumentation()) {
+            throw ApiProblem::conflict("Documentação de processo não pode {$action}: ela só descreve o fluxo e passa por revisão.", 'flow_is_documentation');
+        }
     }
 
     /** O exemplo do tour é de uma pessoa só: para as demais o fluxo não existe (404). */
@@ -89,6 +142,9 @@ class ProcessCatalog extends Model
 
     public function assertAcceptsRequests(): void
     {
+        if ($this->isDocumentation()) {
+            throw ApiProblem::conflict('Documentação de processo não recebe solicitações: ela só descreve o fluxo.', 'flow_is_documentation');
+        }
         if ($this->status === 'archived') {
             throw ApiProblem::conflict('Este fluxo está arquivado e não aceita novas solicitações. Peça a um administrador para desarquivá-lo.', 'flow_archived');
         }
